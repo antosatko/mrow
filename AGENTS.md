@@ -131,6 +131,18 @@ one only when it guards something that would otherwise break silently, such
 as the save format, collider/mesh agreement, strings keys, or Bevy query
 conflicts. Do not test simple logic.
 
+## CPU use
+
+The user works on this machine while agents run, so keep long CPU load low.
+`.cargo/config.toml` limits cargo to 4 jobs and tests to 2 threads:
+
+- Do not raise those limits (`-j`, `CARGO_BUILD_JOBS`, `--test-threads`) or
+  run two cargo commands at once.
+- Build only what the change needs: `-p <crate>` while working, the whole
+  workspace once at the end. Avoid `cargo clean`, and flags, features or
+  profiles that rebuild Bevy, unless the task needs them.
+- Stop builds, games and scripts you started once they are no longer needed.
+
 ## Verification
 
 Run:

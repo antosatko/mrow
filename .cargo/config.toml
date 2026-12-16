@@ -1,3 +1,12 @@
 [alias]
 # The fully optimised build, for playing.
 play = "run --release --no-default-features"
+
+[build]
+# Leave most of the machine free: cargo otherwise uses every core. The limit
+# covers rustc's codegen and link-time optimisation threads too.
+jobs = 4
+
+[env]
+# Run at most this many tests at once, for the same reason.
+RUST_TEST_THREADS = "2"
