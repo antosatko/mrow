@@ -178,7 +178,8 @@ fn relief(height: &TerrainHeight, pixels: &[Pixel], normals: &[Vec3], step: f32)
                     [0.3, 0.29, 0.27]
                 };
             }
-            if pixel.stages.water.outside < step * 0.5 {
+            let canal = pixel.road.and_then(|road| road.canal_water());
+            if pixel.stages.water.outside < step * 0.5 || canal.is_some_and(|water| water > y) {
                 return [0.22, 0.45, 0.73];
             }
             if y < WATER_LEVEL {

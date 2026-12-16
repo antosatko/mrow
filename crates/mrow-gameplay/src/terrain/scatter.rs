@@ -92,7 +92,7 @@ impl SplitMix {
 pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<PropPlacement> {
     let mut rng = SplitMix::new(seed, coord.0);
     let center = coord.center();
-    let mut props = Vec::new();
+    let mut props = roadside_trees(height, coord, &mut SplitMix::new(!seed, coord.0));
     for (kind, attempts) in [
         (PropKind::Tree, TREE_ATTEMPTS),
         (PropKind::Rock, ROCK_ATTEMPTS),
@@ -121,6 +121,9 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
             if keep >= density {
                 continue;
             }
+            if in_field(height, world) {
+                continue;
+            }
             let y = height.height(world.x, world.y);
             if kind == PropKind::Tree && !in_tree_band(y) {
                 continue;
@@ -142,6 +145,33 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
         }
     }
     props
+}
+
+/// Whether a farm field covers `world`, where nothing else grows.
+fn in_field(height: &TerrainHeight, world: Vec2) -> bool {
+    height
+        .field_at(world)
+        .is_some_and(|field| field.cover > 0.05)
+}
+
+/// The trees standing in lines along the roads of a chunk: full-grown and
+/// nearly alike, as they were planted together.
+fn roadside_trees(
+    height: &TerrainHeight,
+    coord: ChunkCoord,
+    rng: &mut SplitMix,
+) -> Vec<PropPlacement> {
+    let roadside = height.roads.roadside(coord.0, height);
+    let trees = roadside.trees.iter().map(|&at| {
+        let local = at - coord.center();
+        PropPlacement {
+            kind: PropKind::Tree,
+            position: Vec3::new(local.x, height.height(at.x, at.y), local.y),
+            yaw: rng.unit() * std::f32::consts::TAU,
+            scale: 1.1 + rng.unit() * 0.2,
+        }
+    });
+    trees.collect()
 }
 
 /// Meshes and materials shared by every primitive prop, and the model

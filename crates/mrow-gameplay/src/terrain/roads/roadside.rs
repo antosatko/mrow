@@ -1,0 +1,104 @@
+//! What lines the roads through farmland, per 64 m cell: the water of the
+//! canals beside them (`canal.rs` digs them) and lines of trees.
+
+use std::{collections::HashMap, sync::Arc};
+
+use bevy::prelude::*;
+
+use super::{
+    HALF_WIDTH, Road, RoadSample, RoadSegment, SHOULDER,
+    canal::{OFFSET, SURFACE, WATER, WET},
+    railings::right,
+};
+use crate::terrain::{TerrainHeight, farmland::Lining};
+
+/// Distance of a line of trees from the road's middle.
+const TREES: f32 = HALF_WIDTH + SHOULDER + 3.5;
+/// Road points (4 m apart) from one tree to the next.
+const SPACING: usize = 3;
+
+/// What lines the roads in one cell.
+#[derive(Clone, Debug, Default)]
+pub struct Roadside {
+    pub canals: Vec<Channel>,
+    pub trees: Vec<Vec2>,
+}
+
+/// A length of canal water: the middle of each end, and the way from there
+/// to the water's edge.
+#[derive(Clone, Copy, Debug)]
+pub struct Channel {
+    pub ends: [(Vec3, Vec2); 2],
+}
+
+/// What lines `roads`, by cell. `cell` gives the index of the cell a point
+/// is in or next to, whether it is in it, and the segments that reach it.
+pub(super) fn along<'a>(
+    roads: &[Arc<Road>],
+    height: &TerrainHeight,
+    cell: impl Fn(Vec2) -> Option<(usize, bool, &'a [RoadSegment])>,
+) -> HashMap<usize, Roadside> {
+    let mut found: HashMap<usize, Roadside> = HashMap::new();
+    let sample = |at: Vec2| {
+        let (index, inside, segments) = cell(at)?;
+        Some((index, inside, RoadSample::among(segments, at)?))
+    };
+    for (index, road) in roads.iter().enumerate().filter(|(_, road)| !road.climb) {
+        let points = &road.points;
+        // What lines a shared trunk belongs to its first road.
+        let shared = |at: Vec2| {
+            roads[..index].iter().any(|other| {
+                let mut others = other.points.iter();
+                others.any(|p| p.position.distance_squared(at) < 0.1)
+            })
+        };
+        // The canal's water at a point on the side `sign`, and how much of
+        // the canal is left there.
+        let water = |i: usize, sign: f32| {
+            let side = right(points, i) * sign;
+            let middle = points[i].position + side * OFFSET;
+            let canal = sample(middle).and_then(|(_, _, road)| road.canal);
+            let end = (
+                middle.extend(points[i].height - WATER).xzy(),
+                side * SURFACE,
+            );
+            (end, canal.map_or(0.0, |canal| canal.amount))
+        };
+        for i in 1..points.len() {
+            let sign = points[i - 1].canal + points[i].canal;
+            if sign == 0.0 || shared(points[i].position) {
+                continue;
+            }
+            let (a, b) = (water(i - 1, sign.signum()), water(i, sign.signum()));
+            // It runs on to where its bed has risen above it.
+            if a.1.max(b.1) > WET
+                && let Some((index, true, _)) = cell((a.0.0.xz() + b.0.0.xz()) / 2.0)
+            {
+                let side = found.entry(index).or_default();
+                side.canals.push(Channel { ends: [a.0, b.0] });
+            }
+        }
+        for (i, point) in points.iter().enumerate().step_by(SPACING) {
+            if point.bridge || cell(point.position).is_none() {
+                continue;
+            }
+            if height.farmland_at(point.position) < 0.6 {
+                continue;
+            }
+            let (lining, amount, _) = height.farmland.lining(point.position);
+            if lining != Lining::Trees || amount < 0.5 || shared(point.position) {
+                continue;
+            }
+            for side in [1.0, -1.0] {
+                let at = point.position + right(points, i) * side * TREES;
+                let Some((index, true, road)) = sample(at) else {
+                    continue;
+                };
+                if !road.clear() && !height.on_site(at, 4.0) && !height.near_water(at, 2.5) {
+                    found.entry(index).or_default().trees.push(at);
+                }
+            }
+        }
+    }
+    found
+}

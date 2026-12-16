@@ -225,6 +225,11 @@ impl TerrainHeight {
         self.land_with(point, self.water(point))
     }
 
+    /// How much of the land at `point` is farmland, 0 to 1.
+    pub(super) fn farmland_at(&self, point: Vec2) -> f32 {
+        self.biomes.weights(point.x, point.y)[Biome::FARMLAND]
+    }
+
     /// `land` where the water is already known.
     pub(super) fn land_with(&self, point: Vec2, water: WaterSample) -> Land {
         Land {
@@ -440,6 +445,9 @@ impl TerrainHeight {
             let rock = self.detail.get([p[0] / 7.0, p[1] / 7.0]) as f32
                 + 0.5 * self.detail.get([p[0] / 2.5, p[1] / 2.5]) as f32;
             height = road.shape(height, rock, water.outside);
+            if let Some(canal) = &road.canal {
+                height = canal.shape(height);
+            }
         }
         match &built.site {
             Some(site) => {

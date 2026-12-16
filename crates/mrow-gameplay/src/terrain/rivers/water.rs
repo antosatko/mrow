@@ -1,5 +1,5 @@
-//! The water surfaces one chunk draws: a strip over each river reach whose
-//! middle lies in the chunk, and a disc for each lake centred in it. Reaches
+//! The water surfaces one chunk draws: a strip over each river reach and each
+//! length of roadside canal whose middle lies in the chunk, and a disc for each lake centred in it. Reaches
 //! share their end points' cross-river edges, so strips from neighbouring
 //! chunks meet without gaps or overlaps. Edges reach a little past the
 //! water's edge, under the bank.
@@ -11,7 +11,7 @@ use bevy::{
 };
 
 use super::{Feature, Lake, RiverPoint};
-use crate::terrain::{CHUNK_SIZE, ChunkCoord, WATER_LEVEL};
+use crate::terrain::{CHUNK_SIZE, ChunkCoord, WATER_LEVEL, roads::Channel};
 
 /// How far a surface reaches past the water's edge, under the bank.
 const OVERLAP: f32 = 0.8;
@@ -26,9 +26,9 @@ pub struct WaterData {
 }
 
 impl WaterData {
-    /// The surfaces of `features` that belong to the chunk at `coord`, or
-    /// `None` if it has none.
-    pub fn build(features: &[Feature], coord: ChunkCoord) -> Option<Self> {
+    /// The surfaces of `features` that belong to the chunk at `coord` and of
+    /// its canals, or `None` if it has none.
+    pub fn build(features: &[Feature], canals: &[Channel], coord: ChunkCoord) -> Option<Self> {
         let center = coord.center();
         let owns = |point: Vec2| {
             let local = point - center;
@@ -75,23 +75,39 @@ impl WaterData {
                 }
             }
         }
+        for canal in canals {
+            data.strip(
+                canal
+                    .ends
+                    .map(|(middle, half)| (middle.xz(), half, middle.y)),
+                center,
+            );
+        }
         (!data.indices.is_empty()).then_some(data)
     }
 
     fn reach(&mut self, a: RiverPoint, b: RiverPoint, center: Vec2) {
-        let first = self.positions.len() as u32;
-        for point in [a, b] {
-            let local = point.position - center;
+        let ends = [a, b].map(|point| {
             let half = point.side * (point.width + OVERLAP);
-            let height = point.surface();
+            (point.position, half, point.surface())
+        });
+        self.strip(ends, center);
+    }
+
+    /// A strip between two ends, each a middle, the way from there to its
+    /// edge, and a height.
+    fn strip(&mut self, ends: [(Vec2, Vec2, f32); 2], center: Vec2) {
+        let first = self.positions.len() as u32;
+        for (middle, half, height) in ends {
+            let local = middle - center;
             for edge in [local - half, local + half] {
                 self.positions.push([edge.x, height, edge.y]);
             }
         }
-        // Counter-clockwise seen from above, whichever way the river runs.
+        // Counter-clockwise seen from above, whichever way it runs.
         let (left_a, right_a, left_b, right_b) = (first, first + 1, first + 2, first + 3);
-        let along = b.position - a.position;
-        if along.perp_dot(a.side) > 0.0 {
+        let along = ends[1].0 - ends[0].0;
+        if along.perp_dot(ends[0].1) > 0.0 {
             self.indices
                 .extend_from_slice(&[left_a, right_a, left_b, left_b, right_a, right_b]);
         } else {

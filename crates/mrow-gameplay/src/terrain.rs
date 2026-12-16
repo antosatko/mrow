@@ -278,8 +278,12 @@ fn request_chunks(
             ChunkResult {
                 mesh,
                 collider,
-                water: rivers::water::WaterData::build(&height.water_features(coord.0), coord)
-                    .map(rivers::water::WaterData::mesh),
+                water: rivers::water::WaterData::build(
+                    &height.water_features(coord.0),
+                    &height.roads.roadside(coord.0, &height).canals,
+                    coord,
+                )
+                .map(rivers::water::WaterData::mesh),
                 grass,
                 props: placements(&height, seed, coord),
             }

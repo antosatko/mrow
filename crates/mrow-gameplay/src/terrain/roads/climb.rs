@@ -538,6 +538,7 @@ fn finish(
                 height,
                 bridge: false,
                 track,
+                canal: 0.0,
             })
             .collect()
     })

@@ -96,6 +96,7 @@ fn follow_unchecked(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {
             height: on_trunk.height + (own.height - on_trunk.height) * ease,
             bridge: own.bridge && on_trunk.bridge,
             track: 0.0,
+            canal: 0.0,
         });
     }
     joined
@@ -188,6 +189,7 @@ fn blend(own: RoadPoint, trunk: RoadPoint, toward: f32) -> RoadPoint {
         height: own.height + (trunk.height - own.height) * toward,
         bridge: false,
         track: 0.0,
+        canal: 0.0,
     }
 }
 
@@ -210,6 +212,7 @@ fn nearest(trunk: &[RoadPoint], at: Vec2) -> (f32, usize, RoadPoint) {
                     height: a.height + (b.height - a.height) * t,
                     bridge: a.bridge && b.bridge,
                     track: 0.0,
+                    canal: 0.0,
                 },
             );
         }

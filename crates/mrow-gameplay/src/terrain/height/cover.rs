@@ -146,7 +146,15 @@ impl TerrainHeight {
             SAND,
             1.0 - smoothstep(WATER_LEVEL + 1.0, WATER_LEVEL + 3.0, height),
         );
-        cover(ROCK, 1.0 - smoothstep(0.72, 0.85, normal.y));
+        // A canal's banks are earth, however steep.
+        let bank = (built.road.as_ref())
+            .and_then(|road| road.canal.as_ref())
+            .map_or(0.0, |canal| canal.bank());
+        cover(DIRT, bank * 0.8);
+        cover(
+            ROCK,
+            (1.0 - smoothstep(0.72, 0.85, normal.y)) * (1.0 - bank),
+        );
         // Roads are kept clear of it.
         let snowy = smoothstep(SNOW_LINE - 8.0, SNOW_LINE + 8.0, height + tint * 10.0)
             * smoothstep(0.6, 0.75, normal.y)

@@ -116,6 +116,7 @@ pub(super) fn profile(height: &TerrainHeight, route: &Route, from: &Site, to: &S
                 height,
                 bridge,
                 track: 0.0,
+                canal: 0.0,
             })
             .collect(),
         rails: default(),

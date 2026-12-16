@@ -9,18 +9,25 @@
 //! road (`sample.rs`); the height field cuts the road into hillsides, with a rocky wall
 //! on the uphill side, and raises it on embankments over dips.
 
+mod canal;
 mod climb;
+mod network;
 mod profile;
 mod railings;
 mod ramps;
+mod roadside;
 mod route;
 mod sample;
 mod trunk;
 mod way;
 
+pub(super) use canal::Canal;
+pub(super) use network::Placed;
+use network::*;
 pub use railings::Rail;
 pub(super) use ramps::mix;
 pub use ramps::{Ramp, TRUCK_WIDTH};
+pub(super) use roadside::{Channel, Roadside};
 pub use sample::RoadSample;
 
 use std::{
@@ -30,7 +37,7 @@ use std::{
 
 use bevy::prelude::*;
 
-use super::{CHUNK_SIZE, Site, SiteMap, TerrainHeight, smoothstep};
+use super::{CHUNK_SIZE, Site, TerrainHeight, smoothstep};
 
 /// Half the width of the driven surface, in metres.
 pub const HALF_WIDTH: f32 = 3.5;
@@ -60,6 +67,9 @@ pub struct RoadPoint {
     pub bridge: bool,
     /// How much it is a rough mountain track rather than asphalt, 0 to 1.
     pub track: f32,
+    /// How much of a canal runs beside it, 0 to 1 on its right and 0 to -1
+    /// on its left.
+    pub canal: f32,
 }
 
 /// A road from one site to another.
@@ -136,6 +146,7 @@ impl RoadSegment {
                 height: a.height + (b.height - a.height) * t,
                 bridge: a.bridge && b.bridge,
                 track: a.track + (b.track - a.track) * t,
+                canal: a.canal + (b.canal - a.canal) * t,
             },
         )
     }
@@ -158,6 +169,7 @@ pub struct RoadMap {
     bridges: RwLock<HashMap<IVec2, Arc<[Bridge]>>>,
     ramps: RwLock<HashMap<IVec2, Arc<[Ramp]>>>,
     rails: RwLock<HashMap<IVec2, Arc<[Rail]>>>,
+    roadsides: RwLock<HashMap<IVec2, Arc<Roadside>>>,
     climbs: RwLock<HashMap<IVec2, Arc<OnceLock<Option<Arc<Road>>>>>>,
 }
 
@@ -214,6 +226,17 @@ impl RoadMap {
             .unwrap_or_else(|| Arc::from([]))
     }
 
+    /// What lines the roads in the 64 m cell `cell`.
+    pub fn roadside(&self, cell: IVec2, height: &TerrainHeight) -> Arc<Roadside> {
+        self.segments(cell, height);
+        self.roadsides
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&cell)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// The nearest road to `point` within its reach, if any.
     pub fn sample(&self, point: Vec2, height: &TerrainHeight) -> Option<RoadSample> {
         let cell = (point / CELL).floor().as_ivec2();
@@ -268,6 +291,7 @@ impl RoadMap {
             points.reverse();
             // Joins can leave two points in one place: drop the repeat.
             points.dedup_by(|next, kept| kept.position.distance(next.position) < 0.5);
+            canal::lay(&mut points, &[&a.1, &b.1], height);
             let rails = railings::wanted(&points, &[&a.1, &b.1], height, RAILED, railings::BEND);
             Arc::new(Road {
                 points,
@@ -464,10 +488,25 @@ impl RoadMap {
                 lengths[slot].push(rail);
             }
         }
+        let sides = roadside::along(&near, height, |at| {
+            let cell = (at / CELL).floor().as_ivec2() - first;
+            let near = cell.clamp(IVec2::ZERO, IVec2::splat(per_tile - 1));
+            let index = (near.y * per_tile + near.x) as usize;
+            (near.distance_squared(cell) <= 1).then(|| (index, cell == near, &lists[index][..]))
+        });
         let mut cells = self.cells.write().unwrap_or_else(PoisonError::into_inner);
         let mut bridges = self.bridges.write().unwrap_or_else(PoisonError::into_inner);
         let mut ramps = self.ramps.write().unwrap_or_else(PoisonError::into_inner);
         let mut rails = self.rails.write().unwrap_or_else(PoisonError::into_inner);
+        let mut roadsides = self
+            .roadsides
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (index, side) in sides {
+            let index = index as i32;
+            let key = first + IVec2::new(index % per_tile, index / per_tile);
+            roadsides.entry(key).or_insert_with(|| Arc::new(side));
+        }
         let found = lists.into_iter().zip(decks).zip(trucks).zip(lengths);
         for (index, (((list, deck), truck), length)) in found.enumerate() {
             let index = index as i32;
@@ -478,88 +517,4 @@ impl RoadMap {
             rails.entry(key).or_insert_with(|| Arc::from(length));
         }
     }
-}
-
-/// A site and the region it stands in.
-pub(super) type Placed = (IVec2, Site);
-
-/// The corners of the tile holding `cell`.
-fn tile_bounds(cell: IVec2) -> (Vec2, Vec2) {
-    let low = (cell.as_vec2() * CELL / TILE).floor() * TILE;
-    (low, low + Vec2::splat(TILE))
-}
-
-/// The circle holding every site with a road that can reach the tile
-/// holding `cell`.
-fn site_circle(cell: IVec2) -> (Vec2, f32) {
-    let (low, high) = tile_bounds(cell);
-    let reach = MAX_LENGTH + ROUTE_MARGIN + INFLUENCE;
-    ((low + high) / 2.0, TILE * 0.71 + reach)
-}
-
-fn sites_near_tile(cell: IVec2, height: &TerrainHeight) -> Vec<Placed> {
-    let (center, radius) = site_circle(cell);
-    sites_within(height, center, radius)
-}
-
-/// Whether a road between `a` and `b` can reach the square from `low` to
-/// `high`.
-fn may_cross(a: &Site, b: &Site, low: Vec2, high: Vec2) -> bool {
-    let margin = Vec2::splat(ROUTE_MARGIN + INFLUENCE);
-    let box_low = a.center.min(b.center) - margin;
-    let box_high = a.center.max(b.center) + margin;
-    box_high.cmpge(low).all() && box_low.cmple(high).all()
-}
-
-fn regions_within(center: Vec2, radius: f32) -> impl Iterator<Item = IVec2> {
-    let low = SiteMap::region_of(center - radius);
-    let high = SiteMap::region_of(center + radius);
-    (low.x..=high.x).flat_map(move |x| (low.y..=high.y).map(move |z| IVec2::new(x, z)))
-}
-
-/// The sites standing within `radius` of `center`, with their regions, in
-/// a fixed order.
-fn sites_within(height: &TerrainHeight, center: Vec2, radius: f32) -> Vec<Placed> {
-    regions_within(center, radius)
-        .filter_map(|region| Some((region, height.site_in_region(region)?)))
-        .filter(|(_, site)| site.center.distance(center) <= radius)
-        .collect()
-}
-
-/// The pair in key order.
-fn ordered<'a>(
-    a: &'a (IVec2, Site),
-    b: &'a (IVec2, Site),
-) -> (&'a (IVec2, Site), &'a (IVec2, Site)) {
-    if (a.0.x, a.0.y) < (b.0.x, b.0.y) {
-        (a, b)
-    } else {
-        (b, a)
-    }
-}
-
-/// The cache key of the road between two sites.
-fn key_of(a: &(IVec2, Site), b: &(IVec2, Site)) -> (IVec2, IVec2) {
-    let (a, b) = ordered(a, b);
-    (a.0, b.0)
-}
-
-/// A key as a tuple, for ordering.
-fn flat((a, b): (IVec2, IVec2)) -> (i32, i32, i32, i32) {
-    (a.x, a.y, b.x, b.y)
-}
-
-/// Whether a road joins `a` and `b`: they are close enough, and no third
-/// site is nearer to both of them than they are to each other.
-fn joined(height: &TerrainHeight, a: &Site, b: &Site) -> bool {
-    let gap = a.center.distance(b.center);
-    if gap > MAX_LENGTH {
-        return false;
-    }
-    let middle = (a.center + b.center) / 2.0;
-    !sites_within(height, middle, gap).iter().any(|(_, c)| {
-        c.center != a.center
-            && c.center != b.center
-            && c.center.distance(a.center).max(c.center.distance(b.center)) < gap
-    })
 }

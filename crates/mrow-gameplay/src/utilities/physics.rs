@@ -152,8 +152,8 @@ pub(super) fn push_car(
     }
 }
 
-/// Height of the water surface at `point`, if it is over the sea, a river
-/// or a lake.
+/// Height of the water surface at `point`, if it is over the sea, a river,
+/// a lake or a canal.
 fn water_surface(terrain: &Terrain, point: Vec3) -> Option<f32> {
     let height = &terrain.height;
     let ground = height.height(point.x, point.z);
@@ -161,7 +161,9 @@ fn water_surface(terrain: &Terrain, point: Vec3) -> Option<f32> {
     let surface = if fresh.outside <= 0.0 {
         fresh.surface.max(WATER_LEVEL)
     } else {
-        WATER_LEVEL
+        (height.road(point.xz()))
+            .and_then(|road| road.canal_water())
+            .unwrap_or(WATER_LEVEL)
     };
     (surface > ground).then_some(surface)
 }

@@ -157,7 +157,7 @@ pub(super) fn lengths(roads: &[Arc<Road>], low: Vec2, high: Vec2) -> Vec<Rail> {
 }
 
 /// Unit vector to the right of the road at point `i`.
-fn right(points: &[RoadPoint], i: usize) -> Vec2 {
+pub(super) fn right(points: &[RoadPoint], i: usize) -> Vec2 {
     let before = points[i.saturating_sub(1)].position;
     let after = points[(i + 1).min(points.len() - 1)].position;
     (after - before).normalize_or_zero().perp()
