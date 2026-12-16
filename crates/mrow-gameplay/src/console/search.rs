@@ -115,12 +115,8 @@ pub(super) fn place_entrance(
                 }
                 continue;
             }
-            let (local, direction) = match kind {
-                SiteKind::GasStation => (Vec2::new(-4.0, -(r - 2.0)), Vec2::Y),
-                SiteKind::Town | SiteKind::HillTown | SiteKind::Farm | SiteKind::Station => {
-                    (Vec2::new(-(r - 3.0), 0.0), Vec2::X)
-                }
-            };
+            // On the road through it.
+            let (local, direction) = (Vec2::new(-(r - 3.0), 0.0), Vec2::X);
             let turn = Quat::from_rotation_y(site.yaw);
             let at = site.center + (turn * Vec3::new(local.x, 0.0, local.y)).xz();
             let toward = (turn * Vec3::new(direction.x, 0.0, direction.y)).xz();

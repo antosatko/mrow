@@ -1,13 +1,14 @@
 //! What is built where: the site, hill town, forecast station, and road
 //! that reach a point.
 
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use bevy::prelude::*;
 
 use super::{Built, PAD_BLEND, TerrainHeight};
 use crate::terrain::{
     Site, SiteKind, SiteMap, SummitMap,
+    roads::facing,
     sites::Entrance,
     towns::{Surroundings, Town, TownMap},
 };
@@ -34,11 +35,42 @@ impl TerrainHeight {
         self.sites
             .near(point, |x, z| self.raw(x, z), |p, m| self.near_water(p, m))
             .filter(|site| clear_of(site, town))
+            .map(|site| self.turned(site))
+    }
+
+    /// `site` turned so that the roads to its neighbours run through it
+    /// with as little of a turn as can be.
+    fn turned(&self, mut site: Site) -> Site {
+        let region = SiteMap::region_of(site.center);
+        let turned = &self.sites.turned;
+        let known = turned
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&region)
+            .copied();
+        site.yaw = known.unwrap_or_else(|| {
+            let yaw = facing(self, &site);
+            *turned
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(region)
+                .or_insert(yaw)
+        });
+        site
     }
 
     /// The site in a region (`SiteMap::region_of`), if one stands there.
     /// A hill town is in the region of its centre.
     pub fn site_in_region(&self, region: IVec2) -> Option<Site> {
+        self.standing(region).map(|site| match site.kind {
+            SiteKind::HillTown => site,
+            _ => self.turned(site),
+        })
+    }
+
+    /// `site_in_region` before the site is turned to its roads, which looks
+    /// at the sites around it.
+    pub(in crate::terrain) fn standing(&self, region: IVec2) -> Option<Site> {
         let town = self.town_in_cell(TownMap::cell_of_region(region));
         if let Some(town) = &town
             && SiteMap::region_of(town.site.center) == region

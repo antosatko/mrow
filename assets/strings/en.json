@@ -23,15 +23,15 @@
   },
   "loading": {
     "rivers": "Tracing rivers",
-    "places": "Placing towns and farms",
+    "places": "Placing farms and warehouses",
     "roads": "Building roads",
     "land": "Raising the land",
     "view": "Planting trees and grass",
     "tip_1": "Ramp trucks park along long, straight roads. Hit the ramp fast.",
     "tip_2": "Railings hold a car that scrapes along them, and snap when you drive straight into them.",
-    "tip_3": "Wrecked enemies drop scrap. Farms and towns take it.",
+    "tip_3": "Wrecked enemies drop scrap. Farms, warehouses and towns take it.",
     "tip_4": "Enemies chase you without looking at the map. Cliffs are on your side.",
-    "tip_5": "Farms sell utilities, towns sell gun upgrades, and gas stations repair your car for free.",
+    "tip_5": "Farms sell utilities, warehouses and towns sell gun upgrades, and gas stations repair your car for free.",
     "tip_6": "With a float ring, hit the sea fast enough and the car skips across it.",
     "tip_7": "Some upgrades open new sockets for more upgrades.",
     "tip_8": "The longer a drive lasts, the more upgrades the enemies' guns carry."
@@ -206,7 +206,7 @@
     "durability": "Durability",
     "energy": "Energy",
     "guide": {
-      "town": "town",
+      "guns": "gun shop",
       "farm": "farm",
       "gas": "gas station",
       "station": "forecast station",
@@ -226,6 +226,7 @@
     "prompt": {
       "farm": "{key-interact}   Browse the farm's utilities",
       "town": "{key-interact}   Browse the town's gun shop",
+      "warehouse": "{key-interact}   Browse the warehouse's guns and upgrades",
       "gas": "{key-interact}   Repair your car",
       "gas_full": "Your car needs no repairs",
       "station": "{key-interact}   Read the weather forecast"
@@ -278,7 +279,7 @@
       "mortar": "Point near an enemy to lock on, then fire: shells climb over hills and trees and come down on it wherever it drives. With no enemy near the crosshair, they land on the marked spot. Big blasts."
     },
     "turret_stats": "{rate} shots a minute · {damage} damage a shot · {range} m range",
-    "weapon_help": "The gun aims at the crosshair. Every shot costs reactor energy. Towns sometimes sell another gun.",
+    "weapon_help": "The gun aims at the crosshair. Every shot costs reactor energy. Warehouses and towns sometimes sell another gun.",
     "utility": "First utility",
     "utility_help": "Farms sell the others. A car carries one at the front or side and one on its back.",
     "characteristics": "Characteristics",
@@ -340,9 +341,9 @@
   },
   "gun_building": {
     "title": "Gun and utilities",
-    "help": "Fit upgrades from the stash into your gun's sockets. Each socket is for one use: Barrel changes how the gun fires, Round the round itself, Trail what it leaves along its flight, On hit what happens where it lands, and On blast what happens where something bursts. Some upgrades open sockets of their own, so effects build on each other; they take effect in the order the tree lists them, top to bottom. Towns sell upgrades and farms sell utilities. The Front or side and Back tabs list the utilities you own; pick one to fit it. The drive is paused while this window is open.",
+    "help": "Fit upgrades from the stash into your gun's sockets. Each socket is for one use: Barrel changes how the gun fires, Round the round itself, Trail what it leaves along its flight, On hit what happens where it lands, and On blast what happens where something bursts. Some upgrades open sockets of their own, so effects build on each other; they take effect in the order the tree lists them, top to bottom. Warehouses and towns sell upgrades, and farms sell utilities. The Front or side and Back tabs list the utilities you own; pick one to fit it. The drive is paused while this window is open.",
     "stash": "Stash",
-    "stash_empty": "Nothing here yet. Towns sell upgrades for scrap.",
+    "stash_empty": "Nothing here yet. Warehouses and towns sell upgrades for scrap.",
     "stash_item": "{name} ×{count}",
     "detail_none": "How it works",
     "hint": "Point at an upgrade to read what it does. Pick one in the stash to hold it: the sockets it fits light up, and picking a lit socket fits it there. Pick a fitted upgrade to take it, and everything under it, back to the stash.",
@@ -376,9 +377,10 @@
   },
   "shop": {
     "title": "For sale",
-    "help": "Wrecked enemies pay scrap, and every place has a small stock that does not come back once sold. Everything gets a little dearer with each thing you buy. Farms sell utilities, towns sell gun upgrades and sometimes a gun. The drive is paused while this window is open.",
+    "help": "Wrecked enemies pay scrap, and every place has a small stock that does not come back once sold. Everything gets a little dearer with each thing you buy. Farms sell utilities, warehouses and towns sell gun upgrades and sometimes a gun. The drive is paused while this window is open.",
     "farm": "The farmer has a few things in the barn.",
     "town": "The workshop in town has a few things for your gun.",
+    "warehouse": "Some crates in the warehouse hold things for your gun.",
     "buy": "Buy for {price} scrap",
     "short": "{price} scrap ({missing} short)",
     "sold": "Sold",

@@ -92,6 +92,26 @@ pub(super) fn profile(
         }
     }
     limit_grade(&mut heights);
+    // Which shifts the ends too: each place's ground stays, and the road
+    // comes up or down to it no steeper than the limit.
+    for site in sites.iter().filter(|s| s.kind != SiteKind::HillTown) {
+        let on_pad = |i: usize| site.center.distance(line[i]) < site.radius();
+        let mut reach = site.ground;
+        let mut settle = |i: usize| {
+            if on_pad(i) {
+                heights[i] = site.ground;
+            } else {
+                let rise = MAX_GRADE * SPACING;
+                heights[i] = heights[i].clamp(reach - rise, reach + rise);
+            }
+            reach = heights[i];
+        };
+        if on_pad(0) {
+            (0..line.len()).for_each(&mut settle);
+        } else {
+            (0..line.len()).rev().for_each(&mut settle);
+        }
+    }
     if let Some(meet) = meet {
         // Level across the other road, then no steeper than the limit.
         let mut reach = meet.height;

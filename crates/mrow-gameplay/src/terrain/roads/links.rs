@@ -1,9 +1,13 @@
-//! Roads out of hill towns by the ways out that no road between places uses
-//! (`RoadMap::road`), so no main street just ends. Each goes to a place
-//! nearby, best of all one that only one road reaches, which turns that
-//! place's dead end into a way through; failing that it meets another road
-//! in a junction and closes a loop. A link never crosses a road on its way,
-//! and keeps to the land nearer its own town than any other.
+//! Roads out of places by the ways out that no road between places uses
+//! (`RoadMap::road`), so no main street just ends and roads run through.
+//!
+//! A hill town's go to a place nearby, best of all one that only one road
+//! reaches; failing that they meet another road in a junction and close a
+//! loop. Any other place whose roads all come in on one side gets a link out
+//! of the other, that loops around to a road nearby. A link never crosses a
+//! road on its way. It keeps to the land nearer its own town than any other
+//! town, or nearer its own place than any other place, so links need not know
+//! of each other; only those of places look at those of towns.
 
 use std::{
     collections::HashSet,
@@ -17,10 +21,15 @@ use super::{
     route::{self, Door, Plan},
     sites_within,
 };
-use crate::terrain::{SiteMap, TerrainHeight, TownMap, sites::PAD_BLEND};
+use crate::terrain::{
+    SiteKind, SiteMap, TerrainHeight, TownMap,
+    sites::{Entrance, PAD_BLEND},
+};
 
 /// How far from its town's centre a link may go, along each axis, in metres.
 pub(super) const REACH: f32 = 1300.0;
+/// The same for a place that is no town.
+const PLACE_REACH: f32 = 520.0;
 /// What ending at a place that already has a way through costs, and ending
 /// on another road, in metres of road.
 const SERVED: f32 = 600.0;
@@ -36,13 +45,13 @@ const END_CLEAR: usize = 24;
 const AROUND: usize = 10;
 /// Steepest a road may be at a junction.
 const LEVEL: f32 = 0.05;
-/// Metres without a junction past a town's rim, and around a ramp truck.
+/// Metres without a junction past a hill town's rim, and around a ramp truck.
 const RIM_CLEAR: f32 = 170.0;
 const RAMP_CLEAR: f32 = 70.0;
 /// How near a driveway's inner end a road that uses it starts.
 const USES: f32 = 6.0;
 
-/// A road out of a hill town, which it starts at.
+/// A road out of a hill town or another place, which it starts at.
 pub(super) struct Link {
     pub road: Arc<Road>,
     /// The place it leads to, and the way there, which goes on along another
@@ -64,26 +73,28 @@ enum Target {
 }
 
 impl RoadMap {
-    /// The links out of `town`. Cached; whoever asks first finds them.
-    pub(super) fn links(&self, town: &Placed, height: &TerrainHeight) -> Arc<[Link]> {
+    /// The links out of `home`. Cached; whoever asks first finds them.
+    pub(super) fn links(&self, home: &Placed, height: &TerrainHeight) -> Arc<[Link]> {
         let known = self
             .links
             .read()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(&town.0)
+            .get(&home.0)
             .cloned();
         let answer = known.unwrap_or_else(|| {
             let mut links = self.links.write().unwrap_or_else(PoisonError::into_inner);
-            links.entry(town.0).or_default().clone()
+            links.entry(home.0).or_default().clone()
         });
         answer
-            .get_or_init(|| self.lay_links(town, height).into())
+            .get_or_init(|| self.lay_links(home, height).into())
             .clone()
     }
 
-    fn lay_links(&self, town: &Placed, height: &TerrainHeight) -> Vec<Link> {
-        let center = town.1.center;
-        let (low, high) = (center - REACH, center + REACH);
+    fn lay_links(&self, home: &Placed, height: &TerrainHeight) -> Vec<Link> {
+        let center = home.1.center;
+        let town = home.1.kind == SiteKind::HillTown;
+        let reach = if town { REACH } else { PLACE_REACH };
+        let (low, high) = (center - reach, center + reach);
         let met: Vec<Met> = pairs_near(low, high, height)
             .into_iter()
             .filter_map(|(a, b)| {
@@ -95,39 +106,72 @@ impl RoadMap {
                 })
             })
             .collect();
-        let others: Vec<Vec2> = towns_near(low - REACH, high + REACH, height)
-            .map(|other| other.1.center)
-            .filter(|other| *other != center)
-            .collect();
+        if met.is_empty() {
+            return Vec::new();
+        }
+        let places: Vec<Placed> = sites_within(height, center, reach * 2.0);
+        // Those of hill towns are laid first.
+        let laid: Vec<Arc<Road>> = if town {
+            Vec::new()
+        } else {
+            let around = REACH + INFLUENCE;
+            towns_near(low - around, high + around, height)
+                .flat_map(|town| {
+                    let links = self.links(&town, height);
+                    let roads: Vec<_> = links.iter().map(|link| link.road.clone()).collect();
+                    roads
+                })
+                .collect()
+        };
+        let others: Vec<Vec2> = if town {
+            towns_near(low - REACH, high + REACH, height)
+                .map(|other| other.1.center)
+                .filter(|other| *other != center)
+                .collect()
+        } else {
+            (places.iter().map(|place| place.1.center))
+                .filter(|other| *other != center)
+                .collect()
+        };
         let own_land = |at: Vec2| {
             let away = at.distance_squared(center);
             others.iter().all(|other| other.distance_squared(at) > away)
         };
-        let places: Vec<Placed> = sites_within(height, center, REACH * 1.5);
 
         let mut links: Vec<Link> = Vec::new();
-        for gate in height.entrances(&town.1) {
+        for gate in height.entrances(&home.1) {
             let roads: Vec<Arc<Road>> = (met.iter().map(|met| met.road.clone()))
+                .chain(laid.iter().cloned())
                 .chain(links.iter().map(|link| link.road.clone()))
                 .collect();
-            let used = |inner: Vec2| {
-                roads
-                    .iter()
-                    .flat_map(|road| [road.points.first(), road.points.last()])
-                    .flatten()
-                    .any(|end| end.position.distance(inner) < USES)
+            let used = |door: &Entrance| {
+                let leaves = |points: [Option<&RoadPoint>; 2]| {
+                    let [Some(end), Some(next)] = points else {
+                        return false;
+                    };
+                    end.position.distance(door.inner) < USES
+                        && (next.position - end.position).dot(door.out) > 0.0
+                };
+                roads.iter().map(|road| &road.points).any(|points| {
+                    leaves([points.first(), points.get(1)])
+                        || leaves([points.last(), points.iter().nth_back(1)])
+                })
             };
-            if used(gate.inner) {
+            if used(&gate) {
                 continue;
+            }
+            // Nothing runs through a place without roads.
+            if !town && !height.entrances(&home.1).iter().any(&used) {
+                break;
             }
             let mut doors = Vec::new();
             let mut targets = Vec::new();
             for place in &places {
-                if place.0 == town.0 || !own_land(place.1.center) {
+                if !town || place.0 == home.0 || !own_land(place.1.center) {
                     continue;
                 }
                 let (taken, free): (Vec<_>, Vec<_>) =
-                    (height.entrances(&place.1).into_iter()).partition(|door| used(door.inner));
+                    (height.entrances(&place.1).into_iter()).partition(&used);
                 for entrance in free {
                     let cost = if taken.len() < 2 { 0.0 } else { SERVED };
                     doors.push(Door::of(&place.1, &entrance, cost));
@@ -140,7 +184,8 @@ impl RoadMap {
                     let clear = places.iter().all(|(_, place)| {
                         place.center.distance(at) > place.radius() + PAD_BLEND + APPROACH
                     });
-                    if !clear || at.distance(center) < town.1.radius() + RIM_CLEAR {
+                    let rim = if town { RIM_CLEAR } else { 0.0 };
+                    if !clear || at.distance(center) < home.1.radius() + rim || !own_land(at) {
                         continue;
                     }
                     doors.push(Door {
@@ -161,7 +206,7 @@ impl RoadMap {
             let plan = Plan {
                 low,
                 high,
-                starts: &[Door::of(&town.1, &gate, 0.0)],
+                starts: &[Door::of(&home.1, &gate, 0.0)],
                 goals: &doors,
                 blocked: &|at| built.contains(&cell_of(at)) || !own_land(at),
             };
@@ -170,15 +215,15 @@ impl RoadMap {
             };
             let (mut road, to, onward) = match &targets[goal] {
                 Target::Place(to) => {
-                    let road = profile::profile(height, &route, &[&town.1, &to.1], None);
+                    let road = profile::profile(height, &route, &[&home.1, &to.1], None);
                     (road, *to, Vec::new())
                 }
                 Target::Road(index, i) => {
                     let Met { ends, road: host } = &met[*index];
                     let meet = host.points[*i];
-                    let road = profile::profile(height, &route, &[&town.1], Some(meet));
-                    // On to the end of that road that is not this town.
-                    if ends[1].0 == town.0 {
+                    let road = profile::profile(height, &route, &[&home.1], Some(meet));
+                    // On to the end of that road that is not here.
+                    if ends[1].0 == home.0 {
                         let back = host.points[..*i].iter().rev().copied().collect();
                         (road, ends[0], back)
                     } else {
@@ -188,7 +233,7 @@ impl RoadMap {
             };
             road.rails = railings::wanted(
                 &road.points,
-                &[&town.1, &to.1],
+                &[&home.1, &to.1],
                 height,
                 RAILED,
                 railings::BEND,
@@ -204,16 +249,28 @@ impl RoadMap {
 }
 
 /// The links that may come within reach of the square from `low` to `high`,
-/// by the town they start at.
+/// by the hill town or place they start at.
 pub(super) fn links_near(
     roads: &RoadMap,
     low: Vec2,
     high: Vec2,
     height: &TerrainHeight,
 ) -> Vec<(Placed, Arc<[Link]>)> {
+    let around = PLACE_REACH + INFLUENCE;
+    let (near_low, near_high) = (low - around, high + around);
+    let places = sites_within(
+        height,
+        (low + high) / 2.0,
+        near_low.distance(near_high) / 2.0,
+    );
+    let places = places.into_iter().filter(|(_, site)| {
+        let at = site.center;
+        site.kind != SiteKind::HillTown && at.cmpge(near_low).all() && at.cmple(near_high).all()
+    });
     let reach = REACH + INFLUENCE;
     towns_near(low - reach, high + reach, height)
-        .map(|town| (town, roads.links(&town, height)))
+        .chain(places)
+        .map(|home| (home, roads.links(&home, height)))
         .collect()
 }
 

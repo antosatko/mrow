@@ -97,7 +97,7 @@ twice. At most `MAX_FIRES` burn at once; ground fires go out first.
 
 ## Pickups and the stash (`gameplay/pickups.rs`)
 
-Most upgrades are bought in towns ([utilities.md](utilities.md)). Rare
+Most upgrades are bought in warehouses and towns ([utilities.md](utilities.md)). Rare
 upgrade crates (about one chunk in forty) float over the ground, placed and
 filled from the seed (rarer upgrades have a lower `rarity_weight`). Driving into
 a crate adds its upgrade to the `Armory` stash and sends a

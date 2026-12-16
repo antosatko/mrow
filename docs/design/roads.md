@@ -13,13 +13,20 @@ roads cross rarely and straight across. The search tracks the heading:
 a road turns at most 45 degrees per step with two straight steps between
 turns, so hairpins sweep about 40 m wide, and each turn costs 90 m of road
 in the open but 12 m in forest, so switchbacks stay on wooded hillsides,
-where the view does not invite speed. A road starts and ends on one of a
-place's driveways (`TerrainHeight::entrances`: town street ends, the lanes into a
-forecourt or farmyard), running straight along it until 40 m past the
-place's edge, and keeps off the rest of the place. A small place's roads are
-shared out over its driveways (`assigned`), so it is a way through and not
-the end of them all; using another costs as much as a 500 m detour. A hill
-town's roads take the cheapest. Keep the entrances in step with `places/layout.rs`.
+where the view does not invite speed.
+
+A road runs straight through a place along its local X axis, and the
+buildings stand beside it. Roads come in from either side
+(`TerrainHeight::entrances`) and meet in the middle; a hill town's
+come in along its main streets, and a station is the top of its climb. A
+road is straight until 40 m past the place's edge and keeps off the rest of
+the place. `scout.rs` first looks roughly for the way between two places, and
+`network::facing` turns each place to the ways its roads will set out. Its
+roads are shared out over the two sides (`assigned`); using the other costs
+as much as a 500 m detour. The turn comes from `TerrainHeight::standing`
+sites, before any is turned, so nothing that decides it may ask for
+`site_in_region`.
+
 `profile.rs` simplifies and rounds
 the route, resamples it every 4 m, averages the ground along it, eases it
 onto each pad, limits the grade to 9%, and lifts it over rivers; a bridge
@@ -52,17 +59,19 @@ builds each bridge (deck, rails, stone abutments into each bank, piers)
 when the chunk under its middle loads. The console's `tp road` goes
 to the nearest road, and map exports draw roads and list them.
 
-## Links out of hill towns (`terrain/roads/links.rs`)
+## Links (`terrain/roads/links.rs`)
 
 Every way out of a hill town that no road above uses gets a link, searched
 with the same A* (`route::search`) up to 1.3 km from the town's centre. It
-ends on a free driveway of a place nearby, best of all one that only one
-road reaches, or in a level junction on another road, which closes a loop.
-It never crosses another road and stays on land nearer its own town than any
-other; a way out with no such route stays a plain street. Links depend on the
-roads between places, and climbs may meet links, never the other way round.
-`RoadMap::links` caches them per town; they are not in `RoadMap::road`, so
-code that walks the network (`way.rs`) asks for both.
+ends at a free side of a place nearby, best of all one that only one road
+reaches, or in a level junction on another road, which closes a loop. A place
+whose roads all come in on one side gets a link out of the other, which loops
+around to a road within about 500 m, so nearly every place is a way through;
+on a headland there may be no room. A link never crosses a road and stays on
+land nearer its own town (or place) than any other. Links depend on the roads
+between places, those of places on those of towns, and climbs may meet any of
+them, never the other way round. `RoadMap::links` caches them; they are not
+in `RoadMap::road`, so code that walks the network (`way.rs`) asks for both.
 
 ## Mountain tracks (`terrain/roads/climb.rs`)
 

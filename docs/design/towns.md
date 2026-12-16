@@ -1,7 +1,7 @@
 # Hill towns (`gameplay/terrain/towns/`)
 
-Whole towns of crooked streets over a hill, 500 to 800 houses each, beside
-the small villages (`SiteKind::Town`) of the site map. `tools/city-demo/` is
+Whole towns of crooked streets over a hill, 500 to 800 houses each, apart
+from the single places of the site map. `tools/city-demo/` is
 the interactive sketch the layout comes from (its **Hill town** preset).
 
 ## Where
@@ -43,6 +43,6 @@ the country outside the rim.
   one collider (marked `Structure`), built in the chunk's task.
 - `on_site` is true on streets, squares, and houses, so the biome's own trees
   grow in gardens beside the planted ones.
-- To shops and the guide a hill town is a town (`SiteKind::trades_as`) whose
-  shop is the market place. The guide follows its streets (`Town::way`).
+- To the guide a hill town trades as a warehouse (`SiteKind::trades_as`): both
+  sell guns and upgrades. Its shop is the market place. The guide follows its streets (`Town::way`).
 - The console's `tp hilltown` goes to the nearest one.

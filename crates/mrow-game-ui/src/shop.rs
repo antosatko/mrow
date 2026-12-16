@@ -165,7 +165,8 @@ pub(crate) fn sync_shop_view_model(
     view_model.set_if_neq(ShopViewModel {
         place: strings.text(match place.kind {
             SiteKind::Farm => "shop.farm",
-            _ => "shop.town",
+            SiteKind::HillTown => "shop.town",
+            _ => "shop.warehouse",
         }),
         scrap: strings.plain("hud.scrap", &[("scrap", number(scrap.0))]),
         rows,

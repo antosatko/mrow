@@ -1,5 +1,5 @@
-//! Places of interest as stops: farms sell utilities, towns sell gun
-//! upgrades and sometimes a gun, gas stations repair the car for free, and
+//! Places of interest as stops: farms sell utilities, warehouses and
+//! hill towns sell gun upgrades and sometimes a gun, gas stations repair the car for free, and
 //! forecast stations tell the weather (`weather.rs`).
 //! Each place's stock comes from the world's seed; `SoldWares` remembers
 //! what is gone and is saved with the game. Wares cost `Scrap`, which
@@ -24,10 +24,10 @@ use crate::{
 
 /// How far outside a place's pad the car still counts as there, in metres.
 const MARGIN: f32 = 6.0;
-/// Utilities a farm stocks, and upgrades a town does.
+/// Utilities a farm stocks, and upgrades a warehouse or town does.
 const FARM_STOCK: usize = 3;
 const TOWN_UPGRADES: u32 = 4;
-/// Chance that a town also has a gun.
+/// Chance that one of those also has a gun.
 const GUN_CHANCE: f32 = 0.5;
 /// Share of its first price everything gets dearer by with each purchase.
 const INFLATION: f32 = 0.05;
@@ -170,7 +170,7 @@ fn stock(seed: u32, region: IVec2, kind: SiteKind) -> Vec<Ware> {
                 .take(FARM_STOCK)
                 .collect()
         }
-        SiteKind::Town | SiteKind::HillTown => {
+        SiteKind::Warehouse | SiteKind::HillTown => {
             let mut wares: Vec<Ware> = (0..TOWN_UPGRADES)
                 .map(|salt| Ware::Upgrade(Upgrade::drawn(hash(seed, region, salt))))
                 .collect();
@@ -227,7 +227,7 @@ fn find_place(
         return;
     };
     let region = SiteMap::region_of(site.center);
-    let kind = site.kind.trades_as();
+    let kind = site.kind;
     if nearby
         .0
         .as_ref()

@@ -42,7 +42,7 @@ Wrecked enemies pay `Scrap`. `find_place` keeps the place the car is in
 in `NearbyPlace`, with its stock drawn from the seed and the place's region:
 
 - **Farm**: three utilities, at least one for either slot.
-- **Town**, or the market place of a hill town: four upgrades, and half the
+- **Warehouse**, or the market place of a hill town: four upgrades, and half the
   time a gun. A bought gun replaces
   the car's (`Loadout::swap_gun`): upgrades that fit move over, the rest go
   to the stash.
@@ -58,8 +58,8 @@ The console's `util <name>`, `util all` and `scrap <n>` hand these out.
 
 ## Finding the way (`gameplay/navigation.rs`)
 
-`Navigate` (N) cycles the guide through town, farm, gas station,
-forecast station and off.
+`Navigate` (N) cycles the guide through gun shop (warehouse or hill
+town), farm, gas station, forecast station and off.
 `RoadMap::way` (`terrain/roads/way.rs`) searches from place to place for the
 shortest way along the roads to the nearest one, on a background thread since
 it may have to route roads. Places with nothing left to sell and the one the

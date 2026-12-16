@@ -159,8 +159,8 @@ fn choose_target(
         return;
     }
     let target = match navigation.target {
-        None => Some(SiteKind::Town),
-        Some(SiteKind::Town | SiteKind::HillTown) => Some(SiteKind::Farm),
+        None => Some(SiteKind::Warehouse),
+        Some(SiteKind::Warehouse | SiteKind::HillTown) => Some(SiteKind::Farm),
         Some(SiteKind::Farm) => Some(SiteKind::GasStation),
         Some(SiteKind::GasStation) => Some(SiteKind::Station),
         Some(SiteKind::Station) => None,

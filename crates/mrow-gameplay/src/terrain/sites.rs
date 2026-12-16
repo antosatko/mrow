@@ -1,6 +1,6 @@
-//! Places of interest: where towns, gas stations, and farms stand. Each
+//! Places of interest: where warehouses, gas stations, and farms stand. Each
 //! square region of the world may hold one, picked from the seed; the
-//! height field flattens a pad under it, and its ground cover (a street, a
+//! height field flattens a pad under it, and its ground cover (a yard, a
 //! forecourt, ploughed fields) comes from here. Pure functions of the seed,
 //! with each region's checked site cached.
 
@@ -29,8 +29,8 @@ const MAX_CUT: f32 = 16.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SiteKind {
-    /// Houses along a street, with a church tower.
-    Town,
+    /// A hall with loading docks behind a yard, and stacks of containers.
+    Warehouse,
     /// A whole town over a hill (`towns/` picks where, not this map). Its
     /// radius is that of its land; the ground in it is not flat.
     HillTown,
@@ -47,7 +47,7 @@ impl SiteKind {
     /// Radius of the flat pad.
     pub const fn radius(self) -> f32 {
         match self {
-            Self::Town => 58.0,
+            Self::Warehouse => 58.0,
             Self::HillTown => 460.0,
             Self::GasStation => 24.0,
             Self::Farm => 46.0,
@@ -58,7 +58,7 @@ impl SiteKind {
     /// The kind of place this is to shops and the guide.
     pub const fn trades_as(self) -> Self {
         match self {
-            Self::HillTown => Self::Town,
+            Self::HillTown => Self::Warehouse,
             kind => kind,
         }
     }
@@ -82,8 +82,8 @@ pub struct Site {
     pub shop: Vec2,
 }
 
-/// Where a road may join a place: a straight, level driveway clear of the
-/// place's buildings.
+/// Where a road may join a place: straight and level, clear of the place's
+/// buildings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Entrance {
     /// Where the road ends, inside the place.
@@ -101,39 +101,31 @@ impl Site {
         }
     }
 
-    /// The driveways roads may join (`TerrainHeight::entrances` knows a hill
-    /// town's), matching the buildings in
-    /// `places/layout.rs`: both ends of a town's street, the lane between a
-    /// station's pumps and shop and the open side of its forecourt, and the
-    /// gaps into a farm's yard.
+    /// Where roads may join (`TerrainHeight::entrances` knows a hill
+    /// town's). A road runs straight through a place along its local X axis,
+    /// with the buildings (`places/layout.rs`) beside it: one comes in from
+    /// either side, and they meet in the middle. A station is at the top of
+    /// its road.
     pub fn entrances(&self) -> Vec<Entrance> {
         let (sin, cos) = self.yaw.sin_cos();
-        let turn = |v: Vec2| Vec2::new(v.x * cos + v.y * sin, v.y * cos - v.x * sin);
-        let local: &[(Vec2, Vec2)] = match self.kind {
-            SiteKind::Town => &[
-                (Vec2::new(14.0, 0.0), Vec2::X),
-                (Vec2::new(-14.0, 0.0), Vec2::NEG_X),
-            ],
-            SiteKind::GasStation => &[
-                (Vec2::new(-5.0, 14.0), Vec2::Y),
-                (Vec2::new(-5.0, -14.0), Vec2::NEG_Y),
-                (Vec2::new(16.0, 0.0), Vec2::X),
-            ],
-            SiteKind::Farm => &[
-                (Vec2::new(-2.0, 12.0), Vec2::Y),
-                (Vec2::new(-2.0, -12.0), Vec2::NEG_Y),
-                (Vec2::new(-14.0, 3.0), Vec2::NEG_X),
-            ],
-            SiteKind::Station => &[(Vec2::new(0.0, 4.0), Vec2::Y)],
-            SiteKind::HillTown => &[],
+        let along = Vec2::new(cos, -sin);
+        let through = |out: Vec2| Entrance {
+            inner: self.center,
+            out,
         };
-        local
-            .iter()
-            .map(|&(inner, out)| Entrance {
-                inner: self.center + turn(inner),
-                out: turn(out),
-            })
-            .collect()
+        match self.kind {
+            SiteKind::Warehouse | SiteKind::GasStation | SiteKind::Farm => {
+                vec![through(along), through(-along)]
+            }
+            SiteKind::Station => {
+                let out = Vec2::new(sin, cos);
+                vec![Entrance {
+                    inner: self.center + out * 4.0,
+                    out,
+                }]
+            }
+            SiteKind::HillTown => Vec::new(),
+        }
     }
 
     pub fn radius(&self) -> f32 {
@@ -150,26 +142,36 @@ impl Site {
         )
     }
 
-    /// How much bare ground (dirt) the site lays at a world point, `0..=1`.
+    /// How much bare ground (dirt) the site lays at a world point, `0..=1`:
+    /// a farm's yard on one side of the road and its ploughed field on the
+    /// other.
     pub fn cover(&self, world: Vec2) -> f32 {
+        if self.kind != SiteKind::Farm {
+            return 0.0;
+        }
         let local = self.local(world);
         let r = self.radius();
-        match self.kind {
-            SiteKind::GasStation => smoothstep(r - 2.0, r - 6.0, local.length()),
-            SiteKind::Town => {
-                let street = smoothstep(5.0, 3.5, local.y.abs());
-                let square = smoothstep(12.0, 9.0, local.length());
-                street.max(square) * smoothstep(r - 2.0, r - 10.0, local.x.abs())
-            }
-            SiteKind::Farm => {
-                let field =
-                    smoothstep(r - 4.0, r - 9.0, local.length()) * smoothstep(5.0, 8.0, local.x);
-                let furrows = (local.y * 1.6).sin() * 0.5 + 0.5;
-                let yard = smoothstep(14.0, 10.0, local.distance(Vec2::new(-16.0, 0.0))) * 0.8;
-                (field * (0.5 + 0.5 * furrows)).max(yard)
-            }
-            SiteKind::Station | SiteKind::HillTown => 0.0,
-        }
+        let field = smoothstep(r - 4.0, r - 9.0, local.length()) * smoothstep(8.0, 11.0, local.y);
+        let furrows = (local.x * 1.6).sin() * 0.5 + 0.5;
+        let yard = smoothstep(16.0, 11.0, local.distance(Vec2::new(0.0, -14.0))) * 0.8;
+        (field * (0.5 + 0.5 * furrows)).max(yard)
+    }
+
+    /// How much of the ground at a world point is the paved yard between the
+    /// road and the buildings, `0..=1`.
+    pub fn paving(&self, world: Vec2) -> f32 {
+        // Half its width, and its far side from the road.
+        let (half, depth) = match self.kind {
+            SiteKind::GasStation => (16.0, 23.0),
+            SiteKind::Warehouse => (44.0, 36.0),
+            _ => return 0.0,
+        };
+        let local = self.local(world);
+        let inside = (half - local.x.abs())
+            .min(local.y + depth)
+            .min(-local.y)
+            .min(self.radius() - local.length());
+        smoothstep(-0.5, 0.5, inside)
     }
 }
 
@@ -178,6 +180,8 @@ impl Site {
 pub struct SiteMap {
     seed: u32,
     checked: RwLock<HashMap<IVec2, Option<Site>>>,
+    /// Which way each site that stands is turned, by its region.
+    pub(super) turned: RwLock<HashMap<IVec2, f32>>,
 }
 
 impl SiteMap {
@@ -185,6 +189,7 @@ impl SiteMap {
         Self {
             seed,
             checked: RwLock::default(),
+            turned: RwLock::default(),
         }
     }
 
@@ -206,7 +211,7 @@ impl SiteMap {
         } else if pick < 0.75 {
             SiteKind::Farm
         } else {
-            SiteKind::Town
+            SiteKind::Warehouse
         };
         let margin = kind.radius() + PAD_BLEND + 4.0;
         let span = REGION - 2.0 * margin;

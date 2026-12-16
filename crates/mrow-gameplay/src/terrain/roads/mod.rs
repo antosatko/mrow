@@ -23,14 +23,15 @@ mod ramps;
 mod roadside;
 mod route;
 mod sample;
+mod scout;
 mod track;
 mod trunk;
 mod way; // TEMP
 
 pub(super) use canal::Canal;
 pub(super) use channel::Channel;
-pub(super) use network::Placed;
 use network::*;
+pub(super) use network::{Placed, facing};
 pub use railings::Rail;
 pub(super) use ramps::mix;
 pub use ramps::{Ramp, TRUCK_WIDTH};
@@ -181,7 +182,9 @@ pub struct RoadMap {
     roadsides: RwLock<HashMap<IVec2, Arc<Roadside>>>,
     channels: RwLock<HashMap<IVec2, Arc<[Channel]>>>,
     climbs: RwLock<HashMap<IVec2, Arc<OnceLock<Option<Arc<Road>>>>>>,
-    /// The links out of each hill town, by its region.
+    /// Which way the ways between two places set out (`scout.rs`).
+    scouted: RwLock<HashMap<(IVec2, IVec2), Option<[Vec2; 2]>>>,
+    /// The links out of each hill town and place, by its region.
     links: RwLock<HashMap<IVec2, Arc<OnceLock<Arc<[links::Link]>>>>>,
 }
 
@@ -277,8 +280,7 @@ impl RoadMap {
         roads
     }
 
-    /// The links out of hill towns that may reach the square from `low` to
-    /// `high`.
+    /// The links that may reach the square from `low` to `high`.
     fn link_roads(&self, low: Vec2, high: Vec2, height: &TerrainHeight) -> Vec<Arc<Road>> {
         links::links_near(self, low, high, height)
             .iter()

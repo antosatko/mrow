@@ -1,4 +1,4 @@
-//! Places of interest built in the world: towns, gas stations, farms,
+//! Places of interest built in the world: warehouses, gas stations, farms,
 //! and forecast stations.
 //! Where they stand comes from the terrain's site map
 //! (`terrain/sites.rs`); this builds each one from primitive pieces
@@ -6,8 +6,6 @@
 //! of that chunk, so it streams out with it.
 
 mod layout;
-
-use std::f32::consts::{FRAC_PI_4, SQRT_2};
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -40,7 +38,6 @@ struct PlaceAssets {
     block: Handle<Mesh>,
     roof: Handle<Mesh>,
     column: Handle<Mesh>,
-    spire: Handle<Mesh>,
     dome: Handle<Mesh>,
     paints: Vec<Handle<StandardMaterial>>,
 }
@@ -51,7 +48,6 @@ impl PlaceAssets {
             Shape::Block => self.block.clone(),
             Shape::Roof => self.roof.clone(),
             Shape::Column => self.column.clone(),
-            Shape::Spire => self.spire.clone(),
             Shape::Dome => self.dome.clone(),
         }
     }
@@ -67,17 +63,6 @@ fn setup_place_assets(
         Vec2::new(0.5, -0.5),
         Vec2::new(0.0, 0.5),
     );
-    // A four-segment cone has its corners at the radius; turn and widen it
-    // so its base is a unit square aligned with the axes.
-    let spire = Cone {
-        radius: 0.5,
-        height: 1.0,
-    }
-    .mesh()
-    .resolution(4)
-    .build()
-    .rotated_by(Quat::from_rotation_y(FRAC_PI_4))
-    .scaled_by(Vec3::new(SQRT_2, 1.0, SQRT_2));
     let paints = Paint::ALL
         .iter()
         .map(|paint| {
@@ -94,7 +79,6 @@ fn setup_place_assets(
         block: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
         roof: meshes.add(Extrusion::new(gable, 1.0)),
         column: meshes.add(Cylinder::new(0.5, 1.0)),
-        spire: meshes.add(spire),
         dome: meshes.add(Sphere::new(0.5)),
         paints,
     });

@@ -26,6 +26,12 @@ const JUMP: f32 = 16.0;
 /// `road` (from the shared site outward) following `trunk` (from the same
 /// site) as far as it runs alongside it.
 pub(super) fn follow(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {
+    // Out of the other side of the place.
+    if let ([a, b, ..], [c, d, ..]) = (road, trunk)
+        && (b.position - a.position).dot(d.position - c.position) < 0.0
+    {
+        return road.to_vec();
+    }
     let joined = follow_unchecked(road, trunk);
     if continuous(&joined) {
         joined

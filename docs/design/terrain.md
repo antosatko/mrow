@@ -125,20 +125,22 @@ and the places. Sampling is split over the machine's cores.
 
 ## Places of interest (`gameplay/terrain/sites.rs`, `gameplay/places.rs`)
 
-Each 600 m region usually (95%) holds a candidate site (town, gas station,
-or farm), picked from the seed at a point kept far enough inside the region
+Each 600 m region usually (95%) holds a candidate site (warehouse, gas
+station, or farm), picked from the seed at a point kept far enough inside the region
 that only its own region affects a point. A candidate stands only if its
 pad is above the beach, below the snow, within 16 m of the ground around
 it, and its pad and blend are clear of rivers and lakes; about 40% stand; the result
 is cached per region in `SiteMap`. The height field flattens the pad to the
-ground at its centre and blends back over `PAD_BLEND`, and `Site::cover`
-lays dirt for the town street, the forecourt, and ploughed farm rows. Props,
+ground at its centre and blends back over `PAD_BLEND`; `Site::cover` lays
+dirt for farmyards and ploughed rows and `Site::paving` the forecourt and the
+warehouse yard. A site is turned so its road runs through it, with the
+buildings on one side ([roads.md](roads.md)). Props,
 pickups, and enemy spawns keep off pads (`TerrainHeight::on_site`). Far
 bigger hill towns are placed apart from these: see [towns.md](towns.md).
 
 `places.rs` builds a site when the chunk under its centre loads, as a child
 of that chunk: `places/layout.rs` lists primitive pieces (boxes, gable
-prisms, columns, spires, domes) laid out from the site's seed, shared unit
+prisms, columns, domes) laid out from the site's seed, shared unit
 meshes are scaled per piece, and solid pieces (walls, pillars, silo, bales)
 get static colliders; roofs, fences, and trim do not.
 

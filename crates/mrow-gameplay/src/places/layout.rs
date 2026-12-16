@@ -1,8 +1,9 @@
 //! What each kind of place is built from: a list of primitive pieces in the
 //! site's local frame, laid out from the site's seed so a place that
-//! streams back in looks the same.
+//! streams back in looks the same. The road runs through along the local X
+//! axis; everything keeps off it, and fronts face it (+Z).
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 
@@ -17,8 +18,6 @@ pub enum Shape {
     Roof,
     /// An upright cylinder.
     Column,
-    /// A four-sided pyramid.
-    Spire,
     /// A sphere, half sunk into what it sits on.
     Dome,
 }
@@ -41,10 +40,11 @@ pub enum Paint {
     Sign,
     /// The red lamp on a mast.
     Beacon,
+    Blue,
 }
 
 impl Paint {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::White,
         Self::Cream,
         Self::Ochre,
@@ -59,6 +59,7 @@ impl Paint {
         Self::Hay,
         Self::Sign,
         Self::Beacon,
+        Self::Blue,
     ];
 
     /// sRGB base colour and perceptual roughness.
@@ -78,6 +79,7 @@ impl Paint {
             Self::Hay => ([0.80, 0.68, 0.36], 1.0),
             Self::Sign => ([0.95, 0.72, 0.12], 0.5),
             Self::Beacon => ([1.0, 0.12, 0.08], 0.5),
+            Self::Blue => ([0.14, 0.31, 0.47], 0.7),
         }
     }
 
@@ -176,7 +178,7 @@ pub fn layout(site: &Site) -> Vec<Piece> {
     };
     let mut rng = SplitMix::from_key(site.seed);
     match site.kind {
-        SiteKind::Town => town(&mut builder, &mut rng, site.radius()),
+        SiteKind::Warehouse => warehouse(&mut builder, &mut rng),
         SiteKind::GasStation => gas_station(&mut builder),
         SiteKind::Farm => farm(&mut builder, &mut rng),
         SiteKind::Station => station(&mut builder),
@@ -186,68 +188,169 @@ pub fn layout(site: &Site) -> Vec<Piece> {
     builder.pieces
 }
 
-/// Houses on both sides of a street along X, a square in the middle with a
-/// well, and a church tower behind it.
-fn town(b: &mut Builder, rng: &mut SplitMix, radius: f32) {
-    const WALLS: [Paint; 4] = [Paint::White, Paint::Cream, Paint::Ochre, Paint::Brick];
-    const ROOFS: [Paint; 2] = [Paint::RoofDark, Paint::RoofRed];
-    let pick = |rng: &mut SplitMix, n: usize| ((rng.unit() * n as f32) as usize).min(n - 1);
-    let end = radius - 8.0;
-    for side in [-1.0f32, 1.0] {
-        let mut x = -end;
-        while x < end {
-            let size = Vec3::new(
-                6.0 + rng.unit() * 3.5,
-                3.5 + rng.unit() * 2.5,
-                6.0 + rng.unit() * 2.5,
-            );
-            let next = x + size.x + 2.5 + rng.unit() * 4.0;
-            let center = x + size.x / 2.0;
-            if center.abs() > 15.0 && center + size.x / 2.0 < end {
-                let z = side * (6.0 + size.z / 2.0 + rng.unit() * 2.0);
-                // Fronts face the street.
-                let yaw = if side > 0.0 { PI } else { 0.0 };
-                let wall = WALLS[pick(rng, WALLS.len())];
-                let roof = ROOFS[pick(rng, ROOFS.len())];
-                b.at(Vec2::new(center, z), yaw).house(size, wall, roof);
-            }
-            x = next;
-        }
-    }
-    // The church: a nave behind the square and a tower at its front.
-    b.at(Vec2::new(0.0, -24.0), 0.0).house(
-        Vec3::new(9.0, 7.0, 14.0),
-        Paint::White,
-        Paint::RoofDark,
-    );
-    b.at(Vec2::ZERO, 0.0);
+/// A long hall with loading docks and an office at its side, behind a paved
+/// yard with stacks of containers at both ends.
+fn warehouse(b: &mut Builder, rng: &mut SplitMix) {
+    const WALLS: [Paint; 3] = [Paint::Steel, Paint::White, Paint::Cream];
+    const TRIMS: [Paint; 3] = [Paint::Blue, Paint::BarnRed, Paint::Sign];
+    const CRATES: [Paint; 5] = [
+        Paint::Blue,
+        Paint::BarnRed,
+        Paint::Ochre,
+        Paint::Steel,
+        Paint::Brick,
+    ];
+    let mut pick = |paints: &[Paint]| paints[rng.next() as usize % paints.len()];
+    let (wall, trim) = (pick(&WALLS), pick(&TRIMS));
+
+    // The hall, its docks toward the road.
+    let hall = Vec3::new(42.0, 8.0, 20.0);
+    let (middle, front) = (Vec2::new(-5.0, -36.0), -26.0);
+    b.at(middle, 0.0);
+    b.add(Shape::Block, Vec3::Y * hall.y / 2.0, hall, wall, true);
     b.add(
         Shape::Block,
-        Vec3::new(0.0, 8.0, -15.0),
-        Vec3::new(4.5, 16.0, 4.5),
-        Paint::White,
-        true,
+        Vec3::Y * (hall.y - 0.7),
+        Vec3::new(hall.x + 0.1, 1.2, hall.z + 0.1),
+        trim,
+        false,
     );
-    b.add(
-        Shape::Spire,
-        Vec3::new(0.0, 19.0, -15.0),
-        Vec3::new(5.0, 6.0, 5.0),
+    b.at(middle, FRAC_PI_2).add(
+        Shape::Roof,
+        Vec3::Y * (hall.y + 1.1),
+        Vec3::new(hall.z + 0.8, 2.2, hall.x + 0.8),
         Paint::RoofDark,
         false,
     );
+    for dock in 0..5u8 {
+        let x = middle.x + (f32::from(dock) - 2.0) * 7.6;
+        b.at(Vec2::new(x, front), 0.0);
+        b.add(
+            Shape::Block,
+            Vec3::new(0.0, 2.3, 0.03),
+            Vec3::new(4.4, 4.6, 0.1),
+            trim,
+            false,
+        );
+        b.add(
+            Shape::Block,
+            Vec3::new(0.0, 2.1, 0.07),
+            Vec3::new(3.6, 4.2, 0.12),
+            Paint::Concrete,
+            false,
+        );
+        for side in [-2.5, 2.5] {
+            b.add(
+                Shape::Column,
+                Vec3::new(side, 0.5, 0.9),
+                Vec3::new(0.25, 1.0, 0.25),
+                Paint::Sign,
+                false,
+            );
+        }
+    }
+    b.at(Vec2::new(middle.x, front + 1.4), 0.0).add(
+        Shape::Block,
+        Vec3::Y * 5.1,
+        Vec3::new(37.0, 0.25, 2.8),
+        Paint::RoofDark,
+        false,
+    );
+
+    // The office.
+    b.at(Vec2::new(21.5, -32.0), 0.0);
     b.add(
-        Shape::Column,
-        Vec3::Y * 0.45,
-        Vec3::new(2.4, 0.9, 2.4),
-        Paint::Concrete,
+        Shape::Block,
+        Vec3::Y * 2.8,
+        Vec3::new(11.0, 5.6, 12.0),
+        Paint::White,
         true,
+    );
+    b.add(
+        Shape::Block,
+        Vec3::Y * 5.75,
+        Vec3::new(11.5, 0.3, 12.5),
+        Paint::RoofDark,
+        false,
+    );
+    for y in [1.6, 4.1] {
+        b.add(
+            Shape::Block,
+            Vec3::new(if y < 2.0 { 1.3 } else { 0.0 }, y, 6.0),
+            Vec3::new(if y < 2.0 { 7.0 } else { 9.6 }, 1.2, 0.12),
+            Paint::Glass,
+            false,
+        );
+    }
+    b.add(
+        Shape::Block,
+        Vec3::new(-4.0, 1.1, 6.0),
+        Vec3::new(1.1, 2.2, 0.12),
+        trim,
+        false,
+    );
+
+    // Containers, in rows along the yard's ends, some two high.
+    for (x, rows) in [(-37.0f32, 4u8), (35.0, 3)] {
+        for row in 0..rows {
+            let z = -13.0 - 3.4 * f32::from(row);
+            let high = 1 + rng.next() as u8 % 2;
+            for level in 0..high {
+                let paint = CRATES[rng.next() as usize % CRATES.len()];
+                let askew = (rng.unit() - 0.5) * 0.06;
+                b.at(Vec2::new(x, z), askew).add(
+                    Shape::Block,
+                    Vec3::Y * (1.3 + 2.62 * f32::from(level)),
+                    Vec3::new(6.1, 2.6, 2.44),
+                    paint,
+                    true,
+                );
+            }
+        }
+    }
+
+    // Lamps along the road, and the sign.
+    for x in [-24.0, 24.0] {
+        b.at(Vec2::new(x, -8.0), 0.0);
+        b.add(
+            Shape::Column,
+            Vec3::Y * 4.0,
+            Vec3::new(0.25, 8.0, 0.25),
+            Paint::Steel,
+            true,
+        );
+        b.add(
+            Shape::Block,
+            Vec3::new(0.0, 8.0, -0.8),
+            Vec3::new(0.5, 0.2, 2.0),
+            Paint::White,
+            false,
+        );
+    }
+    b.at(Vec2::new(44.0, -8.5), 0.0);
+    for x in [-1.8, 1.8] {
+        b.add(
+            Shape::Column,
+            Vec3::new(x, 1.5, 0.0),
+            Vec3::new(0.2, 3.0, 0.2),
+            Paint::Steel,
+            true,
+        );
+    }
+    b.add(
+        Shape::Block,
+        Vec3::Y * 3.2,
+        Vec3::new(5.0, 1.6, 0.25),
+        trim,
+        false,
     );
 }
 
-/// Pumps under a canopy, a shop with a glass front, and a sign on a pole.
+/// Pumps under a canopy beside the road, a shop with a glass front behind
+/// them, and a sign on a pole at the roadside.
 fn gas_station(b: &mut Builder) {
-    b.at(Vec2::ZERO, 0.0);
-    for (x, z) in [(-1.5, -3.0), (-1.5, 3.0), (7.5, -3.0), (7.5, 3.0)] {
+    b.at(Vec2::new(0.0, -11.0), 0.0);
+    for (x, z) in [(-4.5, -3.0), (-4.5, 3.0), (4.5, -3.0), (4.5, 3.0)] {
         b.add(
             Shape::Column,
             Vec3::new(x, 2.4, z),
@@ -258,131 +361,136 @@ fn gas_station(b: &mut Builder) {
     }
     b.add(
         Shape::Block,
-        Vec3::new(3.0, 5.0, 0.0),
-        Vec3::new(12.0, 0.4, 9.0),
+        Vec3::Y * 5.0,
+        Vec3::new(12.0, 0.4, 8.4),
         Paint::White,
         false,
     );
     b.add(
         Shape::Block,
-        Vec3::new(3.0, 4.7, 0.0),
-        Vec3::new(12.2, 0.35, 9.2),
+        Vec3::Y * 4.7,
+        Vec3::new(12.2, 0.35, 8.6),
         Paint::BarnRed,
         false,
     );
-    for z in [-1.4, 1.4] {
+    b.add(
+        Shape::Block,
+        Vec3::Y * 0.1,
+        Vec3::new(7.0, 0.2, 1.2),
+        Paint::Concrete,
+        false,
+    );
+    for x in [-2.0, 2.0] {
         b.add(
             Shape::Block,
-            Vec3::new(3.0, 0.1, z),
-            Vec3::new(5.0, 0.2, 1.2),
-            Paint::Concrete,
-            false,
-        );
-        b.add(
-            Shape::Block,
-            Vec3::new(3.0, 1.0, z),
+            Vec3::new(x, 1.0, 0.0),
             Vec3::new(0.7, 1.7, 0.5),
             Paint::BarnRed,
             true,
         );
         b.add(
             Shape::Block,
-            Vec3::new(3.0, 1.35, z),
-            Vec3::new(0.74, 0.5, 0.3),
+            Vec3::new(x, 1.35, 0.0),
+            Vec3::new(0.5, 0.5, 0.54),
             Paint::Glass,
             false,
         );
     }
     // The shop, its glass front toward the pumps.
+    b.at(Vec2::new(0.0, -20.0), 0.0);
     b.add(
         Shape::Block,
-        Vec3::new(-12.0, 1.8, 0.0),
-        Vec3::new(7.0, 3.6, 10.0),
+        Vec3::Y * 1.8,
+        Vec3::new(12.0, 3.6, 6.0),
         Paint::White,
         true,
     );
     b.add(
         Shape::Block,
-        Vec3::new(-12.0, 3.75, 0.0),
-        Vec3::new(7.4, 0.3, 10.4),
+        Vec3::Y * 3.75,
+        Vec3::new(12.4, 0.3, 6.4),
         Paint::RoofDark,
         false,
     );
     b.add(
         Shape::Block,
-        Vec3::new(-8.47, 1.5, 0.0),
-        Vec3::new(0.08, 2.2, 7.0),
+        Vec3::new(0.0, 1.5, 3.03),
+        Vec3::new(9.0, 2.2, 0.08),
         Paint::Glass,
         false,
     );
+    b.at(Vec2::new(13.5, -7.5), 0.0);
     b.add(
         Shape::Column,
-        Vec3::new(12.0, 3.5, 8.0),
+        Vec3::Y * 3.5,
         Vec3::new(0.3, 7.0, 0.3),
         Paint::Steel,
         true,
     );
+    // Read from both ways along the road.
     b.add(
         Shape::Block,
-        Vec3::new(12.0, 7.6, 8.0),
+        Vec3::Y * 7.6,
         Vec3::new(0.3, 1.8, 2.8),
         Paint::Sign,
         false,
     );
 }
 
-/// A barn, silo, and farmhouse around a yard on the -X side, ploughed
-/// fields (in the ground) on the +X side behind a fence, and hay bales.
+/// A barn, silo, and farmhouse around a yard on one side of the road, and a
+/// ploughed field (in the ground) with hay bales behind a fence on the other.
 fn farm(b: &mut Builder, rng: &mut SplitMix) {
-    b.at(Vec2::new(-22.0, -9.0), FRAC_PI_2).house(
+    b.at(Vec2::new(10.0, -23.0), 0.0).house(
         Vec3::new(14.0, 6.0, 10.0),
         Paint::BarnRed,
         Paint::RoofDark,
     );
-    b.at(Vec2::new(-24.0, 12.0), FRAC_PI_2).house(
+    b.at(Vec2::new(-13.0, -24.0), 0.0).house(
         Vec3::new(8.0, 4.0, 7.0),
         Paint::Cream,
         Paint::RoofRed,
     );
-    b.at(Vec2::ZERO, 0.0);
+    b.at(Vec2::new(21.0, -16.0), 0.0);
     b.add(
         Shape::Column,
-        Vec3::new(-11.0, 5.5, -16.0),
+        Vec3::Y * 5.5,
         Vec3::new(4.4, 11.0, 4.4),
         Paint::Steel,
         true,
     );
     b.add(
         Shape::Dome,
-        Vec3::new(-11.0, 11.0, -16.0),
+        Vec3::Y * 11.0,
         Vec3::splat(4.4),
         Paint::Steel,
         false,
     );
-    // The fence between yard and fields: posts and two rails.
+    // The fence between the road and the field: posts and two rails.
+    b.at(Vec2::new(0.0, 8.0), 0.0);
     let half = 34.0;
-    let mut z = -half;
-    while z <= half {
+    let mut x = -half;
+    while x <= half {
         b.add(
             Shape::Block,
-            Vec3::new(6.0, 0.6, z),
+            Vec3::new(x, 0.6, 0.0),
             Vec3::new(0.15, 1.2, 0.15),
             Paint::Wood,
             false,
         );
-        z += 3.0;
+        x += 3.0;
     }
     for y in [0.5, 1.0] {
         b.add(
             Shape::Block,
-            Vec3::new(6.0, y, 0.0),
-            Vec3::new(0.08, 0.12, half * 2.0),
+            Vec3::new(0.0, y, 0.0),
+            Vec3::new(half * 2.0, 0.12, 0.08),
             Paint::Wood,
             false,
         );
     }
+    b.at(Vec2::ZERO, 0.0);
     for _ in 0..7 {
-        let at = Vec3::new(12.0 + rng.unit() * 22.0, 0.6, (rng.unit() - 0.5) * 40.0);
+        let at = Vec3::new((rng.unit() - 0.5) * 40.0, 0.6, 13.0 + rng.unit() * 22.0);
         b.add(
             Shape::Column,
             at,

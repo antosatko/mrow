@@ -120,7 +120,7 @@ impl TerrainHeight {
         }
         // Gravel along river beds and lake shores.
         cover(SAND, land.water.gravel() * 0.85);
-        // Streets, forecourts, and ploughed fields.
+        // Farmyards and ploughed fields.
         if let Some(site) = &built.site {
             cover(DIRT, site.cover(point));
         }
@@ -141,6 +141,11 @@ impl TerrainHeight {
             cover(GRASS, track * tufts * (1.0 - road.rut()) * 0.55);
             cover(SAND, track * (0.2 + 0.28 * road.rut()));
             cover(ASPHALT, track * (0.24 + 0.16 * speck).clamp(0.0, 1.0));
+        }
+        if let Some(site) = &built.site {
+            let paving = site.paving(point);
+            cover(ASPHALT, paving);
+            cleared = paving.max(cleared);
         }
         // A hill town's streets and paving, over the end of any road into it.
         if let Some(town) = &built.town {
