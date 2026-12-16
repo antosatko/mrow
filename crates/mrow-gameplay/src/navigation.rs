@@ -332,9 +332,10 @@ fn place_arrows(
                     let at = car.translation.xz() + direction * step;
                     let ground = |p: Vec2| terrain.height.height(p.x, p.y);
                     let ahead = at + direction;
-                    let rise = ground(ahead) - ground(at);
+                    let here = ground(at);
+                    let rise = ground(ahead) - here;
                     spots.push((
-                        at.extend(ground(at) + GRASS_LIFT).xzy(),
+                        at.extend(here + GRASS_LIFT).xzy(),
                         direction.extend(rise).xzy(),
                     ));
                 }

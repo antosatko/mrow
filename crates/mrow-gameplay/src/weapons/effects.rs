@@ -139,7 +139,12 @@ pub(super) enum FxKind {
     /// Thins out along its length.
     Beam,
     /// A casing or chip tumbling to the ground.
-    Debris { velocity: Vec3, spin: Vec3 },
+    Debris {
+        velocity: Vec3,
+        spin: Vec3,
+        /// Lies still, so the ground under it need not be looked up again.
+        landed: bool,
+    },
     /// Swells from a fifth of its size to full, thinning at the end.
     Swell,
 }
@@ -287,7 +292,11 @@ fn chip(
         &assets.chip,
         material,
         Transform::from_translation(origin).with_scale(Vec3::splat(scale)),
-        FxKind::Debris { velocity, spin },
+        FxKind::Debris {
+            velocity,
+            spin,
+            landed: false,
+        },
         1.6,
     );
 }
@@ -492,7 +501,11 @@ pub(super) fn casing(
         mesh,
         material,
         Transform::from_translation(origin),
-        FxKind::Debris { velocity, spin },
+        FxKind::Debris {
+            velocity,
+            spin,
+            landed: false,
+        },
         2.5,
     );
 }
@@ -527,16 +540,26 @@ pub(super) fn age_effects(
                 let thin = (1.0 - t) * (1.0 - t);
                 transform.scale = Vec3::new(fx.size.x * thin, fx.size.y, fx.size.z * thin);
             }
-            FxKind::Debris { velocity, spin } => {
-                let ground = terrain
-                    .height
-                    .height(transform.translation.x, transform.translation.z);
-                if transform.translation.y > ground + 0.02 {
+            FxKind::Debris {
+                velocity,
+                spin,
+                landed,
+            } => {
+                let at = transform.translation;
+                let rest = (!landed).then(|| terrain.height.height(at.x, at.z) + 0.02);
+                if let Some(rest) = rest
+                    && at.y > rest
+                {
                     let velocity = velocity - Vec3::Y * 9.81 * fx.age;
                     transform.translation += velocity * dt;
                     transform.rotate(Quat::from_scaled_axis(spin * dt));
-                } else {
-                    transform.translation.y = ground + 0.02;
+                } else if let Some(rest) = rest {
+                    transform.translation.y = rest;
+                    fx.kind = FxKind::Debris {
+                        velocity,
+                        spin,
+                        landed: true,
+                    };
                 }
                 // Shrinks away at the very end.
                 if t > 0.85 {
