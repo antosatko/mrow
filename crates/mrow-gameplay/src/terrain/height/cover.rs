@@ -148,7 +148,7 @@ impl TerrainHeight {
             let paved = town.pavement.max(town.street);
             // Paving is a paler, sandier stone than the streets.
             cover(SAND, paved);
-            cover(ASPHALT, (paved * 0.6).max(town.street));
+            cover(ASPHALT, (paved * 0.78).max(town.street));
             cleared = paved.max(cleared);
         }
         cover(
