@@ -147,7 +147,8 @@ The world is 64 m chunks of 64×64 cells (1 m) around `TerrainFocus` (the start
 point while loading, then the car), within `PlayerSettings::view_distance`
 chunks. Chunks outside the radius plus one are despawned. Generation (mesh,
 collider, prop placement) runs on the async task pool, at most
-`MAX_TASKS` at once, nearest first. `patch.rs` samples each layer once per
+`MAX_TASKS` at once, nearest first, and also around where the car will be in
+`LEAD_TIME`. `patch.rs` samples each layer once per
 grid point and shares it between neighbours (slopes for erosion, normals,
 ground cover); its heights must stay exactly those of
 `TerrainHeight::height`. Each chunk gets a render mesh and an

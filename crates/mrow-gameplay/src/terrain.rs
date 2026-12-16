@@ -61,6 +61,10 @@ pub const CHUNK_SIZE: f32 = 64.0;
 pub const CHUNK_CELLS: usize = 64;
 /// Chunk generation tasks running at once.
 const MAX_TASKS: usize = 6;
+/// How far ahead of a moving car chunks are built: for where it will be in
+/// this many seconds, up to a distance in metres.
+const LEAD_TIME: f32 = 2.0;
+const LEAD: f32 = 5.0 * CHUNK_SIZE;
 /// Chunks this close (in chunks) to the focus must exist before play.
 pub const READY_RADIUS: i32 = 1;
 
@@ -118,6 +122,10 @@ impl Terrain {
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct TerrainFocus(pub Vec3);
 
+/// How fast the focus moves, in m/s: chunks are also loaded ahead of it.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct TerrainHeading(pub Vec3);
+
 #[derive(Component)]
 pub struct TerrainChunk(pub ChunkCoord);
 
@@ -135,9 +143,10 @@ struct ChunkResult {
 pub struct TerrainChunks {
     loaded: HashMap<ChunkCoord, Entity>,
     pending: HashMap<ChunkCoord, Task<ChunkResult>>,
-    /// The focus chunk and view radius whose every chunk has been asked
+    /// The focus chunk, the one ahead, and the view radius whose every
+    /// chunk has been asked
     /// for, so there is nothing to look for until one of them changes.
-    complete: Option<(ChunkCoord, i32)>,
+    complete: Option<(ChunkCoord, ChunkCoord, i32)>,
 }
 
 impl TerrainChunks {
@@ -176,6 +185,7 @@ impl Plugin for TerrainPlugin {
         app.add_plugins((ground::plugin, grass::plugin, survey::plugin))
             .init_resource::<TerrainChunks>()
             .init_resource::<TerrainFocus>()
+            .init_resource::<TerrainHeading>()
             .insert_resource(Terrain::new(0))
             .add_systems(Startup, scatter::setup_prop_assets)
             .add_systems(OnEnter(AppState::Loading), reset_chunks)
@@ -214,7 +224,12 @@ impl Plugin for TerrainPlugin {
 
 /// Forgets chunks from the previous game. Their entities despawn with
 /// `AppState::InGame`; tasks in flight are dropped, which cancels them.
-fn reset_chunks(mut chunks: ResMut<TerrainChunks>, mut commands: Commands) {
+fn reset_chunks(
+    mut chunks: ResMut<TerrainChunks>,
+    mut heading: ResMut<TerrainHeading>,
+    mut commands: Commands,
+) {
+    heading.0 = Vec3::ZERO;
     for (_, entity) in chunks.loaded.drain() {
         commands.entity(entity).try_despawn();
     }
@@ -235,14 +250,17 @@ pub fn wanted_chunks(center: ChunkCoord, radius: i32) -> Vec<ChunkCoord> {
 
 fn request_chunks(
     focus: Res<TerrainFocus>,
+    heading: Res<TerrainHeading>,
     terrain: Res<Terrain>,
     settings: Res<PlayerSettings>,
     mut chunks: ResMut<TerrainChunks>,
     mut commands: Commands,
 ) {
     let center = ChunkCoord::containing(focus.0);
+    let lead = (heading.0.with_y(0.0) * LEAD_TIME).clamp_length_max(LEAD);
+    let ahead = ChunkCoord::containing(focus.0 + lead);
     let radius = settings.view_distance as i32;
-    if chunks.complete == Some((center, radius)) {
+    if chunks.complete == Some((center, ahead, radius)) {
         return;
     }
     let chunks = chunks.as_mut();
@@ -250,19 +268,26 @@ fn request_chunks(
     // Unload beyond the view radius, with a one-chunk margin so a car on a
     // chunk border does not load and unload the same row repeatedly.
     let keep = (radius + 1) * (radius + 1) + radius + 1;
+    let kept = |coord: &ChunkCoord| {
+        [center, ahead]
+            .iter()
+            .any(|around| (coord.0 - around.0).length_squared() <= keep)
+    };
     chunks.loaded.retain(|coord, entity| {
-        let inside = (coord.0 - center.0).length_squared() <= keep;
+        let inside = kept(coord);
         if !inside {
             commands.entity(*entity).try_despawn();
         }
         inside
     });
-    chunks
-        .pending
-        .retain(|coord, _| (coord.0 - center.0).length_squared() <= keep);
+    chunks.pending.retain(|coord, _| kept(coord));
 
     let pool = AsyncComputeTaskPool::get();
-    for coord in wanted_chunks(center, radius) {
+    let mut wanted = wanted_chunks(center, radius);
+    if ahead != center {
+        wanted.extend(wanted_chunks(ahead, radius));
+    }
+    for coord in wanted {
         if chunks.loaded.contains_key(&coord) || chunks.pending.contains_key(&coord) {
             continue;
         }
@@ -290,7 +315,7 @@ fn request_chunks(
         });
         chunks.pending.insert(coord, task);
     }
-    chunks.complete = Some((center, radius));
+    chunks.complete = Some((center, ahead, radius));
 }
 
 fn finish_chunks(

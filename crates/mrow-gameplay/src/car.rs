@@ -25,7 +25,7 @@ pub use physics::{TireForces, tire_forces};
 use crate::{
     GameMode, GameplaySet,
     layers::GameLayer,
-    terrain::{Terrain, TerrainFocus},
+    terrain::{Terrain, TerrainFocus, TerrainHeading},
     vehicle::VehicleBuild,
 };
 use mrow_core::state::AppState;
@@ -382,9 +382,14 @@ fn build_car(commands: &mut Commands, car: Entity, tuning: &CarTuning, ai: bool)
 }
 
 /// Streams terrain around the car.
-fn follow_car(car: Query<&Transform, With<Car>>, mut focus: ResMut<TerrainFocus>) {
-    if let Ok(transform) = car.single() {
+fn follow_car(
+    car: Query<(&Transform, &LinearVelocity), With<Car>>,
+    mut focus: ResMut<TerrainFocus>,
+    mut heading: ResMut<TerrainHeading>,
+) {
+    if let Ok((transform, velocity)) = car.single() {
         focus.0 = transform.translation;
+        heading.0 = velocity.0;
     }
 }
 
