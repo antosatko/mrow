@@ -1,8 +1,8 @@
 """Builds the game's ground and cloud textures in assets/textures/.
 
-Ground: packs six ambientCG 1K-JPG sets (CC0) into two layer strips that
-the game loads as texture arrays, one 1024 x 1024 layer per ground kind, in
-the order `GroundLayer` uses (grass, dirt, rock, sand, snow, asphalt):
+Ground: packs six ambientCG 1K-JPG sets and one Poly Haven set (all CC0)
+into two layer strips that the game loads as texture arrays, one 1024 x 1024
+layer per ground kind, in texture-layer order (grass, dirt, rock, sand, snow, asphalt, field soil):
 
 - ground_albedo.webp: RGB colour, A height (the set's displacement map,
   stretched to 0..1 per layer, for height-based blending).
@@ -15,7 +15,8 @@ Usage:
     python tools/pack_textures.py --append <folder> <set>
 
 The folder holds one subfolder per set, as the ambientCG zips unpack:
-Ground037/, Ground048/, Rock030/, Ground080/, Snow006/, Asphalt031/.
+Ground037/, Ground048/, Rock030/, Ground080/, Snow006/, Asphalt031/, and
+farm_soil/ with Poly Haven's 1K JPGs (diff, disp, nor_gl, rough).
 `--append` adds one set as a new last layer to the existing strips, for a
 new ground kind, without the other sets at hand.
 """
@@ -26,13 +27,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-LAYERS = ["Ground037", "Ground048", "Rock030", "Ground080", "Snow006", "Asphalt031"]
+LAYERS = ["Ground037", "Ground048", "Rock030", "Ground080", "Snow006", "Asphalt031", "farm_soil"]
+# Poly Haven's names for the maps; its sets are named in lower case.
+POLY_HAVEN = {"Color": "diff", "Displacement": "disp", "NormalGL": "nor_gl", "Roughness": "rough"}
 SIZE = 1024
 OUT = Path(__file__).resolve().parent.parent / "assets" / "textures"
 
 
 def load(folder: Path, name: str, kind: str, mode: str) -> np.ndarray:
-    path = folder / name / f"{name}_1K-JPG_{kind}.jpg"
+    file = f"{name}_{POLY_HAVEN[kind]}_1k" if name.islower() else f"{name}_1K-JPG_{kind}"
+    path = folder / name / f"{file}.jpg"
     image = Image.open(path).convert(mode).resize((SIZE, SIZE), Image.LANCZOS)
     return np.asarray(image)
 

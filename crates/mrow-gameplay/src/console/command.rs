@@ -105,11 +105,12 @@ pub enum TeleportTarget {
 }
 
 impl TeleportTarget {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Biome(Biome::Meadow),
         Self::Biome(Biome::Forest),
         Self::Biome(Biome::Rocky),
         Self::Biome(Biome::Fjord),
+        Self::Biome(Biome::Farmland),
         Self::Place(SiteKind::Town),
         Self::Place(SiteKind::GasStation),
         Self::Place(SiteKind::Farm),
@@ -127,6 +128,7 @@ impl TeleportTarget {
             Self::Biome(Biome::Forest) => "forest",
             Self::Biome(Biome::Rocky) => "rocky",
             Self::Biome(Biome::Fjord) => "fjord",
+            Self::Biome(Biome::Farmland) => "farmland",
             Self::Place(SiteKind::Town) => "town",
             Self::Place(SiteKind::GasStation) => "gas",
             Self::Place(SiteKind::Farm) => "farm",

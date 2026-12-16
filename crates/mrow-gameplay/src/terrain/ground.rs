@@ -1,6 +1,6 @@
-//! The ground material: five ground kinds (grass, dirt, rock, sand, snow)
-//! blended per pixel from the weights each mesh vertex carries, sharpened by
-//! each texture's height map, with world-space texturing (triplanar for dirt
+//! The ground material: the ground kinds (grass, dirt, rock, sand, snow,
+//! asphalt, field soil) blended per pixel from the weights each mesh vertex
+//! carries, sharpened by each texture's height map, with world-space texturing (triplanar for dirt
 //! and rock, so cliffs do not stretch). The textures are optional: without
 //! them each kind is a flat colour, through the same shader.
 
@@ -25,7 +25,7 @@ const PREPASS_SHADER: &str = "embedded://mrow_gameplay/terrain/ground_prepass.we
 const ALBEDO_PATH: &str = "textures/ground_albedo.webp";
 const NORMAL_PATH: &str = "textures/ground_normal.webp";
 /// Ground kinds, in texture-layer order.
-const LAYERS: u32 = 6;
+const LAYERS: u32 = 7;
 /// Average colour of each kind's texture (sRGB): the colours used when the
 /// textures are missing, and what biome tints are measured against.
 pub(super) const LAYER_COLORS: [[f32; 3]; LAYERS as usize] = [
@@ -35,6 +35,7 @@ pub(super) const LAYER_COLORS: [[f32; 3]; LAYERS as usize] = [
     [0.708, 0.622, 0.442],
     [0.783, 0.788, 0.789],
     [0.471, 0.471, 0.471],
+    [0.343, 0.248, 0.156],
 ];
 /// Metres of ground one texture tile covers: flat kinds, then cliff kinds.
 const TILE: Vec2 = Vec2::new(3.5, 6.0);

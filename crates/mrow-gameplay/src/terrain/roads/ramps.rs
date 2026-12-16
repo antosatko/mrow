@@ -80,7 +80,7 @@ pub(super) fn ramp(road: &Road) -> Option<Ramp> {
 }
 
 /// SplitMix64's finaliser: scrambles `value` into a well-spread hash.
-pub(super) fn mix(mut value: u64) -> u64 {
+pub(in crate::terrain) fn mix(mut value: u64) -> u64 {
     value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     value ^ (value >> 31)

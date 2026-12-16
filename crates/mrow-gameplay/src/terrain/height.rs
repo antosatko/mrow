@@ -14,13 +14,14 @@ use noise::{Fbm, MultiFractal, NoiseFn, Perlin, RidgedMulti};
 use super::{
     biome::{Biome, BiomeMap, BiomeParams, blend},
     erosion::Erosion,
+    farmland::Farmland,
     rivers::{Feature, RiverMap, WaterSample},
     roads::{RoadMap, RoadSample},
     sites::{PAD_BLEND, Site, SiteMap},
     summits::{self, SummitMap},
 };
 
-pub use cover::{ASPHALT, DIRT, GRASS, ROCK, SAND};
+pub use cover::{ASPHALT, DIRT, GRASS, ROCK, SAND, SOIL};
 
 /// Height of the sea surface, in metres.
 pub const WATER_LEVEL: f32 = -6.0;
@@ -51,6 +52,7 @@ pub struct TerrainHeight {
     cliffs: Perlin,
     erosion: Erosion,
     pub biomes: BiomeMap,
+    pub farmland: Farmland,
     pub sites: SiteMap,
     pub summits: SummitMap,
     pub roads: RoadMap,
@@ -81,6 +83,7 @@ impl TerrainHeight {
             ranges: Perlin::new(seed.wrapping_add(12)),
             erosion: Erosion::new(seed.wrapping_add(9)),
             biomes: BiomeMap::new(seed),
+            farmland: Farmland::new(seed),
             sites: SiteMap::new(seed),
             summits: SummitMap::new(seed),
             roads: RoadMap::default(),
@@ -109,11 +112,18 @@ impl TerrainHeight {
         let mask = smoothstep(0.05, 0.45, continents);
         let mountains = if mask > 0.0 { self.ranges(p) } else { 0.0 };
         let biome = blend(weights);
+        let farmland = weights[Biome::FARMLAND];
+        let farm_hills = if farmland > 0.0 {
+            farmland * self.farmland.hills(Vec2::new(x, z))
+        } else {
+            0.0
+        };
         Broad {
             height: continents * 38.0
                 + shelf(continents)
                 + hills * HILLS * biome.relief
-                + mask * mountains,
+                + mask * mountains
+                + farm_hills,
             continents,
             hills,
             biome,
@@ -530,6 +540,11 @@ impl Land {
         } else {
             self.broad.height
         }
+    }
+
+    /// How much of the land here is farmland, 0 to 1.
+    pub fn farmland(&self) -> f32 {
+        self.broad.weights[Biome::FARMLAND]
     }
 
     /// The blended biome here.

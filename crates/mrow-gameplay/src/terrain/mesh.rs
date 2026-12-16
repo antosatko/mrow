@@ -16,7 +16,8 @@ use bevy::{
 
 use super::{
     CHUNK_CELLS, CHUNK_SIZE, ChunkCoord,
-    height::{ASPHALT, DIRT, GRASS, ROCK, SAND, TerrainHeight},
+    farmland::Crop,
+    height::{ASPHALT, DIRT, GRASS, ROCK, SAND, SOIL, TerrainHeight},
     patch::{Patch, STEP},
     smoothstep,
 };
@@ -30,8 +31,13 @@ pub struct ChunkData {
     /// Ground-kind weights per vertex: grass and dirt, then rock and sand.
     weights_a: Vec<[f32; 2]>,
     weights_b: Vec<[f32; 2]>,
+    /// The field at each vertex: the direction of its rows in x and z, its
+    /// crop in y, and the soil's weight in w (`ground.wesl`).
+    fields: Vec<[f32; 4]>,
     /// How much grass grows at each vertex, 0 to 1.
     grass: Vec<f32>,
+    /// The same for wheat and for greens.
+    crops: [Vec<f32>; 2],
     indices: Vec<u32>,
     /// Collider heights, by x and then z as the heightfield shape stores them.
     heights: Vec<f32>,
@@ -46,7 +52,9 @@ impl ChunkData {
         let mut colors = Vec::with_capacity(verts * verts);
         let mut weights_a = Vec::with_capacity(verts * verts);
         let mut weights_b = Vec::with_capacity(verts * verts);
+        let mut fields = Vec::with_capacity(verts * verts);
         let mut grass = Vec::with_capacity(verts * verts);
+        let mut crops = [const { Vec::new() }; 2];
         let mut heights = vec![0.0; verts * verts];
         let patch = Patch::new(height, coord);
 
@@ -81,6 +89,26 @@ impl ChunkData {
                 weights_a.push([w[GRASS], w[DIRT]]);
                 weights_b.push([w[ROCK], w[SAND]]);
                 grass.push(grassy);
+                let crop = ground.field.map(|field| field.crop);
+                fields.push(ground.field.map_or([1.0, 0.0, 0.0, 0.0], |field| {
+                    // The vertex shader normalizes these three.
+                    let kind = match field.crop {
+                        Crop::Ploughed => 0.0,
+                        Crop::Stubble => 0.25,
+                        Crop::Greens => 0.5,
+                        Crop::Wheat => 0.75,
+                    };
+                    let rows = field.rows * f32::sqrt(1.0 - kind * kind);
+                    [rows.x, kind, rows.y, w[SOIL]]
+                }));
+                for (densities, kind) in crops.iter_mut().zip([Crop::Wheat, Crop::Greens]) {
+                    let grows = crop == Some(kind);
+                    densities.push(if grows {
+                        smoothstep(0.4, 0.9, w[SOIL])
+                    } else {
+                        0.0
+                    });
+                }
                 heights[ix * verts + iz] = y;
             }
         }
@@ -103,7 +131,9 @@ impl ChunkData {
             colors,
             weights_a,
             weights_b,
+            fields,
             grass,
+            crops,
             indices,
             heights,
         }
@@ -119,6 +149,7 @@ impl ChunkData {
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, self.fields)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.weights_a)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.weights_b)
         .with_inserted_indices(Indices::U32(self.indices));
@@ -150,6 +181,11 @@ impl ChunkData {
     /// Ground height at each grass texel.
     pub fn grass_heights(&self, texels: usize) -> Vec<f32> {
         self.resample(|index| self.positions[index][1], texels)
+    }
+
+    /// Crop density at each grass texel: wheat, then greens.
+    pub fn crop_density(&self, texels: usize) -> [Vec<f32>; 2] {
+        [0, 1].map(|crop| self.resample(|index| self.crops[crop][index], texels))
     }
 
     /// Grass density at each grass texel.

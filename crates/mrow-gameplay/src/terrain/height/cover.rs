@@ -4,8 +4,8 @@
 use bevy::prelude::*;
 use noise::NoiseFn;
 
-use super::{Built, Land, SNOW_LINE, TerrainHeight, WATER_LEVEL, smoothstep};
-use crate::terrain::{ROAD_HALF_WIDTH, ground::LAYER_COLORS, roads::RoadSample};
+use super::{Built, Land, PAD_BLEND, SNOW_LINE, TerrainHeight, WATER_LEVEL, smoothstep};
+use crate::terrain::{ROAD_HALF_WIDTH, farmland::Field, ground::LAYER_COLORS, roads::RoadSample};
 
 /// The ground kinds, in texture-layer order.
 pub const GRASS: usize = 0;
@@ -14,13 +14,17 @@ pub const ROCK: usize = 2;
 pub const SAND: usize = 3;
 pub const SNOW: usize = 4;
 pub const ASPHALT: usize = 5;
+/// The ploughed soil of fields, under their crops.
+pub const SOIL: usize = 6;
 
 /// What the ground is made of at one point.
 pub struct Ground {
     /// Share of each kind, summing to 1.
-    pub weights: [f32; 6],
+    pub weights: [f32; 7],
     /// Linear colour multiplier for the grass kind.
     pub tint: Vec3,
+    /// The field whose soil this is, or the nearest one, in farmland.
+    pub field: Option<Field>,
 }
 
 fn srgb_to_linear(color: Vec3) -> Vec3 {
@@ -53,6 +57,38 @@ impl TerrainHeight {
         meadow.max(verge)
     }
 
+    /// The field at a world point, as `field` gives it.
+    pub fn field_at(&self, point: Vec2) -> Option<Field> {
+        self.field(point, &self.land(point), &self.built(point))
+    }
+
+    /// The field at `point` in farmland, with its `cover` thinned out where
+    /// a road, water, or a place is near.
+    pub(in crate::terrain) fn field(
+        &self,
+        point: Vec2,
+        land: &Land,
+        built: &Built,
+    ) -> Option<Field> {
+        let farmland = land.farmland();
+        if farmland <= 0.0 {
+            return None;
+        }
+        let mut field = self.farmland.field(point);
+        field.cover *= smoothstep(0.55, 0.7, farmland) * smoothstep(6.0, 9.0, land.water.outside);
+        if let Some(road) = &built.road {
+            // A verge wide enough for trees or a canal, but next to none
+            // beside a track.
+            let verge = 16.0 - 11.0 * road.track;
+            field.cover *= smoothstep(verge, verge + 1.5, road.distance);
+        }
+        if let Some(site) = &built.site {
+            let edge = site.radius() + PAD_BLEND;
+            field.cover *= smoothstep(edge - 8.0, edge, site.center.distance(point));
+        }
+        Some(field)
+    }
+
     /// What the ground is made of at a point at `height` with surface
     /// `normal`, on `land` with `built` on it.
     pub(in crate::terrain) fn ground(
@@ -67,7 +103,7 @@ impl TerrainHeight {
         let p = [f64::from(point.x), f64::from(point.y)];
         let tint = self.tint.get([p[0] / 40.0, p[1] / 40.0]) as f32 * 0.5 + 0.5;
         // Each rule takes its share from everything below it.
-        let mut weights = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let mut weights = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         let mut cover = |kind: usize, amount: f32| {
             for weight in &mut weights {
                 *weight *= 1.0 - amount;
@@ -78,6 +114,10 @@ impl TerrainHeight {
         let worn = 1.0 - smoothstep(0.86, 0.95, normal.y);
         let dry_patch = smoothstep(0.42, 0.2, tint) * (1.0 - biome.moisture);
         cover(DIRT, (worn * 0.85 + dry_patch).min(1.0));
+        let field = self.field(point, land, built);
+        if let Some(field) = &field {
+            cover(SOIL, field.cover * smoothstep(0.9, 0.96, normal.y));
+        }
         // Gravel along river beds and lake shores.
         cover(SAND, land.water.gravel() * 0.85);
         // Streets, forecourts, and ploughed fields.
@@ -120,6 +160,10 @@ impl TerrainHeight {
         let reference = Vec3::from(LAYER_COLORS[GRASS]);
         let tint = (srgb_to_linear(grass) / srgb_to_linear(reference))
             .clamp(Vec3::splat(0.25), Vec3::splat(1.5));
-        Ground { weights, tint }
+        Ground {
+            weights,
+            tint,
+            field,
+        }
     }
 }

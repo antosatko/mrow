@@ -19,6 +19,7 @@ mod trunk;
 mod way;
 
 pub use railings::Rail;
+pub(super) use ramps::mix;
 pub use ramps::{Ramp, TRUCK_WIDTH};
 pub use sample::RoadSample;
 

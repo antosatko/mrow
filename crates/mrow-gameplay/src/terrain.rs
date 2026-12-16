@@ -8,6 +8,7 @@ mod biome;
 mod debris;
 mod erosion;
 mod export;
+mod farmland;
 mod grass;
 mod ground;
 mod height;

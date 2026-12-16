@@ -1,8 +1,9 @@
 # Texture credits
 
 `ground_albedo.webp` and `ground_normal.webp` are packed by
-`tools/pack_textures.py` from these ambientCG sets, all CC0
-(https://ambientcg.com, public domain):
+`tools/pack_textures.py` from these sets, all CC0 (public domain). The field
+soil is from Poly Haven (https://polyhaven.com/a/farm_soil), the rest from
+ambientCG (https://ambientcg.com):
 
 | Layer | Set |
 | --- | --- |
@@ -12,5 +13,6 @@
 | Sand | Ground080 |
 | Snow | Snow006 |
 | Asphalt | Asphalt031 |
+| Field soil | farm_soil |
 
 `clouds.png` is generated noise from the same script.

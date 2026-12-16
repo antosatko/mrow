@@ -1,10 +1,10 @@
 //! Biomes: what kind of land a point is, and the parameters each kind gives
 //! the terrain (ground colours, relief) and its props (tree and rock
 //! density). Biomes blend smoothly, so every parameter is a weighted mix and
-//! the ground has no seams. Moisture picks between the land biomes; the rare
-//! Fjord biome instead takes over stretches of open sea, so the map also owns
-//! the continent noise that says where the sea is. Add a land biome by adding
-//! a `Biome` variant and its `BiomeParams`.
+//! the ground has no seams. Moisture picks between the land biomes; Farmland
+//! takes over wide regions of gentle land, and the rare Fjord stretches of
+//! open sea, so the map also owns the continent noise that says where the sea
+//! is. Add a land biome by adding a `Biome` variant and its `BiomeParams`.
 
 use bevy::prelude::*;
 use noise::{Fbm, MultiFractal, NoiseFn, Perlin};
@@ -20,10 +20,18 @@ pub enum Biome {
     /// Where deep sea would be: water crossed by narrow, winding wooded
     /// land passages, so wide water can be driven across. Rare.
     Fjord,
+    /// Large fields between grassy hills (`farmland.rs`).
+    Farmland,
 }
 
 impl Biome {
-    pub const ALL: [Self; 4] = [Self::Meadow, Self::Forest, Self::Rocky, Self::Fjord];
+    pub const ALL: [Self; 5] = [
+        Self::Meadow,
+        Self::Forest,
+        Self::Rocky,
+        Self::Fjord,
+        Self::Farmland,
+    ];
     /// The biomes moisture chooses between; the rest are placed by
     /// their own masks.
     const LAND: usize = 3;
@@ -31,6 +39,8 @@ impl Biome {
     pub const FOREST: usize = 1;
     /// Index of `Fjord` in `ALL`.
     pub const FJORD: usize = 3;
+    /// Index of `Farmland` in `ALL`.
+    pub const FARMLAND: usize = 4;
 
     pub const fn params(self) -> BiomeParams {
         match self {
@@ -70,6 +80,16 @@ impl Biome {
                 tree_density: 0.65,
                 rock_density: 0.5,
             },
+            // Nearly level between its own hills; props keep off the fields.
+            Self::Farmland => BiomeParams {
+                moisture: 0.55,
+                ground_dry: Vec3::new(0.38, 0.54, 0.20),
+                ground_lush: Vec3::new(0.29, 0.49, 0.16),
+                rock: Vec3::new(0.46, 0.44, 0.41),
+                relief: 0.3,
+                tree_density: 0.14,
+                rock_density: 0.05,
+            },
         }
     }
 }
@@ -103,6 +123,8 @@ pub struct BiomeMap {
     /// The continent layer's first two octaves: only its broad seas, without
     /// the small inland dips the finer octaves add.
     seas: Fbm<Perlin>,
+    /// Where farmland replaces the land's own biome.
+    farms: Perlin,
 }
 
 impl BiomeMap {
@@ -120,6 +142,7 @@ impl BiomeMap {
                 .set_octaves(2)
                 .set_frequency(1.0 / 1500.0)
                 .set_persistence(0.5),
+            farms: Perlin::new(seed.wrapping_add(14)),
         }
     }
 
@@ -143,6 +166,19 @@ impl BiomeMap {
         super::smoothstep(0.5, 0.6, region)
             * super::smoothstep(0.06, -0.06, continents)
             * super::smoothstep(-0.04, -0.16, seas)
+    }
+
+    /// How much the Farmland biome takes over a point: in wide regions of
+    /// inland country, short of the coast, the mountains, and dry land.
+    fn farmland(&self, x: f32, z: f32, continents: f32, moisture: f32) -> f32 {
+        let inland = super::smoothstep(-0.03, 0.04, continents)
+            * super::smoothstep(0.3, 0.16, continents)
+            * super::smoothstep(0.12, 0.3, moisture);
+        if inland <= 0.0 {
+            return 0.0;
+        }
+        let p = [f64::from(x) / 2600.0, f64::from(z) / 2600.0];
+        inland * super::smoothstep(-0.02, 0.08, self.farms.get(p) as f32)
     }
 
     /// Moisture in `0..=1` at world `x`, `z`.
@@ -183,11 +219,15 @@ impl BiomeMap {
                 *weight /= total;
             }
         }
-        let fjord = self.fjord(x, z, continents);
-        for weight in &mut weights {
-            *weight *= 1.0 - fjord;
+        for (index, share) in [
+            (Biome::FARMLAND, self.farmland(x, z, continents, moisture)),
+            (Biome::FJORD, self.fjord(x, z, continents)),
+        ] {
+            for weight in &mut weights {
+                *weight *= 1.0 - share;
+            }
+            weights[index] = share;
         }
-        weights[Biome::FJORD] = fjord;
         weights
     }
 

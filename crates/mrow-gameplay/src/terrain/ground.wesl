@@ -1,7 +1,8 @@
-//! The ground: six ground kinds blended per pixel. Each vertex carries a
+//! The ground: seven ground kinds blended per pixel. Each vertex carries a
 //! weight per kind (grass and dirt in `uv`, rock and sand in `uv_b`, asphalt
-//! in a positive `color.a`, snow is the rest) and a grass tint in
-//! `color.rgb`. A negative `color.a` is wild flowers on the grass: small
+//! in a positive `color.a`, field soil in the tangent's `w`, snow is the
+//! rest) and a grass tint in `color.rgb`. The tangent's other parts are the
+//! field's: the direction of its rows in `x` and `z`, its crop in `y`. A negative `color.a` is wild flowers on the grass: small
 //! muted dots up close, where the blades mostly hide them, fading into a
 //! flowered tint with distance, so they read from afar without popping in. Each texture's height map
 //! sharpens the blend, so pebbles show through sand before it ends instead
@@ -43,6 +44,44 @@ struct Surface {
     albedo: vec4<f32>, // rgb colour, a height
     normal: vec3<f32>, // world space
     roughness: f32,
+}
+
+// Distance between the rows of a field, and between the wheel tracks a
+// tractor leaves along them, in metres.
+const ROW: f32 = 0.8;
+const TRAMLINE: f32 = 18.0;
+// What covers the soil of each crop, from afar: colour and share of the
+// ground. Ploughed, stubble, greens, wheat.
+const CROPS: array<vec4<f32>, 4> = array(
+    vec4(0.0, 0.0, 0.0, 0.0),
+    vec4(0.47, 0.35, 0.16, 0.62),
+    vec4(0.085, 0.19, 0.035, 0.78),
+    vec4(0.50, 0.33, 0.085, 0.92),
+);
+
+// The soil of a field, ridged along its rows, with its crop's colour over it.
+// `rows` is the interpolated tangent, `footprint` the pixel's size in metres.
+fn field_soil(p: vec3<f32>, n: vec3<f32>, rows: vec3<f32>, footprint: f32) -> Surface {
+    var soil = from_above(6, p, n);
+    let direction = normalize(rows.xz + vec2(1e-5, 0.0));
+    let across = vec2(-direction.y, direction.x);
+    // A little wander keeps the rows from looking ruled.
+    let s = dot(p.xz, across) + 0.12 * value_noise(p.xz / 5.0);
+    let phase = s * 6.2831853 / ROW;
+    let ridge = 0.5 + 0.5 * cos(phase);
+    let near = 1.0 - smoothstep(ROW * 0.15, ROW * 0.5, footprint);
+    let slope = sin(phase) * 0.45 * near;
+    soil.normal = normalize(soil.normal + vec3(across.x, 0.0, across.y) * slope);
+    var albedo = soil.albedo.rgb * mix(0.85, 0.6 + 0.5 * ridge, near);
+
+    let crop = CROPS[clamp(i32(round(normalize(rows).y * 4.0)), 0, 3)];
+    // The crop stands on the ridges; far off they run together.
+    let cover = crop.a * mix(1.0, smoothstep(0.1, 0.6, ridge), near);
+    albedo = mix(albedo, crop.rgb * (0.75 + 0.5 * soil.albedo.a), cover);
+    let lane = abs(fract(s / TRAMLINE) - 0.5) * TRAMLINE;
+    let wheels = 1.0 - smoothstep(0.2, 0.45 + footprint, abs(lane - 0.9));
+    albedo *= 1.0 - 0.35 * wheels * (1.0 - smoothstep(0.5, 2.5, footprint));
+    return Surface(vec4(albedo, mix(soil.albedo.a, ridge, 0.5 * near)), soil.normal, soil.roughness);
 }
 
 fn tangent_normal(texel: vec4<f32>) -> vec3<f32> {
@@ -186,25 +225,27 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var pbr_input = pbr_input_from_standard_material(in, is_front);
     let n = normalize(in.world_normal);
 
-    var layers = array<Surface, 6>(
+    // The pixel's footprint on the ground, taken here where every pixel of
+    // a quad still runs (derivatives need that).
+    let footprint = max(length(dpdx(p.xz)), length(dpdy(p.xz)));
+    var layers = array<Surface, 7>(
         from_above(0, p, n),
         from_three_sides(1, p, n),
         from_three_sides(2, p, n),
         from_above(3, p, n),
         from_above(4, p, n),
         from_above(5, p, n),
+        field_soil(p, n, in.world_tangent.xyz, footprint),
     );
     let asphalt = max(in.color.a, 0.0);
     let flowers = max(-in.color.a, 0.0);
-    // The pixel's footprint on the ground, taken here where every pixel of
-    // a quad still runs (derivatives need that).
-    let footprint = max(length(dpdx(p.xz)), length(dpdy(p.xz)));
-    let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - asphalt, 0.0);
-    let weights = array<f32, 6>(in.uv.x, in.uv.y, in.uv_b.x, in.uv_b.y, snow, asphalt);
+    let soil = clamp(in.world_tangent.w, 0.0, 1.0);
+    let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - asphalt - soil, 0.0);
+    let weights = array<f32, 7>(in.uv.x, in.uv.y, in.uv_b.x, in.uv_b.y, snow, asphalt, soil);
 
     // Height blend: the kinds whose weight plus height is near the top win.
     var top = 0.0;
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 7; i++) {
         if weights[i] > 0.001 {
             top = max(top, weights[i] + layers[i].albedo.a);
         }
@@ -213,7 +254,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var albedo = vec3(0.0);
     var normal = vec3(0.0);
     var roughness = 0.0;
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 7; i++) {
         let w = select(0.0, max(weights[i] + layers[i].albedo.a - top + BLEND_DEPTH, 0.0), weights[i] > 0.001);
         total += w;
         albedo += layers[i].albedo.rgb * w;

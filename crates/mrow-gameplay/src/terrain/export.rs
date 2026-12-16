@@ -17,7 +17,9 @@ use bevy::{
 
 use super::{
     Biome, CHUNK_SIZE, Lake, REGION, RIVER_TILE, SiteMap, TerrainHeight, WATER_LEVEL,
-    height::Stages, rivers::Feature,
+    farmland::{Crop, Field},
+    height::Stages,
+    rivers::Feature,
 };
 
 /// Width and height of every image, in pixels.
@@ -43,6 +45,7 @@ struct Pixel {
     stages: Stages,
     biomes: [f32; Biome::ALL.len()],
     road: Option<super::RoadSample>,
+    field: Option<Field>,
 }
 
 /// Samples the terrain and writes the export; returns its folder.
@@ -128,6 +131,7 @@ fn sample(height: &TerrainHeight, world: &(dyn Fn(usize, usize) -> Vec2 + Sync))
                                 stages,
                                 biomes,
                                 road,
+                                field: height.field_at(at),
                             });
                         }
                     }
@@ -181,7 +185,15 @@ fn relief(height: &TerrainHeight, pixels: &[Pixel], normals: &[Vec3], step: f32)
                 let d = ((WATER_LEVEL - y) / 20.0).min(1.0);
                 return [0.27 - 0.16 * d, 0.51 - 0.24 * d, 0.67 - 0.2 * d];
             }
-            let color = if normal.y < 0.75 {
+            let field = pixel.field.filter(|field| field.cover > 0.5);
+            let color = if let Some(field) = field {
+                match field.crop {
+                    Crop::Wheat => [0.86, 0.72, 0.34],
+                    Crop::Greens => [0.36, 0.52, 0.2],
+                    Crop::Stubble => [0.74, 0.63, 0.45],
+                    Crop::Ploughed => [0.45, 0.33, 0.22],
+                }
+            } else if normal.y < 0.75 {
                 [0.49, 0.47, 0.44]
             } else if y < WATER_LEVEL + 2.0 {
                 [0.78, 0.75, 0.55]
@@ -476,6 +488,7 @@ fn biome_color(weights: [f32; Biome::ALL.len()]) -> [f32; 3] {
         [0.15, 0.45, 0.2],
         [0.6, 0.58, 0.55],
         [0.55, 0.3, 0.7],
+        [0.9, 0.75, 0.3],
     ];
     let mut color = [0.0; 3];
     for (weight, biome) in weights.iter().zip(COLORS) {

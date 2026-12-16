@@ -3,7 +3,8 @@
 //! surface, as dense as the ground there is grassy (none on
 //! rock, sand, snow, or bare soil). Blades share one colour everywhere: a
 //! field takes only one tint, which would step at chunk borders, so the
-//! biome shows in the ground between blades instead. The car's wheels press
+//! biome shows in the ground between blades instead. Wheat and low greens
+//! stand on farmland's fields, as further fields on the same chunks. The car's wheels press
 //! it flat (`car`), so its tracks show where it went.
 
 use bevy::{
@@ -26,19 +27,28 @@ const GRASS_RADIUS: f32 = 250.0;
 const GRASS_NEAR: i32 = 12;
 /// Squared chunk distance past which a field is removed again; the gap
 /// keeps a car on a chunk border from adding and removing the same row.
-const GRASS_FAR: i32 = 18;
+const GRASS_FAR: i32 = 14;
+/// The same for crops, drawn less far out: every kind of plant in every
+/// field counts towards those 256, and the ground keeps a crop's colour.
+const CROPS_NEAR: i32 = 8;
+const CROPS_FAR: i32 = 10;
 
 /// Grass map texels per chunk side: half a metre each.
 const TEXELS: usize = 128;
 
-/// The grass style every field shares.
+/// The styles every chunk shares: the grass, and the crops in the order
+/// `ChunkData::crop_density` gives them.
 #[derive(Resource)]
-pub(super) struct GrassLook(Handle<GrassStyle>);
+pub(super) struct GrassLook {
+    grass: Handle<GrassStyle>,
+    crops: [Handle<GrassStyle>; 2],
+}
 
 /// A chunk's grass, built with the chunk on a task thread.
 pub(super) struct ChunkGrass {
     heights: Image,
-    density: Image,
+    grass: Option<Image>,
+    crops: [Option<Image>; 2],
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -90,7 +100,7 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
             dry_tips: 0.12,
             ..meadow.variation
         },
-        ..meadow
+        ..meadow.clone()
     }
     // Wild flowers standing just above the grass, a few in a hundred
     // blades, each kind in clumps, in muted colours that do not pull the
@@ -102,7 +112,48 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
         flower(Color::srgb(0.48, 0.47, 0.72), 0.006),
         flower(Color::srgb(0.72, 0.26, 0.20), 0.005),
     ]);
-    commands.insert_resource(GrassLook(styles.add(style)));
+    // Ripe wheat, a little lower than the car's windows.
+    let wheat = GrassStyle {
+        blade: GrassBlade {
+            height: Vec2::new(0.7, 0.95),
+            width: 0.018,
+            root_color: Color::srgb(0.42, 0.34, 0.14),
+            tip_color: Color::srgb(0.84, 0.67, 0.31),
+            root_occlusion: 0.35,
+            head_length: 0.13,
+            head_width: 0.022,
+            head_color: Color::srgb(0.82, 0.64, 0.30),
+            ..GrassStyle::WHEAT.blade
+        },
+        density: 80.0,
+        ..GrassStyle::WHEAT
+    };
+    // Broad, low leaves, such as young beet or maize.
+    let greens = GrassStyle {
+        blade: GrassBlade {
+            height: Vec2::new(0.22, 0.42),
+            width: 0.06,
+            lean: 0.45,
+            droop: 0.5,
+            root_color: Color::srgb(0.13, 0.25, 0.07),
+            tip_color: Color::srgb(0.34, 0.53, 0.17),
+            root_occlusion: 0.45,
+            ..meadow.blade
+        },
+        density: 38.0,
+        variation: GrassVariation {
+            patch_amount: 0.15,
+            dry_tips: 0.0,
+            dead_share: 0.0,
+            bare_share: 0.0,
+            ..meadow.variation
+        },
+        ..meadow
+    };
+    commands.insert_resource(GrassLook {
+        grass: styles.add(style),
+        crops: [wheat, greens].map(|crop| styles.add(crop)),
+    });
 }
 
 /// A wild flower among the grass: `share` of the blades, with heads of
@@ -123,8 +174,15 @@ fn flower(color: Color, share: f32) -> GrassSpecies {
 
 /// The grass maps for a chunk, or `None` where nothing grows.
 pub(super) fn chunk_grass(data: &ChunkData) -> Option<ChunkGrass> {
-    let density = data.grass_density(TEXELS);
-    if density.iter().all(|&d| d < 0.01) {
+    let grown = |density: Vec<f32>| {
+        density
+            .iter()
+            .any(|&d| d >= 0.01)
+            .then(|| density_map(&density))
+    };
+    let grass = grown(data.grass_density(TEXELS));
+    let crops = data.crop_density(TEXELS).map(grown);
+    if grass.is_none() && crops.iter().all(Option::is_none) {
         return None;
     }
     let heights = data.grass_heights(TEXELS);
@@ -133,7 +191,8 @@ pub(super) fn chunk_grass(data: &ChunkData) -> Option<ChunkGrass> {
             heights.iter().flat_map(|h| h.to_le_bytes()).collect(),
             TextureFormat::R32Float,
         ),
-        density: density_map(&density),
+        grass,
+        crops,
     })
 }
 
@@ -164,10 +223,17 @@ fn map(data: Vec<u8>, format: TextureFormat) -> Image {
     )
 }
 
-/// A chunk's grass maps, ready for a field when the car comes near.
+/// A chunk's grass maps, ready for fields when the car comes near.
 #[derive(Component)]
 pub(super) struct GrassMaps {
     heights: Handle<Image>,
+    grass: Option<Layer>,
+    crops: [Option<Layer>; 2],
+}
+
+/// One kind of plant on a chunk: where it grows, and its field while the
+/// car is near.
+struct Layer {
     density: Handle<Image>,
     field: Option<Entity>,
 }
@@ -179,14 +245,22 @@ pub(super) fn store_grass(
     chunk: Entity,
     grass: ChunkGrass,
 ) {
+    let mut layer = |density: Image| Layer {
+        density: images.add(density),
+        field: None,
+    };
+    let layers = (
+        grass.grass.map(&mut layer),
+        grass.crops.map(|crop| crop.map(&mut layer)),
+    );
     commands.entity(chunk).insert(GrassMaps {
         heights: images.add(grass.heights),
-        density: images.add(grass.density),
-        field: None,
+        grass: layers.0,
+        crops: layers.1,
     });
 }
 
-/// Gives the chunks near the focus a grass field and takes it from those
+/// Gives the chunks near the focus their fields and takes them from those
 /// that fell behind.
 fn stream_grass(
     mut commands: Commands,
@@ -197,13 +271,27 @@ fn stream_grass(
     let center = ChunkCoord::containing(focus.0).0;
     for (chunk, coord, mut maps) in &mut chunks {
         let distance = (coord.0.0 - center).length_squared();
-        let near = distance <= GRASS_NEAR;
-        let far = distance > GRASS_FAR;
-        if maps.field.is_none() && near {
-            let density = maps.density.clone();
-            maps.field = Some(spawn_field(&mut commands, chunk, &maps, &look.0, density));
-        } else if far && let Some(field) = maps.field.take() {
-            commands.entity(field).try_despawn();
+        let GrassMaps {
+            heights,
+            grass,
+            crops,
+        } = &mut *maps;
+        let grass = grass
+            .iter_mut()
+            .map(|layer| (layer, &look.grass, GRASS_NEAR, GRASS_FAR));
+        let crops = crops
+            .iter_mut()
+            .zip(&look.crops)
+            .filter_map(|(layer, style)| Some((layer.as_mut()?, style, CROPS_NEAR, CROPS_FAR)));
+        for (layer, style, near, far) in grass.chain(crops) {
+            if layer.field.is_none() && distance <= near {
+                let density = layer.density.clone();
+                layer.field = Some(spawn_field(&mut commands, chunk, heights, style, density));
+            } else if distance > far
+                && let Some(field) = layer.field.take()
+            {
+                commands.entity(field).try_despawn();
+            }
         }
     }
 }
@@ -212,7 +300,7 @@ fn stream_grass(
 fn spawn_field(
     commands: &mut Commands,
     chunk: Entity,
-    maps: &GrassMaps,
+    heights: &Handle<Image>,
     style: &Handle<GrassStyle>,
     density: Handle<Image>,
 ) -> Entity {
@@ -225,7 +313,7 @@ fn spawn_field(
                 // Heights are metres already, over a field at the chunk's
                 // y = 0.
                 ground: GrassGround::Heightmap {
-                    image: maps.heights.clone(),
+                    image: heights.clone(),
                     height_scale: 1.0,
                 },
                 density_map: Some(density),
