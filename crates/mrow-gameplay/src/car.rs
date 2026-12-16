@@ -259,10 +259,12 @@ const BODY_ROUNDING: f32 = 0.15;
 const DROP_HEIGHT: f32 = 1.2;
 
 pub fn spawn_position(terrain: &Terrain, pose: StartPose) -> Vec3 {
+    let ground = terrain.height.height(pose.position.x, pose.position.z);
     if pose.exact {
-        pose.position + Vec3::Y * 0.6
+        // A save from an older version may lie under this version's land.
+        let y = pose.position.y.max(ground) + 0.6;
+        Vec3::new(pose.position.x, y, pose.position.z)
     } else {
-        let ground = terrain.height.height(pose.position.x, pose.position.z);
         Vec3::new(pose.position.x, ground + DROP_HEIGHT, pose.position.z)
     }
 }
