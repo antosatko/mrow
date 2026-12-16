@@ -1,0 +1,388 @@
+//! Endless terrain: square chunks stream in around `TerrainFocus` and out
+//! again behind it. Each chunk's mesh, collider heights, grass maps, and
+//! props are generated on the async task pool and attached when ready. The
+//! far edge dithers away into the sky (`DistanceFade`); the ground does so
+//! per pixel in its shader, so no chunk edge shows.
+
+mod biome;
+mod debris;
+mod erosion;
+mod export;
+mod grass;
+mod ground;
+mod height;
+mod mesh;
+mod rivers;
+mod roads;
+mod scatter;
+mod sites;
+mod summits;
+mod survey;
+
+use std::{collections::HashMap, sync::Arc};
+
+use avian3d::prelude::*;
+use bevy::{
+    camera::visibility::VisibilityRange,
+    prelude::*,
+    tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
+};
+
+pub use biome::{Biome, BiomeMap, BiomeParams};
+pub(crate) use debris::Debris;
+pub(crate) use debris::{PropWear, StandingProp, prop_toughness, topple};
+pub use export::{MapRequest, SPAN as MAP_SPAN, export as export_map};
+pub use ground::{GroundMaterial, TerrainMaterial};
+pub(crate) use height::SNOW_LINE;
+pub use height::{TerrainHeight, WATER_LEVEL, smoothstep};
+pub use rivers::{Feature, Lake, RiverMap, RiverPath, RiverPoint, TILE as RIVER_TILE};
+pub use roads::{
+    Bridge, HALF_WIDTH as ROAD_HALF_WIDTH, Rail, Ramp, Road, RoadPoint, RoadSample, TRUCK_WIDTH,
+};
+pub(crate) use scatter::SplitMix;
+pub use scatter::{PropKind, PropPlacement, placements};
+pub use sites::{REGION, Site, SiteKind, SiteMap};
+pub use summits::SummitMap;
+pub use survey::{Survey, SurveyStage};
+
+use grass::{ChunkGrass, chunk_grass, store_grass};
+use mesh::{ChunkData, ground_collider};
+use mrow_core::state::AppState;
+pub(crate) use scatter::PropAssets;
+use scatter::spawn_prop;
+
+use crate::settings::PlayerSettings;
+
+/// Side length of a chunk, in metres.
+pub const CHUNK_SIZE: f32 = 64.0;
+/// Grid cells along each side of a chunk.
+pub const CHUNK_CELLS: usize = 64;
+/// Chunk generation tasks running at once.
+const MAX_TASKS: usize = 6;
+/// Chunks this close (in chunks) to the focus must exist before play.
+pub const READY_RADIUS: i32 = 1;
+
+/// Distances from the camera where the land starts to fade into the sky
+/// and where it is gone, for a view distance in chunks. It ends inside the
+/// loaded square, so its corners and streaming never show.
+pub fn visible_range(view_distance: u32) -> Vec2 {
+    let end = (view_distance as f32 - 0.5).max(1.0) * CHUNK_SIZE;
+    Vec2::new((end - 1.5 * CHUNK_SIZE).max(0.0), end)
+}
+
+/// Marks a mesh that dithers out between the two `visible_range` distances.
+/// Props dither as a whole; a terrain chunk is too big for that, so its
+/// shader dithers each pixel by its own distance and the chunk is only
+/// culled once all of it is past the end.
+#[derive(Component)]
+pub struct DistanceFade;
+
+/// Integer chunk coordinates on the XZ plane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ChunkCoord(pub IVec2);
+
+impl ChunkCoord {
+    pub fn containing(position: Vec3) -> Self {
+        Self(IVec2::new(
+            (position.x / CHUNK_SIZE).floor() as i32,
+            (position.z / CHUNK_SIZE).floor() as i32,
+        ))
+    }
+
+    /// The chunk centre on the XZ plane.
+    pub fn center(self) -> Vec2 {
+        (self.0.as_vec2() + 0.5) * CHUNK_SIZE
+    }
+}
+
+/// The world seed and its height field; replaced whenever a game starts.
+#[derive(Resource, Clone)]
+pub struct Terrain {
+    pub seed: u32,
+    pub height: Arc<TerrainHeight>,
+}
+
+impl Terrain {
+    pub fn new(seed: u32) -> Self {
+        Self {
+            seed,
+            height: Arc::new(TerrainHeight::new(seed)),
+        }
+    }
+}
+
+/// Where chunks are streamed around: the start point while loading, then
+/// the car.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct TerrainFocus(pub Vec3);
+
+#[derive(Component)]
+pub struct TerrainChunk(pub ChunkCoord);
+
+struct ChunkResult {
+    data: ChunkData,
+    water: Option<rivers::water::WaterData>,
+    grass: Option<ChunkGrass>,
+    props: Vec<PropPlacement>,
+}
+
+/// Loaded chunks and chunk generation in flight.
+#[derive(Resource, Default)]
+pub struct TerrainChunks {
+    loaded: HashMap<ChunkCoord, Entity>,
+    pending: HashMap<ChunkCoord, Task<ChunkResult>>,
+}
+
+impl TerrainChunks {
+    /// Whether every chunk within `radius` chunks of `focus` is loaded.
+    pub fn ready_around(&self, focus: Vec3, radius: i32) -> bool {
+        let center = ChunkCoord::containing(focus).0;
+        (-radius..=radius).all(|dx| {
+            (-radius..=radius).all(|dz| {
+                self.loaded
+                    .contains_key(&ChunkCoord(center + IVec2::new(dx, dz)))
+            })
+        })
+    }
+
+    /// How many of the chunks within `radius` chunks of `focus` are loaded,
+    /// from 0 to 1.
+    pub fn share_around(&self, focus: Vec3, radius: i32) -> f32 {
+        let center = ChunkCoord::containing(focus).0;
+        let side = 2 * radius + 1;
+        let loaded = (0..side * side)
+            .map(|index| center + IVec2::new(index % side - radius, index / side - radius))
+            .filter(|chunk| self.loaded.contains_key(&ChunkCoord(*chunk)))
+            .count();
+        loaded as f32 / (side * side) as f32
+    }
+
+    pub fn loaded_count(&self) -> usize {
+        self.loaded.len()
+    }
+}
+
+pub struct TerrainPlugin;
+
+impl Plugin for TerrainPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins((ground::plugin, grass::plugin, survey::plugin))
+            .init_resource::<TerrainChunks>()
+            .init_resource::<TerrainFocus>()
+            .insert_resource(Terrain::new(0))
+            .add_systems(Startup, scatter::setup_prop_assets)
+            .add_systems(OnEnter(AppState::Loading), reset_chunks)
+            .add_systems(
+                Update,
+                (debris::knock_props, debris::expire_debris)
+                    .in_set(crate::GameplaySet::Simulation)
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(OnExit(AppState::InGame), reset_chunks)
+            .add_observer(fade_new_mesh)
+            .add_systems(
+                Update,
+                (
+                    update_fades.run_if(resource_changed::<PlayerSettings>),
+                    scatter::resolve_prop_models,
+                ),
+            )
+            .add_systems(
+                Update,
+                (request_chunks, finish_chunks).chain().run_if(
+                    |state: Res<State<AppState>>, survey: Res<Survey>| match state.get() {
+                        AppState::Loading => survey.done(),
+                        state => *state == AppState::InGame,
+                    },
+                ),
+            )
+            .add_systems(
+                Update,
+                survey::run_survey
+                    .before(request_chunks)
+                    .run_if(in_state(AppState::Loading)),
+            );
+    }
+}
+
+/// Forgets chunks from the previous game. Their entities despawn with
+/// `AppState::InGame`; tasks in flight are dropped, which cancels them.
+fn reset_chunks(mut chunks: ResMut<TerrainChunks>, mut commands: Commands) {
+    for (_, entity) in chunks.loaded.drain() {
+        commands.entity(entity).try_despawn();
+    }
+    chunks.pending.clear();
+}
+
+/// The chunks to keep for a focus chunk and view radius, nearest first.
+pub fn wanted_chunks(center: ChunkCoord, radius: i32) -> Vec<ChunkCoord> {
+    let mut wanted: Vec<ChunkCoord> = (-radius..=radius)
+        .flat_map(|dx| (-radius..=radius).map(move |dz| IVec2::new(dx, dz)))
+        .filter(|offset| offset.length_squared() <= radius * radius + radius)
+        .map(|offset| ChunkCoord(center.0 + offset))
+        .collect();
+    wanted.sort_by_key(|coord| (coord.0 - center.0).length_squared());
+    wanted
+}
+
+fn request_chunks(
+    focus: Res<TerrainFocus>,
+    terrain: Res<Terrain>,
+    settings: Res<PlayerSettings>,
+    mut chunks: ResMut<TerrainChunks>,
+    mut commands: Commands,
+) {
+    let center = ChunkCoord::containing(focus.0);
+    let radius = settings.view_distance as i32;
+
+    // Unload beyond the view radius, with a one-chunk margin so a car on a
+    // chunk border does not load and unload the same row repeatedly.
+    let keep = (radius + 1) * (radius + 1) + radius + 1;
+    chunks.loaded.retain(|coord, entity| {
+        let inside = (coord.0 - center.0).length_squared() <= keep;
+        if !inside {
+            commands.entity(*entity).try_despawn();
+        }
+        inside
+    });
+    chunks
+        .pending
+        .retain(|coord, _| (coord.0 - center.0).length_squared() <= keep);
+
+    let pool = AsyncComputeTaskPool::get();
+    for coord in wanted_chunks(center, radius) {
+        if chunks.pending.len() >= MAX_TASKS {
+            break;
+        }
+        if chunks.loaded.contains_key(&coord) || chunks.pending.contains_key(&coord) {
+            continue;
+        }
+        let height = terrain.height.clone();
+        let seed = terrain.seed;
+        let task = pool.spawn(async move {
+            let data = ChunkData::generate(&height, coord);
+            ChunkResult {
+                water: rivers::water::WaterData::build(&height.water_features(coord.0), coord),
+                grass: chunk_grass(&data),
+                props: placements(&height, seed, coord),
+                data,
+            }
+        });
+        chunks.pending.insert(coord, task);
+    }
+}
+
+fn finish_chunks(
+    mut chunks: ResMut<TerrainChunks>,
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    material: Res<TerrainMaterial>,
+    props: Res<PropAssets>,
+    mut images: ResMut<Assets<Image>>,
+    water: Option<Res<crate::environment::RiverWater>>,
+) {
+    // Hold finished chunks until the prop models load, so none falls back
+    // to primitive props.
+    if !props.ready() {
+        return;
+    }
+    let mut done = Vec::new();
+    for (coord, task) in &mut chunks.pending {
+        if let Some(result) = block_on(poll_once(task)) {
+            done.push((*coord, result));
+        }
+    }
+    for (coord, result) in done {
+        chunks.pending.remove(&coord);
+        let center = coord.center();
+        let entity = commands
+            .spawn((
+                Name::new(format!("Chunk {} {}", coord.0.x, coord.0.y)),
+                TerrainChunk(coord),
+                Mesh3d(meshes.add(result.data.mesh())),
+                MeshMaterial3d(material.material.clone()),
+                DistanceFade,
+                Transform::from_xyz(center.x, 0.0, center.y),
+                RigidBody::Static,
+                ground_collider(result.data.heights),
+                DespawnOnExit::<AppState>(AppState::InGame),
+            ))
+            .id();
+        if let (Some(surface), Some(water)) = (result.water, &water) {
+            commands.spawn((
+                Name::new("River water"),
+                Mesh3d(meshes.add(surface.mesh())),
+                MeshMaterial3d(water.0.clone()),
+                Transform::default(),
+                ChildOf(entity),
+            ));
+        }
+        if let Some(grass) = result.grass {
+            store_grass(&mut commands, &mut images, entity, grass);
+        }
+        for prop in result.props {
+            spawn_prop(&mut commands, &props, entity, prop);
+        }
+        chunks.loaded.insert(coord, entity);
+    }
+}
+
+/// The range a `DistanceFade` mesh is drawn in at `view_distance`.
+fn fade_range(view_distance: u32, is_chunk: bool) -> VisibilityRange {
+    let range = visible_range(view_distance);
+    // A chunk's centre is at most half a diagonal (~45 m) from its nearest
+    // point, so past this it has no pixel left inside the fade.
+    let far = range.y + CHUNK_SIZE * 0.75;
+    VisibilityRange {
+        start_margin: 0.0..0.0,
+        end_margin: if is_chunk {
+            far..far + 1.0
+        } else {
+            range.x..range.y
+        },
+        use_aabb: true,
+    }
+}
+
+/// Gives a `DistanceFade` mesh its range as it spawns. A system would do so
+/// a frame late, and everything on a new chunk past the fade would flash up
+/// at full strength for that frame.
+fn fade_new_mesh(
+    added: On<Add<DistanceFade>>,
+    settings: Res<PlayerSettings>,
+    chunks: Query<(), With<TerrainChunk>>,
+    mut commands: Commands,
+) {
+    let range = fade_range(settings.view_distance, chunks.contains(added.entity));
+    commands.entity(added.entity).try_insert(range);
+}
+
+/// Moves every fade, and the ground and river shaders' own, to a changed
+/// view distance.
+fn update_fades(
+    settings: Res<PlayerSettings>,
+    mut commands: Commands,
+    ground: Option<Res<TerrainMaterial>>,
+    mut grounds: ResMut<Assets<GroundMaterial>>,
+    water: Option<Res<crate::environment::RiverWater>>,
+    mut waters: ResMut<Assets<crate::environment::SeaMaterial>>,
+    all: Query<(Entity, Has<TerrainChunk>), With<DistanceFade>>,
+) {
+    let range = visible_range(settings.view_distance);
+    if let Some(ground) = &ground {
+        ground::set_fade(&mut grounds, &ground.material, range);
+    }
+    if let Some(water) = &water {
+        water.set_fade(&mut waters, range);
+    }
+    for (entity, is_chunk) in &all {
+        // A shorter view distance unloads chunks in this same frame, so some
+        // may be gone by the time this is carried out.
+        commands
+            .entity(entity)
+            .try_insert(fade_range(settings.view_distance, is_chunk));
+    }
+}
+
+#[cfg(test)]
+mod tests;

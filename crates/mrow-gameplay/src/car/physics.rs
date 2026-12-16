@@ -1,0 +1,337 @@
+//! Raycast-wheel driving physics, run each fixed step: suspension springs,
+//! tire grip, engine, brakes, and drag, applied as forces on the car body.
+
+use avian3d::prelude::*;
+use bevy::prelude::*;
+
+use super::{AiCar, AiWheel, Car, CarControls, CarDamage, CarHit, CarTelemetry, CarTuning, Wheel};
+
+/// Vertical speed (m/s) at touchdown the suspension takes without damage:
+/// about a 9 m fall.
+const SAFE_LANDING: f32 = 13.0;
+/// Anti-roll bar stiffness: force per metre of compression difference
+/// between the two wheels of an axle, per kilogram of car.
+const ANTI_ROLL: f32 = 28.0;
+/// Largest suspension force per wheel, as a multiple of the car's weight
+/// on that wheel, so a hard landing cannot catapult the car.
+const MAX_LOAD: f32 = 5.0;
+/// Share of a hard landing's blow left with a float ring round the car.
+const RING_LANDING: f32 = 0.15;
+/// Suspension length (m) under which a wheel counts as bottomed out.
+const BOTTOMED_LENGTH: f32 = 0.06;
+/// Extra tire friction computer-driven cars get, so they hold their line.
+const AI_FRICTION: f32 = 1.5;
+use crate::{
+    GameMode,
+    camera::CameraShake,
+    layers::GameLayer,
+    places::Structure,
+    terrain::{WATER_LEVEL, smoothstep},
+    utilities::{Utility, UtilitySlots},
+    weather::Weather,
+};
+
+/// Most of a wheel's grip its brake may take (the rest still steers).
+const BRAKE_SHARE: f32 = 0.85;
+
+/// Grip left on a surface with this normal: full up to about 30°, falling
+/// to `least` (a share) by about 52°, so steep slopes cannot be climbed.
+pub fn slope_traction(normal: Vec3, least: f32) -> f32 {
+    least + (1.0 - least) * smoothstep(0.62, 0.86, normal.y)
+}
+
+/// How deep the body is in the sea, from 0 (dry) to 1 (fully under).
+pub fn submersion(tuning: &CarTuning, body_center_y: f32) -> f32 {
+    let bottom = body_center_y - tuning.body_half_size.y;
+    ((WATER_LEVEL - bottom) / (tuning.body_half_size.y * 2.0)).clamp(0.0, 1.0)
+}
+
+/// Drive inputs and contact state of one wheel, for `tire_forces`.
+#[derive(Clone, Copy, Debug)]
+pub struct TireInput {
+    /// Velocity of the contact point along the wheel's forward and right
+    /// directions.
+    pub forward_speed: f32,
+    pub side_speed: f32,
+    /// Suspension force pressing the wheel on the ground.
+    pub load: f32,
+    /// Throttle in `[-1, 1]`: positive drives forward, negative reverses.
+    pub drive: f32,
+    /// Brake in `[0, 1]`.
+    pub brake: f32,
+    pub grip: f32,
+    /// Multiplier on the friction limit, from the surface (`slope_traction`).
+    pub traction: f32,
+    /// The car's mass carried by one wheel, divided by the time step: the
+    /// force that cancels one m/s of slip in one step.
+    pub slip_stiffness: f32,
+}
+
+/// Forces along the wheel's forward and right directions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TireForces {
+    pub forward: f32,
+    pub side: f32,
+}
+
+/// Tire model: drive and brake along the wheel, grip against sideways slip,
+/// both limited to the friction circle of the wheel's load.
+pub fn tire_forces(tuning: &CarTuning, input: TireInput) -> TireForces {
+    let mut forward = 0.0;
+    if input.drive > 0.0 {
+        // The engine keeps pulling until close to top speed, where air drag
+        // takes over.
+        let headroom = 1.0
+            - (input.forward_speed / tuning.top_speed)
+                .clamp(0.0, 1.0)
+                .powi(4);
+        forward += input.drive * tuning.engine_force * 0.25 * headroom;
+    } else if input.drive < 0.0 {
+        let headroom = 1.0 - (-input.forward_speed / tuning.reverse_top_speed).clamp(0.0, 1.0);
+        forward += input.drive * tuning.reverse_force * 0.25 * headroom;
+    }
+    // Brakes and rolling resistance never do more than stop the wheel this
+    // step, so they cannot push the car backwards.
+    let limit = input.load * tuning.friction * input.traction;
+    let stop = (input.forward_speed * input.slip_stiffness).abs();
+    // Like ABS, the brakes take at most most of the grip, so the wheel
+    // keeps some to steer with.
+    let braking = (tuning.brake_force * 0.25 * input.brake).min(limit * BRAKE_SHARE);
+    let resist = braking + input.load * tuning.rolling_resistance;
+    forward -= resist.min(stop) * input.forward_speed.signum();
+
+    let side = -input.side_speed * input.slip_stiffness * input.grip;
+
+    let total = Vec2::new(forward, side);
+    let total = if total.length() > limit {
+        total.normalize_or_zero() * limit
+    } else {
+        total
+    };
+    TireForces {
+        forward: total.x,
+        side: total.y,
+    }
+}
+
+pub(super) fn drive(
+    time: Res<Time>,
+    physics: Res<Time<Physics>>,
+    controls: Res<CarControls>,
+    tuning: Res<CarTuning>,
+    damage: Res<CarDamage>,
+    mut shake: ResMut<CameraShake>,
+    mut hits: MessageWriter<CarHit>,
+    spatial: SpatialQuery,
+    mut cars: Query<
+        (Entity, &Position, &Rotation, Forces, Option<&AiCar>),
+        Or<(With<Car>, With<AiCar>)>,
+    >,
+    mut wheels: Query<&mut Wheel>,
+    children: Query<&Children>,
+    mode: Res<GameMode>,
+    structures: Query<(), With<Structure>>,
+    slots: Res<UtilitySlots>,
+    weather: Res<Weather>,
+) {
+    // Forces applied while paused would pile up and all act on the first
+    // step after unpausing.
+    let dt = time.delta_secs();
+    if dt <= 0.0 || physics.is_paused() {
+        return;
+    }
+    let mut player_tuning = *tuning;
+    // Rain makes the ground slippery for everyone. Zen drives are spared.
+    if !mode.is_zen() {
+        player_tuning.friction *= weather.grip();
+    }
+    let soft = if slots.working(Utility::FloatRing) {
+        RING_LANDING
+    } else {
+        1.0
+    };
+    for (car, position, rotation, mut forces, ai) in &mut cars {
+        // Computer-driven cars use their own controls, grip harder, and
+        // neither shake the camera nor take damage.
+        let (controls, tuning, engine_share) = match ai {
+            Some(ai) => (
+                ai.controls,
+                CarTuning {
+                    friction: player_tuning.friction * AI_FRICTION,
+                    front_grip: 1.0,
+                    rear_grip: 1.0,
+                    ..player_tuning
+                },
+                1.0,
+            ),
+            None => {
+                let mut tuning = player_tuning;
+                // Sucked onto it, the car climbs any slope.
+                if slots.working(Utility::Suction) {
+                    tuning.slope_grip = 1.0;
+                }
+                (*controls, tuning, damage.engine_share())
+            }
+        };
+        let player = ai.is_none();
+        let filter = SpatialQueryFilter::from_mask(GameLayer::Ground).with_excluded_entities([car]);
+        let up = rotation.0 * Vec3::Y;
+        let Ok(down) = Dir3::new(-up) else {
+            continue;
+        };
+        let body_velocity = forces.linear_velocity();
+        let ray_length = tuning.rest_length + tuning.wheel_radius;
+        let wet = submersion(&tuning, position.0.y);
+        // Water and damage both sap the engine; a wrecked car has none.
+        let engine = (1.0 - (1.0 - tuning.water_engine) * wet) * engine_share;
+
+        let wheel_entities: Vec<Entity> = children
+            .get(car)
+            .map(|children| children.iter().filter(|e| wheels.contains(*e)).collect())
+            .unwrap_or_default();
+
+        // Last step's suspension lengths, for the anti-roll bars.
+        let mut lengths = [tuning.rest_length; 4];
+        for entity in &wheel_entities {
+            if let Ok(wheel) = wheels.get(*entity) {
+                lengths[wheel.index] = wheel.length;
+            }
+        }
+
+        for entity in wheel_entities {
+            let Ok(mut wheel) = wheels.get_mut(entity) else {
+                continue;
+            };
+            wheel.before = (wheel.length, wheel.spin);
+            let mount = position.0 + rotation.0 * tuning.wheel_mounts()[wheel.index];
+            let steer = if wheel.front {
+                controls.steer_angle
+            } else {
+                0.0
+            };
+            let wheel_rotation = rotation.0 * Quat::from_rotation_y(steer);
+            let wheel_forward = wheel_rotation * Vec3::NEG_Z;
+
+            let was_grounded = wheel.grounded;
+            // Zen's car drives through structures, so its wheels must not
+            // find them either (or it would climb onto roofs).
+            let solid = |entity: Entity| !(player && mode.is_zen() && structures.contains(entity));
+            let Some(hit) =
+                spatial.cast_ray_predicate(mount, down, ray_length, true, &filter, &solid)
+            else {
+                wheel.grounded = false;
+                wheel.slip = 0.0;
+                wheel.length = tuning.rest_length;
+                wheel.spin += forward_spin(&tuning, body_velocity, wheel_forward, dt) * 0.98;
+                continue;
+            };
+            wheel.grounded = true;
+            wheel.length = (hit.distance - tuning.wheel_radius).max(0.0);
+            let contact = mount + down.as_vec3() * hit.distance;
+            let point_velocity = forces.velocity_at_point(contact);
+
+            // Suspension: spring on compression, damper on its rate.
+            let compression = tuning.rest_length - wheel.length;
+            let rate = point_velocity.dot(up);
+            // A hard landing shakes the camera.
+            if player && !was_grounded && rate < -3.0 {
+                shake.add(((-rate - 3.0) * 0.06).min(0.5));
+            }
+            // Only a long fall hurts; the ground does no other damage.
+            if player && !was_grounded && -rate > SAFE_LANDING {
+                hits.write(CarHit {
+                    impact: (-rate - SAFE_LANDING) * soft,
+                });
+            }
+            // The anti-roll bar pushes this wheel down harder the more it is
+            // compressed than its axle partner, keeping the body level.
+            let partner = tuning.rest_length - lengths[wheel.index ^ 1];
+            let anti_roll = ANTI_ROLL * tuning.mass * (compression - partner);
+            let max_load = MAX_LOAD * tuning.mass * 9.81 / 4.0;
+            let load = (tuning.spring * compression - tuning.damper * rate + anti_roll)
+                .clamp(0.0, max_load);
+            forces.apply_force_at_point(up * load, mount);
+
+            // Tire: directions on the ground plane.
+            let normal = hit.normal;
+            let forward = (wheel_forward - normal * wheel_forward.dot(normal)).normalize_or_zero();
+            let right = forward.cross(normal).normalize_or_zero();
+            let forward_speed = point_velocity.dot(forward);
+            let grip = match (wheel.front, controls.handbrake) {
+                (true, _) => tuning.front_grip,
+                (false, false) => tuning.rear_grip,
+                (false, true) => tuning.handbrake_grip,
+            };
+            let brake = if wheel.front {
+                controls.brake
+            } else {
+                controls
+                    .brake
+                    .max(if controls.handbrake { 1.0 } else { 0.0 })
+            };
+            let tire = tire_forces(
+                &tuning,
+                TireInput {
+                    forward_speed,
+                    side_speed: point_velocity.dot(right),
+                    load,
+                    // All-wheel drive, so the car climbs hills.
+                    drive: controls.throttle * engine,
+                    brake,
+                    grip,
+                    traction: slope_traction(normal, tuning.slope_grip),
+                    slip_stiffness: tuning.mass * 0.25 / dt,
+                },
+            );
+            forces.apply_force_at_point(forward * tire.forward + right * tire.side, contact);
+            wheel.contact = contact;
+            wheel.normal = normal;
+            let locked = brake >= 1.0;
+            let side_slip = point_velocity.dot(right).abs();
+            let forward_slip = if locked { forward_speed.abs() } else { 0.0 };
+            wheel.slip = side_slip + forward_slip * 0.6;
+            wheel.spin += forward_speed / tuning.wheel_radius * dt;
+        }
+
+        let speed = body_velocity.length();
+        if speed > 0.0 {
+            forces.apply_force(-body_velocity * speed * tuning.air_drag);
+        }
+        // Downforce grows with the square of forward speed and presses the
+        // wheels into the ground, adding grip in fast corners.
+        let forward_speed = body_velocity.dot(rotation.0 * Vec3::NEG_Z);
+        forces.apply_force(-up * tuning.downforce * forward_speed * forward_speed);
+        if wet > 0.0 {
+            forces.apply_force(-body_velocity * tuning.mass * tuning.water_drag * wet);
+        }
+    }
+}
+
+fn forward_spin(tuning: &CarTuning, velocity: Vec3, forward: Vec3, dt: f32) -> f32 {
+    velocity.dot(forward) / tuning.wheel_radius * dt
+}
+
+pub(super) fn update_telemetry(
+    time: Res<Time>,
+    cars: Query<(&Rotation, &LinearVelocity), With<Car>>,
+    wheels: Query<&Wheel, Without<AiWheel>>,
+    mut telemetry: ResMut<CarTelemetry>,
+) {
+    let Ok((rotation, velocity)) = cars.single() else {
+        return;
+    };
+    let forward = rotation.0 * Vec3::NEG_Z;
+    let speed = velocity.0.dot(forward);
+    let grounded = wheels.iter().filter(|wheel| wheel.grounded).count() as u8;
+    let bottomed = wheels
+        .iter()
+        .any(|wheel| wheel.grounded && wheel.length < BOTTOMED_LENGTH);
+    let odometer = telemetry.odometer + velocity.0.length() * time.delta_secs();
+    let next = CarTelemetry {
+        speed,
+        odometer,
+        grounded_wheels: grounded,
+        bottomed,
+    };
+    telemetry.set_if_neq(next);
+}

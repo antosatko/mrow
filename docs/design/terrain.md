@@ -1,0 +1,237 @@
+# Terrain
+
+## Height field (`gameplay/terrain/height.rs`)
+
+`TerrainHeight` is a pure function of the world seed. The broad shape is
+continental fBm with a step at the coast (so lowlands stand clear of the
+sea), hills, and mountain ranges masked to high continents (`ranges`): a
+broad, round-crested main ridge whose height rises and falls along its
+length into summits and saddles (so ridge lines that close on themselves
+read as chains of peaks, not crater walls), with spurs branching from it. River valleys
+and lake basins are cut into it, then the erosion filter (`erosion.rs`)
+works over the result, then fine detail, shore cliffs, and fjords are added,
+and the water's channels and shores are applied once more so they stay
+exact. Within 30 m of
+the origin the ground is flat (blending out over 50 m) so a new game starts
+on level ground. `TerrainHeight::ground` gives each point weights for six
+ground kinds from the biome, height, and slope: sand near the sea, grass
+with dirt on moderate slopes and dry patches, rock on steep slopes, snow high
+up, asphalt on roads, plus a grass tint from the biome.
+
+## Erosion (`gameplay/terrain/erosion.rs`)
+
+A pointwise erosion filter after Rune Skovbo Johansen's approach (an
+independent implementation): each octave blends jittered cells of stripes
+that run downhill, cutting gullies whose depth grows with slope, and bends
+the slope it passes to the next, finer octave so gullies branch. Ridges
+between gullies rise as much as gullies cut (except out of the sea), so
+the filter keeps the average height and fading it out along water leaves
+no moat. The finest octave cuts half as deep, so slopes stay drivable at
+speed. Because it
+needs only the point and the broad slope there, chunks still generate
+independently. It works on the surface with valleys already cut, so gullies
+run down valley sides into rivers and lakes; it fades out only at the
+water's edge and toward the sea.
+
+## Rivers and lakes (`gameplay/terrain/rivers/`)
+
+Each 1 km tile has up to two springs on high ground (some in a small tarn).
+A river follows the terrain without erosion or water (`river_base`) down a
+10 m lattice, always to the lowest neighbour. In a hollow, a bounded
+priority flood (`basin.rs`) raises the water to the saddle, leaves a lake
+(with an irregular shore) if the hollow is big enough, and the river goes
+on over the saddle. The flood may pool over the river's own course but
+never leaves through it, so a river cannot loop back. Lakes that several
+rivers leave in one hollow merge into one. It ends
+at the sea or after 4.5 km. The lattice path is smoothed, given a gentle
+meander, and resampled every 10 m; the bed lies below the lowest ground
+across the channel, never rises, stands level with lakes it passes, and
+follows a lake's carved bank down into it rather than hanging over it.
+Rivers are traced apart, so where their water meets they are settled when
+indexed (`meet.rs`): a lake sinks to the level of any channel carved below
+its shore, and a river reaching lower water (another river, a lake, or a
+later stretch of its own course) drops its bed to just under it, falling
+at most 2.5 m per 10 m upstream of there. A reach that climbs back out
+holds no water.
+Traces are cached per tile and their reaches and lakes indexed per chunk
+cell, so a point looks only at nearby water. Water carves a channel and
+banks into the ground and, where its surface would stand above the land
+beside it, raises a rim or levee to hold it: at most 3 m, within 30 m of
+the water, fading gradually, and none for water at sea level, so river
+mouths do not build mounds out of the sea. Each chunk draws strips
+for its reaches and fans for its lakes with the sea material (`RiverWater`);
+where a deeper reach undercuts another at a confluence, only the deeper
+water is drawn. Upstream of itself a reach's valley climbs as steeply as the
+river above it, so the pool below a waterfall does not hollow out the cliff
+under the water above. River beds and shores get gravel, trees and rocks keep off
+them, and places are not built near water. The car is not affected by
+river water (only the sea counts as water for driving).
+
+## Survey (`gameplay/terrain/survey.rs`)
+
+While a world loads, the rivers, sites and roads that the first chunks need
+are worked out before any chunk is asked for, split into small jobs that run
+side by side. Each step needs the caches the one before it filled. Further
+land is worked out by the chunk tasks that first ask for it.
+
+## Biomes (`gameplay/terrain/biome.rs`)
+
+A moisture noise (about 1.6 km features) picks the land biome: Rocky
+(dry), Meadow, Forest (wet).
+The rare Fjord biome is placed by its own wide, low-frequency mask instead:
+inside it, the sea and the low coastal land around it (the continent layer,
+owned by `BiomeMap`) drown, but only beside a broad sea (the continent
+layer's first two octaves), so fjords open onto the sea instead of forming
+inland pockets. They drown into open water crossed by a network of narrow, winding
+land passages, with tall, sheer, ridged rock peaks on wide bases rising
+from the water between them (domed and ridged even when small, and
+shrinking where the broad land nears sea level, so none stands on dry
+land like a slab); hills and mountains still stand
+(`TerrainHeight::fjord_height`). Passages are two sets of domain-warped
+noise lines, so they bend, branch, and meet. Each has a rounded, rolling
+crest roughened by fine noise, wavy shores of varying width, and shallows,
+and slopes into the water at natural angles; trees grow on the crests.
+Peaks rise only well inside a fjord, never half-blended into the land at
+its edge, and fjord water cuts into the land only well inside it too, so a
+passage ends in a short head rather than a long half-depth trench. Fjords cover about 6% of the map. Elsewhere, a low-frequency
+mask puts cliffs on some sea coasts, never inland lakes (`shore_cliffs`): land just
+above the water is lifted 6–22 m over a few metres along a ragged line.
+Coves (a 90 m noise) taper the cliff away over tens of metres along the
+shore, so walled coasts and sea pockets usually have a ramp out of the water. Each
+`Biome` has `BiomeParams`: ground colours, relief (multiplier on the hills),
+and tree and rock density. Weights blend neighbouring biomes so colours,
+heights, and density change smoothly. To add a biome, add a variant and its
+params; to add a new kind of variation, add a field to `BiomeParams` and
+read the blended value where it applies.
+
+## Roads
+
+Roads, bridges and ramp trucks: see [roads.md](roads.md).
+
+## Map export (`gameplay/terrain/export.rs`)
+
+The console's `map` command samples a square around the car at 512×512
+pixels (`TerrainHeight::stages`) and writes a folder named after the seed,
+centre, and span under the data folder's `maps/`: `map.png` (shaded relief
+with water, places, and the car), one image per generation stage (height,
+broad shape, erosion, water carving and levees, biomes, continents, fjord),
+and `info.txt`, which explains each image's encoding and lists the seed,
+the lakes as carved (with overlapping shores), the rivers passing through,
+and the places. Sampling is split over the machine's cores.
+
+## Places of interest (`gameplay/terrain/sites.rs`, `gameplay/places.rs`)
+
+Each 600 m region usually (95%) holds a candidate site (town, gas station,
+or farm), picked from the seed at a point kept far enough inside the region
+that only its own region affects a point. A candidate stands only if its
+pad is above the beach, below the snow, within 16 m of the ground around
+it, and its pad and blend are clear of rivers and lakes; about 40% stand; the result
+is cached per region in `SiteMap`. The height field flattens the pad to the
+ground at its centre and blends back over `PAD_BLEND`, and `Site::cover`
+lays dirt for the town street, the forecourt, and ploughed farm rows. Props,
+pickups, and enemy spawns keep off pads (`TerrainHeight::on_site`).
+
+`places.rs` builds a site when the chunk under its centre loads, as a child
+of that chunk: `places/layout.rs` lists primitive pieces (boxes, gable
+prisms, columns, spires, domes) laid out from the site's seed, shared unit
+meshes are scaled per piece, and solid pieces (walls, pillars, silo, bales)
+get static colliders; roofs, fences, and trim do not.
+
+## Chunks (`gameplay/terrain.rs`)
+
+The world is 64 m chunks of 64×64 cells (1 m) around `TerrainFocus` (the start
+point while loading, then the car), within `PlayerSettings::view_distance`
+chunks. Chunks outside the radius plus one are despawned. Generation (mesh
+data, collider heights, prop placement) runs on the async task pool, at most
+`MAX_TASKS` at once, nearest first. Each chunk gets a render mesh and an
+Avian heightfield collider with the same triangulation (with parry's
+internal-edge fix, so nothing catches on cell edges), so the car drives on
+exactly what is drawn. Chunk and prop meshes carry `DistanceFade`: Bevy's
+`VisibilityRange` dithers them out between the two `visible_range`
+distances, inside the loaded area, so the land ends in the sky instead of at
+a visible edge. Props dither as a whole; the ground shader dithers each
+pixel by its own distance (the `tile.zw` uniform), and chunks are only
+culled once wholly past the end, so the horizon is a circle, not chunks.
+`ground_prepass.wesl` discards the same pixels from the depth prepass, or the
+sky and water could not draw where the land has faded. An observer adds the
+`VisibilityRange` as a mesh spawns, so nothing shows unfaded for a frame.
+
+## Ground material (`gameplay/terrain/ground.rs`, `ground.wesl`)
+
+The mesh carries the ground-kind weights (grass and dirt in UV0, rock and
+sand in UV1, asphalt in the vertex colour's alpha, snow the remainder) and
+the grass tint (vertex colour). The shader blends six texture-array layers per pixel, sharpened by each
+layer's height map, projects flat kinds from above and dirt and rock from
+three sides, samples top-down projections without a visible grid (two randomly offset
+samples cross-faded by noise, after Inigo Quilez), adds broad brightness
+patches, and keeps the
+scanned roughness in a matte range with low reflectance.
+Textures are `assets/textures/ground_*.webp`, built by
+`tools/pack_textures.py` from CC0 ambientCG sets (`assets/textures/CREDITS.md`);
+mipmaps are generated on load. Without them each layer is its average
+colour.
+
+## Grass (`gameplay/terrain/grass.rs`)
+
+Wild flowers grow among the grass blades as four muted species (about 3%
+of blades, in clumps, heads just above the grass); `max_widening` is held
+at 1.6 so far ones do not swell. The ground shader adds more:
+`TerrainHeight::flowers` (a strip along road verges and noise patches over
+open meadows, thinning in forest shade) rides in the vertex colour's alpha
+as a negative value (asphalt uses the positive range; they never share
+ground). Up close they are small muted dots in a 0.45 m jittered grid; far away
+each stays a faint speck about half a pixel wide instead of vanishing or
+swelling, with a light tint of their average colour on top.
+
+Every chunk keeps a grass heightmap and density map built on its task from
+the mesh (bilinear, 0.5 m); only chunks near the focus (`GRASS_NEAR`) get a
+bevy_grass field, since blades draw within `GRASS_RADIUS` (250 m) and bevy_grass draws at
+most 256 fields: grass grows where the
+grass weight is high, sparser in dry and forest biomes. Blades share one
+colour, since a field takes a single tint that would step at chunk
+borders; biomes show in the ground between them. The style is a dense, knee-high meadow whose blade colours average the
+meadow biome's grass colour; the ground grass layer is tinted slightly
+darker than that, like soil between blades, so gaps read as depth. Each wheel has a `GrassInteractor`, so tyres leave tracks. Loading ends once the chunks within
+`READY_RADIUS` of the start exist and the world can be drawn
+(`gameplay/warmup.rs`): the camera, sky, sea, clouds, and nearby grass are
+spawned when loading starts, behind the loading screen and looking at the
+start, so their shaders compile there; play begins after the render
+world's pipeline cache has had nothing waiting for `STEADY_FRAMES` frames
+in a row and the ground and cloud textures are ready. Bevy blocks a frame on
+any new copy-to-window pipeline, so the one for stacked cameras is compiled
+during the first menu; asked for while loading, it would freeze the menu
+until the world's shaders were done.
+
+## Props (`gameplay/terrain/scatter.rs`)
+
+Trees and rocks are placed per chunk from a SplitMix64 seeded by the world
+seed and chunk coordinate, so a chunk that streams back looks the same. Each
+is a static body, a child of its chunk; a tree collides only with its trunk,
+so the car brushes through foliage.
+
+Standing props are sensors. When the car touches one, `terrain/debris.rs`
+turns it into a dynamic body knocked along the car's path (trees tip over),
+takes a share of the car's speed by the prop's size, and stops it touching
+the car again. Debris fades out over its last 4 s and despawns after 10 s.
+
+## Models (optional)
+
+The game runs without any `.glb` files. When present:
+
+- `assets/props/tree.glb`, `assets/props/rock.glb` and their variants
+  (`tree-1.glb`, `tree-2.glb`, ...) replace the primitive prop meshes
+  (colliders stay as generated). Each prop picks a variant from its yaw, so a
+  chunk that streams back looks the same. Finished chunks wait until every
+  model file has loaded, and so does the loading screen. Props may have several
+  primitives and textured materials (trees use alpha-masked leaves). The
+  shipped trees come from `tools/make_trees.mjs` (EZ-Tree) and the rocks
+  from `tools/blender_rocks.py` (Poly Haven scans).
+- `assets/worlds/start.glb` is placed at the origin; an Empty with the
+  `CarSpawn` component chooses where a new game's car starts.
+
+See [assets/worlds/README.md](../../assets/worlds/README.md) for authoring.
+
+## Saves
+
+A save stores the seed, the car position and heading, and the distance
+driven (`gameplay/persistence.rs`). Loading regenerates the same terrain.

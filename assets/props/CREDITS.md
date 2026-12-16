@@ -1,0 +1,19 @@
+# Model credits
+
+All shipped models are CC0 or MIT; none needs attribution in the game, but
+the sources are:
+
+| Files | Source | Licence | Built by |
+| --- | --- | --- | --- |
+| `vehicles/hatchback.glb` | mint.gg "1980s Hot Hatch" (https://mint.gg/free-3d-models/1980s-hot-hatch) | CC0 | `tools/blender_cars.py` |
+| `vehicles/rally.glb` | mint.gg "Group B Rally Car" (https://mint.gg/free-3d-models/group-b-rally-car) | CC0 | `tools/blender_cars.py` |
+| `vehicles/truck.glb` | mint.gg "Lifted Pickup Truck" (https://mint.gg/free-3d-models/lifted-pickup-truck) | CC0 | `tools/blender_cars.py` |
+| `props/semi-truck.glb` | mint.gg "Day Cab Semi Truck" (https://mint.gg/free-3d-models/day-cab-semi-truck) | CC0 | used as downloaded |
+| `props/tree*.glb` | Generated with EZ-Tree by Daniel Greenheck (https://github.com/dgreenheck/ez-tree); bark textures from ambientCG | MIT (code and leaf textures), CC0 (bark) | `tools/make_trees.mjs` |
+| `props/rock*.glb` | Poly Haven scans `namaqualand_boulder_02`, `rock_07`, `rock_09`, `namaqualand_boulder_05` (https://polyhaven.com) | CC0 | `tools/blender_rocks.py` |
+
+EZ-Tree's MIT licence: Copyright (c) 2024 Daniel Greenheck. Permission is
+granted, free of charge, to deal in the software without restriction,
+provided the copyright notice and permission notice are included in copies
+or substantial portions; it is provided "as is", without warranty. Full
+text: https://github.com/dgreenheck/ez-tree/blob/main/LICENSE

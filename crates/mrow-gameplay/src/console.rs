@@ -1,0 +1,450 @@
+//! The developer console's commands. The UI hands a typed line over in
+//! `ConsoleRequest`; this parses it (`console/command.rs`), carries it out,
+//! and records the result in `ConsoleLog`, which the console window shows.
+//! `tp` finds the nearest biome or place of a kind (`console/search.rs`) and
+//! holds the car there until the ground under it has loaded. `map` exports
+//! the terrain around the car (`terrain/export.rs`) on a background thread.
+//! Enemies are asked for through `EnemyOrders`, since the drive is paused
+//! while the console is open.
+
+mod command;
+mod search;
+
+use std::{
+    path::PathBuf,
+    sync::{Mutex, mpsc},
+};
+
+use avian3d::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*};
+use mrow_core::{state::AppState, storage::Storage};
+
+use crate::{
+    GameMode, GameStartMode, GameplaySet,
+    car::{Car, CarDamage, heading, upright},
+    enemies::{Enemy, EnemyOrders},
+    shops::Scrap,
+    terrain::{Biome, MapRequest, SiteKind, Terrain, TerrainChunks, WATER_LEVEL, export_map},
+    utilities::{Utilities, Utility},
+    weapons::{Armory, Upgrade},
+    weather::{Weather, WeatherKind},
+    world::ChosenSeed,
+};
+
+use command::{Command, parse};
+pub use command::{CommandName, ParseError, TeleportTarget};
+
+/// Lines the log keeps.
+const LOG_LINES: usize = 40;
+/// Height above the ground the car is dropped from after a teleport.
+const DROP: f32 = 1.5;
+
+pub struct ConsolePlugin;
+
+impl Plugin for ConsolePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<ConsoleRequest>()
+            .init_resource::<ConsoleLog>()
+            .init_resource::<TeleportHold>()
+            .init_resource::<MapExport>()
+            .init_resource::<Cheats>()
+            .add_systems(OnExit(AppState::InGame), reset_time_scale)
+            .add_systems(OnEnter(AppState::Loading), reset_console)
+            .add_systems(
+                Update,
+                (run_console_command, hold_teleported_car, finish_map_export)
+                    .chain()
+                    .in_set(GameplaySet::Input)
+                    .run_if(in_state(AppState::InGame)),
+            );
+    }
+}
+
+/// A line the player entered in the console, waiting to be run.
+#[derive(Resource, Debug, Default)]
+pub struct ConsoleRequest(pub Option<String>);
+
+/// What running a line did, for the UI to word.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConsoleOutcome {
+    /// Every command, or what one does.
+    Help(Option<CommandName>),
+    Error(ParseError),
+    /// There is no car to do that with.
+    NoCar,
+    /// The car moved `distance` metres to `target`.
+    Teleported {
+        target: TeleportTarget,
+        distance: f32,
+    },
+    /// The car moved `distance` metres to this point.
+    TeleportedTo {
+        at: Vec2,
+        distance: f32,
+    },
+    /// No `target` within the search range.
+    NotFound(TeleportTarget),
+    Position {
+        at: Vec3,
+        seed: u32,
+        biome: Biome,
+    },
+    /// A map export of a `span`-metre square started.
+    MapStarted {
+        span: f32,
+    },
+    /// An export is still being written.
+    MapBusy,
+    /// The export was written to this folder.
+    MapSaved(PathBuf),
+    /// The export failed; holds why.
+    MapFailed(String),
+    /// This world's seed.
+    Seed(u32),
+    /// A new drive in this seed's world is starting.
+    NewWorld(u32),
+    /// The car's new speed, in km/h.
+    Speed(f32),
+    Time(f32),
+    Repaired,
+    /// Whether the car can now be damaged.
+    God(bool),
+    /// Whether enemies now arrive by themselves.
+    Enemies(bool),
+    /// `count` of each of so many upgrades went into the stash; `upgrade` is
+    /// set when it was only one.
+    Given {
+        upgrade: Option<Upgrade>,
+        count: usize,
+    },
+    /// A utility, or all of them, now belongs to the player.
+    Utility(Option<Utility>),
+    /// Scrap the player has now.
+    Scrap(u32),
+    Spawning(usize),
+    /// So many enemies are about to be wrecked.
+    Killed(usize),
+    /// Zen drives have no enemies.
+    NoEnemies,
+    /// The weather that will stay, or that it changes by itself again.
+    Weather(Option<WeatherKind>),
+}
+
+/// What the console has switched on for this drive.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct Cheats {
+    /// Nothing damages the car.
+    pub god: bool,
+}
+
+/// The map export being written, if any.
+#[derive(Resource, Default)]
+struct MapExport(Option<Mutex<mpsc::Receiver<Result<PathBuf, String>>>>);
+
+/// Lines run and their outcomes, oldest first.
+#[derive(Resource, Debug, Default)]
+pub struct ConsoleLog {
+    pub entries: Vec<(String, ConsoleOutcome)>,
+}
+
+impl ConsoleLog {
+    fn push(&mut self, line: String, outcome: ConsoleOutcome) {
+        self.entries.push((line, outcome));
+        let excess = self.entries.len().saturating_sub(LOG_LINES);
+        self.entries.drain(..excess);
+    }
+}
+
+/// Where a teleported car is held until the chunks around it have loaded,
+/// so it does not fall through ground that has no collider yet.
+#[derive(Resource, Debug, Default)]
+struct TeleportHold(Option<Transform>);
+
+fn reset_console(
+    mut log: ResMut<ConsoleLog>,
+    mut request: ResMut<ConsoleRequest>,
+    mut hold: ResMut<TeleportHold>,
+    mut export: ResMut<MapExport>,
+    mut cheats: ResMut<Cheats>,
+) {
+    export.0 = None;
+    log.entries.clear();
+    request.0 = None;
+    hold.0 = None;
+    *cheats = Cheats::default();
+}
+
+/// The menus and the next drive run at normal speed.
+fn reset_time_scale(mut time: ResMut<Time<Virtual>>) {
+    time.set_relative_speed(1.0);
+}
+
+/// Everything the commands read and change.
+#[derive(SystemParam)]
+struct Game<'w, 's> {
+    terrain: Res<'w, Terrain>,
+    storage: Res<'w, Storage>,
+    mode: Res<'w, GameMode>,
+    hold: ResMut<'w, TeleportHold>,
+    export: ResMut<'w, MapExport>,
+    cheats: ResMut<'w, Cheats>,
+    damage: ResMut<'w, CarDamage>,
+    armory: ResMut<'w, Armory>,
+    utilities: ResMut<'w, Utilities>,
+    scrap: ResMut<'w, Scrap>,
+    orders: ResMut<'w, EnemyOrders>,
+    weather: ResMut<'w, Weather>,
+    time: ResMut<'w, Time<Virtual>>,
+    start_mode: ResMut<'w, GameStartMode>,
+    chosen_seed: ResMut<'w, ChosenSeed>,
+    next_state: ResMut<'w, NextState<AppState>>,
+    car: Query<'w, 's, (&'static Transform, &'static mut LinearVelocity), With<Car>>,
+    enemies: Query<'w, 's, (), With<Enemy>>,
+}
+
+fn run_console_command(
+    mut request: ResMut<ConsoleRequest>,
+    mut log: ResMut<ConsoleLog>,
+    mut game: Game,
+) {
+    let Some(line) = request.0.take() else {
+        return;
+    };
+    let line = line.trim().trim_matches('`').trim().to_string();
+    if line.is_empty() {
+        return;
+    }
+    let outcome = match parse(&line) {
+        Err(error) => ConsoleOutcome::Error(error),
+        Ok(Command::Clear) => {
+            log.entries.clear();
+            return;
+        }
+        Ok(command) => game.run(command),
+    };
+    log.push(line, outcome);
+}
+
+impl Game<'_, '_> {
+    fn run(&mut self, command: Command) -> ConsoleOutcome {
+        match command {
+            Command::Help(name) => ConsoleOutcome::Help(name),
+            // Handled by the caller, which owns the log.
+            Command::Clear => ConsoleOutcome::Help(Some(CommandName::Clear)),
+            Command::Teleport(target) => {
+                let Ok((car, _)) = self.car.single() else {
+                    return ConsoleOutcome::NoCar;
+                };
+                teleport(target, car, &self.terrain, &mut self.hold)
+            }
+            Command::TeleportTo(at) => {
+                let Ok((car, _)) = self.car.single() else {
+                    return ConsoleOutcome::NoCar;
+                };
+                self.hold.0 = Some(dropped_at(&self.terrain, at, heading(car.rotation)));
+                ConsoleOutcome::TeleportedTo {
+                    at,
+                    distance: car.translation.xz().distance(at),
+                }
+            }
+            Command::Position => {
+                let Ok((car, _)) = self.car.single() else {
+                    return ConsoleOutcome::NoCar;
+                };
+                let at = car.translation;
+                ConsoleOutcome::Position {
+                    at,
+                    seed: self.terrain.seed,
+                    biome: self.terrain.height.biomes.dominant(at.x, at.z),
+                }
+            }
+            Command::Map(span) => self.export_map(span),
+            Command::Seed(None) => ConsoleOutcome::Seed(self.terrain.seed),
+            Command::Seed(Some(seed)) => {
+                self.chosen_seed.0 = Some(seed);
+                *self.start_mode = GameStartMode::NewGame;
+                self.next_state.set(AppState::Loading);
+                ConsoleOutcome::NewWorld(seed)
+            }
+            Command::Speed(speed) => {
+                let Ok((car, mut velocity)) = self.car.single_mut() else {
+                    return ConsoleOutcome::NoCar;
+                };
+                velocity.0 = car.forward() * speed / 3.6;
+                ConsoleOutcome::Speed(speed)
+            }
+            Command::Time(scale) => {
+                self.time.set_relative_speed(scale);
+                ConsoleOutcome::Time(scale)
+            }
+            Command::Repair => {
+                self.damage.current = self.damage.max;
+                ConsoleOutcome::Repaired
+            }
+            Command::God(on) => {
+                self.cheats.god = on.unwrap_or(!self.cheats.god);
+                ConsoleOutcome::God(self.cheats.god)
+            }
+            Command::Give(upgrades, count) => {
+                for upgrade in &upgrades {
+                    let copies = std::iter::repeat_n(*upgrade, count);
+                    self.armory.stash.extend(copies);
+                }
+                ConsoleOutcome::Given {
+                    upgrade: (upgrades.len() == 1).then(|| upgrades[0]),
+                    count,
+                }
+            }
+            Command::Util(Some(utility)) => {
+                self.utilities.add(utility);
+                self.utilities.fit(utility);
+                ConsoleOutcome::Utility(Some(utility))
+            }
+            Command::Util(None) => {
+                self.utilities.own_everything();
+                ConsoleOutcome::Utility(None)
+            }
+            Command::Scrap(amount) => {
+                self.scrap.0 = self.scrap.0.saturating_add(amount);
+                ConsoleOutcome::Scrap(self.scrap.0)
+            }
+            Command::Enemies(_) | Command::Spawn(_) | Command::Kill if self.mode.is_zen() => {
+                ConsoleOutcome::NoEnemies
+            }
+            Command::Enemies(on) => {
+                let on = on.unwrap_or(self.orders.stay_away);
+                self.orders.stay_away = !on;
+                ConsoleOutcome::Enemies(on)
+            }
+            Command::Spawn(count) => {
+                self.orders.spawn = count;
+                ConsoleOutcome::Spawning(count)
+            }
+            Command::Weather(kind) => {
+                self.weather.forced = kind;
+                ConsoleOutcome::Weather(kind)
+            }
+            Command::Kill => {
+                self.orders.kill = true;
+                self.orders.spawn = 0;
+                ConsoleOutcome::Killed(self.enemies.iter().count())
+            }
+        }
+    }
+
+    /// Starts exporting the map around the car on its own thread.
+    fn export_map(&mut self, span: f32) -> ConsoleOutcome {
+        if self.export.0.is_some() {
+            return ConsoleOutcome::MapBusy;
+        }
+        let Ok((car, _)) = self.car.single() else {
+            return ConsoleOutcome::NoCar;
+        };
+        let request = MapRequest {
+            seed: self.terrain.seed,
+            center: car.translation.xz(),
+            span,
+            car: (car.translation, heading(car.rotation)),
+            folder: self.storage.maps_folder(),
+        };
+        let height = self.terrain.height.clone();
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(export_map(&height, &request));
+        });
+        self.export.0 = Some(Mutex::new(receiver));
+        ConsoleOutcome::MapStarted { span }
+    }
+}
+
+/// Logs a finished map export.
+fn finish_map_export(mut export: ResMut<MapExport>, mut log: ResMut<ConsoleLog>) {
+    let Some(receiver) = &export.0 else {
+        return;
+    };
+    let result = match receiver.lock().map(|receiver| receiver.try_recv()) {
+        Ok(Err(mpsc::TryRecvError::Empty)) => return,
+        Ok(Ok(result)) => result,
+        _ => Err("the export stopped".into()),
+    };
+    export.0 = None;
+    let outcome = match result {
+        Ok(folder) => {
+            info!("Map exported to {}", folder.display());
+            ConsoleOutcome::MapSaved(folder)
+        }
+        Err(error) => ConsoleOutcome::MapFailed(error),
+    };
+    log.push("map".into(), outcome);
+}
+
+/// Finds `target` near the car and sets the car to be held there.
+fn teleport(
+    target: TeleportTarget,
+    car: &Transform,
+    terrain: &Terrain,
+    hold: &mut TeleportHold,
+) -> ConsoleOutcome {
+    let height = &terrain.height;
+    let from = car.translation.xz();
+    let found = match target {
+        TeleportTarget::Biome(biome) => {
+            search::biome_center(height, from, biome).map(|at| (at, heading(car.rotation)))
+        }
+        TeleportTarget::Place(SiteKind::Station) => search::station(height, from),
+        TeleportTarget::Place(kind) => search::place_entrance(height, from, kind),
+        TeleportTarget::River => search::river_bank(height, from),
+        TeleportTarget::Road => search::road(height, from),
+        TeleportTarget::Ramp => search::ramp(height, from),
+        TeleportTarget::Climb => search::climb(height, from),
+    };
+    let Some((at, yaw)) = found else {
+        return ConsoleOutcome::NotFound(target);
+    };
+    hold.0 = Some(dropped_at(terrain, at, yaw));
+    ConsoleOutcome::Teleported {
+        target,
+        distance: from.distance(at),
+    }
+}
+
+/// The pose of a car dropped at `at`, onto the sea where the ground is under
+/// it.
+fn dropped_at(terrain: &Terrain, at: Vec2, yaw: f32) -> Transform {
+    let ground = terrain.height.height(at.x, at.y).max(WATER_LEVEL);
+    Transform::from_xyz(at.x, ground + DROP, at.y).with_rotation(upright(yaw))
+}
+
+/// Keeps a teleported car still at its destination until the chunks
+/// around it exist. The terrain streams around the car's `Transform`, so
+/// that is moved along with the physics position.
+fn hold_teleported_car(
+    mut hold: ResMut<TeleportHold>,
+    chunks: Res<TerrainChunks>,
+    mut car: Query<
+        (
+            &mut Transform,
+            &mut Position,
+            &mut Rotation,
+            &mut LinearVelocity,
+            &mut AngularVelocity,
+        ),
+        With<Car>,
+    >,
+) {
+    let Some(target) = hold.0 else {
+        return;
+    };
+    let Ok((mut transform, mut position, mut rotation, mut linear, mut angular)) = car.single_mut()
+    else {
+        return;
+    };
+    *transform = target;
+    position.0 = target.translation;
+    rotation.0 = target.rotation;
+    linear.0 = Vec3::ZERO;
+    angular.0 = Vec3::ZERO;
+    if chunks.ready_around(target.translation, crate::terrain::READY_RADIUS) {
+        hold.0 = None;
+    }
+}

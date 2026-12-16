@@ -1,0 +1,58 @@
+//! Application startup and plugin composition.
+
+use bevy::{
+    feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
+    log::LogPlugin,
+    prelude::*,
+    window::PrimaryWindow,
+};
+use bevy_skein::SkeinPlugin;
+use mrow_core::{
+    benchmark::{BenchmarkPlugin, system_timing_layer},
+    state::AppState,
+    storage,
+};
+use mrow_game_ui::UiPlugin;
+use mrow_gameplay::{GameplayPlugin, camera::SKY_COLOR};
+use mrow_ui::CarbonPlugin;
+
+/// Builds and runs the Bevy application.
+pub fn run() {
+    App::new()
+        // Closing the window during play saves first
+        // (`mrow_gameplay::systems::exit_on_window_close`).
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Mrow".into(),
+                        ..default()
+                    }),
+                    close_when_requested: false,
+                    ..default()
+                })
+                .set(LogPlugin {
+                    // Times systems for the benchmark when built with `profile`.
+                    custom_layer: system_timing_layer,
+                    ..default()
+                }),
+        )
+        // After DefaultPlugins so the choice is logged; before every plugin
+        // that reads saved files.
+        .insert_resource(storage::setup())
+        .add_systems(Startup, maximize_primary_window)
+        // Writes `benchmark.txt` in the data folder when the game closes.
+        .add_plugins(BenchmarkPlugin)
+        .add_plugins(SkeinPlugin::default())
+        .insert_resource(ClearColor(SKY_COLOR))
+        // In-game ambient light comes from the sky (`environment`).
+        .insert_resource(GlobalAmbientLight::NONE)
+        .init_state::<AppState>()
+        .insert_resource(UiTheme(create_dark_theme()))
+        .add_plugins((FeathersPlugins, CarbonPlugin, UiPlugin, GameplayPlugin))
+        .run();
+}
+
+fn maximize_primary_window(mut window: Single<&mut Window, With<PrimaryWindow>>) {
+    window.set_maximized(true);
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "strings.schema.json",
+  "title": "Mrow strings file",
+  "description": "One language of game text. Nested objects give dotted keys (glossary.gold.title). Strings use the rich-text markup described in assets/strings/README.md.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path to this schema, for editor validation."
+    },
+    "$language": {
+      "type": "string",
+      "description": "The language's name in itself, shown in Settings (English, Deutsch)."
+    }
+  },
+  "additionalProperties": { "$ref": "#/$defs/value" },
+  "$defs": {
+    "markup": {
+      "type": "string",
+      "description": "Rich-text markup: [label](id) or [label] links a glossary term; {name} is an argument; {censor fact: text} blacks text out and {hide fact: text} leaves it out until the world fact is known; {{ }} [[ ]] are literal brackets."
+    },
+    "value": {
+      "oneOf": [
+        { "$ref": "#/$defs/markup" },
+        {
+          "type": "array",
+          "description": "Paragraphs, or table rows written as \"Label | Value\".",
+          "items": { "$ref": "#/$defs/markup" }
+        },
+        {
+          "type": "object",
+          "description": "A group of keys.",
+          "propertyNames": { "pattern": "^[a-z0-9_-]+$" },
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        }
+      ]
+    }
+  }
+}

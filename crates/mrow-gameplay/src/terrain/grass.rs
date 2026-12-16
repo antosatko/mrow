@@ -1,0 +1,238 @@
+//! Grass on the land, through bevy_grass: every chunk keeps grass maps, and
+//! the chunks near the car get a field from them, rooted on the chunk's
+//! surface, as dense as the ground there is grassy (none on
+//! rock, sand, snow, or bare soil). Blades share one colour everywhere: a
+//! field takes only one tint, which would step at chunk borders, so the
+//! biome shows in the ground between blades instead. The car's wheels press
+//! it flat (`car`), so its tracks show where it went.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+};
+use bevy_grass::prelude::*;
+
+use mrow_core::state::AppState;
+
+use super::{CHUNK_SIZE, ChunkCoord, TerrainChunk, TerrainFocus, mesh::ChunkData};
+
+/// How far from the camera grass is drawn, in metres. bevy_grass thins it
+/// and lowers its detail toward the edge, so the far part is cheap.
+const GRASS_RADIUS: f32 = 250.0;
+/// Chunks (squared chunk distance from the focus chunk) that get a grass
+/// field: every chunk reaching within `GRASS_RADIUS` of the car, as
+/// bevy_grass draws at most 256 fields, so far chunks keep only their maps.
+const GRASS_NEAR: i32 = 12;
+/// Squared chunk distance past which a field is removed again; the gap
+/// keeps a car on a chunk border from adding and removing the same row.
+const GRASS_FAR: i32 = 18;
+
+/// Grass map texels per chunk side: half a metre each.
+const TEXELS: usize = 128;
+
+/// The grass style every field shares.
+#[derive(Resource)]
+pub(super) struct GrassLook(Handle<GrassStyle>);
+
+/// A chunk's grass, built with the chunk on a task thread.
+pub(super) struct ChunkGrass {
+    heights: Image,
+    density: Image,
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.add_plugins(GrassPlugins)
+        .insert_resource(GrassSettings {
+            radius: GRASS_RADIUS,
+            // Room for the blades of a dense meadow out to that radius.
+            instance_capacity: 2_000_000,
+            // Detail falls off at the same distances as it did with a 180 m
+            // radius (the preset gives them as shares of the radius), so
+            // the longer reach adds only thin far blades.
+            mid_range_start: 18.0 / GRASS_RADIUS,
+            lod1_start: 36.0 / GRASS_RADIUS,
+            lod2_start: 90.0 / GRASS_RADIUS,
+            fade_density: 0.1,
+            // Far blades widen less than the preset's 2.5x as they thin
+            // out, so flower heads among them stay small in the distance;
+            // the grass-coloured ground fills what the thinner blades leave.
+            max_widening: 1.6,
+            ..GrassSettings::HIGH
+        })
+        .add_systems(Startup, setup_grass_look)
+        .add_systems(
+            Update,
+            stream_grass.run_if(|state: Res<State<AppState>>| {
+                matches!(state.get(), AppState::Loading | AppState::InGame)
+            }),
+        );
+}
+
+fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle>>) {
+    let meadow = GrassStyle::MEADOW;
+    // A full meadow: dense and knee-high, so the blades form a mass rather
+    // than stubble, with colours whose average is the biome's grass colour,
+    // which the ground under them shares (`TerrainHeight::ground`). Light
+    // root shading, as a dark root over lighter ground reads as stubble.
+    let style = GrassStyle {
+        blade: GrassBlade {
+            height: Vec2::new(0.4, 0.8),
+            width: 0.025,
+            root_color: Color::srgb(0.17, 0.26, 0.09),
+            tip_color: Color::srgb(0.50, 0.66, 0.26),
+            root_occlusion: 0.3,
+            ..meadow.blade
+        },
+        density: 150.0,
+        variation: GrassVariation {
+            patch_amount: 0.2,
+            dry_tips: 0.12,
+            ..meadow.variation
+        },
+        ..meadow
+    }
+    // Wild flowers standing just above the grass, a few in a hundred
+    // blades, each kind in clumps, in muted colours that do not pull the
+    // eye from the road. The ground shader adds more along verges and over
+    // meadows, and past the grass's edge.
+    .with_species(vec![
+        flower(Color::srgb(0.86, 0.85, 0.78), 0.012),
+        flower(Color::srgb(0.86, 0.73, 0.30), 0.01),
+        flower(Color::srgb(0.48, 0.47, 0.72), 0.006),
+        flower(Color::srgb(0.72, 0.26, 0.20), 0.005),
+    ]);
+    commands.insert_resource(GrassLook(styles.add(style)));
+}
+
+/// A wild flower among the grass: `share` of the blades, with heads of
+/// `color`.
+fn flower(color: Color, share: f32) -> GrassSpecies {
+    GrassSpecies {
+        share,
+        clustering: 0.75,
+        blade: GrassBlade {
+            height: Vec2::new(0.6, 0.95),
+            head_length: 0.07,
+            head_width: 0.055,
+            head_color: color,
+            ..GrassBlade::WHITE_FLOWERS
+        },
+    }
+}
+
+/// The grass maps for a chunk, or `None` where nothing grows.
+pub(super) fn chunk_grass(data: &ChunkData) -> Option<ChunkGrass> {
+    let density = data.grass_density(TEXELS);
+    if density.iter().all(|&d| d < 0.01) {
+        return None;
+    }
+    let heights = data.grass_heights(TEXELS);
+    Some(ChunkGrass {
+        heights: map(
+            heights.iter().flat_map(|h| h.to_le_bytes()).collect(),
+            TextureFormat::R32Float,
+        ),
+        density: density_map(&density),
+    })
+}
+
+/// A density map from values 0 to 1.
+fn density_map(density: &[f32]) -> Image {
+    map(
+        density
+            .iter()
+            .flat_map(|d| [(d.clamp(0.0, 1.0) * 255.0).round() as u8, u8::MAX])
+            .collect(),
+        TextureFormat::Rg8Unorm,
+    )
+}
+
+/// A grass map image as bevy_grass reads them: first row at the field's -Z
+/// edge, kept on the CPU.
+fn map(data: Vec<u8>, format: TextureFormat) -> Image {
+    Image::new(
+        Extent3d {
+            width: TEXELS as u32,
+            height: TEXELS as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        format,
+        RenderAssetUsages::MAIN_WORLD,
+    )
+}
+
+/// A chunk's grass maps, ready for a field when the car comes near.
+#[derive(Component)]
+pub(super) struct GrassMaps {
+    heights: Handle<Image>,
+    density: Handle<Image>,
+    field: Option<Entity>,
+}
+
+/// Keeps a chunk's grass maps on the chunk.
+pub(super) fn store_grass(
+    commands: &mut Commands,
+    images: &mut Assets<Image>,
+    chunk: Entity,
+    grass: ChunkGrass,
+) {
+    commands.entity(chunk).insert(GrassMaps {
+        heights: images.add(grass.heights),
+        density: images.add(grass.density),
+        field: None,
+    });
+}
+
+/// Gives the chunks near the focus a grass field and takes it from those
+/// that fell behind.
+fn stream_grass(
+    mut commands: Commands,
+    focus: Res<TerrainFocus>,
+    look: Res<GrassLook>,
+    mut chunks: Query<(Entity, &TerrainChunk, &mut GrassMaps)>,
+) {
+    let center = ChunkCoord::containing(focus.0).0;
+    for (chunk, coord, mut maps) in &mut chunks {
+        let distance = (coord.0.0 - center).length_squared();
+        let near = distance <= GRASS_NEAR;
+        let far = distance > GRASS_FAR;
+        if maps.field.is_none() && near {
+            let density = maps.density.clone();
+            maps.field = Some(spawn_field(&mut commands, chunk, &maps, &look.0, density));
+        } else if far && let Some(field) = maps.field.take() {
+            commands.entity(field).try_despawn();
+        }
+    }
+}
+
+/// A field over `chunk` in `style`, rooted on the chunk's surface.
+fn spawn_field(
+    commands: &mut Commands,
+    chunk: Entity,
+    maps: &GrassMaps,
+    style: &Handle<GrassStyle>,
+    density: Handle<Image>,
+) -> Entity {
+    commands
+        .spawn((
+            Name::new("Grass"),
+            GrassField {
+                size: Vec2::splat(CHUNK_SIZE),
+                style: style.clone(),
+                // Heights are metres already, over a field at the chunk's
+                // y = 0.
+                ground: GrassGround::Heightmap {
+                    image: maps.heights.clone(),
+                    height_scale: 1.0,
+                },
+                density_map: Some(density),
+                ..default()
+            },
+            Transform::default(),
+            ChildOf(chunk),
+        ))
+        .id()
+}

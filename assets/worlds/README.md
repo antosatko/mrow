@@ -1,0 +1,21 @@
+# Blender-authored content
+
+Everything here is optional; the game generates its world without it.
+
+| File | Use |
+| --- | --- |
+| `worlds/start.glb` | Placed at the world origin when a game starts (scene 0). The start area is flat within 30 m of the origin. |
+| `props/tree.glb`, `props/rock.glb` | Replace the primitive trees and rocks scattered on the terrain. Variants `tree-1.glb`, `tree-2.glb`, ... are used too. Model them standing on the origin, about 6 m (tree) or 1.5 m (rock) tall, with transforms applied: the game draws every mesh primitive at the prop's origin and ignores node transforms and components. |
+| `vehicles/<model>.glb` | The look of a vehicle (`hatchback`, `rally`, `truck`). In car space: forward -Z, origin at the body collider's centre. Mesh 0 is the body, mesh 1 one whole wheel, tyre and rim, of radius 1 with its axle on X and the hub facing +X; its origin is the wheel mount, so the tyre may sit inward of it. Material 0 is the player's paint, material 1 the enemies'. The wheels go where `VehicleSpec::axle` says, so set it to match the arches. |
+
+## Authoring components
+
+Start the game in a debug build, open Blender's Skein panel, and run **Fetch a
+Remote Type Registry** while the game is running.
+
+| Component type path | Use |
+| --- | --- |
+| `mrow::gameplay::world::CarSpawn` | On an Empty in `start.glb`: where a new game's car starts. It faces the Empty's forward (Blender -Y). |
+
+Avian's `ColliderConstructor` and `ColliderConstructorHierarchy` components
+can be added in Blender to give authored meshes collision.

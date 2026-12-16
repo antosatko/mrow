@@ -1,0 +1,374 @@
+//! Trees and rocks scattered on each chunk, as dense as the biome says.
+//! Placement is a pure function of the seed and the chunk, so a chunk that
+//! streams back in looks the same.
+//! Each prop is a primitive mesh unless `props/<kind>.glb` exists in the
+//! assets folder; then that model, and any variants `props/<kind>-1.glb`,
+//! `-2`, ... are used instead, one picked per prop.
+
+use avian3d::prelude::*;
+use bevy::{
+    asset::AssetPath,
+    gltf::{Gltf, GltfMesh},
+    prelude::*,
+};
+
+use super::{CHUNK_SIZE, ChunkCoord, debris::StandingProp, height::TerrainHeight};
+use crate::layers::GameLayer;
+
+const TREE_ATTEMPTS: u32 = 40;
+const ROCK_ATTEMPTS: u32 = 8;
+/// No props this close to the world origin, where the car starts.
+const CLEAR_START_RADIUS: f32 = 35.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PropKind {
+    Tree,
+    Rock,
+    /// A length of roadside railing (`railings.rs`), never scattered.
+    Rail,
+}
+
+impl PropKind {
+    /// The optional models that replace the primitive meshes: the first
+    /// variant, then numbered ones while they exist.
+    fn model_paths(self) -> Vec<String> {
+        let name = match self {
+            Self::Tree => "tree",
+            Self::Rock => "rock",
+            Self::Rail => return Vec::new(),
+        };
+        std::iter::once(format!("props/{name}.glb"))
+            .chain((1..).map(|n| format!("props/{name}-{n}.glb")))
+            .take_while(|path| crate::assets::asset_exists(path))
+            .collect()
+    }
+}
+
+/// One prop, in coordinates local to the chunk centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PropPlacement {
+    pub kind: PropKind,
+    pub position: Vec3,
+    pub yaw: f32,
+    pub scale: f32,
+}
+
+/// Small deterministic generator (SplitMix64), so placement needs no RNG
+/// crate and stays identical across platforms.
+pub(crate) struct SplitMix(u64);
+
+impl SplitMix {
+    /// A generator for one cell (chunk or region) of one world seed.
+    pub(crate) fn new(seed: u32, cell: IVec2) -> Self {
+        let mixed = (u64::from(seed) << 32)
+            ^ (cell.x as u32 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            ^ (cell.y as u32 as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+        Self(mixed)
+    }
+
+    /// A generator from an already mixed key.
+    pub(crate) fn from_key(key: u64) -> Self {
+        Self(key)
+    }
+
+    pub(crate) fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// Uniform in `[0, 1)`.
+    pub(crate) fn unit(&mut self) -> f32 {
+        (self.next() >> 40) as f32 / (1u64 << 24) as f32
+    }
+}
+
+pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<PropPlacement> {
+    let mut rng = SplitMix::new(seed, coord.0);
+    let center = coord.center();
+    let mut props = Vec::new();
+    for (kind, attempts) in [
+        (PropKind::Tree, TREE_ATTEMPTS),
+        (PropKind::Rock, ROCK_ATTEMPTS),
+    ] {
+        for _ in 0..attempts {
+            let local = Vec2::new(rng.unit() - 0.5, rng.unit() - 0.5) * CHUNK_SIZE;
+            let yaw = rng.unit() * std::f32::consts::TAU;
+            let scale = 0.7 + rng.unit() * 0.7;
+            let keep = rng.unit();
+            let world = center + local;
+            if world.length() < CLEAR_START_RADIUS
+                || height.on_site(world, 6.0)
+                || height.on_road(world)
+                || height.near_water(world, 2.5)
+            {
+                continue;
+            }
+            let y = height.height(world.x, world.y);
+            let normal = height.normal(world.x, world.y, 1.0);
+            let biome = height.biomes.params(world.x, world.y);
+            let suitable = match kind {
+                PropKind::Tree => height.is_grassland(y, normal) && keep < biome.tree_density,
+                PropKind::Rock => normal.y > 0.6 && keep < biome.rock_density,
+                PropKind::Rail => false,
+            };
+            if suitable {
+                props.push(PropPlacement {
+                    kind,
+                    position: Vec3::new(local.x, y, local.y),
+                    yaw,
+                    scale,
+                });
+            }
+        }
+    }
+    props
+}
+
+/// Meshes and materials shared by every primitive prop, and the model
+/// variants of each kind.
+#[derive(Resource)]
+pub struct PropAssets {
+    trunk: Handle<Mesh>,
+    foliage: Handle<Mesh>,
+    rock: Handle<Mesh>,
+    bark: Handle<StandardMaterial>,
+    leaves: Handle<StandardMaterial>,
+    stone: Handle<StandardMaterial>,
+    tree_models: PropModels,
+    rock_models: PropModels,
+}
+
+/// One kind's model files and, once they have loaded, each variant's
+/// meshes and materials.
+#[derive(Default)]
+struct PropModels {
+    files: Vec<Handle<Gltf>>,
+    variants: Vec<Vec<(Handle<Mesh>, Handle<StandardMaterial>)>>,
+}
+
+impl PropModels {
+    fn load(kind: PropKind, asset_server: &AssetServer) -> Self {
+        let files: Vec<Handle<Gltf>> = kind
+            .model_paths()
+            .into_iter()
+            .map(|path| asset_server.load(path))
+            .collect();
+        if !files.is_empty() {
+            info!("Using {} model variants for {kind:?} props", files.len());
+        }
+        Self {
+            files,
+            variants: Vec::new(),
+        }
+    }
+
+    fn ready(&self) -> bool {
+        self.variants.len() == self.files.len()
+    }
+
+    /// Fills `variants` once every file has loaded. Every primitive of every
+    /// mesh is drawn at the prop's origin, so models are authored with
+    /// their transforms applied.
+    fn resolve(&mut self, gltfs: &Assets<Gltf>, meshes: &Assets<GltfMesh>, server: &AssetServer) {
+        // A file that fails to load is dropped instead of holding the
+        // loading screen.
+        self.files
+            .retain(|file| !matches!(server.load_state(file), bevy::asset::LoadState::Failed(_)));
+        let Some(files) = self
+            .files
+            .iter()
+            .map(|file| gltfs.get(file))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        if self.ready() {
+            return;
+        }
+        self.variants = files
+            .into_iter()
+            .map(|gltf| {
+                gltf.meshes
+                    .iter()
+                    .filter_map(|mesh| meshes.get(mesh))
+                    .flat_map(|mesh| &mesh.primitives)
+                    .map(|primitive| {
+                        let material = primitive
+                            .material
+                            .as_ref()
+                            .and_then(|material| server.get_path(material))
+                            .map(standard_material_path)
+                            .map(|path| server.load(path))
+                            .unwrap_or_default();
+                        (primitive.mesh.clone(), material)
+                    })
+                    .collect()
+            })
+            .collect();
+    }
+
+    /// The variant for a prop, picked from its yaw so it stays the same
+    /// when the chunk streams back in.
+    fn pick(&self, yaw: f32) -> Option<&[(Handle<Mesh>, Handle<StandardMaterial>)]> {
+        if self.variants.is_empty() {
+            return None;
+        }
+        let index = (yaw * 1000.0) as usize % self.variants.len();
+        Some(&self.variants[index])
+    }
+}
+
+/// The glTF loader keeps each material as a `StandardMaterial` under the
+/// material's label plus `/std`.
+fn standard_material_path(path: AssetPath<'_>) -> AssetPath<'static> {
+    let label = format!("{}/std", path.label().unwrap_or_default());
+    path.into_owned().with_label(label)
+}
+
+impl PropAssets {
+    /// Whether every model file has loaded, so no prop falls back to
+    /// primitives.
+    pub fn ready(&self) -> bool {
+        self.tree_models.ready() && self.rock_models.ready()
+    }
+}
+
+pub fn setup_prop_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    asset_server: Res<AssetServer>,
+) {
+    commands.insert_resource(PropAssets {
+        trunk: meshes.add(Cylinder::new(0.22, 3.0)),
+        foliage: meshes.add(Cone {
+            radius: 1.7,
+            height: 4.8,
+        }),
+        rock: meshes.add(
+            Sphere::new(1.0)
+                .mesh()
+                .ico(1)
+                .expect("one subdivision is within the icosphere limit"),
+        ),
+        bark: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.36, 0.25, 0.16),
+            perceptual_roughness: 0.95,
+            ..default()
+        }),
+        leaves: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.13, 0.33, 0.15),
+            perceptual_roughness: 0.9,
+            ..default()
+        }),
+        stone: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.47, 0.45, 0.42),
+            perceptual_roughness: 0.9,
+            ..default()
+        }),
+        tree_models: PropModels::load(PropKind::Tree, &asset_server),
+        rock_models: PropModels::load(PropKind::Rock, &asset_server),
+    });
+}
+
+/// Turns loaded model files into the meshes and materials props draw.
+pub fn resolve_prop_models(
+    mut props: ResMut<PropAssets>,
+    gltfs: Res<Assets<Gltf>>,
+    meshes: Res<Assets<GltfMesh>>,
+    server: Res<AssetServer>,
+) {
+    if props.ready() {
+        return;
+    }
+    let props = props.as_mut();
+    props.tree_models.resolve(&gltfs, &meshes, &server);
+    props.rock_models.resolve(&gltfs, &meshes, &server);
+}
+
+/// Spawns `prop` as a child of the chunk entity `chunk`.
+pub fn spawn_prop(
+    commands: &mut Commands,
+    assets: &PropAssets,
+    chunk: Entity,
+    prop: PropPlacement,
+) {
+    let transform = Transform::from_translation(prop.position)
+        .with_rotation(Quat::from_rotation_y(prop.yaw))
+        .with_scale(Vec3::splat(prop.scale));
+    let model = match prop.kind {
+        PropKind::Tree => assets.tree_models.pick(prop.yaw),
+        PropKind::Rock => assets.rock_models.pick(prop.yaw),
+        PropKind::Rail => return,
+    };
+    let root = commands
+        .spawn((
+            transform,
+            Visibility::default(),
+            RigidBody::Static,
+            StandingProp {
+                kind: prop.kind,
+                scale: prop.scale,
+            },
+            ChildOf(chunk),
+        ))
+        .id();
+    // Standing props are sensors: the car knocks them over (`debris`)
+    // instead of stopping dead. Only a tree's trunk counts, so foliage is
+    // never hit.
+    let (collider, offset) = match prop.kind {
+        PropKind::Tree => (Collider::cylinder(0.3, 3.0), Vec3::Y * 1.5),
+        PropKind::Rock => (Collider::sphere(0.8), Vec3::Y * 0.1),
+        PropKind::Rail => return,
+    };
+    commands.spawn((
+        collider,
+        Transform::from_translation(offset),
+        Sensor,
+        CollisionEventsEnabled,
+        CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
+        ChildOf(root),
+    ));
+    if let Some(parts) = model {
+        for (mesh, material) in parts {
+            commands.spawn((
+                Mesh3d(mesh.clone()),
+                super::DistanceFade,
+                MeshMaterial3d(material.clone()),
+                ChildOf(root),
+            ));
+        }
+        return;
+    }
+    match prop.kind {
+        PropKind::Tree => {
+            commands.spawn((
+                Mesh3d(assets.trunk.clone()),
+                super::DistanceFade,
+                MeshMaterial3d(assets.bark.clone()),
+                Transform::from_xyz(0.0, 1.5, 0.0),
+                ChildOf(root),
+            ));
+            commands.spawn((
+                Mesh3d(assets.foliage.clone()),
+                super::DistanceFade,
+                MeshMaterial3d(assets.leaves.clone()),
+                Transform::from_xyz(0.0, 4.6, 0.0),
+                ChildOf(root),
+            ));
+        }
+        PropKind::Rock => {
+            commands.spawn((
+                Mesh3d(assets.rock.clone()),
+                super::DistanceFade,
+                MeshMaterial3d(assets.stone.clone()),
+                Transform::from_xyz(0.0, 0.1, 0.0).with_scale(Vec3::new(1.1, 0.75, 0.95)),
+                ChildOf(root),
+            ));
+        }
+        PropKind::Rail => {}
+    }
+}

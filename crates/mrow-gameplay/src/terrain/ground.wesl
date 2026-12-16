@@ -1,0 +1,259 @@
+//! The ground: six ground kinds blended per pixel. Each vertex carries a
+//! weight per kind (grass and dirt in `uv`, rock and sand in `uv_b`, asphalt
+//! in a positive `color.a`, snow is the rest) and a grass tint in
+//! `color.rgb`. A negative `color.a` is wild flowers on the grass: small
+//! muted dots up close, where the blades mostly hide them, fading into a
+//! flowered tint with distance, so they read from afar without popping in. Each texture's height map
+//! sharpens the blend, so pebbles show through sand before it ends instead
+//! of the two cross-fading. Flat kinds are projected from above; dirt and
+//! rock are projected from three sides, since they cover the steep ground.
+//! Projections from above, which cover most of what is seen, are sampled
+//! without visible tiling (Inigo Quilez's "texture repetition", technique
+//! 3): a smooth noise picks one of eight offsets per region, and two
+//! neighbouring offsets are cross-faded.
+
+import bevy_pbr::render::{
+    pbr_fragment::pbr_input_from_standard_material,
+    forward_io::{VertexOutput, FragmentOutput},
+    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    mesh_view_bindings::view,
+};
+
+struct Ground {
+    // x: metres per tile of flat kinds, y: of cliff kinds; z, w: distance
+    // from the camera where the ground starts to fade out and is gone.
+    tile: vec4<f32>,
+    // x: how wet the ground is, 0 to 1.
+    wet: vec4<f32>,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> ground: Ground;
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var albedo_texture: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var albedo_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var normal_texture: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var normal_sampler: sampler;
+
+// A 4x4 Bayer matrix, one byte per column: Bevy's visibility-range dither.
+const DITHER: vec4<u32> = vec4(0x0a020800u, 0x060e040cu, 0x09010b03u, 0x050d070fu);
+
+// How much a kind's height map can push it over its neighbour, as weight.
+const BLEND_DEPTH: f32 = 0.25;
+
+struct Surface {
+    albedo: vec4<f32>, // rgb colour, a height
+    normal: vec3<f32>, // world space
+    roughness: f32,
+}
+
+fn tangent_normal(texel: vec4<f32>) -> vec3<f32> {
+    let xy = texel.xy * 2.0 - 1.0;
+    return vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
+}
+
+struct Texels {
+    albedo: vec4<f32>,
+    normal: vec4<f32>,
+}
+
+// Both textures of a layer at `uv`, without the grid of repeats.
+fn sample_untiled(layer: i32, uv: vec2<f32>) -> Texels {
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let pick = value_noise(uv * 0.11) * 8.0;
+    let first = floor(pick);
+    let offset_a = sin(vec2(3.0, 7.0) * first);
+    let offset_b = sin(vec2(3.0, 7.0) * (first + 1.0));
+    let albedo_a = textureSampleGrad(albedo_texture, albedo_sampler, uv + offset_a, layer, dx, dy);
+    let albedo_b = textureSampleGrad(albedo_texture, albedo_sampler, uv + offset_b, layer, dx, dy);
+    let normal_a = textureSampleGrad(normal_texture, normal_sampler, uv + offset_a, layer, dx, dy);
+    let normal_b = textureSampleGrad(normal_texture, normal_sampler, uv + offset_b, layer, dx, dy);
+    // Cross-fade, nudged by the colour difference so the seam follows
+    // the texture's own detail instead of a soft band.
+    let difference = albedo_a.rgb - albedo_b.rgb;
+    let fade = smoothstep(0.2, 0.8, fract(pick) - 0.1 * (difference.r + difference.g + difference.b));
+    return Texels(mix(albedo_a, albedo_b, fade), mix(normal_a, normal_b, fade));
+}
+
+// One kind projected from above. Texture up is world -Z.
+fn from_above(layer: i32, p: vec3<f32>, n: vec3<f32>) -> Surface {
+    let texels = sample_untiled(layer, p.xz / ground.tile.x);
+    let a = texels.albedo;
+    let t = texels.normal;
+    let tn = tangent_normal(t);
+    // Whiteout blend of the texture's bump onto the surface normal.
+    let normal = normalize(vec3(tn.x + n.x, tn.z * n.y, -tn.y + n.z));
+    return Surface(a, normal, t.b);
+}
+
+// One kind projected along X, Y and Z, blended by the surface's facing.
+fn from_three_sides(layer: i32, p: vec3<f32>, n: vec3<f32>) -> Surface {
+    var facing = pow(abs(n), vec3(4.0));
+    facing /= facing.x + facing.y + facing.z;
+    let q = p / ground.tile.y;
+    let uv_x = vec2(q.z, -q.y);
+    let uv_y = q.xz;
+    let uv_z = vec2(q.x, -q.y);
+    let ax = textureSample(albedo_texture, albedo_sampler, uv_x, layer);
+    let above = sample_untiled(layer, uv_y);
+    let ay = above.albedo;
+    let az = textureSample(albedo_texture, albedo_sampler, uv_z, layer);
+    let tx = textureSample(normal_texture, normal_sampler, uv_x, layer);
+    let ty = above.normal;
+    let tz = textureSample(normal_texture, normal_sampler, uv_z, layer);
+    let nx = tangent_normal(tx);
+    let ny = tangent_normal(ty);
+    let nz = tangent_normal(tz);
+    let normal = normalize(
+        vec3(nx.z * n.x, nx.y + n.y, nx.x + n.z) * facing.x
+            + vec3(ny.x + n.x, ny.z * n.y, -ny.y + n.z) * facing.y
+            + vec3(nz.x + n.x, nz.y + n.y, nz.z * n.z) * facing.z,
+    );
+    let albedo = ax * facing.x + ay * facing.y + az * facing.z;
+    let roughness = tx.b * facing.x + ty.b * facing.y + tz.b * facing.z;
+    return Surface(albedo, normal, roughness);
+}
+
+// Integer hash of a lattice point: exact at any distance from the origin,
+// unlike sin()-based hashes, which turn blocky far out.
+fn hash(p: vec2<f32>) -> f32 {
+    let q = bitcast<vec2<u32>>(vec2<i32>(p));
+    var h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+    h = (h ^ (h >> 16u)) * 0x7feb352du;
+    h = (h ^ (h >> 15u)) * 0x846ca68bu;
+    h = h ^ (h >> 16u);
+    return f32(h) / 4294967295.0;
+}
+
+// Size of the cells wild flowers are scattered in (one flower at most
+// each), in metres, and the flowers' muted colours: white, yellow, lilac.
+const FLOWER_CELL: f32 = 0.45;
+const FLOWER_WHITE: vec3<f32> = vec3(0.80, 0.79, 0.72);
+const FLOWER_YELLOW: vec3<f32> = vec3(0.78, 0.68, 0.32);
+const FLOWER_LILAC: vec3<f32> = vec3(0.58, 0.52, 0.70);
+
+// The flower over `p`, if any: its colour and how much of the pixel it
+// covers. `amount` (0 to 1) is how thickly they grow; `blur` is the pixel's
+// footprint in metres, which softens the dot's edge.
+fn flower_at(p: vec2<f32>, amount: f32, blur: f32) -> vec4<f32> {
+    let q = p / FLOWER_CELL;
+    let cell = floor(q);
+    let pick = hash(cell);
+    let jitter = vec2(hash(cell + vec2(17.0, -31.0)), hash(cell + vec2(-5.0, 11.0)));
+    let center = (cell + 0.2 + 0.6 * jitter) * FLOWER_CELL;
+    let radius = 0.04 + 0.025 * jitter.x;
+    // Far away a flower would shrink below a pixel and vanish: it stays a
+    // speck about half a pixel across, fainter as it would have been
+    // smaller, so a meadow keeps its scattered colour without fat dots.
+    let shown = max(radius, blur * 0.5);
+    let faint = clamp(radius / shown, 0.5, 1.0);
+    let present = select(0.0, 1.0, pick < amount * 0.85);
+    let cover = (1.0 - smoothstep(shown - blur * 0.5, shown + blur * 0.5, distance(p, center))) * present * faint;
+    let color = select(
+        select(FLOWER_LILAC, FLOWER_YELLOW, jitter.y < 0.66),
+        FLOWER_WHITE,
+        jitter.y < 0.33,
+    );
+    return vec4(color, cover);
+}
+
+// Smooth value noise, for large-scale variation that hides tiling.
+
+fn value_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+        u.y,
+    );
+}
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    let p = in.world_position.xyz;
+    // Fade into the sky by each pixel's own distance, with a 4x4 ordered
+    // dither, so the far edge is a circle, not chunks.
+    if ground.tile.w > ground.tile.z {
+        let distance = length(p.xz - view.world_position.xz);
+        let fade = (distance - ground.tile.z) / (ground.tile.w - ground.tile.z);
+        let cell = vec2<u32>(in.position.xy) % 4u;
+        let threshold = (DITHER[cell.y] >> (cell.x * 8u)) & 0xffu;
+        if fade * 16.0 >= f32(16u - threshold) {
+            discard;
+        }
+    }
+    var pbr_input = pbr_input_from_standard_material(in, is_front);
+    let n = normalize(in.world_normal);
+
+    var layers = array<Surface, 6>(
+        from_above(0, p, n),
+        from_three_sides(1, p, n),
+        from_three_sides(2, p, n),
+        from_above(3, p, n),
+        from_above(4, p, n),
+        from_above(5, p, n),
+    );
+    let asphalt = max(in.color.a, 0.0);
+    let flowers = max(-in.color.a, 0.0);
+    // The pixel's footprint on the ground, taken here where every pixel of
+    // a quad still runs (derivatives need that).
+    let footprint = max(length(dpdx(p.xz)), length(dpdy(p.xz)));
+    let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - asphalt, 0.0);
+    let weights = array<f32, 6>(in.uv.x, in.uv.y, in.uv_b.x, in.uv_b.y, snow, asphalt);
+
+    // Height blend: the kinds whose weight plus height is near the top win.
+    var top = 0.0;
+    for (var i = 0; i < 6; i++) {
+        if weights[i] > 0.001 {
+            top = max(top, weights[i] + layers[i].albedo.a);
+        }
+    }
+    var total = 0.0;
+    var albedo = vec3(0.0);
+    var normal = vec3(0.0);
+    var roughness = 0.0;
+    for (var i = 0; i < 6; i++) {
+        let w = select(0.0, max(weights[i] + layers[i].albedo.a - top + BLEND_DEPTH, 0.0), weights[i] > 0.001);
+        total += w;
+        albedo += layers[i].albedo.rgb * w;
+        normal += layers[i].normal * w;
+        roughness += layers[i].roughness * w;
+    }
+    albedo /= max(total, 1e-4);
+    roughness /= max(total, 1e-4);
+
+    // Biome tint on the grass, then broad patches of lighter and darker
+    // ground so the tiles do not line up into a pattern.
+    let grass_share = select(0.0, max(weights[0] + layers[0].albedo.a - top + BLEND_DEPTH, 0.0) / max(total, 1e-4), weights[0] > 0.001);
+    albedo *= mix(vec3(1.0), in.color.rgb, grass_share);
+    // Wild flowers: dots where a pixel is small next to them, and their
+    // average colour, a little stronger than their share of the ground
+    // so a meadow reads as flowered, where it is not.
+    let flower = flower_at(p.xz, flowers, footprint);
+    let far = smoothstep(0.08, 0.3, footprint);
+    let near_flower = mix(albedo, flower.rgb, flower.a * (1.0 - far));
+    let average = (FLOWER_WHITE + FLOWER_YELLOW + FLOWER_LILAC) / 3.0;
+    albedo = mix(near_flower, average, flowers * 0.2 * far * grass_share);
+    let patches = value_noise(p.xz / 23.0) * 0.6 + value_noise(p.xz / 7.0) * 0.4;
+    albedo *= 0.86 + 0.28 * patches;
+
+    // Rain darkens the ground and gives it a sheen, most on asphalt, where
+    // water stands in broad shallow patches. Snow stays as it is.
+    let wet = ground.wet.x * (1.0 - snow) * smoothstep(0.5, 0.8, n.y);
+    albedo *= 1.0 - 0.42 * wet;
+    let puddles = smoothstep(0.35, 0.65, patches) * asphalt;
+    let sheen = wet * mix(0.25, 1.0, puddles);
+
+    pbr_input.material.base_color = vec4(albedo, 1.0);
+    // The scanned roughness maps run glossy (grass averages 0.46), which
+    // reads as wet plastic under sky reflections. Keep their variation, but
+    // in the matte range real ground has.
+    pbr_input.material.perceptual_roughness = mix(mix(0.72, 1.0, roughness), 0.16, sheen);
+    // Standing water lies flat over the bumps.
+    pbr_input.N = normalize(mix(normalize(normal), n, sheen * 0.8));
+
+    var out: FragmentOutput;
+    out.color = main_pass_post_lighting_processing(pbr_input, apply_pbr_lighting(pbr_input));
+    return out;
+}

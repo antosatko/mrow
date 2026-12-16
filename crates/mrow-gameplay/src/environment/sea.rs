@@ -1,0 +1,194 @@
+//! The sea: a disc that follows the car and fades out toward the edge of
+//! the loaded world, so the sky shows past it as it does past the land.
+//! `sea.wesl` gives it waves, Fresnel reflection, depth colour, and foam.
+//! Rivers and lakes above the sea use the same material (`RiverWater`).
+
+use std::f32::consts::TAU;
+
+use bevy::{
+    asset::{RenderAssetUsages, embedded_asset},
+    mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
+    prelude::*,
+    render::render_resource::{
+        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    },
+    shader::ShaderRef,
+};
+use mrow_core::state::AppState;
+
+use crate::{
+    car::Car,
+    settings::PlayerSettings,
+    terrain::{WATER_LEVEL, visible_range},
+};
+
+const SHADER: &str = "embedded://mrow_gameplay/environment/sea.wesl";
+
+pub(crate) type SeaMaterial = ExtendedMaterial<StandardMaterial, SeaExtension>;
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
+pub(crate) struct SeaExtension {
+    /// Distances from the camera where the water starts to fade out and
+    /// where it is gone, in `xy`; zero for no fade.
+    #[uniform(100)]
+    fade: Vec4,
+}
+
+impl MaterialExtension for SeaExtension {
+    fn fragment_shader() -> ShaderRef {
+        SHADER.into()
+    }
+
+    /// The water's depth bias is only for sorting (`water_base`), so it must
+    /// not also move the surface in the depth test.
+    fn specialize(
+        _pipeline: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(depth) = descriptor.depth_stencil.as_mut() {
+            depth.bias.constant = 0;
+        }
+        Ok(())
+    }
+}
+
+/// Sort offsets that draw the sea first and then rivers, before every other
+/// transparent mesh. Those sort by their centres' distances, and the sea's
+/// centre is under the car, so it would otherwise cover smoke and glows in
+/// front of it. Both are far larger than the view distance.
+const SEA_ORDER: f32 = -20_000.0;
+const RIVER_ORDER: f32 = -10_000.0;
+
+/// The material water extends, drawn at `order` among transparent meshes.
+fn water_base(order: f32) -> StandardMaterial {
+    StandardMaterial {
+        alpha_mode: AlphaMode::Premultiplied,
+        perceptual_roughness: 0.06,
+        // Water's F0 of 0.02.
+        reflectance: 0.35,
+        depth_bias: order,
+        ..default()
+    }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    embedded_asset!(app, "sea.wesl");
+    app.add_plugins(MaterialPlugin::<SeaMaterial>::default())
+        .add_systems(Startup, setup_river_water);
+}
+
+/// The water material of rivers and lakes above the sea: the sea's, on the
+/// surfaces each terrain chunk builds.
+#[derive(Resource)]
+pub(crate) struct RiverWater(pub(crate) Handle<SeaMaterial>);
+
+impl RiverWater {
+    /// Fades river water out between `range.x` and `range.y` metres from
+    /// the camera, as the land around it does.
+    pub(crate) fn set_fade(&self, materials: &mut Assets<SeaMaterial>, range: Vec2) {
+        if let Some(mut material) = materials.get_mut(&self.0) {
+            material.extension.fade = range.extend(0.0).extend(0.0);
+        }
+    }
+}
+
+fn setup_river_water(mut commands: Commands, mut materials: ResMut<Assets<SeaMaterial>>) {
+    commands.insert_resource(RiverWater(materials.add(SeaMaterial {
+        base: water_base(RIVER_ORDER),
+        extension: SeaExtension::default(),
+    })));
+}
+
+/// Segments around the disc.
+const SEGMENTS: u32 = 96;
+
+#[derive(Component)]
+pub(crate) struct Sea;
+
+pub(crate) fn spawn_sea(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<SeaMaterial>>,
+    settings: Res<PlayerSettings>,
+) {
+    let range = visible_range(settings.view_distance);
+    commands.spawn((
+        Name::new("Sea"),
+        Sea,
+        Mesh3d(meshes.add(disc(range.x / range.y))),
+        MeshMaterial3d(materials.add(SeaMaterial {
+            base: water_base(SEA_ORDER),
+            extension: SeaExtension::default(),
+        })),
+        Transform::from_xyz(0.0, WATER_LEVEL, 0.0).with_scale(Vec3::new(range.y, 1.0, range.y)),
+        DespawnOnExit::<AppState>(AppState::InGame),
+    ));
+}
+
+/// A unit disc in the XZ plane, opaque out to `fade_start` and fading to
+/// clear at the rim, through vertex alpha.
+fn disc(fade_start: f32) -> Mesh {
+    let rings = [
+        0.0,
+        fade_start * 0.5,
+        fade_start,
+        (fade_start + 1.0) * 0.5,
+        1.0,
+    ];
+    let mut positions = Vec::new();
+    let mut colors = Vec::new();
+    for &radius in &rings {
+        let alpha = 1.0 - crate::terrain::smoothstep(fade_start, 1.0, radius);
+        for i in 0..SEGMENTS {
+            let angle = i as f32 / SEGMENTS as f32 * TAU;
+            positions.push([angle.cos() * radius, 0.0, angle.sin() * radius]);
+            colors.push([1.0, 1.0, 1.0, alpha]);
+        }
+    }
+    let mut indices = Vec::new();
+    for ring in 0..rings.len() as u32 - 1 {
+        for i in 0..SEGMENTS {
+            let a = ring * SEGMENTS + i;
+            let b = ring * SEGMENTS + (i + 1) % SEGMENTS;
+            let (c, d) = (a + SEGMENTS, b + SEGMENTS);
+            // Counter-clockwise seen from above, so the top face is drawn.
+            indices.extend_from_slice(&[a, b, c, b, d, c]);
+        }
+    }
+    let count = positions.len();
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; count])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    .with_inserted_indices(Indices::U32(indices))
+}
+
+/// Keeps the sea under the car and sized to the view distance.
+pub(crate) fn follow_sea(
+    cars: Query<&Transform, (With<Car>, Without<Sea>)>,
+    mut seas: Query<&mut Transform, With<Sea>>,
+    settings: Res<PlayerSettings>,
+) {
+    let Ok(car) = cars.single() else {
+        return;
+    };
+    let radius = visible_range(settings.view_distance).y;
+    for mut sea in &mut seas {
+        // Snap to whole metres so the surface does not visibly swim.
+        let next = Transform::from_xyz(
+            car.translation.x.round(),
+            WATER_LEVEL,
+            car.translation.z.round(),
+        )
+        .with_scale(Vec3::new(radius, 1.0, radius));
+        if *sea != next {
+            *sea = next;
+        }
+    }
+}

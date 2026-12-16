@@ -1,0 +1,10 @@
+[package]
+name = "mrow-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bevy = { workspace = true }
+directories = { workspace = true }
+sysinfo = { workspace = true }

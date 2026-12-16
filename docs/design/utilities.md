@@ -1,0 +1,78 @@
+# Utilities, scrap and shops
+
+## Utilities (`gameplay/utilities.rs`)
+
+A car carries one utility at the front or side and one on its back
+(`UtilitySlot`). `Utility` is the catalogue: each has a slot, a stable key
+(strings, saves, console) and an `Activation`: passive, held, held until it
+runs dry (`Burn`), switched on and off, pressed with a few uses, or timed.
+To add one, add a variant, its slot and activation, its effect, its parts in
+`utilities/model.rs`, its name key in `ui/garage.rs` and its strings.
+
+`Utilities` (saved) is what the player owns and has fitted. All owned ones
+are kept and swapped in the gun-building window (`FitUtility`). A new run
+starts with the one picked in the garage (`StarterUtility`); zen drives own
+all of them.
+
+`read_utility_controls` collects held keys and presses in `Update`
+(`UseFront`, Left Shift or Q; `UseBack`, right mouse or G). `run_slots` then
+runs each slot's charge in the fixed step, before `DrivePhysics`, into
+`UtilitySlots`. Everything else asks `UtilitySlots::working`, or reads the
+`UtilityUsed` message for one press. A utility swapped in starts empty, so
+swapping does not recharge.
+
+| Effect | Where |
+| --- | --- |
+| Rocket boost and burst, springs, suction, glider, gyro, propeller | `utilities/physics.rs` |
+| Mines, shock pulse, ram plate, point defense | `weapons/gadgets.rs` |
+| Shield (no `CarHit` lands) | `car/damage.rs` |
+| Float ring: soft landings, sea skipping | `car/physics.rs`, `car/skim.rs` |
+| Suction's climbing grip | `car/physics.rs` |
+| Ram plate's easier props | `terrain/debris.rs` |
+| Battery, point defense's draw | `weapons.rs` (`recharge`) |
+| Lucky cat | `enemies.rs` |
+
+The point defense runs before `fly_hostile_rounds` and shoots only rounds
+with a blast that are coming closer. The propeller pushes the body up at its
+four corners, on the sea and on rivers and lakes (`TerrainHeight::water`).
+
+## Places and shops (`gameplay/shops.rs`)
+
+Wrecked enemies pay `Scrap`. `find_place` keeps the place the car is in
+in `NearbyPlace`, with its stock drawn from the seed and the place's region:
+
+- **Farm**: three utilities, at least one for either slot.
+- **Town**: four upgrades, and half the time a gun. A bought gun replaces
+  the car's (`Loadout::swap_gun`): upgrades that fit move over, the rest go
+  to the stash.
+- **Gas station**: no stock. The interact key repairs the car for free.
+
+The HUD shows a prompt there. `Interact` (E) opens `UiLayer::Shop` where
+there is stock; the window (`ui/shop.rs`, `ui/screens/shop.rs`) queues
+`BuyRequests`, carried out while the drive is paused. Sold wares never come
+back (`SoldWares`), and each purchase makes everything 5% of its first price
+dearer (`Ware::price`). Zen drives have no scrap, shops or prompts.
+
+The console's `util <name>`, `util all` and `scrap <n>` hand these out.
+
+## Finding the way (`gameplay/navigation.rs`)
+
+`Navigate` (N) cycles the guide through town, farm, gas station,
+forecast station and off.
+`RoadMap::way` (`terrain/roads/way.rs`) searches from place to place for the
+shortest way along the roads to the nearest one, on a background thread since
+it may have to route roads. Places with nothing left to sell and the one the
+car is in are passed over. Where two roads share a trunk the way turns off at
+the fork. Climbs to stations are looked for along every road travelled, and a
+car on one is first led down it. Arrows lie at fixed spots on the road ahead, after a row leading to
+the road when the car is off it; the HUD names the goal, or says to turn
+around when the arrows are behind the camera, and never gives a distance.
+Straying 70 m searches again; arriving ends the guide. It is not saved.
+
+## Saves
+
+Version 6 writes a `utility <key>` line per owned utility, an `equip <key>`
+line per fitted one, `scrap <n>`, and a `sold <x> <z> <index>` line per sold
+ware (the place's region and the position in its stock, so changing how
+stock is drawn changes what old saves show as sold). Older saves load with
+none of these.

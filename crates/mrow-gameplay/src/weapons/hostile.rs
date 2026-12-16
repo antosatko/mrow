@@ -1,0 +1,280 @@
+//! Enemy turrets: the player's own turret models and firing, on enemy cars.
+//! An `EnemyArmament` on a car becomes a hostile `Turret` (built by
+//! `weapons/model.rs`), aimed and fired through the car's `EnemyGunner`.
+//! Hostile turrets are nerfed (`nerf`) and fire `Hostile` rounds, which fly
+//! here instead of `weapons/flight.rs`: they hit only the ground and the
+//! player's car, and pass a small share of their damage on as `CarHit`.
+
+use avian3d::prelude::*;
+use bevy::prelude::*;
+
+use super::{
+    GunBuild, MountedTurret, Turret, TurretKind, Upgrade,
+    effects::{self, Surface, WeaponAssets},
+    firing::BEAM_RANGE,
+    projectile::{self, Round, ShotRng},
+    rail::RailShot,
+};
+use crate::{car::CarHit, layers::GameLayer, terrain::WATER_LEVEL};
+
+/// How fast enemy turrets turn, in radians per second.
+pub(super) const TRAVERSE: f32 = 1.4;
+/// `CarHit` impact per point of weapon damage: about a hundredth, so a
+/// machine gun round costs a third of a durability point.
+const DAMAGE_SHARE: f32 = 0.01;
+/// Nerfs on an enemy turret's spec: seconds between shots, spread (as a
+/// multiple plus degrees), muzzle speed, and recoil.
+const INTERVAL: f32 = 3.0;
+const SPREAD: f32 = 2.5;
+const SPREAD_EXTRA: f32 = 1.5;
+const MUZZLE_SPEED: f32 = 0.75;
+const RECOIL: f32 = 0.5;
+const GRAVITY: f32 = 9.81;
+
+/// Extra nerfs on the heavy guns, whose numbers in the player's hands make
+/// up for slow fire: multipliers on seconds between shots, damage, and blast.
+fn heavy_nerf(kind: TurretKind) -> (f32, f32, f32) {
+    match kind {
+        TurretKind::Cannon => (1.25, 0.64, 0.73),
+        TurretKind::Railgun => (1.43, 0.5, 1.0),
+        TurretKind::Mortar => (1.25, 0.69, 1.0),
+        TurretKind::MachineGun | TurretKind::Scattergun => (1.0, 1.0, 1.0),
+    }
+}
+
+/// The turret an enemy car carries, for `model::spawn_enemy_turrets`.
+#[derive(Component, Clone, Debug)]
+pub(crate) struct EnemyArmament(pub MountedTurret);
+
+/// What an enemy car's driver asks of its turret, like `WeaponControls`
+/// for the player.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct EnemyGunner {
+    pub aim: Option<Vec3>,
+    pub fire: bool,
+}
+
+/// A round fired by an enemy.
+#[derive(Component, Debug)]
+pub(super) struct Hostile;
+
+/// A build of `kind` with up to `count` upgrades from `pick`, each fitted
+/// into the first socket that takes it; picks that fit nowhere are skipped.
+pub(crate) fn hostile_build(
+    kind: TurretKind,
+    count: usize,
+    mut pick: impl FnMut() -> Upgrade,
+) -> GunBuild {
+    let mut build = GunBuild::new(kind);
+    let mut fitted = 0;
+    for _ in 0..count * 6 {
+        if fitted >= count {
+            break;
+        }
+        let upgrade = pick();
+        let path = build
+            .walk()
+            .into_iter()
+            .find(|socket| build.accepts(kind, &socket.path, upgrade))
+            .map(|socket| socket.path);
+        if let Some(path) = path
+            && build.fit(kind, &path, upgrade)
+        {
+            fitted += 1;
+        }
+    }
+    build
+}
+
+/// A hostile turret for `mounted`: its upgrades still change the gun, but
+/// it fires slower, wider and slower rounds, and its rounds carry none of
+/// the upgrades' effects where they land.
+pub(super) fn turret(mounted: &MountedTurret) -> Turret {
+    let mut turret = Turret::new(mounted);
+    turret.hostile = true;
+    let (interval, damage, blast) = heavy_nerf(mounted.kind);
+    turret.spec.interval *= INTERVAL * interval;
+    turret.spec.damage *= damage;
+    turret.spec.blast *= blast;
+    turret.spec.spread = turret.spec.spread * SPREAD + SPREAD_EXTRA;
+    turret.spec.muzzle_speed *= MUZZLE_SPEED;
+    turret.spec.recoil *= RECOIL;
+    turret.extras.sweep = false;
+    turret.effects = Default::default();
+    turret
+}
+
+/// Launches a hostile round.
+pub(super) fn launch(commands: &mut Commands, assets: &WeaponAssets, round: Round, origin: Vec3) {
+    let entity = projectile::launch(commands, assets, round, origin);
+    commands.entity(entity).insert(Hostile);
+}
+
+/// Where a ray first meets the ground or the player's car, and whether it
+/// was the car.
+fn cast(
+    spatial: &SpatialQuery,
+    origin: Vec3,
+    direction: Dir3,
+    length: f32,
+) -> Option<(f32, Vec3, bool)> {
+    let ground = SpatialQueryFilter::from_mask(GameLayer::Ground);
+    let car = SpatialQueryFilter::from_mask(GameLayer::Car);
+    let ground = spatial.cast_ray(origin, direction, length, true, &ground);
+    let car = spatial.cast_ray(origin, direction, length, true, &car);
+    match (ground, car) {
+        (Some(g), Some(c)) if c.distance < g.distance => Some((c.distance, c.normal, true)),
+        (Some(g), _) => Some((g.distance, g.normal, false)),
+        (None, Some(c)) => Some((c.distance, c.normal, true)),
+        (None, None) => None,
+    }
+}
+
+/// A burst at `point`, hurting the player's car if it is in reach.
+fn burst(
+    commands: &mut Commands,
+    spatial: &SpatialQuery,
+    assets: &WeaponAssets,
+    rng: &mut ShotRng,
+    hits: &mut MessageWriter<CarHit>,
+    round: &Round,
+    point: Vec3,
+    normal: Vec3,
+) {
+    effects::explosion(commands, assets, rng, point, normal, round.blast);
+    let filter = SpatialQueryFilter::from_mask(GameLayer::Car);
+    let near = spatial.shape_intersections(
+        &Collider::sphere(round.blast),
+        point,
+        Quat::IDENTITY,
+        &filter,
+    );
+    if !near.is_empty() {
+        hits.write(CarHit {
+            impact: round.damage * DAMAGE_SHARE * 0.7,
+        });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn fly_hostile_rounds(
+    mut commands: Commands,
+    time: Res<Time>,
+    assets: Res<WeaponAssets>,
+    mut rng: ResMut<ShotRng>,
+    spatial: SpatialQuery,
+    mut hits: MessageWriter<CarHit>,
+    mut rounds: Query<(Entity, &mut Round, &mut Transform), With<Hostile>>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut round, mut transform) in &mut rounds {
+        round.age += dt;
+        let start = transform.translation;
+        if round.age >= round.lifetime {
+            commands.entity(entity).despawn();
+            if round.blast > 0.0 {
+                let round = round.clone();
+                burst(
+                    &mut commands,
+                    &spatial,
+                    &assets,
+                    &mut rng,
+                    &mut hits,
+                    &round,
+                    start,
+                    Vec3::Y,
+                );
+            }
+            continue;
+        }
+        round.velocity.y -= GRAVITY * round.gravity * dt;
+        let travel = round.velocity * dt;
+        let Ok(direction) = Dir3::new(travel) else {
+            continue;
+        };
+        let Some((distance, normal, on_car)) = cast(&spatial, start, direction, travel.length())
+        else {
+            *transform = projectile::place(&round, start + travel);
+            continue;
+        };
+        commands.entity(entity).despawn();
+        let point = start + direction * distance;
+        if on_car && round.blast <= 0.0 {
+            hits.write(CarHit {
+                impact: round.damage * DAMAGE_SHARE,
+            });
+        }
+        if round.blast > 0.0 {
+            let round = round.clone();
+            burst(
+                &mut commands,
+                &spatial,
+                &assets,
+                &mut rng,
+                &mut hits,
+                &round,
+                point,
+                normal,
+            );
+        } else {
+            let surface = if on_car {
+                Surface::Stone
+            } else if point.y < WATER_LEVEL + 0.05 {
+                Surface::Water
+            } else {
+                Surface::Ground
+            };
+            effects::impact(
+                &mut commands,
+                &assets,
+                &mut rng,
+                point,
+                normal,
+                surface,
+                0.6,
+            );
+        }
+    }
+}
+
+/// An enemy railgun shot: beams that stop at the ground or the player's car.
+pub(super) fn rail(
+    commands: &mut Commands,
+    spatial: &SpatialQuery,
+    assets: &WeaponAssets,
+    rng: &mut ShotRng,
+    hits: &mut MessageWriter<CarHit>,
+    shot: RailShot,
+) {
+    for index in 0..shot.spec.pellets.max(1) {
+        let direction = if index == 0 {
+            shot.forward
+        } else {
+            rng.spread(shot.forward, shot.spread)
+        };
+        let Ok(direction) = Dir3::new(direction) else {
+            continue;
+        };
+        let (end, normal, on_car) = match cast(spatial, shot.origin, direction, BEAM_RANGE) {
+            Some((distance, normal, on_car)) => {
+                (shot.origin + direction * distance, normal, on_car)
+            }
+            None => (shot.origin + direction * BEAM_RANGE, Vec3::Y, false),
+        };
+        if on_car {
+            hits.write(CarHit {
+                impact: shot.spec.damage * shot.power * DAMAGE_SHARE,
+            });
+        }
+        effects::beam(commands, assets, rng, shot.origin, end, shot.power);
+        effects::impact(
+            commands,
+            assets,
+            rng,
+            end,
+            normal,
+            Surface::Ground,
+            shot.power,
+        );
+    }
+}

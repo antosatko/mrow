@@ -1,0 +1,71 @@
+[workspace]
+members = [
+    "crates/mrow-core",
+    "crates/mrow-game-ui",
+    "crates/mrow-gameplay",
+    "crates/mrow-ui",
+]
+resolver = "3"
+
+[workspace.dependencies]
+bevy = { version = "0.20.1", features = ["webp", "jpeg", "bevy_feathers", "pbr_light_textures", "pbr_clustered_decals"] }
+# Strings files (assets/strings/*.json). Already built for Bevy's dependencies.
+serde_json = "1.0.154"
+# Deserializing Skein components from glTF extras. Already built for Bevy.
+serde = "1.0.229"
+# Per-user data and config folders (saves, keybinds, language).
+directories = "6.0.0"
+# Rigid-body physics: the car's body, wheel ray casts, and terrain colliders.
+avian3d = "0.8.0"
+bevy_grass = "0.20.6"
+# Seeded gradient noise for the endless terrain height field.
+noise = "0.9.0"
+# Blender-authored components in glTF (optional props and landmarks).
+bevy_skein = "0.7.0"
+# Process CPU and memory use for the benchmark report. Same version and
+# features as Bevy's own diagnostics, so it is already built.
+sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
+# Game crates, split by layer so an edit rebuilds only its crate and those
+# above it: core <- gameplay <- game-ui <- mrow (binary).
+mrow-core = { path = "crates/mrow-core" }
+mrow-gameplay = { path = "crates/mrow-gameplay" }
+mrow-game-ui = { path = "crates/mrow-game-ui" }
+mrow-ui = { path = "crates/mrow-ui" }
+
+[package]
+name = "mrow"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+mrow-core = { workspace = true }
+mrow-game-ui = { workspace = true }
+mrow-gameplay = { workspace = true }
+mrow-ui = { workspace = true }
+bevy = { workspace = true }
+bevy_skein = { workspace = true }
+
+[features]
+# Dev builds link Bevy dynamically, so they relink in seconds. `cargo play`
+# (see .cargo/config.toml) turns this off for the fully optimised build,
+# since link-time optimisation needs Bevy linked in statically.
+default = ["dev"]
+dev = ["bevy/dynamic_linking"]
+# Times every system for the benchmark report and heatmap (Bevy's `trace`).
+# Adds a little overhead per system, so leave it off for normal play.
+profile = ["bevy/trace"]
+
+# Enable a small amount of optimization in the dev profile.
+[profile.dev]
+opt-level = 1
+
+# Enable a large amount of optimization in the dev profile for dependencies.
+[profile.dev.package."*"]
+opt-level = 3
+
+# Playing builds (`cargo play`): full optimisation with thin link-time
+# optimisation, which runs on every core and stays within a few percent of
+# fat LTO's speed at a fraction of the build time.
+[profile.release]
+opt-level = 3
+lto = "thin"

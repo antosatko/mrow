@@ -1,0 +1,59 @@
+# UI
+
+Ported from the Carbon UI of delta-slayers; `crates/mrow-ui/README.md`
+documents the widget library.
+
+- **Main menu**: Continue (when an autosave exists), New drive, Zen drive,
+  Load game, Settings, Credits, Exit. New drive and Zen drive pick a random
+  seed; Zen drive is free exploration (see [vehicles.md](vehicles.md)).
+- **Loading**: the step under way, a bar with the share done, and a tip that
+  changes every few seconds. `gameplay/loading.rs` reports both in
+  `LoadingProgress`; the steps' shares of the bar follow how long they take.
+- **In game**: Escape opens the game menu (Continue, Save, Load, Settings,
+  exit to menu or desktop); Pause opens the pause window; Back closes the
+  topmost window. The gun-building key opens and closes the gun-building
+  window ([gun-building.md](gun-building.md)). Every overlay pauses physics. Losing window focus during
+  play opens the pause window.
+- **Welcome** (first launch only, while pronouns are unset): asks for the
+  player's pronouns, then opens the main menu.
+- **Settings** (screen and in-game window), in tabs (`SettingsTab`): General
+  (language, pronouns, mph), Graphics (UI scale, view distance), Audio
+  (volume), Camera (chase distance, follow), Controls (mouse sensitivity,
+  keybinds). Saved to `settings.txt`. The tab shown is kept until the game
+  closes. Pages not shown are hidden as well as out of the layout, so the
+  keyboard skips them.
+- **Keybinds**: two bindings per `InputAction`, saved to `keybinds.txt`.
+  An input drives one action per `ActionContext`; Back is an Interface
+  action, so right mouse both closes windows and works the back utility.
+  Every mouse button can be bound, Escape cannot; while capturing, a
+  left click on a button acts on that button, elsewhere it binds the left
+  button.
+- **Developer console** (Console key, \` or F1 by default): a window with a
+  command log that stays scrolled to its end, and a field. Enter sends the
+  line through `ConsoleRequest`; Up and Down recall earlier lines.
+  `gameplay/console/command.rs` parses it, `gameplay/console.rs` runs it and
+  records the outcome in `ConsoleLog` for `ui/console.rs` to word. `help`
+  lists the commands; each one's text is `console.commands.<id>`. To add one,
+  extend `CommandName`, `Command`, `parse`, and `Game::run`.
+  - `tp <target>` goes to the nearest biome, place, river bank, road, or
+    run-up to a ramp truck; `tp <x> <z>` to a point. The car is held there
+    until the chunks around it load.
+  - `seed <number>` starts a new drive in that world (`ChosenSeed`), which
+    replaces the autosave like any new drive.
+  - `map` exports the terrain around the car on a background thread (see
+    [terrain.md](terrain.md#map-export)).
+  - `god`, `time` and `enemies` last until the drive ends and are not saved.
+    `spawn` and `kill` go through `EnemyOrders`, carried out once the console
+    closes, as the drive is paused until then.
+- **Saves**: autosave on leaving the game, five manual slots with rename and
+  delete.
+- **Toasts**: `GameNotice` messages worded from `notice.*` strings.
+
+Menu screens (every `AppState` but Loading and InGame) update only on window
+and keyboard events, plus a 100 ms tick for UI timers (`ui/update_mode.rs`),
+so an idle menu costs almost no CPU. A pending state change asks for a redraw,
+so it does not wait for the tick. Anything that animates on a menu screen
+must fit that tick or send `RequestRedraw` while it runs.
+
+Player-facing text lives in `assets/strings/en.json`
+([README](../../assets/strings/README.md)).

@@ -1,0 +1,292 @@
+//! UI plugin composition and system ordering.
+
+mod components;
+mod confirm;
+mod console;
+mod forecast;
+mod garage;
+mod gun_building;
+mod hud;
+mod keybinds;
+mod notifications;
+mod saves;
+mod screens;
+mod shop;
+mod sounds;
+mod strings;
+mod systems;
+mod update_mode;
+mod utility_hud;
+mod weapon_hud;
+
+use bevy::prelude::*;
+
+use mrow_core::{UiSet, state::AppState};
+use mrow_gameplay::ui_stack as stack;
+
+pub struct UiPlugin;
+
+impl Plugin for UiPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_observer(sounds::click)
+            .init_resource::<bevy::winit::WinitSettings>()
+            .add_systems(
+                Update,
+                update_mode::apply_update_mode
+                    .in_set(UiSet::Projection)
+                    .run_if(state_changed::<AppState>),
+            )
+            .add_systems(Last, update_mode::hurry_state_change)
+            .init_resource::<notifications::NotificationViewModel>()
+            .init_resource::<screens::loading::LoadingViewModel>()
+            .init_resource::<console::ConsoleInput>()
+            .init_resource::<console::ConsoleViewModel>()
+            .init_resource::<screens::settings::ShownSettings>()
+            .init_resource::<garage::GarageViewModel>()
+            .init_resource::<hud::HudViewModel>()
+            .init_resource::<gun_building::GunBuildingSelection>()
+            .init_resource::<gun_building::GunBuildingViewModel>()
+            .init_resource::<shop::ShopViewModel>()
+            .init_resource::<forecast::ForecastViewModel>()
+            .init_resource::<utility_hud::UtilityHudViewModel>()
+            .init_resource::<weapon_hud::HitMarker>()
+            .init_resource::<weapon_hud::WeaponHudViewModel>()
+            .init_resource::<keybinds::KeybindCapture>()
+            .init_resource::<keybinds::SlotPressButton>()
+            .init_resource::<keybinds::KeybindStatus>()
+            .init_resource::<keybinds::KeybindsViewModel>()
+            .init_resource::<saves::SaveSlotsViewModel>()
+            .init_resource::<saves::SaveRenameState>()
+            .add_systems(
+                Update,
+                (
+                    strings::language_dropdown_projection,
+                    screens::settings::pronouns_dropdown_projection,
+                    screens::settings::settings_tabs_projection,
+                    confirm::confirm_button_projection,
+                    systems::apply_ui_scale,
+                    systems::cursor_projection,
+                )
+                    .in_set(UiSet::Projection),
+            )
+            // Key names in strings follow the bindings on every screen;
+            // projections that render strings run after.
+            .add_systems(Update, keybinds::sync_key_arguments.in_set(UiSet::Input))
+            .add_systems(
+                Startup,
+                (screens::reference::scene.spawn(), strings::load_strings),
+            )
+            .add_systems(Last, strings::save_language)
+            .add_systems(OnEnter(AppState::MainMenu), screens::menu::spawn)
+            .add_systems(OnEnter(AppState::Welcome), screens::welcome::scene.spawn())
+            .add_systems(
+                Update,
+                screens::welcome::ask_on_first_launch
+                    .in_set(UiSet::Input)
+                    .run_if(in_state(AppState::MainMenu)),
+            )
+            .add_systems(
+                OnEnter(AppState::Load),
+                (
+                    screens::saves::load_screen.spawn(),
+                    saves::reset_save_rename,
+                ),
+            )
+            .add_systems(
+                Update,
+                saves::stop_save_rename_on_window_change
+                    .in_set(UiSet::Input)
+                    .run_if(in_state(AppState::InGame)),
+            )
+            // Save slot rows exist on the load screen and in game.
+            .add_systems(
+                Update,
+                (
+                    saves::sync_save_slots_view_model,
+                    saves::save_slots_projection,
+                    saves::save_rename_projection,
+                    saves::focus_save_rename_field,
+                )
+                    .chain()
+                    .in_set(UiSet::Projection)
+                    .run_if(|state: Res<State<AppState>>| {
+                        matches!(state.get(), AppState::InGame | AppState::Load)
+                    }),
+            )
+            .add_systems(
+                OnEnter(AppState::Settings),
+                screens::settings::scene.spawn(),
+            )
+            .add_systems(OnEnter(AppState::Credits), screens::credits::scene.spawn())
+            .add_systems(OnEnter(AppState::Garage), screens::garage::scene.spawn())
+            .add_systems(
+                Update,
+                (garage::sync_garage_view_model, garage::garage_projection)
+                    .chain()
+                    .in_set(UiSet::Projection)
+                    .run_if(in_state(AppState::Garage)),
+            )
+            .add_systems(
+                OnEnter(AppState::Loading),
+                (
+                    screens::loading::reset_loading_view_model,
+                    screens::loading::scene.spawn(),
+                ),
+            )
+            .add_systems(
+                OnEnter(AppState::Keybinds),
+                screens::keybinds::scene.spawn(),
+            )
+            .add_systems(OnExit(AppState::Keybinds), keybinds::cancel_capture)
+            // The keybinds menu exists in-game (a window) and from the main
+            // menu (a screen). Mouse capture runs before game input so a
+            // captured button does not also act.
+            .add_systems(
+                Update,
+                (
+                    keybinds::capture_mouse_binding.in_set(UiSet::Input),
+                    keybinds::sync_keybinds_view_model.in_set(UiSet::Projection),
+                )
+                    .run_if(|state: Res<State<AppState>>| {
+                        matches!(state.get(), AppState::InGame | AppState::Keybinds)
+                    }),
+            )
+            .add_systems(
+                Update,
+                keybinds::cancel_capture
+                    .in_set(UiSet::Input)
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(|ui: Res<stack::UiStack>| !ui.contains(stack::UiLayer::Keybinds)),
+            )
+            .add_systems(
+                Update,
+                (
+                    screens::loading::sync_loading_view_model,
+                    screens::loading::loading_projection,
+                )
+                    .chain()
+                    .in_set(UiSet::Projection)
+                    .run_if(in_state(AppState::Loading)),
+            )
+            .add_systems(
+                OnEnter(AppState::InGame),
+                (
+                    screens::gameplay::scene.spawn(),
+                    notifications::reset_notifications,
+                    saves::reset_save_rename,
+                ),
+            )
+            .add_systems(
+                Update,
+                systems::go_back_from_app_screen
+                    .in_set(UiSet::Input)
+                    .after(keybinds::capture_mouse_binding)
+                    .run_if(|state: Res<State<AppState>>| {
+                        matches!(
+                            state.get(),
+                            AppState::Settings
+                                | AppState::Keybinds
+                                | AppState::Load
+                                | AppState::Credits
+                                | AppState::Garage
+                        )
+                    }),
+            )
+            .add_systems(
+                Update,
+                (
+                    systems::open_wreck_screen,
+                    systems::pause_on_focus_loss,
+                    systems::handle_ui_input,
+                )
+                    .chain()
+                    .in_set(UiSet::Input)
+                    .after(keybinds::capture_mouse_binding)
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                systems::player_settings_projection
+                    .in_set(UiSet::Projection)
+                    .run_if(in_state(AppState::Settings)),
+            )
+            .add_systems(
+                Update,
+                (
+                    systems::overlay_visibility_projection,
+                    systems::player_settings_projection,
+                    keybinds::sync_action_key_texts,
+                    (hud::sync_hud_view_model, hud::hud_projection).chain(),
+                    (
+                        weapon_hud::sync_weapon_hud_view_model,
+                        weapon_hud::weapon_hud_projection,
+                    )
+                        .chain(),
+                    (
+                        gun_building::track_hovered_upgrade,
+                        gun_building::sync_gun_building_view_model,
+                        gun_building::gun_building_projection,
+                    )
+                        .chain(),
+                    (
+                        utility_hud::sync_utility_hud_view_model,
+                        utility_hud::utility_hud_projection,
+                        shop::sync_shop_view_model,
+                        shop::shop_projection,
+                        forecast::sync_forecast_view_model,
+                        forecast::forecast_projection,
+                    )
+                        .chain(),
+                    notifications::collect_notifications,
+                    notifications::notification_projection,
+                    (
+                        console::reset_console_on_open,
+                        console::recall_console_line,
+                        console::focus_console_field,
+                        console::sync_console_view_model,
+                        console::console_projection,
+                        console::scroll_console_to_end,
+                    )
+                        .chain(),
+                )
+                    .chain()
+                    .in_set(UiSet::Projection)
+                    .run_if(in_state(AppState::InGame)),
+            );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::System;
+
+    use super::*;
+
+    /// Initialising a system validates its parameters, which is where Bevy
+    /// reports conflicting queries (B0001) that would otherwise panic at run
+    /// time.
+    fn assert_parameters_are_valid<M>(system: impl IntoSystem<(), (), M>) {
+        let mut world = World::new();
+        let mut system = IntoSystem::into_system(system);
+        system.initialize(&mut world);
+    }
+
+    #[test]
+    fn projection_systems_have_no_conflicting_queries() {
+        assert_parameters_are_valid(hud::hud_projection);
+        assert_parameters_are_valid(weapon_hud::weapon_hud_projection);
+        assert_parameters_are_valid(gun_building::gun_building_projection);
+        assert_parameters_are_valid(utility_hud::utility_hud_projection);
+        assert_parameters_are_valid(shop::shop_projection);
+        assert_parameters_are_valid(screens::settings::pronouns_dropdown_projection);
+        assert_parameters_are_valid(screens::settings::settings_tabs_projection);
+        assert_parameters_are_valid(garage::garage_projection);
+        assert_parameters_are_valid(systems::player_settings_projection);
+        assert_parameters_are_valid(notifications::notification_projection);
+        assert_parameters_are_valid(screens::loading::loading_projection);
+        assert_parameters_are_valid(console::focus_console_field);
+        assert_parameters_are_valid(saves::save_slots_projection);
+        assert_parameters_are_valid(keybinds::sync_keybinds_view_model);
+        assert_parameters_are_valid(keybinds::capture_mouse_binding);
+    }
+}

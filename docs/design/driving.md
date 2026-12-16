@@ -1,0 +1,113 @@
+# Driving
+
+## Car physics (`gameplay/car/`)
+
+The car is one Avian dynamic rigid body (a box collider, 1200 kg, lowered
+centre of mass) with four raycast wheels; wheels have no colliders. Each fixed
+step, `car/physics.rs` casts a ray down from each wheel mount:
+
+- **Suspension**: a spring on compression plus a damper on the contact
+  point's vertical velocity (damped to about 0.75 of critical, so the car
+  settles after bumps), applied at the mount. The spring force is the
+  wheel's load.
+- **Drawn wheels** (`car/visual.rs`): each follows its suspension length and
+  spin, blended between physics steps like the body. `wheel_tuck` moves them
+  inward as they rise past rest, so hard landings keep them behind the wings.
+- **Tires** (`tire_forces`): engine force (all-wheel drive, full until close
+  to top speed and fading to zero there, so drag and the engine balance at
+  about 96% of top speed on the flat), brakes (each wheel's taking at most 85% of its grip, like ABS,
+  so the car still steers under hard braking) and rolling resistance (never
+  more than stops the wheel in one step), and a lateral force that removes a share of sideways slip
+  (`front_grip`, `rear_grip`, `handbrake_grip`). The sum is limited to the
+  friction circle `load * friction`, scaled down on slopes past about 30°
+  to `slope_grip` (`slope_traction`).
+- **Anti-roll bars**: each wheel's load gains force in proportion to how
+  much more it is compressed than its axle partner (`ANTI_ROLL`), which,
+  with a low centre of mass and angular damping, keeps the body level.
+- **Drag and downforce**: quadratic air drag on the body (no linear
+  damping, which would cap the speed well under top speed), and downforce that
+  grows with the square of forward speed, pressing the wheels down for more
+  grip in fast corners.
+- **Water**: once the body dips below `WATER_LEVEL`, water drag removes a
+  share of velocity per second and engine force drops, both in proportion to
+  how submerged the body is (`submersion`). The seabed is drivable.
+- **Skipping** (`car/skim.rs`): with a float ring fitted
+  ([utilities.md](utilities.md)), the player's car meeting the sea at over
+  55 km/h, where the sea is more than 1.2 m deep, bounces off the surface
+  like a thrown pebble: it keeps 97% of its flat speed, hops up by a share
+  of it, is turned level along its path, and throws a ring of spray
+  (`effects::splash`). It skips until it is too slow, then sinks.
+
+All constants are in `TUNING` in `gameplay/car.rs`.
+
+## Body collisions (`gameplay/car/contacts.rs`)
+
+The body collider is a rounded box, so it slides over ridges rather than
+catching on them. A collision hook (`CarContactHooks`) handles floor contacts
+(pushing along the car's up axis) while the car is upright. On at least
+three wheels with suspension travel left, the suspension carries the car,
+so they are dropped as scrapes on bumps. Otherwise (airborne, or a wheel
+bottomed out on a hard landing) they act as a frictionless, bounceless bump
+stop, so the car keeps its speed. Suspension force is capped at `MAX_LOAD`
+times the wheel's share of the car's weight, so landings cannot catapult
+it. Front, back, and side hits, and every contact while tipped, collide as
+usual. The car's `CenterOfMass` is
+exactly as set (`NoAutoCenterOfMass`).
+
+## Collision layers (`gameplay/layers.rs`)
+
+`Ground` (default: terrain and authored meshes), `Car`, `Prop` (standing
+trees and rocks, sensors that detect only the car, and solid railings), and `Debris` (knocked
+props, which collide with the ground and each other but never the car or
+its wheel rays). Wheel rays hit only `Ground`.
+
+## Controls (`car/input.rs`)
+
+`read_controls` turns actions into `CarControls`. Brake brakes while rolling
+forward and reverses below 1 m/s; Accelerate brakes while reversing.
+Steering is progressive: the steering input starts moving slowly, so taps make
+small corrections, and speeds up to full rate over 0.35 s of holding;
+counter-steering is immediate, and releasing recentres quickly. The input
+scales the lock, which narrows with speed (`steer_limit`). Reset car puts the car upright above the ground where it is.
+All input is ignored while an overlay is open.
+
+## Camera (`gameplay/camera.rs`)
+
+Chase, far chase, and hood views (Change camera cycles them). The chase view
+follows the direction of travel, is smoothed, and stays above the terrain.
+While driving the cursor is captured and the mouse orbits the view (speed set in Settings); the
+wheel zooms. The chase view aims a little above the car, so the crosshair
+points past it. Looking up lowers the camera only so far (`EYE_LOWEST`);
+beyond that the view tilts upward, so the crosshair can aim well above the
+horizon. By default only the mouse turns the view; with the camera
+follow setting on, it turns with the car's direction of travel and swings
+back behind it once the mouse rests for 1.2 s while moving. Speed widens the field of view (62° to 80°),
+acceleration pulls the camera back, and `CameraShake` trauma (hard
+landings, knocked props) shakes it. The
+camera never goes below the sea surface. Sky, haze, and lighting are in
+[environment.md](environment.md). The camera renders with SSAO
+(contact shadows under the car and props) and TAA to clean its noise; the
+sun's first shadow cascade is tight so the car's shadow stays sharp.
+
+## HUD (`ui/hud.rs`, `ui/screens/hud.rs`)
+
+Speed (km/h or mph, from Settings), distance driven, the durability and
+weapon energy bars, a control hint whose keys follow the bindings, and
+the crosshair with the weapon hit marker and the gun's gauge
+([weapons.md](weapons.md)). `ui/utility_hud.rs` adds the scrap count, a card
+per fitted utility with its key and charge, and the prompt at a place.
+
+## Feedback effects (`gameplay/car/effects.rs`)
+
+Each `Wheel` records its contact point and slide speed (`slip`). Sliding
+wheels lay dark skid-mark segments on the ground (capped, oldest recycled);
+sliding or fast wheels throw dust puffs. Neither appears under water.
+
+## Praise (`gameplay/praise.rs`)
+
+Now and then a feat (a jump of 1 s or more that lands upright, a drift of
+1.8 s, holding near top speed, every 5 km, or knocking over 4 props within
+8 s) sends `GameNotice::Praise`, shown as a positive toast calling the
+player a good boy, girl, or person by their pronouns. A 40 s cooldown keeps
+it occasional (distance milestones ignore it). Praise is a surprise: no
+menu, setting, or hint mentions it.

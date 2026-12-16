@@ -1,0 +1,67 @@
+//! Gameplay outcomes the player should hear about. Gameplay systems write a
+//! `GameNotice` message; the UI decides how to word and present it. Notices
+//! are typed rather than text so gameplay stays independent of presentation.
+
+use bevy::prelude::*;
+
+use crate::{SaveSlot, settings::Pronouns};
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameNotice {
+    /// Outcome of saving to a slot from the game menu.
+    Save(SaveOutcome),
+    /// The car was put back on its wheels.
+    CarReset,
+    /// An upgrade came from a crate or a wreck.
+    Found(crate::weapons::Upgrade),
+    /// A gas station repaired the car.
+    Repaired,
+    /// A fitted upgrade made a turret's shot cost more than the reactor
+    /// holds.
+    OverBudget { energy: u32, budget: u32 },
+    /// Occasional praise for something done well. `line` picks one of the
+    /// feat's wordings.
+    Praise {
+        feat: Feat,
+        line: u8,
+        pronouns: Pronouns,
+        /// Kilometres driven, for `Feat::Distance`.
+        distance: u32,
+    },
+}
+
+/// Something the player did well.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feat {
+    /// A long jump that landed on its wheels.
+    Air,
+    /// A long, fast slide.
+    Drift,
+    /// Near the car's top speed.
+    Speed,
+    /// A distance milestone.
+    Distance,
+    /// Several trees and rocks knocked over in quick succession.
+    Plough,
+}
+
+impl Feat {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Air => "air",
+            Self::Drift => "drift",
+            Self::Speed => "speed",
+            Self::Distance => "distance",
+            Self::Plough => "plough",
+        }
+    }
+}
+
+/// Wordings per feat.
+pub const PRAISE_LINES: u8 = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    Saved(SaveSlot),
+    Failed,
+}

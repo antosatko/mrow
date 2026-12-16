@@ -1,0 +1,32 @@
+# Performance benchmark
+
+`BenchmarkPlugin` (`crates/mrow-core/src/benchmark/`) records every run and
+writes two files to the data folder when the game closes (on `AppExit`, or
+when the app is dropped): `benchmark.txt` and `benchmark-heatmap.html`. The
+previous run's files are kept as `.bak`, so two runs can be compared.
+
+`benchmark.txt` starts with the build profile, CPU, RAM, GPU, and the window's
+size and present mode; with vsync (`Fifo`) the frame rate is capped at the
+display's refresh rate. Then, for each `AppState`: time spent, average and
+1%-low FPS, frame-time percentiles from a 0.1 ms histogram, hitches (frames
+over 33.3 ms), entity counts, and the process's CPU and memory use, sampled
+once a second on a background thread through `sysinfo`. States that update
+only on input (menus, see [ui.md](ui.md)) are marked, since their frame times
+include idle waits.
+
+## Per-system timing
+
+Built with `--features profile` (Bevy's `trace`), every system run is a
+tracing span. `system_timing_layer`, installed as `LogPlugin::custom_layer`,
+times those spans, and the report gains a table of the 50 most expensive
+systems: milliseconds per frame over the run and per state, the slowest single
+call, and calls per frame. Main- and render-world systems are both included;
+systems on different threads overlap, so their sum can exceed the frame time.
+Schedule runners (whose time includes the systems they run) and
+`prepare_windows` (which waits for the next refresh under vsync) are listed
+apart and left out of the heatmap. Live entities are counted once a second.
+`benchmark-heatmap.html` shows the 60 most expensive systems over time, one
+column per second coloured by milliseconds per frame, with the state of each
+second above. Without the feature both stay empty.
+
+Measure in release: `cargo run --release --features profile`.

@@ -1,0 +1,58 @@
+use super::*;
+
+fn sample() -> SaveData {
+    use crate::weapons::{MountedTurret, TurretKind, Upgrade};
+    let mut mortar = MountedTurret::new(TurretKind::Mortar);
+    assert!(mortar.build.fit(mortar.kind, &[3], Upgrade::Shrapnel));
+    assert!(mortar.build.fit(mortar.kind, &[3, 0], Upgrade::Explosive));
+    assert!(
+        mortar
+            .build
+            .fit(mortar.kind, &[3, 0, 0], Upgrade::Incendiary)
+    );
+    assert!(mortar.build.fit(mortar.kind, &[0], Upgrade::RapidCycle));
+    SaveData {
+        seed: 1234,
+        position: Vec3::new(10.5, 3.25, -40.0),
+        yaw: 1.5,
+        odometer: 812.5,
+        build: crate::vehicle::VehicleBuild::stock(crate::vehicle::VehicleModel::Truck),
+        durability: 0.625,
+        loadout: crate::weapons::Loadout { gun: mortar },
+        armory: crate::weapons::Armory {
+            stash: vec![Upgrade::Choke, Upgrade::Incendiary, Upgrade::Choke],
+        },
+        found: crate::pickups::FoundPickups([(0, 0), (-3, 7)].into_iter().collect()),
+        utilities: {
+            let mut utilities = Utilities::starting(Utility::Mines);
+            utilities.add(Utility::Glider);
+            utilities.add(Utility::LuckyCat);
+            utilities.fit(Utility::Glider);
+            utilities
+        },
+        scrap: Scrap(75),
+        sold: SoldWares([(-2, 5, 3), (0, 1, 0)].into_iter().collect()),
+        weather: WeatherClock {
+            now: 754.25,
+            heard: 1200.5,
+        },
+        mode: GameMode::Zen,
+        name: Some("Coast road".into()),
+    }
+}
+
+#[test]
+fn saves_round_trip_through_the_file_text() {
+    let save = sample();
+    assert_eq!(parse_save(&serialize_save(&save)), Some(save));
+}
+
+#[test]
+fn version_2_saves_load_with_the_new_stats_and_a_stock_turret() {
+    let text = "version 2\nseed 7\npos 1 2 3\nyaw 0\nodometer 5\nvehicle rally 6 6 6 4 3\ndurability 0.5\n";
+    let save = parse_save(text).expect("a version 2 save loads");
+    let spec = crate::vehicle::VehicleModel::Rally.spec();
+    assert_eq!(&save.build.levels[..5], &[6, 6, 6, 4, 3]);
+    assert_eq!(save.build.levels[5], spec.ranges[5].0);
+    assert_eq!(save.loadout, crate::weapons::Loadout::default());
+}

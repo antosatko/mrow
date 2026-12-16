@@ -1,0 +1,228 @@
+//! A routed road's final shape: the grid route rounded into curves and
+//! resampled every few metres, and a height profile that follows the
+//! ground smoothly within a grade limit, so the road cuts through rises and
+//! rides over dips, meets each site's pad at its height, and clears the
+//! water where it crosses a river on a bridge.
+
+use bevy::prelude::*;
+
+use super::{Road, RoadPoint, route::Route};
+use crate::terrain::{Site, TerrainHeight, sites::PAD_BLEND, smoothstep};
+
+/// Spacing of a road's points, in metres.
+const SPACING: f32 = 4.0;
+/// Steepest grade the profile allows.
+const MAX_GRADE: f32 = 0.09;
+/// How far from a river's water a bridge may reach.
+const BANK: f32 = 20.0;
+/// Radius of the rounded crest a road takes over a bridge, in metres: at
+/// 150 km/h this pulls less than half a g, so a car stays on the road.
+const CREST: f32 = 400.0;
+/// How far above the deck the ground beside a bridge's end may lie before
+/// the bridge reaches further out over it.
+const LANDING: f32 = 0.6;
+/// Height of a bridge deck above the water.
+const CLEARANCE: f32 = 2.2;
+/// Half the window the ground is averaged over, in points.
+const WINDOW: usize = 8;
+
+pub(super) fn profile(height: &TerrainHeight, route: &Route, from: &Site, to: &Site) -> Road {
+    // The driveways stay as they are: straight, and clear of buildings.
+    let mut path = route.leave.to_vec();
+    path.extend(simplified(&route.run));
+    path.extend(route.arrive);
+    let line = resample(&rounded(&path));
+    let mut ground = Vec::with_capacity(line.len());
+    let mut wet = Vec::with_capacity(line.len());
+    let mut banks = Vec::with_capacity(line.len());
+    let mut floor = Vec::with_capacity(line.len());
+    for &point in &line {
+        let water = height.water(point);
+        let raw = height.raw(point.x, point.y);
+        let river = water.outside < 2.0;
+        wet.push(river);
+        banks.push(water.outside < BANK);
+        floor.push(if river {
+            water.surface + CLEARANCE
+        } else {
+            f32::NEG_INFINITY
+        });
+        ground.push(if river {
+            raw.max(water.surface + CLEARANCE)
+        } else {
+            raw
+        });
+    }
+
+    // Follow the ground, averaged twice, then meet the pads.
+    let mut heights = average(&average(&ground));
+    for (index, &point) in line.iter().enumerate() {
+        for site in [from, to] {
+            let blend = smoothstep(
+                site.radius() + PAD_BLEND + 30.0,
+                site.radius(),
+                site.center.distance(point),
+            );
+            heights[index] += (site.ground - heights[index]) * blend;
+        }
+    }
+    limit_grade(&mut heights);
+    // Bridges stay above the water, with ramps up to them that round over
+    // the top (a vertical curve of radius `CREST`, then the steepest grade)
+    // rather than meeting in a peak that would throw a fast car.
+    let knee = CREST * MAX_GRADE;
+    let drop = |metres: f32| {
+        if metres < knee {
+            metres * metres / (2.0 * CREST)
+        } else {
+            knee * knee / (2.0 * CREST) + MAX_GRADE * (metres - knee)
+        }
+    };
+    for (index, &low) in floor.iter().enumerate() {
+        if low.is_finite() {
+            for (other, h) in heights.iter_mut().enumerate() {
+                *h = h.max(low - drop(SPACING * index.abs_diff(other) as f32));
+            }
+        }
+    }
+
+    // A bridge spans the river and its banks, out to where the ground comes
+    // up within `LANDING` of the deck, so each end meets raised road, but
+    // never further than the
+    // banks: past them a high road is an embankment, not a bridge.
+    let mut bridge = wet.clone();
+    for _ in 0..2 {
+        for index in 0..line.len() {
+            let near = (index > 0 && bridge[index - 1]) || bridge.get(index + 1) == Some(&true);
+            if near && banks[index] && heights[index] - ground[index] > LANDING {
+                bridge[index] = true;
+            }
+        }
+        for index in (0..line.len()).rev() {
+            let near = (index > 0 && bridge[index - 1]) || bridge.get(index + 1) == Some(&true);
+            if near && banks[index] && heights[index] - ground[index] > LANDING {
+                bridge[index] = true;
+            }
+        }
+    }
+
+    Road {
+        points: line
+            .iter()
+            .zip(heights)
+            .zip(bridge)
+            .map(|((&position, height), bridge)| RoadPoint {
+                position,
+                height,
+                bridge,
+                track: 0.0,
+            })
+            .collect(),
+        rails: default(),
+        climb: false,
+    }
+}
+
+/// The grid route with points dropped while the line stays within a few
+/// metres of it (Douglas–Peucker), so straight runs lose the grid's steps.
+fn simplified(path: &[Vec2]) -> Vec<Vec2> {
+    const TOLERANCE: f32 = 9.0;
+    fn keep(path: &[Vec2], kept: &mut Vec<Vec2>) {
+        let (first, last) = (path[0], path[path.len() - 1]);
+        let along = last - first;
+        let far = path
+            .iter()
+            .enumerate()
+            .map(|(index, &p)| {
+                let t = ((p - first).dot(along) / along.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                (index, p.distance(first + along * t))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        match far {
+            Some((index, distance))
+                if distance > TOLERANCE && index > 0 && index < path.len() - 1 =>
+            {
+                keep(&path[..=index], kept);
+                keep(&path[index..], kept);
+            }
+            _ => kept.push(last),
+        }
+    }
+    let mut kept = vec![path[0]];
+    if path.len() > 1 {
+        keep(path, &mut kept);
+    }
+    kept
+}
+
+/// Chaikin's corner cutting, four times, keeping the ends.
+fn rounded(path: &[Vec2]) -> Vec<Vec2> {
+    let mut line = path.to_vec();
+    for _ in 0..4 {
+        if line.len() < 3 {
+            break;
+        }
+        let mut next = vec![line[0]];
+        for pair in line.windows(2) {
+            next.push(pair[0].lerp(pair[1], 0.25));
+            next.push(pair[0].lerp(pair[1], 0.75));
+        }
+        next.push(line[line.len() - 1]);
+        line = next;
+    }
+    line
+}
+
+/// Points every `SPACING` metres along `line`.
+fn resample(line: &[Vec2]) -> Vec<Vec2> {
+    let mut points = vec![line[0]];
+    let mut carried = 0.0;
+    for pair in line.windows(2) {
+        let length = pair[0].distance(pair[1]);
+        let mut along = SPACING - carried;
+        while along <= length {
+            points.push(pair[0].lerp(pair[1], along / length.max(1e-6)));
+            along += SPACING;
+        }
+        carried = length - (along - SPACING);
+    }
+    if points
+        .last()
+        .is_some_and(|last| last.distance(line[line.len() - 1]) > 0.5)
+    {
+        points.push(line[line.len() - 1]);
+    }
+    points
+}
+
+/// A moving average over `WINDOW` points each way.
+fn average(values: &[f32]) -> Vec<f32> {
+    (0..values.len())
+        .map(|index| {
+            let low = index.saturating_sub(WINDOW);
+            let high = (index + WINDOW).min(values.len() - 1);
+            values[low..=high].iter().sum::<f32>() / (high - low + 1) as f32
+        })
+        .collect()
+}
+
+/// Pulls neighbouring heights together until no step is steeper than
+/// `MAX_GRADE`, meeting each other halfway.
+fn limit_grade(heights: &mut [f32]) {
+    let rise = MAX_GRADE * SPACING;
+    for _ in 0..400 {
+        let mut changed = false;
+        for index in 1..heights.len() {
+            let step = heights[index] - heights[index - 1];
+            if step.abs() > rise + 1e-3 {
+                let excess = (step.abs() - rise) * 0.5 * step.signum();
+                heights[index] -= excess;
+                heights[index - 1] += excess;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}

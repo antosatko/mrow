@@ -1,0 +1,70 @@
+//! Raindrops on the camera's lens: a full-screen pass (`lens.wesl`) that
+//! bends the picture through small drops while it rains. The idea is from the
+//! raindrops effect in bevy-vfx-bag; the drops here are made in the shader
+//! instead of read from a texture.
+
+use avian3d::prelude::{Physics, PhysicsTime};
+use bevy::{
+    asset::embedded_asset,
+    core_pipeline::fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin},
+    prelude::*,
+    render::{RenderApp, extract_component::ExtractComponent, render_resource::ShaderType},
+    shader::ShaderRef,
+};
+
+use crate::{
+    camera::GameplayCamera,
+    terrain::{SNOW_LINE, smoothstep},
+    weather::Weather,
+};
+
+const SHADER: &str = "embedded://mrow_gameplay/environment/lens.wesl";
+
+pub(super) fn plugin(app: &mut App) {
+    embedded_asset!(app, "lens.wesl");
+    app.add_plugins(FullscreenMaterialPlugin::<WetLens>::default());
+}
+
+#[derive(Component, ExtractComponent, Clone, Copy, Default, ShaderType)]
+#[extract_app(RenderApp)]
+pub(crate) struct WetLens {
+    /// How wet the lens is (0 to 1), seconds, and two unused.
+    lens: Vec4,
+}
+
+impl FullscreenMaterial for WetLens {
+    fn fragment_shader() -> ShaderRef {
+        SHADER.into()
+    }
+}
+
+/// Wets the lens with the rain. A dry lens has no pass at all.
+pub(super) fn wet_the_lens(
+    mut commands: Commands,
+    time: Res<Time>,
+    physics: Res<Time<Physics>>,
+    weather: Res<Weather>,
+    mut cameras: Query<(Entity, &GlobalTransform, Option<&mut WetLens>), With<GameplayCamera>>,
+) {
+    for (entity, camera, lens) in &mut cameras {
+        // Snow does not stick.
+        let rain = 1.0 - smoothstep(SNOW_LINE - 18.0, SNOW_LINE - 6.0, camera.translation().y);
+        let wet = weather.look().rain * rain;
+        match lens {
+            None if wet > 0.0 => {
+                commands.entity(entity).insert(WetLens {
+                    lens: Vec4::new(wet, 0.0, 0.0, 0.0),
+                });
+            }
+            Some(_) if wet <= 0.0 => {
+                commands.entity(entity).remove::<WetLens>();
+            }
+            Some(mut lens) if !physics.is_paused() => {
+                lens.lens.x = wet;
+                // Wrapped where every drop's cycle is whole (`lens.wesl`).
+                lens.lens.y = (lens.lens.y + time.delta_secs()) % 600.0;
+            }
+            _ => {}
+        }
+    }
+}

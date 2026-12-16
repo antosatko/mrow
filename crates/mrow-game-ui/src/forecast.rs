@@ -1,0 +1,108 @@
+//! The forecast window's ViewModel and projection: the weather now and the
+//! spells after it, as a station on a peak tells them. Also the wording of a
+//! time ahead, which the HUD's weather line shares. The scene lives in
+//! `screens/forecast.rs`.
+
+use bevy::prelude::*;
+use mrow_ui::CarbonStrings;
+
+use crate::strings::number;
+use mrow_gameplay::{
+    terrain::Terrain,
+    ui_stack::{UiLayer, UiStack},
+    weather::{FORECAST, Weather, WeatherKind},
+};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ForecastRow {
+    name: String,
+    when: String,
+    advice: String,
+}
+
+#[derive(Resource, Debug, Default, PartialEq)]
+pub(crate) struct ForecastViewModel {
+    rows: [ForecastRow; FORECAST],
+}
+
+/// Text the projection writes, each for one spell of the forecast.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ForecastText {
+    Name(usize),
+    When(usize),
+    Advice(usize),
+}
+
+impl Default for ForecastText {
+    fn default() -> Self {
+        Self::Name(0)
+    }
+}
+
+pub(crate) fn weather_name(strings: &CarbonStrings, kind: WeatherKind) -> String {
+    strings.text(&format!("weather.{}.name", kind.key()))
+}
+
+/// A length of time in minutes, or tens of seconds when it is short.
+pub(crate) fn duration(strings: &CarbonStrings, seconds: f32) -> String {
+    let (key, count) = if seconds >= 55.0 {
+        ("weather.minutes", (seconds / 60.0).round() as u32)
+    } else {
+        (
+            "weather.seconds",
+            (seconds / 10.0).ceil().max(1.0) as u32 * 10,
+        )
+    };
+    strings.plain(key, &[("count", number(count))])
+}
+
+pub(crate) fn sync_forecast_view_model(
+    ui: Res<UiStack>,
+    terrain: Res<Terrain>,
+    weather: Res<Weather>,
+    strings: Res<CarbonStrings>,
+    mut view_model: ResMut<ForecastViewModel>,
+) {
+    if !ui.contains(UiLayer::Forecast) {
+        return;
+    }
+    let mut rows: [ForecastRow; FORECAST] = default();
+    for (index, (row, spell)) in rows
+        .iter_mut()
+        .zip(weather.forecast(terrain.seed))
+        .enumerate()
+    {
+        let (key, seconds) = if index == 0 {
+            ("weather.now", spell.end - weather.clock.now)
+        } else {
+            ("weather.later", spell.start - weather.clock.now)
+        };
+        let time = mrow_ui::CarbonInline::text(duration(&strings, seconds));
+        *row = ForecastRow {
+            name: weather_name(&strings, spell.kind),
+            when: strings.plain(key, &[("time", time)]),
+            advice: strings.text(&format!("weather.{}.advice", spell.kind.key())),
+        };
+    }
+    view_model.set_if_neq(ForecastViewModel { rows });
+}
+
+pub(crate) fn forecast_projection(
+    view_model: Res<ForecastViewModel>,
+    added: Query<(), Added<ForecastText>>,
+    mut texts: Query<(&ForecastText, &mut Text)>,
+) {
+    if !view_model.is_changed() && added.is_empty() {
+        return;
+    }
+    for (part, mut text) in &mut texts {
+        let next = match *part {
+            ForecastText::Name(row) => &view_model.rows[row].name,
+            ForecastText::When(row) => &view_model.rows[row].when,
+            ForecastText::Advice(row) => &view_model.rows[row].advice,
+        };
+        if text.0 != *next {
+            text.0.clone_from(next);
+        }
+    }
+}

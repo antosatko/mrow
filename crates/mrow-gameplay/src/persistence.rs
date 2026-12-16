@@ -1,0 +1,451 @@
+//! Save-file serialization and loading: the world seed, where the car is,
+//! the distance driven, the vehicle build and its durability, the gun with
+//! the upgrades fitted into it, the stash of loose upgrades, which upgrade
+//! crates have been taken, the utilities, the scrap and what it bought, the
+//! weather, and the game mode.
+
+use std::io;
+
+use bevy::{ecs::system::SystemParam, prelude::*};
+
+use crate::{
+    GameMode,
+    car::{Car, CarDamage, CarTelemetry, heading},
+    pickups::FoundPickups,
+    shops::{Scrap, SoldWares},
+    terrain::Terrain,
+    utilities::{Utilities, Utility, UtilitySlot},
+    vehicle::{Stat, VehicleBuild, VehicleModel},
+    weapons::{Armory, Loadout, MountedTurret, TurretKind, Upgrade},
+    weather::{Weather, WeatherClock},
+};
+use mrow_core::storage::Storage;
+
+mod slots;
+
+pub use slots::{
+    SaveAction, SaveRequest, SaveSlot, SaveSlots, SaveSummary, apply_save_request,
+    refresh_save_slots,
+};
+
+/// Version 2 added the vehicle and durability; version 1 saves load with
+/// the stock hatchback at full durability. Version 3 added the Energy and
+/// Gunnery stats and the turret on each mount; older saves load those stats at the
+/// model's lowest level and a stock machine gun on the roof. Version 4
+/// added fitted upgrades, the stash, and taken crates; older saves have
+/// none. Version 5 added the game mode; older saves are Standard.
+/// Version 6 left one gun per car and added utilities, scrap and sold wares:
+/// the second turret's upgrades in older saves go to the stash, and the rest
+/// starts empty. Version 7 added the weather's clock; older saves start at
+/// its beginning.
+const SAVE_VERSION: u32 = 7;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SaveData {
+    pub(crate) seed: u32,
+    pub(crate) position: Vec3,
+    pub(crate) yaw: f32,
+    pub(crate) odometer: f32,
+    pub(crate) build: VehicleBuild,
+    /// Durability left, from 0 to 1.
+    pub(crate) durability: f32,
+    pub(crate) loadout: Loadout,
+    pub(crate) armory: Armory,
+    pub(crate) found: FoundPickups,
+    pub(crate) utilities: Utilities,
+    pub(crate) scrap: Scrap,
+    pub(crate) sold: SoldWares,
+    pub(crate) weather: WeatherClock,
+    pub(crate) mode: GameMode,
+    /// The name the player gave the save, if any (see `clean_save_name`).
+    pub(crate) name: Option<String>,
+}
+
+/// The longest save name, in characters.
+pub const MAX_SAVE_NAME_CHARS: usize = 32;
+
+/// A save name as stored: one line, trimmed, at most `MAX_SAVE_NAME_CHARS`
+/// characters. A blank name means none, so the slot shows its number again.
+pub fn clean_save_name(raw: &str) -> Option<String> {
+    let name: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(MAX_SAVE_NAME_CHARS)
+        .collect();
+    let name = name.trim_end().to_owned();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Everything a save records, read from the running game.
+#[derive(SystemParam)]
+pub(crate) struct GameSnapshot<'w, 's> {
+    storage: Res<'w, Storage>,
+    terrain: Res<'w, Terrain>,
+    telemetry: Res<'w, CarTelemetry>,
+    build: Res<'w, VehicleBuild>,
+    damage: Res<'w, CarDamage>,
+    loadout: Res<'w, Loadout>,
+    armory: Res<'w, Armory>,
+    found: Res<'w, FoundPickups>,
+    utilities: Res<'w, Utilities>,
+    scrap: Res<'w, Scrap>,
+    sold: Res<'w, SoldWares>,
+    weather: Res<'w, Weather>,
+    mode: Res<'w, GameMode>,
+    car: Query<'w, 's, &'static Transform, With<Car>>,
+}
+
+impl GameSnapshot<'_, '_> {
+    pub(crate) fn save(&self, slot: SaveSlot) -> io::Result<()> {
+        let Ok(car) = self.car.single() else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "there is no car to save",
+            ));
+        };
+        // A wreck is never saved, so loading always gives a drivable car.
+        if self.damage.wrecked() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the car is wrecked",
+            ));
+        }
+        let previous = load_game(&self.storage, slot);
+        let save = SaveData {
+            seed: self.terrain.seed,
+            position: car.translation,
+            yaw: heading(car.rotation),
+            odometer: self.telemetry.odometer,
+            build: *self.build,
+            durability: self.damage.fraction(),
+            loadout: self.loadout.clone(),
+            armory: self.armory.clone(),
+            found: self.found.clone(),
+            utilities: self.utilities.clone(),
+            scrap: *self.scrap,
+            sold: self.sold.clone(),
+            weather: self.weather.clock,
+            mode: *self.mode,
+            // Saving over a named slot keeps its name.
+            name: previous.and_then(|old| old.name),
+        };
+        if !save.position.is_finite() || !save.yaw.is_finite() || !save.odometer.is_finite() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "save contains non-finite car state",
+            ));
+        }
+        self.storage.write(slot.file(), &serialize_save(&save))?;
+        info!(
+            "Saved the game ({slot:?}) to {}",
+            self.storage.path(slot.file()).display()
+        );
+        Ok(())
+    }
+}
+
+/// Whether a new drive has been autosaved since it entered play.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct NewDriveSaved(bool);
+
+pub(crate) fn reset_new_drive_saved(mut saved: ResMut<NewDriveSaved>) {
+    saved.0 = false;
+}
+
+/// Autosaves a new drive once its car exists, so the autosave (Continue,
+/// and the wreck screen's Try again) always belongs to the current world.
+pub(crate) fn autosave_new_drive(
+    mut saved: ResMut<NewDriveSaved>,
+    start_mode: Res<crate::GameStartMode>,
+    snapshot: GameSnapshot,
+    mut slots: ResMut<SaveSlots>,
+) {
+    if saved.0 {
+        return;
+    }
+    if *start_mode != crate::GameStartMode::NewGame {
+        saved.0 = true;
+        return;
+    }
+    if snapshot.car.is_empty() {
+        return;
+    }
+    saved.0 = true;
+    if let Err(error) = snapshot.save(SaveSlot::Autosave) {
+        warn!("Could not autosave the new drive: {error}");
+    }
+    slots.set_if_neq(SaveSlots::read(&snapshot.storage));
+}
+
+/// Whether there is an autosave (or a backup of one) to continue from.
+pub fn has_saved_game(storage: &Storage) -> bool {
+    load_game(storage, SaveSlot::Autosave).is_some()
+}
+
+/// Gives the save in `slot` a new name (or none). The file keeps its
+/// modification time, so the slot still says when the game was saved.
+pub(crate) fn rename_save(
+    storage: &Storage,
+    slot: SaveSlot,
+    name: Option<String>,
+) -> io::Result<()> {
+    let Some(mut save) = load_game(storage, slot) else {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "the slot holds no game",
+        ));
+    };
+    save.name = name;
+    let saved_at = storage.modified(slot.file());
+    storage.write(slot.file(), &serialize_save(&save))?;
+    if let Some(time) = saved_at {
+        storage.set_modified(slot.file(), time)?;
+    }
+    Ok(())
+}
+
+/// The game saved in `slot`, or its backup (the save before it) if the save
+/// is missing or unreadable, as after a crash while saving.
+pub(crate) fn load_game(storage: &Storage, slot: SaveSlot) -> Option<SaveData> {
+    let file = slot.file();
+    let path = storage.path(file);
+    let parsed = |content: io::Result<Option<String>>, what: &str| match content {
+        Ok(Some(content)) => {
+            let save = parse_save(&content);
+            if save.is_none() {
+                warn!("{what} {} is malformed", path.display());
+            }
+            save
+        }
+        Ok(None) => None,
+        Err(error) => {
+            warn!("Could not read {what} {}: {error}", path.display());
+            None
+        }
+    };
+    parsed(storage.read(file), "save").or_else(|| {
+        let backup = parsed(storage.read_backup(file), "backup of save");
+        if backup.is_some() {
+            warn!("Loaded the previous save instead");
+        }
+        backup
+    })
+}
+
+fn serialize_save(save: &SaveData) -> String {
+    let name = save
+        .name
+        .as_deref()
+        .map_or_else(String::new, |name| format!("name {name}\n"));
+    let levels = save.build.levels.map(|level| level.to_string()).join(" ");
+    // The gun is turret 0: older saves could have two.
+    let gun = &save.loadout.gun;
+    let mut turret = format!("turret 0 {}\n", gun.kind.key());
+    // Tree order, so every upgrade's socket exists when it loads.
+    for walked in gun.build.walk() {
+        if let Some(fitted) = &walked.node.fitted {
+            let path: Vec<String> = walked.path.iter().map(u8::to_string).collect();
+            turret.push_str(&format!(
+                "fit 0 {} {}\n",
+                path.join("."),
+                fitted.upgrade.key()
+            ));
+        }
+    }
+    let mut utilities = String::new();
+    for utility in save.utilities.owned() {
+        utilities.push_str(&format!("utility {}\n", utility.key()));
+    }
+    for utility in UtilitySlot::ALL.map(|slot| save.utilities.fitted(slot)) {
+        if let Some(utility) = utility {
+            utilities.push_str(&format!("equip {}\n", utility.key()));
+        }
+    }
+    let sold: String = save
+        .sold
+        .0
+        .iter()
+        .map(|(x, z, ware)| format!("sold {x} {z} {ware}\n"))
+        .collect();
+    let stash: String = save
+        .armory
+        .stash
+        .iter()
+        .map(|upgrade| format!("stash {}\n", upgrade.key()))
+        .collect();
+    let found: String = save
+        .found
+        .0
+        .iter()
+        .map(|(x, z)| format!("found {x} {z}\n"))
+        .collect();
+    let mode = match save.mode {
+        GameMode::Standard => "",
+        GameMode::Zen => "mode zen\n",
+    };
+    format!(
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{turret}{stash}{found}{utilities}scrap {}\nweather {} {}\n{sold}{name}",
+        save.seed,
+        save.position.x,
+        save.position.y,
+        save.position.z,
+        save.yaw,
+        save.odometer,
+        save.build.model.key(),
+        save.durability,
+        save.scrap.0,
+        save.weather.now,
+        save.weather.heard,
+    )
+}
+
+fn parse_save(content: &str) -> Option<SaveData> {
+    let mut version = 1;
+    let mut seed = None;
+    let mut position = None;
+    let mut yaw = 0.0;
+    let mut odometer = 0.0;
+    let mut name = None;
+    let mut build = VehicleBuild::default();
+    let mut durability = 1.0;
+    let mut gun: Option<MountedTurret> = None;
+    let mut utilities = Utilities::default();
+    let mut scrap = Scrap::default();
+    let mut sold = SoldWares::default();
+    let mut weather = WeatherClock::default();
+    let mut armory = Armory::default();
+    let mut found = FoundPickups::default();
+    let mut mode = GameMode::Standard;
+
+    for line in content.lines() {
+        // A name is the rest of its line and may contain spaces.
+        if let Some(raw) = line.strip_prefix("name ") {
+            name = clean_save_name(raw);
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(key) = parts.next() else {
+            continue;
+        };
+        match key {
+            "version" => version = parts.next()?.parse().ok()?,
+            "seed" => seed = Some(parts.next()?.parse().ok()?),
+            "pos" => {
+                let x = parse_finite(parts.next()?)?;
+                let y = parse_finite(parts.next()?)?;
+                let z = parse_finite(parts.next()?)?;
+                position = Some(Vec3::new(x, y, z));
+            }
+            "yaw" => yaw = parse_finite(parts.next()?)?,
+            "odometer" => odometer = parse_finite(parts.next()?)?.max(0.0),
+            "vehicle" => {
+                let model = VehicleModel::from_key(parts.next()?)?;
+                // Saves before version 3 have fewer stats; the rest start
+                // at the model's lowest level (`sanitized` raises them).
+                let mut levels = [1; Stat::ALL.len()];
+                for level in &mut levels {
+                    match parts.next() {
+                        Some(part) => *level = part.parse().ok()?,
+                        None => break,
+                    }
+                }
+                build = VehicleBuild { model, levels }.sanitized();
+            }
+            "durability" => durability = parse_finite(parts.next()?)?.clamp(0.0, 1.0),
+            "turret" => {
+                let mount: usize = parts.next()?.parse().ok()?;
+                let kind = TurretKind::from_key(parts.next()?)?;
+                if mount == 0 {
+                    gun = Some(MountedTurret::new(kind));
+                }
+            }
+            "fit" => {
+                let mount: usize = parts.next()?.parse().ok()?;
+                let path: Vec<u8> = parts
+                    .next()?
+                    .split('.')
+                    .map(str::parse)
+                    .collect::<Result<_, _>>()
+                    .ok()?;
+                // An upgrade this version does not know is dropped.
+                let Some(upgrade) = Upgrade::from_key(parts.next()?) else {
+                    continue;
+                };
+                // An upgrade that no longer fits, or was on a second
+                // turret, goes back to the stash.
+                let fitted = mount == 0
+                    && gun
+                        .as_mut()
+                        .is_some_and(|gun| gun.build.fit(gun.kind, &path, upgrade));
+                if !fitted {
+                    armory.stash.push(upgrade);
+                }
+            }
+            "mode" => {
+                if parts.next()? == "zen" {
+                    mode = GameMode::Zen;
+                }
+            }
+            "stash" => armory.stash.extend(Upgrade::from_key(parts.next()?)),
+            "found" => {
+                let x = parts.next()?.parse().ok()?;
+                let z = parts.next()?.parse().ok()?;
+                found.0.insert((x, z));
+            }
+            // A utility this version does not know is dropped.
+            "utility" => {
+                if let Some(utility) = Utility::from_key(parts.next()?) {
+                    utilities.add(utility);
+                }
+            }
+            "equip" => {
+                if let Some(utility) = Utility::from_key(parts.next()?) {
+                    utilities.fit(utility);
+                }
+            }
+            "scrap" => scrap.0 = parts.next()?.parse().ok()?,
+            "weather" => {
+                weather.now = parse_finite(parts.next()?)?.max(0.0);
+                weather.heard = parse_finite(parts.next()?)?;
+            }
+            "sold" => {
+                let x = parts.next()?.parse().ok()?;
+                let z = parts.next()?.parse().ok()?;
+                let ware = parts.next()?.parse().ok()?;
+                sold.0.insert((x, z, ware));
+            }
+            _ => {}
+        }
+    }
+    if version > SAVE_VERSION {
+        return None;
+    }
+    Some(SaveData {
+        seed: seed?,
+        position: position?,
+        yaw,
+        odometer,
+        build,
+        durability,
+        loadout: gun.map_or_else(Loadout::default, |gun| Loadout { gun }),
+        armory,
+        found,
+        utilities,
+        scrap,
+        sold,
+        weather,
+        mode,
+        name,
+    })
+}
+
+fn parse_finite(value: &str) -> Option<f32> {
+    let value = value.parse::<f32>().ok()?;
+    value.is_finite().then_some(value)
+}
+
+#[cfg(test)]
+mod tests;

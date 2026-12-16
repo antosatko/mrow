@@ -1,0 +1,49 @@
+# Environment
+
+`gameplay/environment/` owns the sun, the sky, the sea, and the clouds.
+Ground and grass are in [terrain.md](terrain.md), and how the weather changes
+all this in [weather.md](weather.md). What follows describes a fair day.
+
+## Sky and light (`sky.rs`)
+
+Bevy's procedural `Atmosphere` draws the sky, and the camera's
+`AtmosphereEnvironmentMapLight` (512 px, sharp enough for calm water to
+mirror) turns that sky into the ambient light and reflections, so shadows are
+sky-blue and water reflects the sky. Sun, sky, haze, and ambient light come
+from one model and always agree; only bad weather adds fog of its own. The atmosphere is scaled by `AIR_SCALE`
+(atmosphere metres per world metre) so its haze grows over the few hundred
+metres the world loads, while the sky looks as from the ground. A light, low
+Mie haze term on Earth's air gives distance depth without washing out the
+land.
+
+The sun is a fixed afternoon sun (`SUN_ELEVATION`, `SUN_BEARING`) at real
+sunlight strength; the atmosphere dims and warms it. The camera uses HDR,
+`Exposure::SUNLIGHT`, the default tonemapper, and faint bloom so only what
+is brighter than white glows.
+
+## Sea (`sea.rs`)
+
+A disc at `WATER_LEVEL` that follows the car, fading (vertex alpha) to
+clear at the end of `visible_range`, like the land. `sea.wesl` bends the
+normal with two long swells and octaves of noise chop, each moving at
+deep-water speed (the finest fade with distance into roughness), reflects with water's
+Fresnel (F0 0.02), absorbs light by the water's thickness from the depth
+prepass (red first, so shallows are clear and depths blue-green), and adds
+foam near the shore. It blends with premultiplied alpha, so only light the
+water passes shows through.
+
+Water draws before every other transparent mesh (`SEA_ORDER`, `RIVER_ORDER`):
+sorted by its centre, under the car, the sea would cover smoke and glows in
+front of it. River water fades per pixel over `visible_range`, like the ground.
+
+## Clouds (`clouds.rs`, `clouds.wesl`)
+
+A sheet at `CLOUD_HEIGHT` follows the camera. It reads the tileable noise
+`assets/textures/clouds.png` (from `tools/pack_textures.py`) through the
+sun's light-texture projection, and the sun carries a `DirectionalLightTexture`
+built from the same noise and `COVERAGE`, so every cloud's shadow lands where
+it blocks the sun. The wind moves the sun's translation (wrapped to one
+tile), which moves clouds and shadows together. The sun's scale sets the
+tile size; shadow cascades use only its rotation. Light textures need the
+`pbr_light_textures` and `pbr_clustered_decals` Bevy features. Without the
+noise texture there are no clouds.

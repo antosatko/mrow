@@ -1,0 +1,261 @@
+//! Turret models built from primitives, one look per kind: a twin machine
+//! gun on a ring mount, a small tank turret, a pump shotgun on a post, a
+//! railgun of two rails wrapped in coils, and a mortar tube on a baseplate.
+//! Moving parts (recoiling barrels, the pump, glowing barrels and coils)
+//! follow the turret's state.
+
+mod kinds;
+
+use bevy::prelude::*;
+
+use super::{EnemyArmament, Loadout, MountedTurret, Turret, TurretKind, firing, hostile};
+use crate::{car::Car, vehicle::VehicleBuild};
+use kinds::{Kit, cannon, machine_gun, mortar, railgun, scattergun};
+use mrow_core::state::AppState;
+
+/// A part that slides back along +Z when the gun fires.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct RecoilPart {
+    turret: Entity,
+    rest: Vec3,
+    travel: f32,
+}
+
+/// The shotgun's forend, which racks back and forward after each shot.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct PumpPart {
+    turret: Entity,
+    rest: Vec3,
+    travel: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Glow {
+    /// Machine gun barrels glowing with heat.
+    Heat,
+    /// Railgun coils glowing with charge.
+    Charge,
+}
+
+/// A turret's own material that glows with its state.
+#[derive(Component, Clone, Debug)]
+pub(super) struct GlowPart {
+    turret: Entity,
+    glow: Glow,
+    material: Handle<StandardMaterial>,
+    /// Last level written, so the material changes only when it must.
+    level: f32,
+}
+
+/// A light at the turret's muzzle that flashes when it fires (and for the
+/// railgun, glows as it charges).
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct MuzzleLight {
+    turret: Entity,
+    /// Intensity at a full flash, in lumens.
+    peak: f32,
+}
+
+/// Muzzle light colour and peak intensity for each kind.
+fn muzzle_light(kind: TurretKind) -> (Color, f32) {
+    match kind {
+        TurretKind::MachineGun => (Color::srgb(1.0, 0.75, 0.4), 4.0e6),
+        TurretKind::Cannon => (Color::srgb(1.0, 0.65, 0.3), 3.0e7),
+        TurretKind::Scattergun => (Color::srgb(1.0, 0.7, 0.35), 1.2e7),
+        TurretKind::Railgun => (Color::srgb(0.45, 0.8, 1.0), 2.5e7),
+        TurretKind::Mortar => (Color::srgb(1.0, 0.7, 0.4), 1.0e7),
+    }
+}
+
+/// The ring where the mortar's shell will land, placed by
+/// `mortar::place_mortar_marker`.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct MortarMarker;
+
+/// Builds the player's gun on a newly spawned car, and again when another
+/// gun replaces it.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn spawn_turrets(
+    mut commands: Commands,
+    cars: Query<Entity, With<Car>>,
+    turrets: Query<(Entity, &Turret)>,
+    markers: Query<Entity, With<MortarMarker>>,
+    loadout: Res<Loadout>,
+    build: Res<VehicleBuild>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Ok(car) = cars.single() else {
+        return;
+    };
+    let mounted = &loadout.gun;
+    let current = turrets.iter().find(|(_, turret)| !turret.hostile);
+    if current.is_some_and(|(_, turret)| turret.kind == mounted.kind) {
+        return;
+    }
+    if let Some((old, _)) = current {
+        commands.entity(old).despawn();
+    }
+    for marker in &markers {
+        commands.entity(marker).despawn();
+    }
+    let mut kit = Kit {
+        meshes: &mut meshes,
+        materials: &mut materials,
+    };
+    build_turret(
+        &mut commands,
+        &mut kit,
+        car,
+        build.model.spec().gun_mount,
+        mounted,
+        Turret::new(mounted),
+    );
+    if mounted.kind == TurretKind::Mortar {
+        let red = kit.materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.25, 0.15),
+            emissive: LinearRgba::rgb(3.0, 0.6, 0.3),
+            unlit: true,
+            ..default()
+        });
+        commands.spawn((
+            Name::new("Mortar marker"),
+            MortarMarker,
+            Mesh3d(kit.meshes.add(Torus::new(1.3, 1.5))),
+            MeshMaterial3d(red),
+            Transform::default(),
+            Visibility::Hidden,
+            DespawnOnExit::<AppState>(AppState::InGame),
+        ));
+    }
+}
+
+/// Builds the hostile turret on each newly armed enemy car, on the roof
+/// mount of the player's vehicle model.
+pub(super) fn spawn_enemy_turrets(
+    mut commands: Commands,
+    cars: Query<(Entity, &EnemyArmament), Added<EnemyArmament>>,
+    build: Res<VehicleBuild>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if cars.is_empty() {
+        return;
+    }
+    let mount = build.model.spec().gun_mount;
+    let mut kit = Kit {
+        meshes: &mut meshes,
+        materials: &mut materials,
+    };
+    for (car, EnemyArmament(mounted)) in &cars {
+        let turret = hostile::turret(mounted);
+        build_turret(&mut commands, &mut kit, car, mount, mounted, turret);
+    }
+}
+
+/// Spawns `turret` and its model on `car` at `position`.
+fn build_turret(
+    commands: &mut Commands,
+    kit: &mut Kit,
+    car: Entity,
+    position: Vec3,
+    mounted: &MountedTurret,
+    turret: Turret,
+) {
+    let name = if turret.hostile {
+        "Enemy turret"
+    } else {
+        "Gun"
+    };
+    let turret = commands
+        .spawn((
+            Name::new(name),
+            turret,
+            Transform::from_translation(position),
+            Visibility::default(),
+            ChildOf(car),
+        ))
+        .id();
+    let (color, peak) = muzzle_light(mounted.kind);
+    commands.spawn((
+        MuzzleLight { turret, peak },
+        PointLight {
+            color,
+            intensity: 0.0,
+            range: 25.0,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(0.0, 0.5, -1.4),
+        ChildOf(turret),
+    ));
+    match mounted.kind {
+        TurretKind::MachineGun => machine_gun(commands, kit, turret),
+        TurretKind::Cannon => cannon(commands, kit, turret),
+        TurretKind::Scattergun => scattergun(commands, kit, turret),
+        TurretKind::Railgun => railgun(commands, kit, turret),
+        TurretKind::Mortar => mortar(commands, kit, turret),
+    }
+}
+
+/// Moves recoiling parts and the pump, and sets glowing materials.
+pub(super) fn animate_parts(
+    turrets: Query<&Turret>,
+    mut recoils: Query<(&RecoilPart, &mut Transform), Without<PumpPart>>,
+    mut pumps: Query<(&PumpPart, &mut Transform), Without<RecoilPart>>,
+    mut glows: Query<&mut GlowPart>,
+    mut lights: Query<(&MuzzleLight, &mut PointLight)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    for (light, mut point) in &mut lights {
+        if let Ok(turret) = turrets.get(light.turret) {
+            let state = firing::part_state(turret);
+            let level = state.flash.max(state.charge * 0.3);
+            let intensity = light.peak * level * level;
+            if point.intensity != intensity {
+                point.intensity = intensity;
+            }
+        }
+    }
+    for (part, mut transform) in &mut recoils {
+        if let Ok(turret) = turrets.get(part.turret) {
+            let recoil = firing::part_state(turret).recoil;
+            let translation = part.rest + Vec3::Z * part.travel * recoil;
+            if transform.translation != translation {
+                transform.translation = translation;
+            }
+        }
+    }
+    for (part, mut transform) in &mut pumps {
+        if let Ok(turret) = turrets.get(part.turret) {
+            let pump = firing::part_state(turret).pump;
+            let translation = part.rest + Vec3::Z * part.travel * pump;
+            if transform.translation != translation {
+                transform.translation = translation;
+            }
+        }
+    }
+    for mut part in &mut glows {
+        let Ok(turret) = turrets.get(part.turret) else {
+            continue;
+        };
+        let state = firing::part_state(turret);
+        let level = match part.glow {
+            // Barrels start to glow at a quarter heat.
+            Glow::Heat => ((state.heat - 0.25) / 0.75).max(0.0).powf(1.5),
+            Glow::Charge => state.charge,
+        };
+        if (level - part.level).abs() < 0.01 {
+            continue;
+        }
+        part.level = level;
+        if let Some(mut material) = materials.get_mut(&part.material) {
+            material.emissive = match part.glow {
+                Glow::Heat => LinearRgba::rgb(10.0, 2.2, 0.3) * level,
+                Glow::Charge => {
+                    LinearRgba::rgb(0.1, 0.3, 0.45) + LinearRgba::rgb(3.0, 12.0, 20.0) * level
+                }
+            };
+        }
+    }
+}
