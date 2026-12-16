@@ -29,6 +29,8 @@ const GAP: usize = 4;
 const LEAD: usize = 3;
 /// Fewest points a railing covers: 36 m.
 const SHORTEST: usize = 10;
+/// Longest a length between two points may be, in metres.
+const LONGEST: f32 = 6.5;
 
 /// One straight length of railing (about 4 m) along a road's edge, at the
 /// road's height.
@@ -107,6 +109,13 @@ pub(super) fn lengths(roads: &[Arc<Road>], low: Vec2, high: Vec2) -> Vec<Rail> {
     let (low, high) = (low - margin, high + margin);
     let inside = |at: Vec2| at.cmpge(low).all() && at.cmple(high).all();
     let ramps: Vec<_> = roads.iter().filter_map(|road| road.ramp()).collect();
+    let on_road = |at: Vec2| {
+        roads.iter().any(|road| {
+            road.points
+                .windows(2)
+                .any(|pair| RoadSegment(pair[0], pair[1]).nearest(at).0 < OFFSET - 0.3)
+        })
+    };
     let mut lengths = Vec::new();
     for (index, road) in roads.iter().enumerate() {
         for (side, wanted) in road.rails.iter().enumerate() {
@@ -126,27 +135,31 @@ pub(super) fn lengths(roads: &[Arc<Road>], low: Vec2, high: Vec2) -> Vec<Rail> {
                             .iter()
                             .any(|p| p.position.distance_squared(center) < 0.1)
                     });
-                    let on_road = roads.iter().any(|other| {
-                        other
-                            .points
-                            .windows(2)
-                            .any(|pair| RoadSegment(pair[0], pair[1]).nearest(at).0 < OFFSET - 0.3)
-                    });
                     let on_ramp = ramps.iter().any(|ramp| {
                         let offset = at - ramp.foot.xz();
                         let forward = ramp.forward.xz().normalize_or_zero();
                         (-10.0..34.0).contains(&offset.dot(forward))
                             && offset.perp_dot(forward).abs() < 4.0
                     });
-                    !shared && !on_road && !on_ramp
+                    !shared && !on_road(at) && !on_ramp
                 })
                 .collect();
-            for (first, last) in runs(&stands) {
-                if last - first + 1 < SHORTEST {
+            // At a kink, as where a road forks off a trunk, the edge jumps
+            // across the road: the railing breaks off there.
+            let joins: Vec<bool> = (0..road.points.len().saturating_sub(1))
+                .map(|i| {
+                    stands[i]
+                        && stands[i + 1]
+                        && edge(i).distance(edge(i + 1)) < LONGEST
+                        && !on_road(edge(i).midpoint(edge(i + 1)))
+                })
+                .collect();
+            for (first, last) in runs(&joins) {
+                if last - first + 2 < SHORTEST {
                     continue;
                 }
                 let corner = |i: usize| edge(i).extend(road.points[i].height).xzy();
-                lengths.extend((first..last).map(|i| Rail {
+                lengths.extend((first..=last).map(|i| Rail {
                     start: corner(i),
                     end: corner(i + 1),
                 }));
