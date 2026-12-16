@@ -293,6 +293,10 @@ pub(super) fn drive(
             wheel.spin += forward_speed / tuning.wheel_radius * dt;
         }
 
+        let grounded = |child: Entity| wheels.get(child).is_ok_and(|wheel| wheel.grounded);
+        let airborne = !children
+            .get(car)
+            .is_ok_and(|children| children.iter().any(grounded));
         let speed = body_velocity.length();
         if speed > 0.0 {
             forces.apply_force(-body_velocity * speed * tuning.air_drag);
@@ -300,7 +304,10 @@ pub(super) fn drive(
         // Downforce grows with the square of forward speed and presses the
         // wheels into the ground, adding grip in fast corners.
         let forward_speed = body_velocity.dot(rotation.0 * Vec3::NEG_Z);
-        forces.apply_force(-up * tuning.downforce * forward_speed * forward_speed);
+        // Upside down in the air it would be lift, enough to fly on.
+        if !airborne || up.y > 0.0 {
+            forces.apply_force(-up * tuning.downforce * forward_speed * forward_speed);
+        }
         if wet > 0.0 {
             forces.apply_force(-body_velocity * tuning.mass * tuning.water_drag * wet);
         }

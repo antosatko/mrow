@@ -107,7 +107,12 @@ pub(super) fn push_car(
         && let Ok(down) = Dir3::new(-up)
     {
         let filter = SpatialQueryFilter::from_mask(GameLayer::Ground);
-        if let Some(hit) = spatial.cast_ray(position, down, SUCTION_REACH, true, &filter) {
+        // Only a surface the car's belly faces holds it: from inside
+        // something solid the hit has no direction.
+        if let Some(hit) = spatial
+            .cast_ray(position, down, SUCTION_REACH, true, &filter)
+            .filter(|hit| hit.normal.dot(up) > 0.3)
+        {
             // Stronger close up. On a slope it also carries the car's own
             // weight, so a wall can be driven up.
             let close = 1.0 - 0.5 * hit.distance / SUCTION_REACH;

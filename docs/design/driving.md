@@ -27,7 +27,8 @@ step, `car/physics.rs` casts a ray down from each wheel mount:
 - **Drag and downforce**: quadratic air drag on the body (no linear
   damping, which would cap the speed well under top speed), and downforce that
   grows with the square of forward speed, pressing the wheels down for more
-  grip in fast corners.
+  grip in fast corners. Upside down in the air there is none, or the car
+  would fly on it.
 - **Water**: once the body dips below `WATER_LEVEL`, water drag removes a
   share of velocity per second and engine force drops, both in proportion to
   how submerged the body is (`submersion`). The seabed is drivable.
