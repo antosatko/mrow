@@ -20,6 +20,9 @@ const THICKEST: f32 = 0.011;
 /// How much clouds add to the light from the sky, as a share of a clear
 /// sky's: what they scatter instead of letting the sun through.
 const SKY_GAIN: f32 = 3.0;
+/// Light from the sky as a share of the atmosphere's own: a bit more keeps
+/// shadows from going black.
+const SKY_FILL: f32 = 1.2;
 
 /// The fog every gameplay camera carries from the start, clear, so no
 /// shader has to compile when the weather turns.
@@ -34,8 +37,8 @@ pub(super) fn clear_air() -> DistanceFog {
 /// The colour of thick air: bright in fog, slate under storm clouds, and lit
 /// up by lightning.
 pub(super) fn haze_color(look: &Look, flash: f32) -> Vec3 {
-    let bright = Vec3::new(0.50, 0.54, 0.58);
-    let dark = Vec3::new(0.10, 0.12, 0.145);
+    let bright = Vec3::new(0.80, 0.88, 0.96);
+    let dark = Vec3::new(0.19, 0.23, 0.29);
     bright.lerp(dark, look.gloom) * (1.0 + 1.5 * flash)
 }
 
@@ -59,7 +62,7 @@ pub(super) fn shade_the_day(
     let density = THICKEST * look.haze.powf(1.5);
     // Most under bright clouds and little under black ones. The sky dims
     // with the sun, so undo that too.
-    let skylight = (1.0 + SKY_GAIN * look.gloom * (1.0 - look.gloom)) / sun_share;
+    let skylight = SKY_FILL * (1.0 + SKY_GAIN * look.gloom * (1.0 - look.gloom)) / sun_share;
     for (mut fog, mut sky) in &mut cameras {
         let now = match fog.falloff {
             FogFalloff::Exponential { density } => density,

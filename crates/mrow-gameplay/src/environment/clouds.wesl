@@ -38,7 +38,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let horizon = 1.0 - smoothstep(clouds.shape.z, clouds.shape.w, distance);
 
     let thick = smoothstep(0.4, 1.0, cover);
-    let fair = mix(vec3(1.0, 0.99, 0.97), vec3(0.66, 0.69, 0.75), thick * 0.55);
+    let fair = mix(vec3(2.6, 2.56, 2.5), vec3(1.5, 1.6, 1.8), thick * 0.55);
     // A closed sky keeps some shape: darker bellies where the noise is high.
     let closed = clouds.haze.rgb * (0.75 + 0.5 * detail - 0.35 * smoothstep(0.3, 0.8, base));
     let color = mix(fair, closed, clamp(clouds.shade.x * 1.8, 0.0, 1.0));

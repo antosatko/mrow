@@ -17,9 +17,13 @@ Mie haze term on Earth's air gives distance depth without washing out the
 land.
 
 The sun is a fixed afternoon sun (`SUN_ELEVATION`, `SUN_BEARING`) at real
-sunlight strength; the atmosphere dims and warms it. The camera uses HDR,
-`Exposure::SUNLIGHT`, the default tonemapper, and faint bloom so only what
-is brighter than white glows.
+sunlight strength; the atmosphere dims and warms it. The camera uses HDR, the
+default tonemapper, and faint bloom so only what is brighter than white glows.
+The look is meant to be bright and colourful rather than exact: `EXPOSURE` is
+over a stop brighter than the textbook sunlight value, which left the sky
+grey, `vivid_colors` raises saturation, and `SKY_FILL` (`air.rs`) lightens
+shadows. Clouds and haze are unlit, so their colours do not follow
+`EXPOSURE`; change them with it.
 
 ## Sea (`sea.rs`)
 
