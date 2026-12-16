@@ -7,23 +7,26 @@
 //! and runs straight between turns, so even a hairpin is a wide sweep, and
 //! turning is dear outside forests, where the open view invites speed.
 //! Switchbacks are left to wooded hillsides. A road leaves and reaches a
-//! place along one of its driveways (`Site::entrances`), whichever pair
-//! makes the cheapest road.
+//! place along one of its driveways (`Site::entrances`), if it can by the
+//! one `assigned` to it. `links.rs` searches for roads out of hill towns
+//! here too.
 
-use std::{cmp::Ordering, collections::BinaryHeap};
+use std::{
+    cmp::Ordering,
+    collections::{BinaryHeap, HashMap},
+};
 
 use bevy::prelude::*;
 
-use super::{MAX_LENGTH, margin};
-use crate::terrain::{
-    Site, TerrainHeight, WATER_LEVEL,
-    sites::{Entrance, PAD_BLEND},
-};
+use super::{MAX_LENGTH, assigned, margin};
+use crate::terrain::{Site, SiteKind, SiteMap, TerrainHeight, WATER_LEVEL, sites::Entrance};
 
 /// How far past a place's edge a driveway runs straight before the road may
 /// turn, and how far from that edge the rest of the road keeps.
 const DRIVEWAY: f32 = 40.0;
-const SITE_CLEAR: f32 = 18.0;
+const SITE_CLEAR: f32 = 20.0;
+/// Cost of using a driveway meant for another road, in metres of road.
+const OTHER_DOOR: f32 = 500.0;
 /// Grid spacing, in metres.
 const STEP: f32 = 16.0;
 /// How far from a lake's shore roads keep.
@@ -90,18 +93,41 @@ pub(super) struct Route {
     pub arrive: [Vec2; 2],
 }
 
-/// The outer end of a driveway of `site`.
-fn gate(site: &Site, entrance: &Entrance) -> Vec2 {
-    let depth = (entrance.inner - site.center).dot(entrance.out);
-    entrance.inner + entrance.out * (site.radius() + DRIVEWAY - depth)
+/// Where a road may start or end: straight from `inner` by `edge` to `gate`,
+/// where it is free to turn.
+pub(super) struct Door {
+    pub inner: Vec2,
+    pub edge: Vec2,
+    pub gate: Vec2,
+    /// Unit vector from `inner` to `gate`.
+    pub out: Vec2,
+    /// What using it costs, in metres of road.
+    pub cost: f32,
 }
 
-/// A driveway from its inner end to the place's edge.
-fn driveway(site: &Site, entrance: &Entrance) -> [Vec2; 2] {
-    [
-        entrance.inner,
-        gate(site, entrance) - entrance.out * DRIVEWAY,
-    ]
+impl Door {
+    /// The driveway of `site` at `entrance`.
+    pub fn of(site: &Site, entrance: &Entrance, cost: f32) -> Self {
+        let depth = (entrance.inner - site.center).dot(entrance.out);
+        let edge = entrance.inner + entrance.out * (site.radius() - depth);
+        Self {
+            inner: entrance.inner,
+            edge,
+            gate: edge + entrance.out * DRIVEWAY,
+            out: entrance.out,
+            cost,
+        }
+    }
+}
+
+/// What to search: the cheapest way from any of `starts` to any of `goals`
+/// inside the box from `low` to `high`, off `blocked` ground.
+pub(super) struct Plan<'a> {
+    pub low: Vec2,
+    pub high: Vec2,
+    pub starts: &'a [Door],
+    pub goals: &'a [Door],
+    pub blocked: &'a dyn Fn(Vec2) -> bool,
 }
 
 /// The route from `from` to `to`, or `None` if there is none inside the
@@ -110,24 +136,54 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
     if from.center.distance(to.center) > MAX_LENGTH {
         return None;
     }
-    let low = from.center.min(to.center) - Vec2::splat(margin(from, to));
-    let high = from.center.max(to.center) + Vec2::splat(margin(from, to));
+    let doors = |site: &Site, other: &Site| -> Vec<Door> {
+        let entrances = height.entrances(site);
+        // `links.rs` sees to the ways out of a hill town that are left.
+        let best =
+            (site.kind != SiteKind::HillTown).then(|| assigned(height, site, other, &entrances));
+        (entrances.iter().enumerate())
+            .map(|(i, entrance)| {
+                let cost = if best.is_none_or(|best| best == i) {
+                    0.0
+                } else {
+                    OTHER_DOOR
+                };
+                Door::of(site, entrance, cost)
+            })
+            .collect()
+    };
+    let plan = Plan {
+        low: from.center.min(to.center) - Vec2::splat(margin(from, to)),
+        high: from.center.max(to.center) + Vec2::splat(margin(from, to)),
+        starts: &doors(from, to),
+        goals: &doors(to, from),
+        blocked: &|_| false,
+    };
+    search(height, &plan).map(|(_, route)| route)
+}
+
+/// The cheapest way `plan` allows, and the index of the goal it reaches.
+pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Route)> {
+    let &Plan {
+        low,
+        high,
+        starts,
+        goals,
+        blocked,
+    } = plan;
     let size = ((high - low) / STEP).ceil().as_uvec2() + 1;
     let (w, h) = (size.x as usize, size.y as usize);
     let at = |index: usize| low + Vec2::new((index % w) as f32, (index / w) as f32) * STEP;
-    let index_of = |point: Vec2| {
-        let cell = ((point - low) / STEP).round().as_uvec2();
-        cell.y as usize * w + cell.x as usize
+    let cell_of = |door: &Door| {
+        let cell = ((door.gate - low) / STEP).round();
+        (cell.cmpge(Vec2::ZERO).all() && cell.x < w as f32 && cell.y < h as f32)
+            .then(|| cell.y as usize * w + cell.x as usize)
     };
-    // Other places' pads near the route, kept off.
+    // The places near the route, kept off.
+    let middle = SiteMap::region_of((low + high) / 2.0);
     let pads: Vec<Site> = (-4..=4)
-        .flat_map(|x| (-4..=4).map(move |z| IVec2::new(x, z)))
-        .filter_map(|offset| {
-            let region =
-                crate::terrain::SiteMap::region_of((from.center + to.center) / 2.0) + offset;
-            height.site_in_region(region)
-        })
-        .filter(|site| site.center != from.center && site.center != to.center)
+        .flat_map(|x| (-4..=4).map(move |z| middle + IVec2::new(x, z)))
+        .filter_map(|region| height.site_in_region(region))
         .collect();
 
     let mut spots: Vec<Option<Spot>> = vec![None; w * h];
@@ -138,34 +194,35 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
             let water = height.water(point);
             let pad = pads
                 .iter()
-                .any(|site| site.center.distance(point) < site.radius() + PAD_BLEND * 0.5)
-                || [from, to]
-                    .iter()
-                    .any(|site| site.center.distance(point) < site.radius() + SITE_CLEAR);
+                .any(|site| site.center.distance(point) < site.radius() + SITE_CLEAR);
             Spot {
                 turn: TURN.0 + (TURN.1 - TURN.0) * crate::terrain::smoothstep(0.3, 0.7, forest),
                 ground,
-                blocked: ground < WATER_LEVEL + 1.5 || water.lake < LAKE_CLEAR || pad,
+                blocked: ground < WATER_LEVEL + 1.5
+                    || water.lake < LAKE_CLEAR
+                    || pad
+                    || blocked(point),
                 river: water.outside < 1.0,
                 bank: water.outside < 14.0,
             }
         })
     };
 
-    // Each driveway's outer end: its grid cell, and the driveway.
-    let gates = |site: &Site| -> Vec<(usize, Entrance)> {
-        height
-            .entrances(site)
-            .into_iter()
-            .map(|entrance| (index_of(gate(site, &entrance)), entrance))
-            .collect()
-    };
-    let (starts, goals) = (gates(from), gates(to));
-    let left = |cell: usize| {
-        goals
-            .iter()
-            .map(|(goal, _)| at(cell).distance(at(*goal)))
-            .fold(f32::INFINITY, f32::min)
+    let mut arrivals: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (index, goal) in goals.iter().enumerate() {
+        if let Some(cell) = cell_of(goal) {
+            arrivals.entry(cell).or_default().push(index);
+        }
+    }
+    // The least a way from a cell to any goal can cost.
+    let mut least = vec![f32::NAN; w * h];
+    let mut left = |cell: usize| {
+        if least[cell].is_nan() {
+            least[cell] = (goals.iter())
+                .map(|goal| at(cell).distance(goal.gate) - STEP + goal.cost)
+                .fold(f32::INFINITY, f32::min);
+        }
+        least[cell]
     };
     // Whether `heading` runs along a driveway, to the nearest 45 degrees.
     let along = |heading: usize, way: Vec2| {
@@ -178,48 +235,36 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
     let mut cost = vec![f32::INFINITY; w * h * STATES];
     let mut came = vec![usize::MAX; w * h * STATES];
     let mut open = BinaryHeap::new();
-    for (start, entrance) in &starts {
-        for heading in (0..8).filter(|&heading| along(heading, entrance.out)) {
-            let first = state(*start, heading, 0);
-            cost[first] = 0.0;
-            open.push(Open(left(*start), first));
+    for start in starts {
+        let Some(cell) = cell_of(start) else {
+            continue;
+        };
+        for heading in (0..8).filter(|&heading| along(heading, start.out)) {
+            let first = state(cell, heading, 0);
+            cost[first] = start.cost;
+            open.push(Open(start.cost + left(cell), first));
         }
     }
+    // The cheapest arrival yet: its cost, its state, and the goal.
+    let mut arrived: Option<(f32, usize, usize)> = None;
     while let Some(Open(estimate, current)) = open.pop() {
+        if arrived.is_some_and(|(best, ..)| estimate >= best) {
+            break;
+        }
         let cell = current / STATES;
         let heading = current % STATES / (STRAIGHT as usize + 1);
         let run = (current % (STRAIGHT as usize + 1)) as u8;
-        if estimate - left(cell) > cost[current] + 1e-3 {
+        if estimate - left(cell) > cost[current] + 1e-2 {
             continue;
         }
-        let arrived = goals
-            .iter()
-            .find(|(goal, entrance)| *goal == cell && along(heading, -entrance.out));
-        if let Some((_, arrival)) = arrived
-            && run == STRAIGHT
-        {
-            let mut cells = vec![cell];
-            let mut node = current;
-            while came[node] != usize::MAX {
-                node = came[node];
-                cells.push(node / STATES);
+        if run == STRAIGHT {
+            for &goal in arrivals.get(&cell).into_iter().flatten() {
+                let total = cost[current] + goals[goal].cost;
+                if along(heading, -goals[goal].out) && arrived.is_none_or(|(best, ..)| total < best)
+                {
+                    arrived = Some((total, current, goal));
+                }
             }
-            cells.reverse();
-            let (_, departure) = starts.iter().find(|(start, _)| *start == cells[0])?;
-            // The gates stand in for the cells nearest them; the next cell
-            // in is dropped too, so the step off the grid is no kink.
-            let mut run = vec![gate(from, departure)];
-            if cells.len() > 4 {
-                run.extend(cells[2..cells.len() - 2].iter().map(|&cell| at(cell)));
-            }
-            run.push(gate(to, arrival));
-            let mut arrive = driveway(to, arrival);
-            arrive.reverse();
-            return Some(Route {
-                leave: driveway(from, departure),
-                run,
-                arrive,
-            });
         }
         let here = spot(cell);
         let (x, z) = ((cell % w) as i32, (cell / w) as i32);
@@ -235,7 +280,7 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
             }
             let next = nz as usize * w + nx as usize;
             let there = spot(next);
-            if there.blocked && goals.iter().all(|(goal, _)| *goal != next) {
+            if there.blocked && !arrivals.contains_key(&next) {
                 continue;
             }
             let length = STEP * Vec2::new(dx as f32, dz as f32).length();
@@ -266,5 +311,26 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
             }
         }
     }
-    None
+    let (_, mut node, goal) = arrived?;
+    let mut cells = vec![node / STATES];
+    while came[node] != usize::MAX {
+        node = came[node];
+        cells.push(node / STATES);
+    }
+    cells.reverse();
+    let start = (starts.iter()).find(|start| cell_of(start) == Some(cells[0]))?;
+    let end = &goals[goal];
+    // The gates stand in for the cells nearest them; the next cell
+    // in is dropped too, so the step off the grid is no kink.
+    let mut run = vec![start.gate];
+    if cells.len() > 4 {
+        run.extend(cells[2..cells.len() - 2].iter().map(|&cell| at(cell)));
+    }
+    run.push(end.gate);
+    let route = Route {
+        leave: [start.inner, start.edge],
+        run,
+        arrive: [end.edge, end.inner],
+    };
+    Some((goal, route))
 }

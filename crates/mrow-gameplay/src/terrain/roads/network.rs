@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use super::{CELL, INFLUENCE, MAX_LENGTH, ROUTE_MARGIN, TILE, TOWN_MARGIN, track};
-use crate::terrain::{Site, SiteKind, SiteMap, TerrainHeight};
+use crate::terrain::{Site, SiteKind, SiteMap, TerrainHeight, sites::Entrance};
 
 /// A site and the region it stands in.
 pub(in crate::terrain) type Placed = (IVec2, Site);
@@ -85,6 +85,63 @@ pub(super) fn ordered<'a>(
     } else {
         (b, a)
     }
+}
+
+/// The pairs of joined sites whose roads may reach the square from `low` to
+/// `high`.
+pub(super) fn pairs_near(low: Vec2, high: Vec2, height: &TerrainHeight) -> Vec<(Placed, Placed)> {
+    let reach = low.distance(high) / 2.0 + MAX_LENGTH + TOWN_MARGIN;
+    let sites = sites_within(height, (low + high) / 2.0, reach);
+    let mut pairs = Vec::new();
+    for (index, a) in sites.iter().enumerate() {
+        for b in &sites[index + 1..] {
+            if may_cross(&a.1, &b.1, low, high) && joined(height, &a.1, &b.1) {
+                pairs.push((*a, *b));
+            }
+        }
+    }
+    pairs
+}
+
+/// Which of `site`'s `entrances` the road to `other` had better use. The
+/// roads of a place share its entrances out, each taking the one that faces
+/// its way where it can, so a place with several roads is a way through and
+/// not the end of them all.
+pub(super) fn assigned(
+    height: &TerrainHeight,
+    site: &Site,
+    other: &Site,
+    entrances: &[Entrance],
+) -> usize {
+    /// What leaving an entrance without a road costs, against a road that
+    /// sets out the wrong way (2).
+    const UNUSED: f32 = 5.0;
+    let neighbours: Vec<Vec2> = sites_within(height, site.center, MAX_LENGTH)
+        .into_iter()
+        .filter(|(_, near)| near.center != site.center && joined(height, site, near))
+        .map(|(_, near)| near.center)
+        .collect();
+    let Some(asked) = neighbours.iter().position(|near| *near == other.center) else {
+        return 0;
+    };
+    let count = entrances.len();
+    let choice = |plan: usize, road: usize| plan / count.pow(road as u32) % count;
+    let cost = |plan: usize| {
+        let turns: f32 = (neighbours.iter().enumerate())
+            .map(|(road, near)| {
+                let way = (*near - site.center).normalize_or_zero();
+                1.0 - entrances[choice(plan, road)].out.dot(way)
+            })
+            .sum();
+        let unused = (0..count)
+            .filter(|&door| (0..neighbours.len()).all(|road| choice(plan, road) != door))
+            .count();
+        turns + UNUSED * unused as f32
+    };
+    let plans = count.pow(neighbours.len() as u32);
+    (0..plans)
+        .min_by(|&a, &b| cost(a).total_cmp(&cost(b)))
+        .map_or(0, |plan| choice(plan, asked))
 }
 
 /// The cache key of the road between two sites.

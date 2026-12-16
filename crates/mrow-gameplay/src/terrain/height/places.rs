@@ -121,16 +121,6 @@ impl TerrainHeight {
         }
     }
 
-    /// Height of the ground `site` lays at a point it reaches.
-    pub(in crate::terrain) fn site_ground(&self, site: &Site, point: Vec2) -> f32 {
-        match site.kind {
-            SiteKind::HillTown => self
-                .town_near(point)
-                .map_or(site.ground, |town| town.ground(point)),
-            _ => site.ground,
-        }
-    }
-
     /// What is built at `point`.
     pub(super) fn built(&self, point: Vec2) -> Built {
         let town = self.town_in_cell(TownMap::cell_of(point));

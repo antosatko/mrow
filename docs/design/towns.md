@@ -35,8 +35,9 @@ the country outside the rim.
 - A town is a `Site` of kind `HillTown` in the region of its centre, so roads
   join it like any place. Other sites keep clear of it. Its entrances are the
   last junctions on the straight ways out; past them a way out is only built
-  where a road comes in. Use `TerrainHeight::entrances` and `site_ground`,
-  not the `Site` itself, where a site may be a town.
+  where a road comes in, and `roads/links.rs` sees that nearly all get one.
+  Use `TerrainHeight::entrances`, not the `Site` itself, where a site may be
+  a town.
 - Streets and paving are ground cover (`Town::cover`), with no meshes.
 - `buildings.rs` merges a chunk's buildings into one vertex-coloured mesh and
   one collider (marked `Structure`), built in the chunk's task.

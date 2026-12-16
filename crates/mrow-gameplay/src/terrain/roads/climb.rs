@@ -19,8 +19,7 @@ use std::{
 use bevy::prelude::*;
 
 use super::{
-    INFLUENCE, MAX_LENGTH, Placed, Road, RoadMap, RoadPoint, RoadSegment, TOWN_MARGIN, joined,
-    may_cross, railings, sites_within,
+    INFLUENCE, Placed, Road, RoadMap, RoadPoint, RoadSegment, pairs_near, railings, sites_within,
 };
 use crate::terrain::{Site, SummitMap, TerrainHeight, WATER_LEVEL, smoothstep};
 
@@ -161,10 +160,12 @@ impl RoadMap {
         });
         answer
             .get_or_init(|| {
-                let roads: Vec<_> = pairs(&station, height)
+                let mut roads: Vec<_> = pairs(&station, height)
                     .iter()
                     .filter_map(|(a, b)| self.road(a, b, height))
                     .collect();
+                let (low, high) = (station.center - REACH, station.center + REACH);
+                roads.extend(self.link_roads(low, high, height));
                 let points = best(height, &station, &roads)?;
                 let rails = railings::wanted(&points, &[&station], height, 0, RAILED_BEND);
                 Some(Arc::new(Road {
@@ -197,18 +198,7 @@ pub(super) fn stations_near(
 
 /// The pairs of places whose roads a climb to `station` may meet.
 pub(super) fn pairs(station: &Site, height: &TerrainHeight) -> Vec<(Placed, Placed)> {
-    let (low, high) = (station.center - REACH, station.center + REACH);
-    let reach = REACH * 1.42 + MAX_LENGTH + TOWN_MARGIN;
-    let sites = sites_within(height, station.center, reach);
-    let mut pairs = Vec::new();
-    for (index, a) in sites.iter().enumerate() {
-        for b in &sites[index + 1..] {
-            if may_cross(&a.1, &b.1, low, high) && joined(height, &a.1, &b.1) {
-                pairs.push((*a, *b));
-            }
-        }
-    }
-    pairs
+    pairs_near(station.center - REACH, station.center + REACH, height)
 }
 
 /// The way down from `station` to one of `roads`: in switchbacks or winding

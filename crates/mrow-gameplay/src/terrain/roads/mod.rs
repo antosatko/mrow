@@ -4,7 +4,8 @@
 //! is routed over the terrain (`route.rs`), given a smooth height profile
 //! with bridges over rivers (`profile.rs`) and railings where a car might
 //! leave it (`railings.rs`), cached per pair of sites, and
-//! indexed per 64 m cell like the water. From these, winding roads climb to
+//! indexed per 64 m cell like the water. A hill town's other ways out get
+//! roads of their own (`links.rs`). From these, winding roads climb to
 //! the forecast stations (`climb.rs`), and through farmland dirt tracks
 //! branch off across country (`track.rs`) between canals and lines of trees
 //! (`canal.rs`, `channel.rs`, `roadside.rs`). Sampling a point gives the nearest
@@ -14,6 +15,7 @@
 mod canal;
 mod channel;
 mod climb;
+mod links;
 mod network;
 mod profile;
 mod railings;
@@ -23,7 +25,7 @@ mod route;
 mod sample;
 mod track;
 mod trunk;
-mod way;
+mod way; // TEMP
 
 pub(super) use canal::Canal;
 pub(super) use channel::Channel;
@@ -179,6 +181,8 @@ pub struct RoadMap {
     roadsides: RwLock<HashMap<IVec2, Arc<Roadside>>>,
     channels: RwLock<HashMap<IVec2, Arc<[Channel]>>>,
     climbs: RwLock<HashMap<IVec2, Arc<OnceLock<Option<Arc<Road>>>>>>,
+    /// The links out of each hill town, by its region.
+    links: RwLock<HashMap<IVec2, Arc<OnceLock<Arc<[links::Link]>>>>>,
 }
 
 impl RoadMap {
@@ -269,7 +273,17 @@ impl RoadMap {
         let (low, high) = (center - radius, center + radius);
         let stations = climb::stations_near(low, high, height);
         roads.extend(stations.filter_map(|(cell, _)| self.climb(cell, height)));
+        roads.extend(self.link_roads(low, high, height));
         roads
+    }
+
+    /// The links out of hill towns that may reach the square from `low` to
+    /// `high`.
+    fn link_roads(&self, low: Vec2, high: Vec2, height: &TerrainHeight) -> Vec<Arc<Road>> {
+        links::links_near(self, low, high, height)
+            .iter()
+            .flat_map(|(_, links)| links.iter().map(|link| link.road.clone()))
+            .collect()
     }
 
     /// The road joining two sites, cached; `None` when the pair is not
@@ -380,7 +394,7 @@ impl RoadMap {
         let road = joined(height, &a.1, &b.1)
             .then(|| route::route(height, &a.1, &b.1))
             .flatten()
-            .map(|route| Arc::new(profile::profile(height, &route, &a.1, &b.1)));
+            .map(|route| Arc::new(profile::profile(height, &route, &[&a.1, &b.1], None)));
         self.routed
             .write()
             .unwrap_or_else(PoisonError::into_inner)
@@ -422,6 +436,13 @@ impl RoadMap {
         // And those a climb into the tile may branch from.
         for (_, station) in climb::stations_near(low, high, height) {
             for (a, b) in climb::pairs(&station, height) {
+                pairs.insert(key_of(&a, &b), (a, b));
+            }
+        }
+        // And those the links out of a hill town there keep clear of.
+        for (_, town) in links::towns_near(low - links::REACH, high + links::REACH, height) {
+            let (low, high) = (town.center - links::REACH, town.center + links::REACH);
+            for (a, b) in pairs_near(low, high, height) {
                 pairs.insert(key_of(&a, &b), (a, b));
             }
         }
@@ -482,6 +503,7 @@ impl RoadMap {
         }
         let stations = climb::stations_near(low, high, height);
         near.extend(stations.filter_map(|(cell, _)| self.climb(cell, height)));
+        near.extend(self.link_roads(low - reach, high + reach, height));
         if reach > 0.0 {
             let tracks = track::lay(&near, height, low, high);
             near.extend(tracks);

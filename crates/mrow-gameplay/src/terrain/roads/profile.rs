@@ -26,7 +26,14 @@ const CLEARANCE: f32 = 2.2;
 /// Half the window the ground is averaged over, in points.
 const WINDOW: usize = 8;
 
-pub(super) fn profile(height: &TerrainHeight, route: &Route, from: &Site, to: &Site) -> Road {
+/// The road along `route`, which meets the ground of the places in `sites`
+/// and, where it ends on another road, that road at its point `meet`.
+pub(super) fn profile(
+    height: &TerrainHeight,
+    route: &Route,
+    sites: &[&Site],
+    meet: Option<RoadPoint>,
+) -> Road {
     // The driveways stay as they are: straight, and clear of buildings.
     let mut path = route.leave.to_vec();
     path.extend(simplified(&route.run));
@@ -54,27 +61,47 @@ pub(super) fn profile(height: &TerrainHeight, route: &Route, from: &Site, to: &S
         });
     }
 
+    // A hill town's ground is its own, however steep.
+    let meet_towns = |heights: &mut [f32]| {
+        if sites.iter().any(|site| site.kind == SiteKind::HillTown) {
+            for (h, &point) in heights.iter_mut().zip(&line) {
+                if let Some(town) = height.town_near(point) {
+                    *h = town.shape(point, *h);
+                }
+            }
+        }
+    };
+
     // Follow the ground, averaged twice, then meet the pads.
     let mut heights = average(&average(&ground));
-    for (index, &point) in line.iter().enumerate() {
-        for site in [from, to] {
+    for site in sites.iter().filter(|s| s.kind != SiteKind::HillTown) {
+        for (h, &point) in heights.iter_mut().zip(&line) {
             let blend = smoothstep(
                 site.radius() + PAD_BLEND + 30.0,
                 site.radius(),
                 site.center.distance(point),
             );
-            heights[index] += (height.site_ground(site, point) - heights[index]) * blend;
+            *h += (site.ground - *h) * blend;
+        }
+    }
+    meet_towns(&mut heights);
+    if let Some(meet) = meet {
+        for (h, point) in heights.iter_mut().zip(&line) {
+            let blend = smoothstep(80.0, 10.0, meet.position.distance(*point));
+            *h += (meet.height - *h) * blend;
         }
     }
     limit_grade(&mut heights);
-    // A hill town's ground is its own, however steep.
-    for (index, &point) in line.iter().enumerate() {
-        for site in [from, to].iter().filter(|s| s.kind == SiteKind::HillTown) {
-            let distance = site.center.distance(point);
-            let blend = smoothstep(site.radius() + PAD_BLEND, site.radius(), distance);
-            heights[index] += (height.site_ground(site, point) - heights[index]) * blend;
+    if let Some(meet) = meet {
+        // Level across the other road, then no steeper than the limit.
+        let mut reach = meet.height;
+        for (back, h) in heights.iter_mut().rev().enumerate() {
+            let rise = if back < 3 { 0.0 } else { MAX_GRADE * SPACING };
+            *h = h.clamp(reach - rise, reach + rise);
+            reach = *h;
         }
     }
+    meet_towns(&mut heights);
     // Bridges stay above the water, with ramps up to them that round over
     // the top (a vertical curve of radius `CREST`, then the steepest grade)
     // rather than meeting in a peak that would throw a fast car.

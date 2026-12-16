@@ -16,7 +16,7 @@ const SAME_ROAD: f32 = 6.0;
 const MAX_PLACES: usize = 60;
 /// Two roads run together where their points are this close, in metres.
 const TOGETHER: f32 = 1.5;
-/// Spacing of points laid through a town's street, as along a road.
+/// Spacing of points laid across a place, as along a road.
 const STEP: f32 = 4.0;
 
 /// The best way found to a place so far.
@@ -120,7 +120,7 @@ impl RoadMap {
                 let Some(road) = self.road(&here.site, &other, height) else {
                     continue;
                 };
-                let mut onward = surface(&road);
+                let mut onward = surface(&road.points);
                 if ordered(&here.site, &other).0.0 != here.site.0 {
                     onward.reverse();
                 }
@@ -129,6 +129,29 @@ impl RoadMap {
                     open.extend(self.climbs_along(&points, &wanted, height));
                 }
                 open.push(Reached::new(other, points, false));
+            }
+            // And on by the links that start or end here.
+            let center = here.site.1.center;
+            for (town, links) in links::links_near(self, center, center, height) {
+                for link in links.iter() {
+                    let mut onward = surface(&link.way);
+                    let other = if town.0 == here.site.0 {
+                        link.to
+                    } else if link.to.0 == here.site.0 {
+                        onward.reverse();
+                        town
+                    } else {
+                        continue;
+                    };
+                    if done.contains_key(&other.0.into()) {
+                        continue;
+                    }
+                    let points = join(&here.points, &onward, &here.site.1, height);
+                    if stations {
+                        open.extend(self.climbs_along(&points, &wanted, height));
+                    }
+                    open.push(Reached::new(other, points, false));
+                }
             }
         }
         None
@@ -149,7 +172,7 @@ impl RoadMap {
         climb::stations_near(low, high, height)
             .filter(|(cell, station)| wanted(*cell, station))
             .filter_map(|placed| {
-                let mut up = surface(&*self.climb(placed.0, height)?);
+                let mut up = surface(&self.climb(placed.0, height)?.points);
                 up.reverse();
                 let (off, gap) = nearest_point(points, up[0].xz())?;
                 let way = [&points[..off], &up].concat();
@@ -173,7 +196,7 @@ impl RoadMap {
             .fold(f32::INFINITY, f32::min);
         climb::stations_near(from, from, height)
             .filter_map(|placed| {
-                let down = surface(&*self.climb(placed.0, height)?);
+                let down = surface(&self.climb(placed.0, height)?.points);
                 let (_, distance) = nearest_point(&down, from)?;
                 Some((distance, placed, down))
             })
@@ -193,9 +216,17 @@ impl RoadMap {
                     continue;
                 };
                 let (a, b) = ordered(a, b);
-                let points = surface(&road);
+                let points = surface(&road.points);
                 if let Some((_, distance)) = nearest_point(&points, from) {
                     roads.push((distance, (points, *a, *b)));
+                }
+            }
+        }
+        for (town, links) in links::links_near(self, from, from, height) {
+            for link in links.iter() {
+                let points = surface(&link.way);
+                if let Some((_, distance)) = nearest_point(&points, from) {
+                    roads.push((distance, (points, town, link.to)));
                 }
             }
         }
@@ -205,8 +236,8 @@ impl RoadMap {
     }
 }
 
-fn surface(road: &Road) -> Vec<Vec3> {
-    road.points
+fn surface(points: &[RoadPoint]) -> Vec<Vec3> {
+    points
         .iter()
         .map(|point| point.position.extend(point.height).xzy())
         .collect()
@@ -243,8 +274,8 @@ fn join(before: &[Vec3], onward: &[Vec3], site: &Site, height: &TerrainHeight) -
     }
     let mut points = before.to_vec();
     if let (Some(&end), Some(&start)) = (before.last(), onward.first()) {
-        if site.kind == SiteKind::Town {
-            // Down the town's street.
+        if site.kind != SiteKind::HillTown {
+            // Down the village street, or across the forecourt or yard.
             let steps = (end.distance(start) / STEP) as usize;
             points.extend((1..steps).map(|i| end.lerp(start, i as f32 / steps as f32)));
         } else if let Some(town) = height.town_near(end.xz()) {
