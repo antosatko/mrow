@@ -23,6 +23,11 @@ const DOUBLE: f32 = 0.2;
 const ROWS: f32 = 9.0;
 /// Share of trees that have died and left a gap.
 const GAPS: f32 = 0.05;
+/// Percent of lines with a fence beside them, how far from the nearest row,
+/// and the length of fence between two posts.
+const FENCED: u32 = 45;
+const FENCE: f32 = 3.5;
+const PANEL: f32 = 3.0;
 /// Share of meadow the land must have for a line's trees to stand there.
 const OPEN: f32 = 0.5;
 
@@ -34,21 +39,49 @@ pub(super) fn trees_in(
     low: Vec2,
     high: Vec2,
 ) -> Vec<(Vec2, u32)> {
-    let first = (low / CELL).floor().as_ivec2() - 1;
-    let last = (high / CELL).floor().as_ivec2() + 1;
-    (first.x..=last.x)
-        .flat_map(|x| (first.y..=last.y).map(move |z| IVec2::new(x, z)))
-        .flat_map(|cell| line(seed, cell))
+    cells(low, high)
+        .flat_map(|cell| line(seed, cell).trees)
         .filter(|(at, _)| at.cmpge(low).all() && at.cmplt(high).all())
         .filter(|(at, _)| height.biomes.weights(at.x, at.y)[Biome::MEADOW] > OPEN)
         .collect()
 }
 
-/// The trees of the line in `cell`, if it has one.
-fn line(seed: u32, cell: IVec2) -> Vec<(Vec2, u32)> {
+/// The two ends of every length of fence beside a line, in the same way.
+pub(super) fn fences_in(
+    height: &TerrainHeight,
+    seed: u32,
+    low: Vec2,
+    high: Vec2,
+) -> Vec<[Vec2; 2]> {
+    cells(low, high)
+        .flat_map(|cell| line(seed, cell).fence)
+        .filter(|[a, b]| {
+            let middle = a.midpoint(*b);
+            middle.cmpge(low).all()
+                && middle.cmplt(high).all()
+                && height.biomes.weights(middle.x, middle.y)[Biome::MEADOW] > OPEN
+        })
+        .collect()
+}
+
+/// The cells whose lines may reach the square from `low` to `high`.
+fn cells(low: Vec2, high: Vec2) -> impl Iterator<Item = IVec2> {
+    let first = (low / CELL).floor().as_ivec2() - 1;
+    let last = (high / CELL).floor().as_ivec2() + 1;
+    (first.x..=last.x).flat_map(move |x| (first.y..=last.y).map(move |z| IVec2::new(x, z)))
+}
+
+#[derive(Default)]
+struct Line {
+    trees: Vec<(Vec2, u32)>,
+    fence: Vec<[Vec2; 2]>,
+}
+
+/// The line in `cell`, empty if it has none.
+fn line(seed: u32, cell: IVec2) -> Line {
     let mut rng = SplitMix::new(seed ^ 0x7EE_11E5, cell);
     if rng.unit() >= CHANCE {
-        return Vec::new();
+        return Line::default();
     }
     let between = |[low, high]: [f32; 2], t: f32| low + (high - low) * t;
     let middle = (cell.as_vec2() + Vec2::new(rng.unit(), rng.unit())) * CELL;
@@ -62,13 +95,20 @@ fn line(seed: u32, cell: IVec2) -> Vec<(Vec2, u32)> {
         &[0.0]
     };
     let kind = rng.next() as u32;
+    // The line's point `along` metres from its middle, and its direction.
+    let course = |along: f32| {
+        // Along the chord of the arc from the middle to here.
+        let chord = Vec2::from_angle(heading + bend * along / 2.0);
+        (
+            middle + chord * along,
+            Vec2::from_angle(heading + bend * along),
+        )
+    };
     let count = (length / spacing) as usize;
     let mut trees = Vec::new();
     for i in 0..count {
         let along = (i as f32 - count as f32 / 2.0) * spacing;
-        let way = Vec2::from_angle(heading + bend * along);
-        // Along the chord of the arc from the middle to here.
-        let on_line = middle + Vec2::from_angle(heading + bend * along / 2.0) * along;
+        let (on_line, way) = course(along);
         for row in rows {
             let stray = Vec2::new(rng.unit() - 0.5, rng.unit() - 0.5) * 0.9;
             if rng.unit() >= GAPS {
@@ -76,5 +116,16 @@ fn line(seed: u32, cell: IVec2) -> Vec<(Vec2, u32)> {
             }
         }
     }
-    trees
+    let mut fence = Vec::new();
+    if kind >> 8 & 0xFF < FENCED * 256 / 100 {
+        let side = if kind & 1 == 0 { 1.0 } else { -1.0 };
+        let off = side * (rows[rows.len() - 1] + FENCE);
+        let post = |i: i32| {
+            let (at, way) = course(i as f32 * PANEL);
+            at + way.perp() * off
+        };
+        let half = (length / 2.0 / PANEL) as i32;
+        fence.extend((-half..half).map(|i| [post(i), post(i + 1)]));
+    }
+    Line { trees, fence }
 }

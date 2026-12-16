@@ -8,7 +8,8 @@
 //! roads of their own (`links.rs`). From these, winding roads climb to
 //! the forecast stations (`climb.rs`), and through farmland dirt tracks
 //! branch off across country (`track.rs`) between canals and lines of trees
-//! (`canal.rs`, `channel.rs`, `roadside.rs`). Sampling a point gives the nearest
+//! (`canal.rs`, `channel.rs`, `roadside.rs`). Some roads have a rest site
+//! (`rests.rs`). Sampling a point gives the nearest
 //! road (`sample.rs`); the height field cuts the road into hillsides, with a rocky wall
 //! on the uphill side, and raises it on embankments over dips.
 
@@ -20,13 +21,15 @@ mod network;
 mod profile;
 mod railings;
 mod ramps;
+mod rests;
 mod roadside;
 mod route;
 mod sample;
 mod scout;
+mod strip;
 mod track;
 mod trunk;
-mod way; // TEMP
+mod way;
 
 pub(super) use canal::Canal;
 pub(super) use channel::Channel;
@@ -35,6 +38,7 @@ pub(super) use network::{Placed, facing};
 pub use railings::Rail;
 pub(super) use ramps::mix;
 pub use ramps::{Ramp, TRUCK_WIDTH};
+pub use rests::{LayBy, Rest};
 pub(super) use roadside::Roadside;
 pub use sample::RoadSample;
 
@@ -80,6 +84,8 @@ pub struct RoadPoint {
     /// How much of a canal runs beside it, 0 to 1 on its right and 0 to -1
     /// on its left.
     pub canal: f32,
+    /// How much of a rest site's lay-by lies beside it, in the same way.
+    pub rest: f32,
 }
 
 /// A road from one site to another.
@@ -90,6 +96,8 @@ pub struct Road {
     rails: [Vec<bool>; 2],
     /// Whether it climbs to a forecast station; it starts at the station.
     pub climb: bool,
+    /// The rest site beside this road, if it has one.
+    pub rest: Option<Rest>,
 }
 
 impl Road {
@@ -157,6 +165,7 @@ impl RoadSegment {
                 bridge: a.bridge && b.bridge,
                 track: a.track + (b.track - a.track) * t,
                 canal: a.canal + (b.canal - a.canal) * t,
+                rest: a.rest + (b.rest - a.rest) * t,
             },
         )
     }
@@ -179,6 +188,7 @@ pub struct RoadMap {
     bridges: RwLock<HashMap<IVec2, Arc<[Bridge]>>>,
     ramps: RwLock<HashMap<IVec2, Arc<[Ramp]>>>,
     rails: RwLock<HashMap<IVec2, Arc<[Rail]>>>,
+    rests: RwLock<HashMap<IVec2, Arc<[Rest]>>>,
     roadsides: RwLock<HashMap<IVec2, Arc<Roadside>>>,
     channels: RwLock<HashMap<IVec2, Arc<[Channel]>>>,
     climbs: RwLock<HashMap<IVec2, Arc<OnceLock<Option<Arc<Road>>>>>>,
@@ -234,6 +244,17 @@ impl RoadMap {
     pub fn rails(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Rail]> {
         self.segments(cell, height);
         self.rails
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&cell)
+            .cloned()
+            .unwrap_or_else(|| Arc::from([]))
+    }
+
+    /// The rest sites that reach into the 64 m cell `cell`.
+    pub fn rests(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Rest]> {
+        self.segments(cell, height);
+        self.rests
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .get(&cell)
@@ -317,11 +338,14 @@ impl RoadMap {
             points.dedup_by(|next, kept| kept.position.distance(next.position) < 0.5);
             canal::lay(&mut points, &[&a.1, &b.1], height);
             let rails = railings::wanted(&points, &[&a.1, &b.1], height, RAILED, railings::BEND);
-            Arc::new(Road {
+            let mut road = Road {
                 points,
                 rails,
-                climb: false,
-            })
+                ..default()
+            };
+            let ramp = road.ramp().map(|ramp| ramp.foot.xz());
+            road.rest = rests::lay(&mut road.points, &[&a.1, &b.1], ramp, height);
+            Arc::new(road)
         });
         self.roads
             .write()
@@ -466,7 +490,7 @@ impl RoadMap {
         let mut lists: Vec<Vec<RoadSegment>> = vec![Vec::new(); (per_tile * per_tile) as usize];
         let mut decks: Vec<Vec<Bridge>> = vec![Vec::new(); (per_tile * per_tile) as usize];
         let mut trucks: Vec<Vec<Ramp>> = vec![Vec::new(); (per_tile * per_tile) as usize];
-        let mut near = Vec::new();
+        let mut near: Vec<Arc<Road>> = Vec::new();
         let reach = track_reach(cell, height);
         let sites = sites_near_tile(cell, reach, height);
         let slot = |at: Vec2| {
@@ -506,6 +530,16 @@ impl RoadMap {
         let stations = climb::stations_near(low, high, height);
         near.extend(stations.filter_map(|(cell, _)| self.climb(cell, height)));
         near.extend(self.link_roads(low - reach, high + reach, height));
+        // Of two that would overlap on a shared trunk, one.
+        let mut rests: Vec<Rest> = Vec::new();
+        for rest in near.iter().filter_map(|road| road.rest) {
+            if rests.iter().all(|o| o.middle.distance(rest.middle) > 120.0) {
+                rests.push(rest);
+            }
+        }
+        for trucks in &mut trucks {
+            trucks.retain(|ramp| !rests.iter().any(|r| r.covers(ramp.foot.xz(), 30.0)));
+        }
         if reach > 0.0 {
             let tracks = track::lay(&near, height, low, high);
             near.extend(tracks);
@@ -533,6 +567,22 @@ impl RoadMap {
             let index = (near.y * per_tile + near.x) as usize;
             (near.distance_squared(cell) <= 1).then(|| (index, cell == near, &lists[index][..]))
         });
+        let mut stops = self.rests.write().unwrap_or_else(PoisonError::into_inner);
+        for x in 0..per_tile {
+            for z in 0..per_tile {
+                let cell = first + IVec2::new(x, z);
+                let (c_low, c_high) = (cell.as_vec2() * CELL, (cell + 1).as_vec2() * CELL);
+                let reaching = rests.iter().copied().filter(|rest| {
+                    let (low, high) = rest.bounds();
+                    low.cmplt(c_high).all() && high.cmpgt(c_low).all()
+                });
+                let reaching: Vec<Rest> = reaching.collect();
+                if !reaching.is_empty() {
+                    stops.entry(cell).or_insert_with(|| Arc::from(reaching));
+                }
+            }
+        }
+        drop(stops);
         let mut cells = self.cells.write().unwrap_or_else(PoisonError::into_inner);
         let mut bridges = self.bridges.write().unwrap_or_else(PoisonError::into_inner);
         let mut ramps = self.ramps.write().unwrap_or_else(PoisonError::into_inner);

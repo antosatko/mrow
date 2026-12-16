@@ -36,7 +36,7 @@ documents the widget library.
   lists the commands; each one's text is `console.commands.<id>`. To add one,
   extend `CommandName`, `Command`, `parse`, and `Game::run`.
   - `tp <target>` goes to the nearest biome, place, river bank, road, or
-    run-up to a ramp truck; `tp <x> <z>` to a point. The car is held there
+    run-up to a ramp truck or a rest site; `tp <x> <z>` to a point. The car is held there
     until the chunks around it load.
   - `seed <number>` starts a new drive in that world (`ChosenSeed`), which
     replaces the autosave like any new drive.

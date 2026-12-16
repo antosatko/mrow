@@ -83,6 +83,7 @@ pub(super) fn lay(
                 rails: [vec![false; points.len()], vec![false; points.len()]],
                 points,
                 climb: false,
+                rest: None,
             }));
         }
     }
@@ -204,6 +205,7 @@ fn track(
             bridge: false,
             track: smoothstep(HALF_WIDTH, HALF_WIDTH + 5.0, from_road),
             canal: 0.0,
+            rest: 0.0,
         };
         let steep = points.last().is_some_and(|last| {
             (surface - last.height).abs() > STEEPEST * last.position.distance(at).max(1.0) + 0.1

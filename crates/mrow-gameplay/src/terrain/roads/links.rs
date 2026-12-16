@@ -300,7 +300,9 @@ fn junctions(road: &Road) -> impl Iterator<Item = (usize, Vec2)> {
             let around = &points[i - AROUND..=i + AROUND];
             let rise = points[i + 3].height - points[i - 3].height;
             let run = points[i + 3].position.distance(points[i - 3].position);
-            around.iter().all(|p| !p.bridge && p.canal == 0.0)
+            around
+                .iter()
+                .all(|p| !p.bridge && p.canal == 0.0 && p.rest == 0.0)
                 && rise.abs() < LEVEL * run
                 && ramp.is_none_or(|foot| foot.distance(points[i].position) > RAMP_CLEAR)
         })

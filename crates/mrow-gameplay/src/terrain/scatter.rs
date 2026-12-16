@@ -14,7 +14,9 @@ use bevy::{
 
 use super::{
     CHUNK_SIZE, ChunkCoord, TownMap,
+    breakables::Breakables,
     debris::StandingProp,
+    furnishings,
     height::{TerrainHeight, in_tree_band},
     treelines,
 };
@@ -31,6 +33,15 @@ pub enum PropKind {
     Rock,
     /// A length of roadside railing (`railings.rs`), never scattered.
     Rail,
+    // Put up by people (`furnishings.rs`, `breakables.rs`).
+    /// A length of wooden fence along local X; its scale only stretches it.
+    Fence,
+    /// A round bale of hay.
+    Bale,
+    Haystack,
+    Potatoes,
+    /// A picnic table.
+    Table,
 }
 
 impl PropKind {
@@ -40,7 +51,7 @@ impl PropKind {
         let name = match self {
             Self::Tree => "tree",
             Self::Rock => "rock",
-            Self::Rail => return Vec::new(),
+            _ => return Vec::new(),
         };
         std::iter::once(format!("props/{name}.glb"))
             .chain((1..).map(|n| format!("props/{name}-{n}.glb")))
@@ -55,6 +66,8 @@ pub struct PropPlacement {
     pub kind: PropKind,
     pub position: Vec3,
     pub yaw: f32,
+    /// How far local X points up, in radians.
+    pub pitch: f32,
     pub scale: f32,
     /// Picks among the kind's models; any number.
     pub variant: u32,
@@ -107,6 +120,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
         coord,
         &mut SplitMix::new(!seed ^ 0x11E5, coord.0),
     ));
+    props.extend(furnishings::placed(height, seed, coord));
     for (kind, attempts) in [
         (PropKind::Tree, TREE_ATTEMPTS),
         (PropKind::Rock, ROCK_ATTEMPTS),
@@ -130,7 +144,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
             let density = match kind {
                 PropKind::Tree => biome.tree_density,
                 PropKind::Rock => biome.rock_density,
-                PropKind::Rail => 0.0,
+                _ => 0.0,
             };
             if keep >= density {
                 continue;
@@ -146,13 +160,14 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
             let suitable = match kind {
                 PropKind::Tree => height.is_grassland(y, normal),
                 PropKind::Rock => normal.y > 0.6,
-                PropKind::Rail => false,
+                _ => false,
             };
             if suitable {
                 props.push(PropPlacement {
                     kind,
                     position: Vec3::new(local.x, y, local.y),
                     yaw,
+                    pitch: 0.0,
                     scale,
                     variant: (yaw * 1000.0) as u32,
                 });
@@ -163,7 +178,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
 }
 
 /// Whether a farm field covers `world`, where nothing else grows.
-fn in_field(height: &TerrainHeight, world: Vec2) -> bool {
+pub(super) fn in_field(height: &TerrainHeight, world: Vec2) -> bool {
     height
         .field_at(world)
         .is_some_and(|field| field.cover > 0.05)
@@ -199,6 +214,7 @@ fn meadow_lines(
             kind: PropKind::Tree,
             position: Vec3::new(local.x, y, local.y),
             yaw,
+            pitch: 0.0,
             scale,
             variant,
         });
@@ -219,6 +235,7 @@ fn town_trees(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> 
             kind: PropKind::Tree,
             position: Vec3::new(local.x, height.height(at.x, at.y), local.y),
             yaw: rng.unit() * std::f32::consts::TAU,
+            pitch: 0.0,
             scale: 0.6 + rng.unit() * 0.4,
             variant: rng.next() as u32,
         }
@@ -240,6 +257,7 @@ fn roadside_trees(
             kind: PropKind::Tree,
             position: Vec3::new(local.x, height.height(at.x, at.y), local.y),
             yaw: rng.unit() * std::f32::consts::TAU,
+            pitch: 0.0,
             scale: 1.1 + rng.unit() * 0.2,
             variant,
         }
@@ -259,6 +277,7 @@ pub struct PropAssets {
     stone: Handle<StandardMaterial>,
     tree_models: PropModels,
     rock_models: PropModels,
+    pub(super) breakables: Breakables,
 }
 
 /// One kind's model files and, once they have loaded, each variant's
@@ -361,7 +380,9 @@ pub fn setup_prop_assets(
     mut materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
 ) {
+    let breakables = Breakables::new(&mut meshes, &mut materials);
     commands.insert_resource(PropAssets {
+        breakables,
         trunk: meshes.add(Cylinder::new(0.22, 3.0)),
         foliage: meshes.add(Cone {
             radius: 1.7,
@@ -416,13 +437,17 @@ pub fn spawn_prop(
     prop: PropPlacement,
 ) {
     let transform = Transform::from_translation(prop.position)
-        .with_rotation(Quat::from_rotation_y(prop.yaw))
-        .with_scale(Vec3::splat(prop.scale));
+        .with_rotation(Quat::from_rotation_y(prop.yaw) * Quat::from_rotation_z(prop.pitch))
+        .with_scale(match prop.kind {
+            PropKind::Fence => Vec3::new(prop.scale, 1.0, 1.0),
+            _ => Vec3::splat(prop.scale),
+        });
     let model = match prop.kind {
         PropKind::Tree => assets.tree_models.pick(prop.variant),
         PropKind::Rock => assets.rock_models.pick(prop.variant),
-        PropKind::Rail => return,
+        _ => None,
     };
+    let made = assets.breakables.look(prop.kind);
     let root = commands
         .spawn((
             transform,
@@ -438,19 +463,32 @@ pub fn spawn_prop(
     // Standing props are sensors: the car knocks them over (`debris`)
     // instead of stopping dead. Only a tree's trunk counts, so foliage is
     // never hit.
-    let (collider, offset) = match prop.kind {
-        PropKind::Tree => (Collider::cylinder(0.3, 3.0), Vec3::Y * 1.5),
-        PropKind::Rock => (Collider::sphere(0.8), Vec3::Y * 0.1),
-        PropKind::Rail => return,
+    let (collider, place) = match (&made, prop.kind) {
+        (Some((_, collider, place)), _) => (collider.clone(), *place),
+        (_, PropKind::Tree) => (
+            Collider::cylinder(0.3, 3.0),
+            Transform::from_xyz(0.0, 1.5, 0.0),
+        ),
+        (_, PropKind::Rock) => (Collider::sphere(0.8), Transform::from_xyz(0.0, 0.1, 0.0)),
+        _ => return,
     };
     commands.spawn((
         collider,
-        Transform::from_translation(offset),
+        place,
         Sensor,
         CollisionEventsEnabled,
         CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
         ChildOf(root),
     ));
+    if let Some((mesh, ..)) = made {
+        commands.spawn((
+            Mesh3d(mesh),
+            super::DistanceFade,
+            MeshMaterial3d(assets.breakables.material.clone()),
+            ChildOf(root),
+        ));
+        return;
+    }
     if let Some(parts) = model {
         for (mesh, material) in parts {
             commands.spawn((
@@ -488,6 +526,6 @@ pub fn spawn_prop(
                 ChildOf(root),
             ));
         }
-        PropKind::Rail => {}
+        _ => {}
     }
 }

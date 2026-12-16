@@ -112,15 +112,17 @@ pub struct Piece {
 }
 
 /// Collects pieces, placing each through a local origin and heading.
-struct Builder {
+struct Builder<'a> {
     pieces: Vec<Piece>,
     origin: Vec3,
     yaw: f32,
+    /// Height of the ground at a local point.
+    ground: &'a dyn Fn(Vec2) -> f32,
 }
 
-impl Builder {
+impl Builder<'_> {
     fn at(&mut self, origin: Vec2, yaw: f32) -> &mut Self {
-        self.origin = Vec3::new(origin.x, 0.0, origin.y);
+        self.origin = Vec3::new(origin.x, (self.ground)(origin), origin.y);
         self.yaw = yaw;
         self
     }
@@ -175,17 +177,91 @@ pub fn layout(site: &Site) -> Vec<Piece> {
         pieces: Vec::new(),
         origin: Vec3::ZERO,
         yaw: 0.0,
+        // A pad is level.
+        ground: &|_| 0.0,
     };
     let mut rng = SplitMix::from_key(site.seed);
     match site.kind {
         SiteKind::Warehouse => warehouse(&mut builder, &mut rng),
         SiteKind::GasStation => gas_station(&mut builder),
-        SiteKind::Farm => farm(&mut builder, &mut rng),
+        SiteKind::Farm => farm(&mut builder),
         SiteKind::Station => station(&mut builder),
         // Built chunk by chunk with the terrain.
         SiteKind::HillTown => {}
     }
     builder.pieces
+}
+
+/// The fixed pieces of a rest site, its road along X and the site towards
+/// -Z: parking bays, a shelter, and a sign. `ground` gives the height of a
+/// local point over the road's middle.
+pub fn rest_site(ground: &dyn Fn(Vec2) -> f32) -> Vec<Piece> {
+    let mut b = Builder {
+        pieces: Vec::new(),
+        origin: Vec3::ZERO,
+        yaw: 0.0,
+        ground,
+    };
+    for bay in 0..9u8 {
+        let x = (f32::from(bay) - 4.0) * 3.4;
+        b.at(Vec2::new(x, -8.8), 0.0).add(
+            Shape::Block,
+            Vec3::ZERO,
+            Vec3::new(0.14, 0.05, 4.6),
+            Paint::White,
+            false,
+        );
+    }
+    b.at(Vec2::new(-16.0, -15.0), 0.0);
+    for (x, z) in [(-1.8, -1.2), (-1.8, 1.2), (1.8, -1.2), (1.8, 1.2)] {
+        b.add(
+            Shape::Block,
+            Vec3::new(x, 1.1, z),
+            Vec3::new(0.16, 2.6, 0.16),
+            Paint::Wood,
+            true,
+        );
+    }
+    b.at(Vec2::new(-16.0, -15.0), FRAC_PI_2).add(
+        Shape::Roof,
+        Vec3::Y * 2.85,
+        Vec3::new(3.6, 0.9, 5.0),
+        Paint::RoofDark,
+        false,
+    );
+    // A blue P, read from both ways along the road.
+    b.at(Vec2::new(26.0, -7.0), 0.0);
+    b.add(
+        Shape::Column,
+        Vec3::Y * 1.3,
+        Vec3::new(0.1, 2.8, 0.1),
+        Paint::Steel,
+        true,
+    );
+    b.add(
+        Shape::Block,
+        Vec3::Y * 2.9,
+        Vec3::new(0.08, 1.2, 1.2),
+        Paint::Blue,
+        false,
+    );
+    for side in [-1.0, 1.0] {
+        // Its stem is on the left as one reads it.
+        let mut stroke = |across: f32, up: f32, wide: f32, high: f32| {
+            b.add(
+                Shape::Block,
+                Vec3::new(side * 0.05, 2.9 + up, side * -across),
+                Vec3::new(0.02, high, wide),
+                Paint::White,
+                false,
+            );
+        };
+        stroke(-0.2, 0.0, 0.14, 0.8);
+        stroke(0.0, 0.33, 0.4, 0.14);
+        stroke(0.0, -0.03, 0.4, 0.14);
+        stroke(0.2, 0.15, 0.14, 0.5);
+    }
+    b.pieces
 }
 
 /// A long hall with loading docks and an office at its side, behind a paved
@@ -437,9 +513,10 @@ fn gas_station(b: &mut Builder) {
     );
 }
 
-/// A barn, silo, and farmhouse around a yard on one side of the road, and a
-/// ploughed field (in the ground) with hay bales behind a fence on the other.
-fn farm(b: &mut Builder, rng: &mut SplitMix) {
+/// A barn, silo, and farmhouse around a yard on one side of the road. The
+/// field on the other, its fence, and the hay are part of the terrain
+/// (`terrain/furnishings.rs`).
+fn farm(b: &mut Builder) {
     b.at(Vec2::new(10.0, -23.0), 0.0).house(
         Vec3::new(14.0, 6.0, 10.0),
         Paint::BarnRed,
@@ -465,40 +542,6 @@ fn farm(b: &mut Builder, rng: &mut SplitMix) {
         Paint::Steel,
         false,
     );
-    // The fence between the road and the field: posts and two rails.
-    b.at(Vec2::new(0.0, 8.0), 0.0);
-    let half = 34.0;
-    let mut x = -half;
-    while x <= half {
-        b.add(
-            Shape::Block,
-            Vec3::new(x, 0.6, 0.0),
-            Vec3::new(0.15, 1.2, 0.15),
-            Paint::Wood,
-            false,
-        );
-        x += 3.0;
-    }
-    for y in [0.5, 1.0] {
-        b.add(
-            Shape::Block,
-            Vec3::new(0.0, y, 0.0),
-            Vec3::new(half * 2.0, 0.12, 0.08),
-            Paint::Wood,
-            false,
-        );
-    }
-    b.at(Vec2::ZERO, 0.0);
-    for _ in 0..7 {
-        let at = Vec3::new((rng.unit() - 0.5) * 40.0, 0.6, 13.0 + rng.unit() * 22.0);
-        b.add(
-            Shape::Column,
-            at,
-            Vec3::new(1.5, 1.2, 1.5),
-            Paint::Hay,
-            true,
-        );
-    }
 }
 
 /// A forecast station: a hut, a radar dome on its tower, and a striped mast

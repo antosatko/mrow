@@ -1,5 +1,5 @@
 //! What lines the roads through farmland, per 64 m cell: the water of the
-//! canals beside them (`canal.rs` digs them) and lines of trees.
+//! canals beside them (`canal.rs` digs them), lines of trees, and fences.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -15,6 +15,11 @@ use crate::terrain::{TerrainHeight, farmland::Lining};
 
 /// Distance of a line of trees from the road's middle.
 const TREES: f32 = HALF_WIDTH + SHOULDER + 3.5;
+/// Distance of a fence from the road's middle: just short of the fields.
+const FENCE: f32 = HALF_WIDTH + 9.0;
+/// Shortest and longest length of fence beside one step of the road; on a
+/// sharper bend there is a gap.
+const LENGTHS: std::ops::Range<f32> = 2.0..5.6;
 /// Road points (4 m apart) from one tree to the next.
 const SPACING: usize = 3;
 
@@ -25,6 +30,8 @@ pub struct Roadside {
     pub canals: Vec<Channel>,
     /// Where each tree stands, and its kind (`Farmland::planted`).
     pub trees: Vec<(Vec2, u32)>,
+    /// The two ends of each length of fence.
+    pub fences: Vec<[Vec2; 2]>,
 }
 
 /// What lines `roads`, by cell. `cell` gives the index of the cell a point
@@ -84,6 +91,34 @@ pub(super) fn along<'a>(
             {
                 let side = found.entry(index).or_default();
                 side.canals.push(Channel { ends: [a.0, b.0] });
+            }
+        }
+        for (i, pair) in points.windows(2).enumerate() {
+            let middle = pair[0].position.midpoint(pair[1].position);
+            if pair.iter().any(|point| point.bridge || point.track > 0.1)
+                || cell(middle).is_none()
+                || height.farmland_at(middle) < 0.6
+            {
+                continue;
+            }
+            let (lining, amount, _) = height.farmland.lining(middle);
+            if lining != Lining::Fence || amount < 0.3 || shared(pair[0].position) {
+                continue;
+            }
+            for side in [1.0, -1.0] {
+                let post = |j: usize| points[j].position + right(points, j) * side * FENCE;
+                let ends = [post(i), post(i + 1)];
+                let Some((index, true, _)) = sample(ends[0].midpoint(ends[1])) else {
+                    continue;
+                };
+                let stands = ends.into_iter().all(|at| {
+                    sample(at).is_none_or(|(_, _, road)| !road.clear())
+                        && !height.on_site(at, 4.0)
+                        && !height.near_water(at, 2.5)
+                });
+                if stands && LENGTHS.contains(&ends[0].distance(ends[1])) {
+                    found.entry(index).or_default().fences.push(ends);
+                }
             }
         }
         for (i, point) in points.iter().enumerate().step_by(SPACING) {

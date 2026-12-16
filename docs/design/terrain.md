@@ -113,6 +113,16 @@ read the blended value where it applies.
 About half of the 340 m cells hold a gently bent line of trees of one kind,
 120 to 300 m long and sometimes two rows wide, of which only the trees on
 meadow stand. `scatter.rs` places them, off roads, places, fields, and water.
+Nearly half have a wooden fence beside them.
+
+## Things people put up
+
+`furnishings.rs` says where fences, bales, haystacks, potato piles, and picnic
+tables stand; `breakables.rs` has their meshes (vertex colours, one material).
+They are standing props (`debris.rs`) like trees: a car, an enemy, or a weapon
+breaks them, and all but potato piles burn. They cost little speed and no
+durability. Bales roll away whole; the rest is replaced by loose pieces
+(`crumble`), marked `Fragment` so praise counts one thing broken.
 
 ## Roads
 

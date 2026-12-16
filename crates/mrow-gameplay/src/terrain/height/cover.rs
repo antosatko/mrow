@@ -141,6 +141,12 @@ impl TerrainHeight {
             cover(GRASS, track * tufts * (1.0 - road.rut()) * 0.55);
             cover(SAND, track * (0.2 + 0.28 * road.rut()));
             cover(ASPHALT, track * (0.24 + 0.16 * speck).clamp(0.0, 1.0));
+            if let Some(lay_by) = &road.lay_by {
+                cover(DIRT, lay_by.trodden() * (0.8 + 0.2 * patch));
+                let paving = lay_by.paving();
+                cover(ASPHALT, paving);
+                cleared = paving.max(cleared);
+            }
         }
         if let Some(site) = &built.site {
             let paving = site.paving(point);

@@ -172,10 +172,12 @@ pub(super) fn profile(
                 bridge,
                 track: 0.0,
                 canal: 0.0,
+                rest: 0.0,
             })
             .collect(),
         rails: default(),
         climb: false,
+        rest: None,
     }
 }
 

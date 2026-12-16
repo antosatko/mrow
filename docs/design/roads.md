@@ -110,6 +110,19 @@ trimesh collider come from the same curve. Trucks are built with the chunk
 under the ramp's foot, like bridges. `tp ramp` puts the car 120 m short of
 the nearest one, lined up with it.
 
+## Rest sites (`terrain/roads/rests.rs`)
+
+Some roads between places get one rest site, on a straight and nearly level
+stretch away from farmland, towns, and water. The road's highest such spots
+are judged by how far the land on each side lies below them, less for
+forest; the best is taken, nearly always where the view is fine and now and
+then otherwise. `RoadPoint::rest` says how much of the lay-by lies on which
+side, as `canal` does (`strip.rs` finds either), and `LayBy` levels and paves
+the ground. `places.rs` builds the bays, shelter, and sign;
+`furnishings.rs` the tables, trees, and fence at the edge. Railings, ramp
+trucks, and junctions keep off. `tp rest` puts the car 40 m short of the
+nearest.
+
 ## Railings (`terrain/roads/railings.rs`, `gameplay/railings.rs`)
 
 A railing stands on the outside of a bend sharper than 10 degrees over

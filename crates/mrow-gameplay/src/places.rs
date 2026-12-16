@@ -1,5 +1,5 @@
 //! Places of interest built in the world: warehouses, gas stations, farms,
-//! and forecast stations.
+//! forecast stations, and rest sites beside roads.
 //! Where they stand comes from the terrain's site map
 //! (`terrain/sites.rs`); this builds each one from primitive pieces
 //! (`places/layout.rs`) when the chunk under its centre loads, as a child
@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use mrow_core::state::AppState;
 
 use crate::terrain::{ChunkCoord, DistanceFade, Site, SiteMap, SummitMap, Terrain, TerrainChunk};
-use layout::{Paint, Shape, layout};
+use layout::{Paint, Piece, Shape, layout, rest_site};
 
 /// A solid piece of a place (a wall, a pump, a silo). Zen mode's car drives
 /// through these: neither its body nor its wheels touch them.
@@ -93,6 +93,25 @@ fn spawn_places(
 ) {
     for (entity, chunk) in &chunks {
         let coord = chunk.0;
+        for rest in terrain.height.roads.rests(coord.0, &terrain.height).iter() {
+            if ChunkCoord::containing(rest.middle).0 != coord.0 {
+                continue;
+            }
+            let ground = |at: Vec2| {
+                let at = rest.world(at.x, -at.y);
+                terrain.height.height(at.x, at.y) - rest.middle.y
+            };
+            let root = Transform::from_translation(rest.middle - coord.center().extend(0.0).xzy())
+                .with_rotation(Quat::from_rotation_y(rest.yaw()));
+            build(
+                &mut commands,
+                &assets,
+                entity,
+                "Rest site".into(),
+                root,
+                rest_site(&ground),
+            );
+        }
         // A chunk is far smaller than a region, so it overlaps at most the
         // regions of its four corners.
         let low = coord.0.as_vec2() * crate::terrain::CHUNK_SIZE;
@@ -142,17 +161,31 @@ fn spawn_place(
     site: &Site,
 ) {
     let local = site.center - coord.center();
+    let root = Transform::from_xyz(local.x, site.ground, local.y)
+        .with_rotation(Quat::from_rotation_y(site.yaw));
+    let name = format!("{:?}", site.kind);
+    build(commands, assets, chunk, name, root, layout(site));
+}
+
+/// Builds `pieces` in the frame `place`, as a child of `chunk`.
+fn build(
+    commands: &mut Commands,
+    assets: &PlaceAssets,
+    chunk: Entity,
+    name: String,
+    place: Transform,
+    pieces: Vec<Piece>,
+) {
     let root = commands
         .spawn((
-            Name::new(format!("{:?}", site.kind)),
-            Transform::from_xyz(local.x, site.ground, local.y)
-                .with_rotation(Quat::from_rotation_y(site.yaw)),
+            Name::new(name),
+            place,
             Visibility::default(),
             RigidBody::Static,
             ChildOf(chunk),
         ))
         .id();
-    for piece in layout(site) {
+    for piece in pieces {
         let mesh = (
             Mesh3d(assets.mesh(piece.shape)),
             MeshMaterial3d(assets.paints[piece.paint.index()].clone()),

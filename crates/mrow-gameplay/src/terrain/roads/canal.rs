@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 
-use super::{HALF_WIDTH, RoadPoint, RoadSegment, SHOULDER, railings::right};
+use super::{HALF_WIDTH, RoadPoint, RoadSegment, SHOULDER, railings::right, strip};
 use crate::terrain::{
     Site, TerrainHeight,
     farmland::Lining,
@@ -54,49 +54,13 @@ impl Canal {
     pub const REACH: f32 = OFFSET + 14.0;
 
     /// The canal that reaches `point` most, from the roads in `segments`.
-    /// Each road's segments follow each other there.
     pub(super) fn among(segments: &[RoadSegment], point: Vec2) -> Option<Self> {
-        // The nearest point of each road, with the canal on this side of it.
-        let mut roads: Vec<Canal> = Vec::new();
-        let mut end = Vec2::NAN;
-        for segment in segments {
-            let (distance, road) = segment.nearest(point);
-            let along = segment.1.position - segment.0.position;
-            let side = along.perp_dot(point - segment.0.position).signum();
-            let canal = Canal {
-                amount: (road.canal * side).max(0.0),
-                distance,
-                road: road.height,
-            };
-            match roads.last_mut() {
-                Some(last) if end == segment.0.position => {
-                    if distance < last.distance {
-                        *last = canal;
-                    }
-                }
-                _ => roads.push(canal),
-            }
-            end = segment.1.position;
-        }
-        // It fades out towards the shoulder of any other road. Roads that
-        // share a trunk lie at one distance and leave it whole.
-        let open = |canal: &Canal| {
-            let closed = |other: &Canal| {
-                let apart = smoothstep(0.0, 1.5, (other.distance - canal.distance).abs());
-                let edge = HALF_WIDTH + SHOULDER;
-                apart * smoothstep(edge + 14.0, edge + 1.0, other.distance)
-            };
-            roads.iter().map(|o| 1.0 - closed(o)).product::<f32>()
-        };
-        roads
-            .iter()
-            .filter(|canal| canal.amount > 0.0 && canal.distance < Self::REACH)
-            .map(|canal| Canal {
-                amount: canal.amount * open(canal),
-                ..*canal
-            })
-            .max_by(|a, b| a.amount.total_cmp(&b.amount))
-            .filter(|canal| canal.amount > 0.0)
+        let canal = strip::among(segments, point, Self::REACH, |road| road.canal)?;
+        Some(Self {
+            amount: canal.amount,
+            distance: canal.distance,
+            road: canal.road,
+        })
     }
 
     /// `ground` with the bench levelled and the channel dug.

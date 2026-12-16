@@ -5,10 +5,12 @@
 //! per pixel in its shader, so no chunk edge shows.
 
 mod biome;
+mod breakables;
 mod debris;
 mod erosion;
 mod export;
 mod farmland;
+mod furnishings;
 mod grass;
 mod ground;
 mod height;
@@ -33,6 +35,7 @@ use bevy::{
 };
 
 pub use biome::{Biome, BiomeMap, BiomeParams};
+pub(crate) use breakables::Fragment;
 pub(crate) use debris::Debris;
 pub(crate) use debris::{PropWear, StandingProp, prop_toughness, topple};
 pub use export::{MapRequest, SPAN as MAP_SPAN, export as export_map};

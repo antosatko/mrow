@@ -404,6 +404,9 @@ impl TerrainHeight {
             if let Some(canal) = &road.canal {
                 height = canal.shape(height);
             }
+            if let Some(lay_by) = &road.lay_by {
+                height = lay_by.shape(height);
+            }
         }
         if let Some(town) = &built.town {
             return town.shape(point, height);

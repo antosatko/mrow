@@ -1,12 +1,14 @@
 //! Running over props: when the car touches a standing tree or rock, it
 //! turns into a dynamic body knocked along the car's path, and the car loses
-//! some speed. Railings break by their own rule (`railings.rs`). Knocked props tumble on the ground but never touch the car
-//! again, and fade out after a few seconds.
+//! some speed. What people put up mostly flies into pieces instead
+//! (`breakables.rs`), and railings break by their own rule (`railings.rs`).
+//! Knocked props tumble on the ground but never touch the car again, and
+//! fade out after a few seconds.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::PropKind;
+use super::{PropKind, breakables::crumble};
 use crate::{
     GameMode,
     audio::{Sfx, SoundCue},
@@ -26,7 +28,7 @@ const DEBRIS_FADE: f32 = 4.0;
 /// Share of the speed a prop costs that is left with a ram plate.
 const RAMMED: f32 = 0.3;
 
-/// A tree or rock still standing where it was scattered.
+/// A prop still standing where it was placed.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct StandingProp {
     pub kind: PropKind,
@@ -42,6 +44,15 @@ pub(crate) struct Debris {
     fading: Vec<Handle<StandardMaterial>>,
 }
 
+impl Debris {
+    pub(super) fn lasting(seconds: f32) -> Self {
+        Self {
+            remaining: seconds,
+            fading: Vec::new(),
+        }
+    }
+}
+
 /// Mass of a prop, and the share of the car's speed hitting it costs.
 fn impact(prop: StandingProp) -> (f32, f32) {
     let volume = prop.scale * prop.scale * prop.scale;
@@ -49,6 +60,11 @@ fn impact(prop: StandingProp) -> (f32, f32) {
         PropKind::Tree => (220.0 * volume, 0.08 * volume),
         PropKind::Rock => (450.0 * volume, 0.18 * volume),
         PropKind::Rail => (70.0, 0.0),
+        PropKind::Fence => (30.0, 0.012),
+        PropKind::Bale => (180.0 * volume, 0.035),
+        PropKind::Haystack => (200.0, 0.06),
+        PropKind::Potatoes => (200.0, 0.05),
+        PropKind::Table => (60.0, 0.025),
     }
 }
 
@@ -103,16 +119,21 @@ pub(crate) fn knock_props(
         }
         let lost = speed * slowdown.min(0.5);
         car_velocity.0 *= 1.0 - slowdown.min(0.5);
-        // Saplings brush past; big trees and rocks hurt.
-        hits.write(CarHit {
-            impact: (lost - 1.0).max(0.0),
-        });
-        shake.add((slowdown * 2.0 + speed * 0.01).min(0.6));
+        // Saplings and all that people put up brush past; big trees and
+        // rocks hurt.
+        let hard = matches!(prop.kind, PropKind::Tree | PropKind::Rock);
+        if hard {
+            hits.write(CarHit {
+                impact: (lost - 1.0).max(0.0),
+            });
+        }
+        let jolt = if hard { 0.01 } else { 0.003 };
+        shake.add((slowdown * 2.0 + speed * jolt).min(0.6));
     }
 }
 
 /// Turns a standing prop into debris moving at `velocity`, tipping over
-/// along it.
+/// along it, or into pieces.
 pub(crate) fn topple(
     commands: &mut Commands,
     root: Entity,
@@ -122,14 +143,19 @@ pub(crate) fn topple(
     velocity: Vec3,
 ) {
     let (mass, _) = impact(prop);
-    let sfx = match prop.kind {
-        PropKind::Tree => Sfx::HitWood,
-        PropKind::Rock => Sfx::HitRock,
-        PropKind::Rail => Sfx::HitMetal,
+    let full = 0.5 + 0.4 * prop.scale.min(1.2);
+    let (sfx, gain) = match prop.kind {
+        PropKind::Tree => (Sfx::HitWood, full),
+        PropKind::Rock => (Sfx::HitRock, full),
+        PropKind::Rail => (Sfx::HitMetal, full),
+        PropKind::Fence | PropKind::Table => (Sfx::HitWood, 0.55),
+        PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => (Sfx::Land, 0.5),
     };
-    commands.write_message(
-        SoundCue::at(sfx, global.translation()).gain(0.5 + 0.4 * prop.scale.min(1.2)),
-    );
+    commands.write_message(SoundCue::at(sfx, global.translation()).gain(gain));
+    if prop.kind.crumbles() {
+        commands.queue(move |world: &mut World| crumble(world, root, velocity));
+        return;
+    }
     let direction = Vec3::new(velocity.x, 0.0, velocity.z).normalize_or_zero();
     let speed = velocity.length() / 0.6;
     let tip_axis = Vec3::Y.cross(direction);
@@ -137,6 +163,8 @@ pub(crate) fn topple(
         PropKind::Tree => 0.25 * speed.min(25.0),
         PropKind::Rock => 0.1 * speed.min(25.0),
         PropKind::Rail => 0.2 * speed.min(25.0),
+        // Rolling along.
+        _ => speed.min(25.0),
     };
     commands
         .entity(root)
@@ -147,10 +175,7 @@ pub(crate) fn topple(
             Mass(mass),
             LinearVelocity(velocity),
             AngularVelocity(tip_axis * spin),
-            Debris {
-                remaining: DEBRIS_LIFETIME,
-                fading: Vec::new(),
-            },
+            Debris::lasting(DEBRIS_LIFETIME),
             DespawnOnExit::<AppState>(AppState::InGame),
         ));
     commands
@@ -173,6 +198,8 @@ pub(crate) fn prop_toughness(prop: StandingProp) -> f32 {
         PropKind::Tree => 18.0 * volume,
         PropKind::Rock => 60.0 * volume,
         PropKind::Rail => 30.0,
+        PropKind::Fence | PropKind::Table => 8.0,
+        PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => 14.0,
     }
 }
 

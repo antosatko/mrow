@@ -109,6 +109,7 @@ pub(super) fn lengths(roads: &[Arc<Road>], low: Vec2, high: Vec2) -> Vec<Rail> {
     let (low, high) = (low - margin, high + margin);
     let inside = |at: Vec2| at.cmpge(low).all() && at.cmple(high).all();
     let ramps: Vec<_> = roads.iter().filter_map(|road| road.ramp()).collect();
+    let rests: Vec<_> = roads.iter().filter_map(|road| road.rest).collect();
     let on_road = |at: Vec2| {
         roads.iter().any(|road| {
             road.points
@@ -141,7 +142,8 @@ pub(super) fn lengths(roads: &[Arc<Road>], low: Vec2, high: Vec2) -> Vec<Rail> {
                         (-10.0..34.0).contains(&offset.dot(forward))
                             && offset.perp_dot(forward).abs() < 4.0
                     });
-                    !shared && !on_road(at) && !on_ramp
+                    let at_rest = rests.iter().any(|rest| rest.covers(at, 1.0));
+                    !shared && !on_road(at) && !on_ramp && !at_rest
                 })
                 .collect();
             // At a kink, as where a road forks off a trunk, the edge jumps

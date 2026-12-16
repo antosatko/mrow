@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use super::{Canal, HALF_WIDTH, INFLUENCE, RoadSegment, SHOULDER, smoothstep};
+use super::{Canal, HALF_WIDTH, INFLUENCE, LayBy, RoadSegment, SHOULDER, smoothstep};
 
 /// Rise of a cut wall per metre out from the shoulder, beside asphalt (a
 /// steep rock face) and beside a track (a worn bank).
@@ -35,6 +35,8 @@ pub struct RoadSample {
     pub(super) above: f32,
     /// The canal beside a road that reaches here.
     pub(in crate::terrain) canal: Option<Canal>,
+    /// The lay-by beside a road that reaches here.
+    pub(in crate::terrain) lay_by: Option<LayBy>,
 }
 
 impl RoadSample {
@@ -43,10 +45,11 @@ impl RoadSample {
     pub(in crate::terrain) fn among(segments: &[RoadSegment], point: Vec2) -> Option<Self> {
         let mut best: Option<RoadSample> = None;
         let (mut below, mut above) = (f32::INFINITY, f32::NEG_INFINITY);
-        let mut canals = false;
+        let (mut canals, mut rests) = (false, false);
         for segment in segments {
             let (distance, road) = segment.nearest(point);
             canals |= road.canal != 0.0 && distance < Canal::REACH;
+            rests |= road.rest != 0.0 && distance < LayBy::REACH;
             if !road.bridge && distance < INFLUENCE {
                 let out = (distance - HALF_WIDTH - SHOULDER).max(0.0);
                 let fade = smoothstep(INFLUENCE * 0.7, INFLUENCE, distance) * 1000.0;
@@ -63,6 +66,7 @@ impl RoadSample {
                     below,
                     above,
                     canal: None,
+                    lay_by: None,
                 });
             }
         }
@@ -70,6 +74,7 @@ impl RoadSample {
             below,
             above,
             canal: canals.then(|| Canal::among(segments, point)).flatten(),
+            lay_by: rests.then(|| LayBy::among(segments, point)).flatten(),
             ..best
         })
     }
@@ -112,6 +117,7 @@ impl RoadSample {
     pub fn clear(&self) -> bool {
         self.distance < HALF_WIDTH + SHOULDER + 2.5
             || self.canal.is_some_and(|canal| canal.bank() > 0.0)
+            || self.lay_by.is_some_and(|lay_by| lay_by.clear())
     }
 
     /// `ground` with the road cut into it or built up over it. `rock` is

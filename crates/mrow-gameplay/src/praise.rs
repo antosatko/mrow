@@ -12,7 +12,7 @@ use crate::{
     car::{AiWheel, Car, CarDamage, CarTelemetry, CarTuning, Wheel},
     notifications::{Feat, GameNotice, PRAISE_LINES},
     settings::{PlayerSettings, Pronouns},
-    terrain::Debris,
+    terrain::{Debris, Fragment},
 };
 use mrow_core::state::AppState;
 
@@ -82,7 +82,7 @@ fn watch_feats(
     damage: Res<CarDamage>,
     cars: Query<&Rotation, With<Car>>,
     wheels: Query<&Wheel, Without<AiWheel>>,
-    knocked: Query<(), Added<Debris>>,
+    knocked: Query<(), (Added<Debris>, Without<Fragment>)>,
     mut state: ResMut<PraiseState>,
     mut notices: MessageWriter<GameNotice>,
 ) {

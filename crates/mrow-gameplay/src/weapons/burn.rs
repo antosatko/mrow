@@ -114,7 +114,7 @@ fn fuel_near(
             if with_enemies {
                 fuel.push((root, collider, position));
             }
-        } else if kind == PropKind::Tree
+        } else if !matches!(kind, PropKind::Rock | PropKind::Rail | PropKind::Potatoes)
             && let Ok((_, global, _)) = targets.props.get(root)
         {
             fuel.push((root, collider, global.translation()));
@@ -170,12 +170,14 @@ pub(super) fn burn_fires(
         // A fire follows what it is on; once that falls or is wrecked, the
         // fire burns out where it was.
         let seat = fire.host.and_then(|(root, _)| {
-            let tree = targets
-                .props
-                .get(root)
-                .ok()
-                .map(|(prop, global, _)| global.translation() + Vec3::Y * prop.scale * 1.5);
-            tree.or_else(|| targets.enemy(root).map(|position| position + Vec3::Y * 0.6))
+            let prop = targets.props.get(root).ok().map(|(prop, global, _)| {
+                let up = match prop.kind {
+                    PropKind::Tree => prop.scale * 1.5,
+                    _ => 0.8,
+                };
+                global.translation() + Vec3::Y * up
+            });
+            prop.or_else(|| targets.enemy(root).map(|position| position + Vec3::Y * 0.6))
         });
         if let Some(seat) = seat {
             transform.translation = seat;

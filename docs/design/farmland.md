@@ -13,8 +13,8 @@ hills every 360 m and lower ones across them every 520 m, some of which are
 missing. Erosion is mostly off there, so grass covers the hills. Each patch
 between hills holds two fields side by side with a grass margin between
 them. Per field it picks wheat, greens, stubble or bare furrows, and which
-way the rows run; per patch, what lines its roads: nothing, trees or a
-canal.
+way the rows run; per patch, what lines its roads: nothing, a fence, trees
+or a canal.
 
 `TerrainHeight::field` thins a field out near roads, water, places and the
 edge of the biome. Trees and rocks keep off fields.
@@ -31,6 +31,11 @@ Near the car, wheat and greens stand as further bevy_grass fields on the
 chunk (`grass.rs`). They reach less far than grass because all plants of all
 fields share bevy_grass's 256 entries.
 
+Bare fields hold things (`furnishings.rs`), one kind to a field: stubble has
+round bales or haystacks, bare furrows potato piles or haystacks, and some
+nothing. They lie at strayed points of a 21 m grid on the lattice, kept where
+the field has full cover.
+
 ## Along the roads (`terrain/roads/`)
 
 - **Canals** (`canal.rs`): `RoadPoint::canal` says how much canal runs on
@@ -44,6 +49,8 @@ fields share bevy_grass's 256 entries.
   water with their rivers (`rivers/water.rs`).
 - **Trees** (`roadside.rs`): a line on each side, one tree every 12 m, all of
   one kind per patch.
+- **Fences** (`roadside.rs`): on both sides, just short of the fields, with
+  gaps at other roads and tracks.
 - **Dirt tracks** (`track.rs`): where a road crosses the line between two
   fields, or a hill's crest, a track (`RoadPoint::track` 1) leaves it both
   ways along that line for up to 320 m, or to the next road. A tile in

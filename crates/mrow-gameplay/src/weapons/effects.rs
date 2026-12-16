@@ -124,8 +124,9 @@ pub(super) enum Surface {
 impl From<PropKind> for Surface {
     fn from(kind: PropKind) -> Self {
         match kind {
-            PropKind::Tree => Self::Wood,
+            PropKind::Tree | PropKind::Fence | PropKind::Table => Self::Wood,
             PropKind::Rock | PropKind::Rail => Self::Stone,
+            PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => Self::Ground,
         }
     }
 }

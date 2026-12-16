@@ -396,6 +396,7 @@ fn teleport(
         TeleportTarget::River => search::river_bank(height, from),
         TeleportTarget::Road => search::road(height, from),
         TeleportTarget::Ramp => search::ramp(height, from),
+        TeleportTarget::Rest => search::rest(height, from),
         TeleportTarget::Climb => search::climb(height, from),
     };
     let Some((at, yaw)) = found else {

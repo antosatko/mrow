@@ -228,6 +228,17 @@ pub(super) fn ramp(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
     Some((beside - ahead * 120.0, (-ahead.x).atan2(-ahead.y)))
 }
 
+/// On the road short of the nearest rest site, facing it.
+pub(super) fn rest(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
+    let roads = height.roads.roads_near(from, 4000.0, height);
+    let rest = roads.iter().filter_map(|road| road.rest).min_by(|a, b| {
+        from.distance(a.middle.xz())
+            .total_cmp(&from.distance(b.middle.xz()))
+    })?;
+    let at = rest.middle.xz() - rest.along * 40.0;
+    Some((at, (-rest.along.x).atan2(-rest.along.y)))
+}
+
 /// The nearest point to `near` that is dry, gently sloped, and off any
 /// place's pad, spiralling out up to 400 m.
 fn dry_spot(height: &TerrainHeight, near: Vec2) -> Option<Vec2> {

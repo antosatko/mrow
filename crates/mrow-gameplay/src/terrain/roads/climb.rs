@@ -172,6 +172,7 @@ impl RoadMap {
                     points,
                     rails,
                     climb: true,
+                    rest: None,
                 }))
             })
             .clone()
@@ -250,7 +251,9 @@ fn find(
         for (i, point) in road.points.iter().enumerate() {
             let free = i >= END_CLEAR
                 && i + END_CLEAR < count
-                && !road.points[i - 5..=i + 5].iter().any(|p| p.bridge)
+                && !road.points[i - 5..=i + 5]
+                    .iter()
+                    .any(|p| p.bridge || p.rest != 0.0)
                 && ramp.is_none_or(|foot| foot.distance(point.position) > RAMP_CLEAR);
             for offset in
                 (-2..=2).flat_map(|x| (-2..=2).map(move |z| Vec2::new(x as f32, z as f32)))
@@ -530,6 +533,7 @@ fn finish(
                 bridge: false,
                 track,
                 canal: 0.0,
+                rest: 0.0,
             })
             .collect()
     })

@@ -40,6 +40,7 @@ pub enum Crop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lining {
     Open,
+    Fence,
     Trees,
     Canal,
 }
@@ -52,6 +53,8 @@ pub struct Field {
     pub crop: Crop,
     /// Unit vector along its rows, on the XZ plane.
     pub rows: Vec2,
+    /// Any number, the same all over the field.
+    pub mark: u32,
 }
 
 /// A line of the lattice a track may follow, along the long hills (`axis` 1)
@@ -171,6 +174,7 @@ impl Farmland {
             cover: smoothstep(0.0, 2.5, inside),
             crop,
             rows,
+            mark: self.pick(7, side) as u32,
         }
     }
 
@@ -183,7 +187,8 @@ impl Farmland {
         let amount = smoothstep(-2.0, 14.0, (off - FOOT).min_element());
         let pick = self.pick(4, patch);
         let lining = match pick % 100 {
-            0..30 => Lining::Open,
+            0..8 => Lining::Open,
+            8..30 => Lining::Fence,
             30..65 => Lining::Trees,
             _ => Lining::Canal,
         };

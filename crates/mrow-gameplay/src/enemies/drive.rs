@@ -185,10 +185,10 @@ pub(super) fn knock_props(
                 *prop,
                 velocity.0 * 0.6 + Vec3::Y * 0.5,
             );
-            velocity.0 *= if prop.kind == PropKind::Rail {
-                0.92
-            } else {
-                0.85
+            velocity.0 *= match prop.kind {
+                PropKind::Tree | PropKind::Rock => 0.85,
+                PropKind::Rail => 0.92,
+                _ => 0.97,
             };
         }
     }
