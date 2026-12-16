@@ -317,11 +317,11 @@ fn update_button_styles(
             || tab.map_or(style.selected, |tab| tab.selected),
             |selection| selection.selected,
         );
-        *background = BackgroundColor(if selected {
+        background.set_if_neq(BackgroundColor(if selected {
             theme.panel_raised
         } else {
             theme.button_background(style.tone, hovered.get(), pressed.is_some())
-        });
+        }));
     }
 }
 
