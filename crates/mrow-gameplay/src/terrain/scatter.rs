@@ -55,6 +55,8 @@ pub struct PropPlacement {
     pub position: Vec3,
     pub yaw: f32,
     pub scale: f32,
+    /// Picks among the kind's models; any number.
+    pub variant: u32,
 }
 
 /// Small deterministic generator (SplitMix64), so placement needs no RNG
@@ -140,6 +142,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
                     position: Vec3::new(local.x, y, local.y),
                     yaw,
                     scale,
+                    variant: (yaw * 1000.0) as u32,
                 });
             }
         }
@@ -162,13 +165,14 @@ fn roadside_trees(
     rng: &mut SplitMix,
 ) -> Vec<PropPlacement> {
     let roadside = height.roads.roadside(coord.0, height);
-    let trees = roadside.trees.iter().map(|&at| {
+    let trees = roadside.trees.iter().map(|&(at, variant)| {
         let local = at - coord.center();
         PropPlacement {
             kind: PropKind::Tree,
             position: Vec3::new(local.x, height.height(at.x, at.y), local.y),
             yaw: rng.unit() * std::f32::consts::TAU,
             scale: 1.1 + rng.unit() * 0.2,
+            variant,
         }
     });
     trees.collect()
@@ -257,13 +261,12 @@ impl PropModels {
             .collect();
     }
 
-    /// The variant for a prop, picked from its yaw so it stays the same
-    /// when the chunk streams back in.
-    fn pick(&self, yaw: f32) -> Option<&[(Handle<Mesh>, Handle<StandardMaterial>)]> {
+    /// The model for a prop's `variant`.
+    fn pick(&self, variant: u32) -> Option<&[(Handle<Mesh>, Handle<StandardMaterial>)]> {
         if self.variants.is_empty() {
             return None;
         }
-        let index = (yaw * 1000.0) as usize % self.variants.len();
+        let index = variant as usize % self.variants.len();
         Some(&self.variants[index])
     }
 }
@@ -347,8 +350,8 @@ pub fn spawn_prop(
         .with_rotation(Quat::from_rotation_y(prop.yaw))
         .with_scale(Vec3::splat(prop.scale));
     let model = match prop.kind {
-        PropKind::Tree => assets.tree_models.pick(prop.yaw),
-        PropKind::Rock => assets.rock_models.pick(prop.yaw),
+        PropKind::Tree => assets.tree_models.pick(prop.variant),
+        PropKind::Rock => assets.rock_models.pick(prop.variant),
         PropKind::Rail => return,
     };
     let root = commands

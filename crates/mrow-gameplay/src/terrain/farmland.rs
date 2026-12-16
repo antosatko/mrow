@@ -193,6 +193,13 @@ impl Farmland {
         (lining, amount, side)
     }
 
+    /// The kind of tree planted along the roads of the patch at a world
+    /// point: any number.
+    pub fn planted(&self, point: Vec2) -> u32 {
+        let (patch, _) = self.patch(self.to_lattice(point));
+        self.pick(6, patch) as u32
+    }
+
     /// The line along `axis` that a step between the lattice coordinates
     /// `from` and `to` crosses, if it carries a track.
     pub fn crossed_edge(&self, axis: usize, from: Vec2, to: Vec2) -> Option<Edge> {

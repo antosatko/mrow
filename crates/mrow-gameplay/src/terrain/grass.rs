@@ -117,12 +117,13 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
         blade: GrassBlade {
             height: Vec2::new(0.7, 0.95),
             width: 0.018,
-            root_color: Color::srgb(0.42, 0.34, 0.14),
-            tip_color: Color::srgb(0.84, 0.67, 0.31),
+            root_color: Color::srgb(0.47, 0.41, 0.23),
+            tip_color: Color::srgb(0.82, 0.73, 0.46),
+            translucency: 0.3,
             root_occlusion: 0.35,
             head_length: 0.13,
             head_width: 0.022,
-            head_color: Color::srgb(0.82, 0.64, 0.30),
+            head_color: Color::srgb(0.84, 0.73, 0.45),
             ..GrassStyle::WHEAT.blade
         },
         density: 80.0,

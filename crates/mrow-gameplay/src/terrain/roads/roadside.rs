@@ -21,7 +21,8 @@ const SPACING: usize = 3;
 #[derive(Clone, Debug, Default)]
 pub struct Roadside {
     pub canals: Vec<Channel>,
-    pub trees: Vec<Vec2>,
+    /// Where each tree stands, and its kind (`Farmland::planted`).
+    pub trees: Vec<(Vec2, u32)>,
 }
 
 /// A length of canal water: the middle of each end, and the way from there
@@ -95,7 +96,11 @@ pub(super) fn along<'a>(
                     continue;
                 };
                 if !road.clear() && !height.on_site(at, 4.0) && !height.near_water(at, 2.5) {
-                    found.entry(index).or_default().trees.push(at);
+                    found
+                        .entry(index)
+                        .or_default()
+                        .trees
+                        .push((at, height.farmland.planted(point.position)));
                 }
             }
         }

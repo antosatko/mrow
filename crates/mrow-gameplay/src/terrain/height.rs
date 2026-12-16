@@ -263,7 +263,10 @@ impl TerrainHeight {
         // erosion then works on the result, so its gullies run down valley
         // sides into the water as they would have formed.
         let mut land = water.carved(broad.height);
-        let erosion = water.erosion() * smoothstep(-0.2, -0.1, broad.continents);
+        // Farmland's hills are kept smooth, so grass covers them.
+        let farmland = broad.weights[Biome::FARMLAND];
+        let erosion =
+            water.erosion() * smoothstep(-0.2, -0.1, broad.continents) * (1.0 - 0.85 * farmland);
         if erosion > 0.0 {
             let wet = water.outside < 60.0;
             let gradient = Vec2::new(

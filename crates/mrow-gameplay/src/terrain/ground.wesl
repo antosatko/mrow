@@ -56,7 +56,7 @@ const CROPS: array<vec4<f32>, 4> = array(
     vec4(0.0, 0.0, 0.0, 0.0),
     vec4(0.47, 0.35, 0.16, 0.62),
     vec4(0.085, 0.19, 0.035, 0.78),
-    vec4(0.50, 0.33, 0.085, 0.92),
+    vec4(0.49, 0.36, 0.13, 0.92),
 );
 
 // The soil of a field, ridged along its rows, with its crop's colour over it.
