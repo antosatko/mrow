@@ -22,8 +22,9 @@ const BEND: f32 = 65.0;
 const BEND_SCALE: f64 = 700.0;
 /// Half the grass margin between the two fields of a patch.
 const MARGIN: f32 = 3.0;
-/// Percent of field edges that carry a track where a road crosses them.
-const TRACKED: u64 = 80;
+/// Percent of lines along a crest, and through the middle of patches, that
+/// carry a track where a road crosses them.
+const TRACKED: [u64; 2] = [50, 90];
 
 /// What grows on a field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,8 +54,9 @@ pub struct Field {
     pub rows: Vec2,
 }
 
-/// A row of the lattice a track may follow: the line through the middle of a
-/// row of patches, along the long hills (`axis` 1) or across them (0).
+/// A line of the lattice a track may follow, along the long hills (`axis` 1)
+/// or across them (0): over the crest of a row of hills where `index` is
+/// even, through the middle of a row of patches where it is odd.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Edge {
     pub axis: usize,
@@ -191,16 +193,16 @@ impl Farmland {
         (lining, amount, side)
     }
 
-    /// The edges on either side of lattice coordinate `at` along `axis`
-    /// that a step from `from` to `to` crosses, if it carries a track.
+    /// The line along `axis` that a step between the lattice coordinates
+    /// `from` and `to` crosses, if it carries a track.
     pub fn crossed_edge(&self, axis: usize, from: Vec2, to: Vec2) -> Option<Edge> {
-        // An edge of axis 1 runs along the long hills at a fixed first
-        // coordinate, and the other way round.
+        // A line along one axis lies at a fixed coordinate on the other.
         let fixed = 1 - axis;
-        let row = |at: Vec2| (at[fixed] / SPACING[fixed] + 0.5).floor() as i32;
+        let row = |at: Vec2| (at[fixed] / (SPACING[fixed] / 2.0)).floor() as i32;
         let (a, b) = (row(from), row(to));
-        let index = a.max(b) - 1;
-        let carries = self.pick(5, IVec2::new(axis as i32, index)) % 100 < TRACKED;
+        let index = a.max(b);
+        let share = TRACKED[usize::from(index % 2 != 0)];
+        let carries = self.pick(5, IVec2::new(axis as i32, index)) % 100 < share;
         (a != b && carries).then_some(Edge { axis, index })
     }
 
@@ -208,7 +210,7 @@ impl Farmland {
     pub fn on_edge(&self, edge: Edge, along: f32) -> Vec2 {
         let fixed = 1 - edge.axis;
         let mut at = Vec2::ZERO;
-        at[fixed] = (edge.index as f32 + 0.5) * SPACING[fixed];
+        at[fixed] = edge.index as f32 * SPACING[fixed] / 2.0;
         at[edge.axis] = along;
         at
     }

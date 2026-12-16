@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use super::{CELL, INFLUENCE, MAX_LENGTH, ROUTE_MARGIN, TILE};
+use super::{CELL, INFLUENCE, MAX_LENGTH, ROUTE_MARGIN, TILE, track};
 use crate::terrain::{Site, SiteMap, TerrainHeight};
 
 /// A site and the region it stands in.
@@ -15,16 +15,30 @@ pub(super) fn tile_bounds(cell: IVec2) -> (Vec2, Vec2) {
     (low, low + Vec2::splat(TILE))
 }
 
-/// The circle holding every site with a road that can reach the tile
-/// holding `cell`.
-pub(super) fn site_circle(cell: IVec2) -> (Vec2, f32) {
+/// How far around the tile holding `cell` roads matter to it: in and near
+/// farmland, as far as the tracks off them reach.
+pub(super) fn track_reach(cell: IVec2, height: &TerrainHeight) -> f32 {
+    const ACROSS: i32 = 8;
+    let (low, _) = tile_bounds(cell);
+    let farmed = (0..=ACROSS).any(|x| {
+        (0..=ACROSS).any(|z| {
+            let at = low + IVec2::new(x, z).as_vec2() * (TILE / ACROSS as f32);
+            height.farmland_at(at) > 0.2
+        })
+    });
+    if farmed { track::REACH } else { 0.0 }
+}
+
+/// The circle holding every site with a road that can come within `around`
+/// metres of the tile holding `cell`.
+pub(super) fn site_circle(cell: IVec2, around: f32) -> (Vec2, f32) {
     let (low, high) = tile_bounds(cell);
-    let reach = MAX_LENGTH + ROUTE_MARGIN + INFLUENCE;
+    let reach = MAX_LENGTH + ROUTE_MARGIN + INFLUENCE + around;
     ((low + high) / 2.0, TILE * 0.71 + reach)
 }
 
-pub(super) fn sites_near_tile(cell: IVec2, height: &TerrainHeight) -> Vec<Placed> {
-    let (center, radius) = site_circle(cell);
+pub(super) fn sites_near_tile(cell: IVec2, around: f32, height: &TerrainHeight) -> Vec<Placed> {
+    let (center, radius) = site_circle(cell, around);
     sites_within(height, center, radius)
 }
 

@@ -5,7 +5,9 @@
 //! with bridges over rivers (`profile.rs`) and railings where a car might
 //! leave it (`railings.rs`), cached per pair of sites, and
 //! indexed per 64 m cell like the water. From these, winding roads climb to
-//! the forecast stations (`climb.rs`). Sampling a point gives the nearest
+//! the forecast stations (`climb.rs`), and through farmland dirt tracks
+//! branch off across country (`track.rs`) between canals and lines of trees
+//! (`canal.rs`, `roadside.rs`). Sampling a point gives the nearest
 //! road (`sample.rs`); the height field cuts the road into hillsides, with a rocky wall
 //! on the uphill side, and raises it on embankments over dips.
 
@@ -18,6 +20,7 @@ mod ramps;
 mod roadside;
 mod route;
 mod sample;
+mod track;
 mod trunk;
 mod way;
 
@@ -383,7 +386,7 @@ impl RoadMap {
 
     /// The regions whose sites decide the roads of the tile holding `cell`.
     pub(super) fn regions(cell: IVec2) -> Vec<IVec2> {
-        let (center, radius) = site_circle(cell);
+        let (center, radius) = site_circle(cell, 0.0);
         regions_within(center, radius).collect()
     }
 
@@ -392,11 +395,13 @@ impl RoadMap {
     /// they may share.
     pub(super) fn pairs(cell: IVec2, height: &TerrainHeight) -> Vec<(Placed, Placed)> {
         let (low, high) = tile_bounds(cell);
-        let sites = sites_near_tile(cell, height);
+        let reach = track_reach(cell, height);
+        let sites = sites_near_tile(cell, reach, height);
         let mut pairs: HashMap<(IVec2, IVec2), (Placed, Placed)> = HashMap::default();
         for (index, a) in sites.iter().enumerate() {
             for b in &sites[index + 1..] {
-                if !may_cross(&a.1, &b.1, low, high) || !joined(height, &a.1, &b.1) {
+                if !may_cross(&a.1, &b.1, low - reach, high + reach) || !joined(height, &a.1, &b.1)
+                {
                     continue;
                 }
                 pairs.insert(key_of(a, b), (*a, *b));
@@ -434,7 +439,8 @@ impl RoadMap {
         let mut decks: Vec<Vec<Bridge>> = vec![Vec::new(); (per_tile * per_tile) as usize];
         let mut trucks: Vec<Vec<Ramp>> = vec![Vec::new(); (per_tile * per_tile) as usize];
         let mut near = Vec::new();
-        let sites = sites_near_tile(cell, height);
+        let reach = track_reach(cell, height);
+        let sites = sites_near_tile(cell, reach, height);
         let slot = |at: Vec2| {
             let local = (at / CELL).floor().as_ivec2() - first;
             (local.cmpge(IVec2::ZERO).all() && local.cmplt(IVec2::splat(per_tile)).all())
@@ -442,7 +448,7 @@ impl RoadMap {
         };
         for (index, a) in sites.iter().enumerate() {
             for b in &sites[index + 1..] {
-                if !may_cross(&a.1, &b.1, low, high) {
+                if !may_cross(&a.1, &b.1, low - reach, high + reach) {
                     continue;
                 }
                 let Some(road) = self.road(a, b, height) else {
@@ -471,6 +477,10 @@ impl RoadMap {
         }
         let stations = climb::stations_near(low, high, height);
         near.extend(stations.filter_map(|(cell, _)| self.climb(cell, height)));
+        if reach > 0.0 {
+            let tracks = track::lay(&near, height, low, high);
+            near.extend(tracks);
+        }
         for pair in near.iter().flat_map(|road| road.points.windows(2)) {
             let segment = RoadSegment(pair[0], pair[1]);
             let (s_low, s_high) = segment.bounds();
