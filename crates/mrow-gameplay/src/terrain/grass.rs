@@ -112,17 +112,17 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
         flower(Color::srgb(0.48, 0.47, 0.72), 0.006),
         flower(Color::srgb(0.72, 0.26, 0.20), 0.005),
     ]);
-    // Ripe wheat, a little lower than the car's windows.
+    // Ripe wheat, about as high as the car's bonnet and windows.
     let wheat = GrassStyle {
         blade: GrassBlade {
-            height: Vec2::new(0.7, 0.95),
-            width: 0.018,
+            height: Vec2::new(0.95, 1.3),
+            width: 0.024,
             root_color: Color::srgb(0.47, 0.41, 0.23),
             tip_color: Color::srgb(0.82, 0.73, 0.46),
             translucency: 0.3,
             root_occlusion: 0.35,
-            head_length: 0.13,
-            head_width: 0.022,
+            head_length: 0.14,
+            head_width: 0.032,
             head_color: Color::srgb(0.84, 0.73, 0.45),
             ..GrassStyle::WHEAT.blade
         },
@@ -132,8 +132,8 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
     // Broad, low leaves, such as young beet or maize.
     let greens = GrassStyle {
         blade: GrassBlade {
-            height: Vec2::new(0.22, 0.42),
-            width: 0.06,
+            height: Vec2::new(0.38, 0.68),
+            width: 0.085,
             lean: 0.45,
             droop: 0.5,
             root_color: Color::srgb(0.13, 0.25, 0.07),
