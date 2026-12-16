@@ -26,8 +26,16 @@ const BENCH: f32 = 0.2;
 pub(super) const WATER: f32 = 0.95;
 /// Half the width of the water's surface, reaching under the banks.
 pub(super) const SURFACE: f32 = 2.7;
-/// Share of a canal from which its bed lies below its water.
-pub(super) const WET: f32 = 0.35;
+/// Share of a canal up to which its banks rise to their full height, and
+/// from which its channel is dug: the banks always stand before there is
+/// water to hold.
+const BANKED: f32 = 0.4;
+const DIGS: f32 = 0.45;
+/// Share of a canal from which its bed may lie below its water.
+pub(super) const WET: f32 = 0.6;
+/// Most a canal's share changes from one road point to the next, so its bed
+/// rises out of the water before it ends.
+const TAPER: f32 = 0.1;
 /// Road points (4 m apart) a canal keeps from a bridge.
 const FROM_BRIDGE: usize = 6;
 
@@ -76,7 +84,7 @@ impl Canal {
             let closed = |other: &Canal| {
                 let apart = smoothstep(0.0, 1.5, (other.distance - canal.distance).abs());
                 let edge = HALF_WIDTH + SHOULDER;
-                apart * smoothstep(edge + 3.5, edge + 0.5, other.distance)
+                apart * smoothstep(edge + 14.0, edge + 1.0, other.distance)
             };
             roads.iter().map(|o| 1.0 - closed(o)).product::<f32>()
         };
@@ -97,29 +105,25 @@ impl Canal {
         let bench = smoothstep(edge - 0.5, edge + 0.7, self.distance)
             * smoothstep(Self::REACH, OFFSET + BANK + 1.0, self.distance);
         let level = self.road - BENCH;
-        ground + (level - ground) * bench * self.amount - DEPTH * self.dug()
+        let banked = smoothstep(0.0, BANKED, self.amount);
+        ground + (level - ground) * bench * banked - DEPTH * self.dug()
     }
 
     /// How deep in the channel this is, 0 on its bank to 1 on its bed.
     fn dug(&self) -> f32 {
-        self.amount * smoothstep(BANK, BED, (self.distance - OFFSET).abs())
+        smoothstep(DIGS, 1.0, self.amount) * smoothstep(BANK, BED, (self.distance - OFFSET).abs())
     }
 
     /// How much this is the channel's bank or bed, 0 to 1.
     pub fn bank(&self) -> f32 {
         smoothstep(0.02, 0.3, self.dug())
     }
-
-    /// Height of its water.
-    pub fn water(&self) -> f32 {
-        self.road - WATER
-    }
 }
 
 /// Lays canals along the road through `points` where it runs level through
 /// farmland that has them, away from the `sites` at its ends.
 pub(super) fn lay(points: &mut [RoadPoint], sites: &[&Site], height: &TerrainHeight) {
-    let amounts: Vec<f32> = (0..points.len())
+    let mut amounts: Vec<f32> = (0..points.len())
         .map(|i| {
             let here = points[i];
             let farmland = height.farmland_at(here.position);
@@ -154,6 +158,18 @@ pub(super) fn lay(points: &mut [RoadPoint], sites: &[&Site], height: &TerrainHei
             share * facing.signum()
         })
         .collect();
+    // Taper it along the road, from both sides of every gap.
+    let mut limit = |i: usize, before: Option<usize>| {
+        let sign = amounts[i].signum();
+        let left = before.map_or(0.0, |before| (amounts[before] * sign).max(0.0));
+        amounts[i] = sign * amounts[i].abs().min(left + TAPER);
+    };
+    for i in 0..points.len() {
+        limit(i, i.checked_sub(1));
+    }
+    for i in (0..points.len()).rev() {
+        limit(i, Some(i + 1).filter(|next| *next < points.len()));
+    }
     for (point, amount) in points.iter_mut().zip(amounts) {
         point.canal = amount;
     }

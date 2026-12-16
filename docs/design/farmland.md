@@ -36,8 +36,12 @@ fields share bevy_grass's 256 entries.
 - **Canals** (`canal.rs`): `RoadPoint::canal` says how much canal runs on
   which side. `Canal::shape` levels a bench at the road's height and digs
   the channel into it. Canals taper off before hills, grades over about 4%,
-  bridges, places, water, and any road or track that crosses them. Chunks
-  draw the water with their rivers (`rivers/water.rs`).
+  bridges, places, water, and any road or track that crosses them: the
+  channel gets shallower first and the banks after it. Forks and places can
+  still cut a bank, so `channel.rs` checks each stretch against the finished
+  ground and fills it only if the banks stand above the water all along and
+  the ground closes both ends; otherwise it is a dry ditch. Chunks draw the
+  water with their rivers (`rivers/water.rs`).
 - **Trees** (`roadside.rs`): a line on each side, one tree every 12 m, all of
   one kind per patch.
 - **Dirt tracks** (`track.rs`): where a road crosses the line between two

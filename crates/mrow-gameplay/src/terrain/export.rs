@@ -45,6 +45,8 @@ struct Pixel {
     stages: Stages,
     biomes: [f32; Biome::ALL.len()],
     road: Option<super::RoadSample>,
+    /// Height of the water, in a canal that holds some.
+    canal: Option<f32>,
     field: Option<Field>,
 }
 
@@ -132,6 +134,7 @@ fn sample(height: &TerrainHeight, world: &(dyn Fn(usize, usize) -> Vec2 + Sync))
                                 biomes,
                                 road,
                                 field: height.field_at(at),
+                                canal: height.roads.canal_water(at, height),
                             });
                         }
                     }
@@ -178,8 +181,8 @@ fn relief(height: &TerrainHeight, pixels: &[Pixel], normals: &[Vec3], step: f32)
                     [0.3, 0.29, 0.27]
                 };
             }
-            let canal = pixel.road.and_then(|road| road.canal_water());
-            if pixel.stages.water.outside < step * 0.5 || canal.is_some_and(|water| water > y) {
+            if pixel.stages.water.outside < step * 0.5 || pixel.canal.is_some_and(|water| water > y)
+            {
                 return [0.22, 0.45, 0.73];
             }
             if y < WATER_LEVEL {

@@ -7,11 +7,12 @@
 //! indexed per 64 m cell like the water. From these, winding roads climb to
 //! the forecast stations (`climb.rs`), and through farmland dirt tracks
 //! branch off across country (`track.rs`) between canals and lines of trees
-//! (`canal.rs`, `roadside.rs`). Sampling a point gives the nearest
+//! (`canal.rs`, `channel.rs`, `roadside.rs`). Sampling a point gives the nearest
 //! road (`sample.rs`); the height field cuts the road into hillsides, with a rocky wall
 //! on the uphill side, and raises it on embankments over dips.
 
 mod canal;
+mod channel;
 mod climb;
 mod network;
 mod profile;
@@ -25,12 +26,13 @@ mod trunk;
 mod way;
 
 pub(super) use canal::Canal;
+pub(super) use channel::Channel;
 pub(super) use network::Placed;
 use network::*;
 pub use railings::Rail;
 pub(super) use ramps::mix;
 pub use ramps::{Ramp, TRUCK_WIDTH};
-pub(super) use roadside::{Channel, Roadside};
+pub(super) use roadside::Roadside;
 pub use sample::RoadSample;
 
 use std::{
@@ -173,6 +175,7 @@ pub struct RoadMap {
     ramps: RwLock<HashMap<IVec2, Arc<[Ramp]>>>,
     rails: RwLock<HashMap<IVec2, Arc<[Rail]>>>,
     roadsides: RwLock<HashMap<IVec2, Arc<Roadside>>>,
+    channels: RwLock<HashMap<IVec2, Arc<[Channel]>>>,
     climbs: RwLock<HashMap<IVec2, Arc<OnceLock<Option<Arc<Road>>>>>>,
 }
 

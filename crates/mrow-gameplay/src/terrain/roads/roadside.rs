@@ -6,8 +6,9 @@ use std::{collections::HashMap, sync::Arc};
 use bevy::prelude::*;
 
 use super::{
-    HALF_WIDTH, Road, RoadSample, RoadSegment, SHOULDER,
+    HALF_WIDTH, Road, RoadPoint, RoadSample, RoadSegment, SHOULDER,
     canal::{OFFSET, SURFACE, WATER, WET},
+    channel::Channel,
     railings::right,
 };
 use crate::terrain::{TerrainHeight, farmland::Lining};
@@ -20,16 +21,10 @@ const SPACING: usize = 3;
 /// What lines the roads in one cell.
 #[derive(Clone, Debug, Default)]
 pub struct Roadside {
+    /// Canals deep enough for water; `channel.rs` tells which hold it.
     pub canals: Vec<Channel>,
     /// Where each tree stands, and its kind (`Farmland::planted`).
     pub trees: Vec<(Vec2, u32)>,
-}
-
-/// A length of canal water: the middle of each end, and the way from there
-/// to the water's edge.
-#[derive(Clone, Copy, Debug)]
-pub struct Channel {
-    pub ends: [(Vec3, Vec2); 2],
 }
 
 /// What lines `roads`, by cell. `cell` gives the index of the cell a point
@@ -53,6 +48,18 @@ pub(super) fn along<'a>(
                 others.any(|p| p.position.distance_squared(at) < 0.1)
             })
         };
+        // Roads sharing a trunk can disagree on how far its canal goes; the
+        // ground has the longest one, so any of them may draw its water.
+        let drawn = |a: Vec2, b: Vec2| {
+            let at = |p: &RoadPoint, q: Vec2| p.position.distance_squared(q) < 0.1;
+            roads[..index].iter().any(|other| {
+                other.points.windows(2).any(|pair| {
+                    pair[0].canal + pair[1].canal != 0.0
+                        && (at(&pair[0], a) && at(&pair[1], b)
+                            || at(&pair[0], b) && at(&pair[1], a))
+                })
+            })
+        };
         // The canal's water at a point on the side `sign`, and how much of
         // the canal is left there.
         let water = |i: usize, sign: f32| {
@@ -67,7 +74,7 @@ pub(super) fn along<'a>(
         };
         for i in 1..points.len() {
             let sign = points[i - 1].canal + points[i].canal;
-            if sign == 0.0 || shared(points[i].position) {
+            if sign == 0.0 || drawn(points[i - 1].position, points[i].position) {
                 continue;
             }
             let (a, b) = (water(i - 1, sign.signum()), water(i, sign.signum()));

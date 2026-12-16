@@ -108,12 +108,6 @@ impl RoadSample {
         self.track * (1.0 - smoothstep(0.25, 0.95, (self.distance - RUT).abs()))
     }
 
-    /// Height of the water here, if this is in a roadside canal.
-    pub fn canal_water(&self) -> Option<f32> {
-        let canal = self.canal.as_ref()?;
-        (canal.bank() > 0.0).then(|| canal.water())
-    }
-
     /// Whether props must keep off this point.
     pub fn clear(&self) -> bool {
         self.distance < HALF_WIDTH + SHOULDER + 2.5

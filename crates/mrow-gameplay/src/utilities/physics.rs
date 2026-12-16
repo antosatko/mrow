@@ -166,8 +166,8 @@ fn water_surface(terrain: &Terrain, point: Vec3) -> Option<f32> {
     let surface = if fresh.outside <= 0.0 {
         fresh.surface.max(WATER_LEVEL)
     } else {
-        (height.road(point.xz()))
-            .and_then(|road| road.canal_water())
+        (height.roads)
+            .canal_water(point.xz(), height)
             .unwrap_or(WATER_LEVEL)
     };
     (surface > ground).then_some(surface)
