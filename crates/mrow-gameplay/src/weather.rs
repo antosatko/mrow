@@ -16,6 +16,8 @@ use crate::{
 
 /// Shortest and longest spell, in seconds. The first one is always clear.
 const SPELL: (f32, f32) = (80.0, 210.0);
+/// How many times longer clear spells last, so most of a drive is sunny.
+const CLEAR: f32 = 2.0;
 /// Seconds one kind of weather takes to turn into another.
 const CHANGE: f32 = 22.0;
 /// Seconds rain takes to wet the ground, and the ground to dry.
@@ -58,7 +60,7 @@ impl WeatherKind {
     const fn look(self) -> Look {
         let [cloud, gloom, haze, rain, storm] = match self {
             Self::Clear => [0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Cloudy => [0.8, 0.35, 0.1, 0.0, 0.0],
+            Self::Cloudy => [0.7, 0.25, 0.06, 0.0, 0.0],
             Self::Fog => [0.7, 0.3, 1.0, 0.0, 0.0],
             Self::Rain => [1.0, 0.6, 0.35, 0.6, 0.0],
             Self::Storm => [1.0, 0.85, 0.45, 1.0, 1.0],
@@ -75,16 +77,16 @@ impl WeatherKind {
     /// What may follow, with the chance of each.
     const fn next(self) -> &'static [(Self, f32)] {
         match self {
-            Self::Clear => &[(Self::Cloudy, 0.7), (Self::Fog, 0.3)],
-            Self::Cloudy => &[(Self::Rain, 0.45), (Self::Clear, 0.35), (Self::Storm, 0.2)],
-            Self::Fog => &[(Self::Clear, 0.6), (Self::Cloudy, 0.4)],
+            Self::Clear => &[(Self::Cloudy, 0.75), (Self::Fog, 0.25)],
+            Self::Cloudy => &[(Self::Clear, 0.6), (Self::Rain, 0.3), (Self::Storm, 0.1)],
+            Self::Fog => &[(Self::Clear, 0.75), (Self::Cloudy, 0.25)],
             Self::Rain => &[
+                (Self::Clear, 0.45),
                 (Self::Cloudy, 0.3),
-                (Self::Storm, 0.3),
-                (Self::Clear, 0.25),
-                (Self::Fog, 0.15),
+                (Self::Storm, 0.15),
+                (Self::Fog, 0.1),
             ],
-            Self::Storm => &[(Self::Rain, 0.5), (Self::Cloudy, 0.5)],
+            Self::Storm => &[(Self::Cloudy, 0.6), (Self::Rain, 0.4)],
         }
     }
 }
@@ -127,12 +129,19 @@ pub struct Spell {
 
 /// Every spell of a world, from its start.
 fn spells(seed: u32) -> impl Iterator<Item = Spell> {
-    let length = |rng: &mut SplitMix| SPELL.0 + rng.unit() * (SPELL.1 - SPELL.0);
+    let length = |rng: &mut SplitMix, kind: WeatherKind| {
+        let times = if kind == WeatherKind::Clear {
+            CLEAR
+        } else {
+            1.0
+        };
+        times * (SPELL.0 + rng.unit() * (SPELL.1 - SPELL.0))
+    };
     let mut rng = SplitMix::new(seed ^ 0x3EA7_4E12, IVec2::ZERO);
     let first = Spell {
         kind: WeatherKind::Clear,
         start: 0.0,
-        end: length(&mut rng),
+        end: length(&mut rng, WeatherKind::Clear),
     };
     std::iter::successors(Some(first), move |last| {
         let mut pick = rng.unit();
@@ -147,7 +156,7 @@ fn spells(seed: u32) -> impl Iterator<Item = Spell> {
         Some(Spell {
             kind,
             start: last.end,
-            end: last.end + length(&mut rng),
+            end: last.end + length(&mut rng, kind),
         })
     })
 }

@@ -6,7 +6,8 @@ looks, and forecast stations tell the player what comes next.
 ## Schedule (`weather.rs`)
 
 A drive runs through spells of `Clear`, `Cloudy`, `Fog`, `Rain`, and `Storm`,
-1.3 to 3.5 minutes each, always starting clear. `spells(seed)` lists them from
+1.3 to 3.5 minutes each and clear ones twice as long, always starting clear;
+about half of a drive is sunny. `spells(seed)` lists them from
 the world's start, and `WeatherKind::next` holds what may follow what. The
 clock is the time driven (it stops with the physics), so the same world always
 has the same weather and a forecast is never wrong. Saves keep `WeatherClock`:
