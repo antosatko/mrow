@@ -21,6 +21,7 @@ mod sites;
 mod summits;
 mod survey;
 mod towns;
+mod treelines;
 
 use std::{collections::HashMap, sync::Arc};
 

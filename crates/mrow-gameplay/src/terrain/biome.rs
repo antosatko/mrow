@@ -35,6 +35,8 @@ impl Biome {
     /// The biomes moisture chooses between; the rest are placed by
     /// their own masks.
     const LAND: usize = 3;
+    /// Index of `Meadow` in `ALL`.
+    pub const MEADOW: usize = 0;
     /// Index of `Forest` in `ALL`.
     pub const FOREST: usize = 1;
     /// Index of `Fjord` in `ALL`.

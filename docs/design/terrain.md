@@ -108,6 +108,12 @@ heights, and density change smoothly. To add a biome, add a variant and its
 params; to add a new kind of variation, add a field to `BiomeParams` and
 read the blended value where it applies.
 
+## Treelines (`gameplay/terrain/treelines.rs`)
+
+About half of the 340 m cells hold a gently bent line of trees of one kind,
+120 to 300 m long and sometimes two rows wide, of which only the trees on
+meadow stand. `scatter.rs` places them, off roads, places, fields, and water.
+
 ## Roads
 
 Roads, bridges and ramp trucks: see [roads.md](roads.md).

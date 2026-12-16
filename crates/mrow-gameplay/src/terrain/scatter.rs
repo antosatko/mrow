@@ -16,6 +16,7 @@ use super::{
     CHUNK_SIZE, ChunkCoord, TownMap,
     debris::StandingProp,
     height::{TerrainHeight, in_tree_band},
+    treelines,
 };
 use crate::layers::GameLayer;
 
@@ -100,6 +101,12 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
         coord,
         &mut SplitMix::new(!seed, coord.0),
     ));
+    props.extend(meadow_lines(
+        height,
+        seed,
+        coord,
+        &mut SplitMix::new(!seed ^ 0x11E5, coord.0),
+    ));
     for (kind, attempts) in [
         (PropKind::Tree, TREE_ATTEMPTS),
         (PropKind::Rock, ROCK_ATTEMPTS),
@@ -160,6 +167,43 @@ fn in_field(height: &TerrainHeight, world: Vec2) -> bool {
     height
         .field_at(world)
         .is_some_and(|field| field.cover > 0.05)
+}
+
+/// The trees standing in lines across a chunk's meadows, wherever a tree
+/// can.
+fn meadow_lines(
+    height: &TerrainHeight,
+    seed: u32,
+    coord: ChunkCoord,
+    rng: &mut SplitMix,
+) -> Vec<PropPlacement> {
+    let half = Vec2::splat(CHUNK_SIZE / 2.0);
+    let (low, high) = (coord.center() - half, coord.center() + half);
+    let mut trees = Vec::new();
+    for (at, variant) in treelines::trees_in(height, seed, low, high) {
+        let (yaw, scale) = (rng.unit() * std::f32::consts::TAU, 1.35 + rng.unit() * 0.4);
+        if at.length() < CLEAR_START_RADIUS
+            || height.on_site(at, 6.0)
+            || height.on_road(at)
+            || height.near_water(at, 2.5)
+            || in_field(height, at)
+        {
+            continue;
+        }
+        let y = height.height(at.x, at.y);
+        if !in_tree_band(y) || height.normal(at.x, at.y, 1.0).y < 0.82 {
+            continue;
+        }
+        let local = at - coord.center();
+        trees.push(PropPlacement {
+            kind: PropKind::Tree,
+            position: Vec3::new(local.x, y, local.y),
+            yaw,
+            scale,
+            variant,
+        });
+    }
+    trees
 }
 
 /// The trees in a hill town's gardens and parks.
