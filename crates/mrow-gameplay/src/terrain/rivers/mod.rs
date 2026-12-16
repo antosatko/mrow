@@ -219,6 +219,32 @@ impl WaterSample {
         surface: f32::NEG_INFINITY,
     };
 
+    /// What `features`, those of the cell `point` is in, do there.
+    pub(super) fn among(features: &[Feature], point: Vec2) -> Self {
+        let mut sample = Self::DRY;
+        for feature in features {
+            let (ground, surface, outside) = feature.shape(point);
+            if outside < REACH {
+                sample.carve = sample.carve.min(ground);
+                // A rim only right beside the water, and none where the
+                // water is at sea level (the sea holds it). Both fade
+                // gradually, so no end of a reach shows as a step.
+                let fade = smoothstep(WATER_LEVEL, WATER_LEVEL + 1.5, surface)
+                    * smoothstep(LEVEE_REACH, LEVEE_REACH * 0.5, outside);
+                let rim = surface + 0.5 - outside.max(0.0) * 0.3;
+                sample.levee = sample.levee.max(rim - (1.0 - fade) * 500.0);
+                if outside < sample.outside {
+                    sample.outside = outside;
+                    sample.surface = surface;
+                }
+                if matches!(feature, Feature::Lake(_)) {
+                    sample.lake = sample.lake.min(outside);
+                }
+            }
+        }
+        sample
+    }
+
     /// Strength of the erosion filter here: none in the water and on its
     /// strand, full a little way up the bank.
     pub fn erosion(&self) -> f32 {
@@ -337,7 +363,17 @@ impl RiverMap {
             }
         }
         let mut lakes = merge_lakes(lakes);
-        meet::settle(&mut courses, &mut lakes);
+        // Courses from kilometres around are here for where they meet others;
+        // only the few that reach this tile need settling themselves.
+        let tile_low = tile.as_vec2() * TILE;
+        let reaches_tile = |points: &[RiverPoint]| {
+            points.windows(2).any(|pair| {
+                let (low, high) = Feature::Reach(pair[0], pair[1], Vec2::ZERO).bounds();
+                high.cmpge(tile_low).all() && low.cmple(tile_low + TILE).all()
+            })
+        };
+        meet::settle(&mut courses, &mut lakes, reaches_tile);
+        courses.retain(|points| reaches_tile(points));
         let mut features = Vec::new();
         for points in &courses {
             let mut climb = Vec2::ZERO;
@@ -373,27 +409,6 @@ impl RiverMap {
     /// What water does to the ground at `point`.
     pub fn sample(&self, point: Vec2, base: &impl Fn(Vec2) -> f32) -> WaterSample {
         let features = self.features((point / CELL).floor().as_ivec2(), base);
-        let mut sample = WaterSample::DRY;
-        for feature in features.iter() {
-            let (ground, surface, outside) = feature.shape(point);
-            if outside < REACH {
-                sample.carve = sample.carve.min(ground);
-                // A rim only right beside the water, and none where the
-                // water is at sea level (the sea holds it). Both fade
-                // gradually, so no end of a reach shows as a step.
-                let fade = smoothstep(WATER_LEVEL, WATER_LEVEL + 1.5, surface)
-                    * smoothstep(LEVEE_REACH, LEVEE_REACH * 0.5, outside);
-                let rim = surface + 0.5 - outside.max(0.0) * 0.3;
-                sample.levee = sample.levee.max(rim - (1.0 - fade) * 500.0);
-                if outside < sample.outside {
-                    sample.outside = outside;
-                    sample.surface = surface;
-                }
-                if matches!(feature, Feature::Lake(_)) {
-                    sample.lake = sample.lake.min(outside);
-                }
-            }
-        }
-        sample
+        WaterSample::among(&features, point)
     }
 }

@@ -3,14 +3,14 @@
 //! spill out, which gives the lake the hollow holds and the low path the
 //! outflow takes over the saddle.
 
-use std::{
-    cmp::Ordering,
-    collections::{BinaryHeap, HashMap, HashSet},
+use std::{cmp::Ordering, collections::BinaryHeap};
+
+use bevy::{
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
 };
 
-use bevy::prelude::*;
-
-use super::trace::GRID;
+use super::trace::{GRID, Lattice};
 use crate::terrain::WATER_LEVEL;
 
 /// Half the side of the flooded square, in cells; a wider hollow is not
@@ -68,11 +68,12 @@ pub(super) const NEIGHBOURS: [IVec2; 8] = [
 pub(super) fn fill(
     bottom: IVec2,
     drained: &HashSet<IVec2>,
-    base: &impl Fn(Vec2) -> f32,
+    ground: &mut Lattice<impl Fn(Vec2) -> f32>,
 ) -> Option<Basin> {
     let at = |cell: IVec2| cell.as_vec2() * GRID;
-    let mut parent = HashMap::from([(bottom, bottom)]);
-    let mut waiting = BinaryHeap::from([Waiting(base(at(bottom)), bottom)]);
+    let mut parent: HashMap<IVec2, IVec2> = HashMap::default();
+    parent.insert(bottom, bottom);
+    let mut waiting = BinaryHeap::from([Waiting(ground.height(bottom), bottom)]);
     let mut level = f32::MIN;
     let mut filled = Vec::new();
     let outlet = loop {
@@ -91,7 +92,7 @@ pub(super) fn fill(
         for step in NEIGHBOURS {
             let next = cell + step;
             parent.entry(next).or_insert_with(|| {
-                waiting.push(Waiting(base(at(next)), next));
+                waiting.push(Waiting(ground.height(next), next));
                 cell
             });
         }

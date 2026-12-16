@@ -6,9 +6,10 @@
 //! lattice path is then smoothed, given a gentle meander, and resampled,
 //! and its bed laid so that it never rises.
 
-use std::collections::HashSet;
-
-use bevy::prelude::*;
+use bevy::{
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+};
 
 use super::{
     Lake, RiverPoint, TILE, bank,
@@ -158,17 +159,42 @@ fn trace(spring: Vec2, tarn: bool, meander: f32, base: &impl Fn(Vec2) -> f32) ->
     Some(RiverPath { points, lakes })
 }
 
+/// The ground on the lattice, each cell sampled once: a river looks at the
+/// cells around its course over and over.
+pub(super) struct Lattice<'a, F> {
+    base: &'a F,
+    known: HashMap<IVec2, f32>,
+}
+
+impl<'a, F: Fn(Vec2) -> f32> Lattice<'a, F> {
+    fn new(base: &'a F) -> Self {
+        Self {
+            base,
+            known: HashMap::default(),
+        }
+    }
+
+    pub(super) fn height(&mut self, cell: IVec2) -> f32 {
+        *self
+            .known
+            .entry(cell)
+            .or_insert_with(|| (self.base)(cell.as_vec2() * GRID))
+    }
+}
+
 /// Follows the lattice down from `spring`: the course, and the lakes left
 /// in the hollows it filled.
 fn walk(spring: Vec2, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
     let at = |cell: IVec2| cell.as_vec2() * GRID;
     let mut here = (spring / GRID).round().as_ivec2();
-    let mut seen = HashSet::from([here]);
+    let mut ground = Lattice::new(base);
+    let mut seen = HashSet::default();
+    seen.insert(here);
     let mut course = vec![at(here)];
     let mut lakes = Vec::new();
     let mut spills = 0;
     while course.len() < MAX_STEPS {
-        let height = base(at(here));
+        let height = ground.height(here);
         if height < WATER_LEVEL + 0.3 || at(here).length() < START_CLEAR {
             break;
         }
@@ -176,7 +202,7 @@ fn walk(spring: Vec2, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
             .iter()
             .map(|step| here + *step)
             .filter(|cell| !seen.contains(cell))
-            .map(|cell| (cell, base(at(cell))))
+            .map(|cell| (cell, ground.height(cell)))
             .min_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((next, lower)) = lowest
             && lower < height
@@ -188,7 +214,7 @@ fn walk(spring: Vec2, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
         }
         // A hollow: fill it, and go on over its saddle.
         spills += 1;
-        let Some(basin) = basin::fill(here, &seen, base) else {
+        let Some(basin) = basin::fill(here, &seen, &mut ground) else {
             lakes.extend(lake_at(at(here), 40.0, base));
             break;
         };
