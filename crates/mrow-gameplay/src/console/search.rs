@@ -104,9 +104,20 @@ pub(super) fn place_entrance(
                 continue;
             }
             let r = site.radius();
+            if kind == SiteKind::HillTown {
+                // Where a road comes in, facing the town.
+                for entrance in height.entrances(&site) {
+                    let distance = from.distance(entrance.inner);
+                    if best.is_none_or(|(nearest, ..)| distance < nearest) {
+                        let yaw = entrance.out.x.atan2(entrance.out.y);
+                        best = Some((distance, entrance.inner, yaw));
+                    }
+                }
+                continue;
+            }
             let (local, direction) = match kind {
                 SiteKind::GasStation => (Vec2::new(-4.0, -(r - 2.0)), Vec2::Y),
-                SiteKind::Town | SiteKind::Farm | SiteKind::Station => {
+                SiteKind::Town | SiteKind::HillTown | SiteKind::Farm | SiteKind::Station => {
                     (Vec2::new(-(r - 3.0), 0.0), Vec2::X)
                 }
             };

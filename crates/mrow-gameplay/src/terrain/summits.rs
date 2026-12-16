@@ -93,6 +93,7 @@ impl SummitMap {
                 ground: height - CUT,
                 yaw: gentlest.x.atan2(gentlest.y),
                 seed: rng.next(),
+                shop: center,
             })
         })
     }

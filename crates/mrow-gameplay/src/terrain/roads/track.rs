@@ -218,6 +218,7 @@ fn track(
             || height.farmland_at(at) < FARMED[1]
             || height.near_water(at, 10.0)
             || height.on_site(at, PAD_BLEND)
+            || height.town_near(at).is_some()
         {
             break;
         }

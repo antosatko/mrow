@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 
-use super::{CELL, INFLUENCE, MAX_LENGTH, ROUTE_MARGIN, TILE, track};
-use crate::terrain::{Site, SiteMap, TerrainHeight};
+use super::{CELL, INFLUENCE, MAX_LENGTH, ROUTE_MARGIN, TILE, TOWN_MARGIN, track};
+use crate::terrain::{Site, SiteKind, SiteMap, TerrainHeight};
 
 /// A site and the region it stands in.
 pub(in crate::terrain) type Placed = (IVec2, Site);
@@ -33,7 +33,7 @@ pub(super) fn track_reach(cell: IVec2, height: &TerrainHeight) -> f32 {
 /// metres of the tile holding `cell`.
 pub(super) fn site_circle(cell: IVec2, around: f32) -> (Vec2, f32) {
     let (low, high) = tile_bounds(cell);
-    let reach = MAX_LENGTH + ROUTE_MARGIN + INFLUENCE + around;
+    let reach = MAX_LENGTH + TOWN_MARGIN + INFLUENCE + around;
     ((low + high) / 2.0, TILE * 0.71 + reach)
 }
 
@@ -42,10 +42,19 @@ pub(super) fn sites_near_tile(cell: IVec2, around: f32, height: &TerrainHeight) 
     sites_within(height, center, radius)
 }
 
+/// How far a road between `a` and `b` may wander from the box around them.
+pub(super) fn margin(a: &Site, b: &Site) -> f32 {
+    if [a, b].iter().any(|site| site.kind == SiteKind::HillTown) {
+        TOWN_MARGIN
+    } else {
+        ROUTE_MARGIN
+    }
+}
+
 /// Whether a road between `a` and `b` can reach the square from `low` to
 /// `high`.
 pub(super) fn may_cross(a: &Site, b: &Site, low: Vec2, high: Vec2) -> bool {
-    let margin = Vec2::splat(ROUTE_MARGIN + INFLUENCE);
+    let margin = Vec2::splat(margin(a, b) + INFLUENCE);
     let box_low = a.center.min(b.center) - margin;
     let box_high = a.center.max(b.center) + margin;
     box_high.cmpge(low).all() && box_low.cmple(high).all()

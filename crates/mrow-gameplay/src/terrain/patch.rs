@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 
 use super::{
-    CHUNK_CELLS, CHUNK_SIZE, ChunkCoord, SummitMap,
+    CHUNK_CELLS, CHUNK_SIZE, ChunkCoord, SummitMap, TownMap,
     height::{Built, Land, SLOPE_STEP, TerrainHeight},
     rivers::WaterSample,
     roads::RoadSample,
@@ -47,6 +47,7 @@ impl Patch {
 
         let mut roads = LastCell::default();
         let mut stations = LastCell::default();
+        let mut towns = LastCell::default();
         let mut built = Vec::with_capacity(SIDE * SIDE);
         let mut heights = Vec::with_capacity(SIDE * SIDE);
         for (index, point) in grid(corner, SIDE).enumerate() {
@@ -60,10 +61,13 @@ impl Patch {
             let cell = ChunkCoord::containing(point.extend(0.0).xzy()).0;
             let segments = roads.get(cell, || height.roads.segments(cell, height));
             let region = SummitMap::cell_of(point);
+            let cell = TownMap::cell_of(point);
+            let town = towns.get(cell, || height.town_in_cell(cell)).as_ref();
             let around = Built {
                 road: RoadSample::among(segments, point),
                 station: *stations.get(region, || height.station_in_cell(region)),
-                site: height.site_near(point),
+                site: height.site_beside(point, town),
+                town: town.filter(|town| town.reaches(point)).cloned(),
             };
             heights.push(height.finish(point, raw, &here.water, &around));
             built.push(around);

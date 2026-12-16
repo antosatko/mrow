@@ -52,6 +52,8 @@ pub(super) const SHOULDER: f32 = 1.5;
 const MAX_LENGTH: f32 = 1500.0;
 /// How far a road may wander from the straight line between its sites.
 const ROUTE_MARGIN: f32 = 300.0;
+/// The same for a road to a hill town, which may have to round the town.
+const TOWN_MARGIN: f32 = 640.0;
 /// How far from its centre line a road shapes the ground.
 const INFLUENCE: f32 = 70.0;
 /// Side of the square roads are indexed per, in metres.

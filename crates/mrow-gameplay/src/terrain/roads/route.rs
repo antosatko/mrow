@@ -14,7 +14,7 @@ use std::{cmp::Ordering, collections::BinaryHeap};
 
 use bevy::prelude::*;
 
-use super::{MAX_LENGTH, ROUTE_MARGIN};
+use super::{MAX_LENGTH, margin};
 use crate::terrain::{
     Site, TerrainHeight, WATER_LEVEL,
     sites::{Entrance, PAD_BLEND},
@@ -110,8 +110,8 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
     if from.center.distance(to.center) > MAX_LENGTH {
         return None;
     }
-    let low = from.center.min(to.center) - Vec2::splat(ROUTE_MARGIN);
-    let high = from.center.max(to.center) + Vec2::splat(ROUTE_MARGIN);
+    let low = from.center.min(to.center) - Vec2::splat(margin(from, to));
+    let high = from.center.max(to.center) + Vec2::splat(margin(from, to));
     let size = ((high - low) / STEP).ceil().as_uvec2() + 1;
     let (w, h) = (size.x as usize, size.y as usize);
     let at = |index: usize| low + Vec2::new((index % w) as f32, (index / w) as f32) * STEP;
@@ -120,8 +120,8 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
         cell.y as usize * w + cell.x as usize
     };
     // Other places' pads near the route, kept off.
-    let pads: Vec<Site> = (-3..=3)
-        .flat_map(|x| (-3..=3).map(move |z| IVec2::new(x, z)))
+    let pads: Vec<Site> = (-4..=4)
+        .flat_map(|x| (-4..=4).map(move |z| IVec2::new(x, z)))
         .filter_map(|offset| {
             let region =
                 crate::terrain::SiteMap::region_of((from.center + to.center) / 2.0) + offset;
@@ -154,7 +154,8 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
 
     // Each driveway's outer end: its grid cell, and the driveway.
     let gates = |site: &Site| -> Vec<(usize, Entrance)> {
-        site.entrances()
+        height
+            .entrances(site)
             .into_iter()
             .map(|entrance| (index_of(gate(site, &entrance)), entrance))
             .collect()

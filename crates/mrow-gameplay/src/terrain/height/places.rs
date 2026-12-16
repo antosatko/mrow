@@ -1,0 +1,152 @@
+//! What is built where: the site, hill town, forecast station, and road
+//! that reach a point.
+
+use std::sync::Arc;
+
+use bevy::prelude::*;
+
+use super::{Built, PAD_BLEND, TerrainHeight};
+use crate::terrain::{
+    Site, SiteKind, SiteMap, SummitMap,
+    sites::Entrance,
+    towns::{Surroundings, Town, TownMap},
+};
+
+/// Open land between a hill town's rim and another site's pad, in metres:
+/// room for a driveway from each.
+const TOWN_CLEAR: f32 = 160.0;
+
+impl TerrainHeight {
+    /// The site whose pad or blend reaches world `point`, if any.
+    pub fn site_near(&self, point: Vec2) -> Option<Site> {
+        self.site_beside(point, self.town_in_cell(TownMap::cell_of(point)).as_ref())
+    }
+
+    /// `site_near`, where `town` is known to be that of the point's cell.
+    pub(in crate::terrain) fn site_beside(
+        &self,
+        point: Vec2,
+        town: Option<&Arc<Town>>,
+    ) -> Option<Site> {
+        if let Some(town) = town.filter(|town| town.reaches(point)) {
+            return Some(town.site);
+        }
+        self.sites
+            .near(point, |x, z| self.raw(x, z), |p, m| self.near_water(p, m))
+            .filter(|site| clear_of(site, town))
+    }
+
+    /// The site in a region (`SiteMap::region_of`), if one stands there.
+    /// A hill town is in the region of its centre.
+    pub fn site_in_region(&self, region: IVec2) -> Option<Site> {
+        let town = self.town_in_cell(TownMap::cell_of_region(region));
+        if let Some(town) = &town
+            && SiteMap::region_of(town.site.center) == region
+        {
+            return Some(town.site);
+        }
+        self.sites
+            .in_region(region, |x, z| self.raw(x, z), |p, m| self.near_water(p, m))
+            .filter(|site| clear_of(site, town.as_ref()))
+    }
+
+    /// The hill town in a cell (`TownMap::cell_of`), if one stands there.
+    pub fn town_in_cell(&self, cell: IVec2) -> Option<Arc<Town>> {
+        let station_near = |point: Vec2, distance: f32| {
+            let low = SummitMap::cell_of(point - distance);
+            let high = SummitMap::cell_of(point + distance);
+            (low.x..=high.x)
+                .flat_map(|x| (low.y..=high.y).map(move |z| IVec2::new(x, z)))
+                .filter_map(|cell| self.station_in_cell(cell))
+                .any(|station| station.center.distance(point) < distance)
+        };
+        self.towns.in_cell(
+            cell,
+            &Surroundings {
+                broad: &|p| self.broad(p.x, p.y).height,
+                raw: &|p| self.raw(p.x, p.y),
+                near_water: &|p, margin| self.near_water(p, margin),
+                station_near: &station_near,
+            },
+        )
+    }
+
+    /// The hill town whose land or blend reaches `point`, if any.
+    pub fn town_near(&self, point: Vec2) -> Option<Arc<Town>> {
+        self.town_in_cell(TownMap::cell_of(point))
+            .filter(|town| town.reaches(point))
+    }
+
+    /// The site or forecast station whose pad or blend reaches `point`.
+    pub fn place_at(&self, point: Vec2) -> Option<Site> {
+        let station = self.station_in_cell(SummitMap::cell_of(point));
+        station
+            .filter(|station| station.center.distance(point) < station.radius() + PAD_BLEND)
+            .or_else(|| self.site_near(point))
+    }
+
+    /// Whether world `point` is on a site's pad, `margin` metres included,
+    /// where buildings may stand. In a hill town that is its streets,
+    /// squares, and houses, but not its gardens.
+    pub fn on_site(&self, point: Vec2, margin: f32) -> bool {
+        if let Some(town) = self.town_near(point) {
+            return town.occupied(point, margin);
+        }
+        [
+            self.site_near(point),
+            self.station_in_cell(SummitMap::cell_of(point)),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|site| point.distance(site.center) < site.radius() + margin)
+    }
+
+    /// The forecast station in a cell (`SummitMap::cell_of`), if a peak
+    /// there has one.
+    pub fn station_in_cell(&self, cell: IVec2) -> Option<Site> {
+        self.summits.in_cell(
+            cell,
+            |p| self.broad(p.x, p.y).height,
+            |p| self.raw(p.x, p.y),
+        )
+    }
+
+    /// Where roads may join `site`.
+    pub(crate) fn entrances(&self, site: &Site) -> Vec<Entrance> {
+        match site.kind {
+            SiteKind::HillTown => self
+                .town_near(site.center)
+                .map_or_else(Vec::new, |town| town.entrances()),
+            _ => site.entrances(),
+        }
+    }
+
+    /// Height of the ground `site` lays at a point it reaches.
+    pub(in crate::terrain) fn site_ground(&self, site: &Site, point: Vec2) -> f32 {
+        match site.kind {
+            SiteKind::HillTown => self
+                .town_near(point)
+                .map_or(site.ground, |town| town.ground(point)),
+            _ => site.ground,
+        }
+    }
+
+    /// What is built at `point`.
+    pub(super) fn built(&self, point: Vec2) -> Built {
+        let town = self.town_in_cell(TownMap::cell_of(point));
+        Built {
+            road: self.road(point),
+            station: self.station_in_cell(SummitMap::cell_of(point)),
+            site: self.site_beside(point, town.as_ref()),
+            town: town.filter(|town| town.reaches(point)),
+        }
+    }
+}
+
+/// Whether a hill town nearby leaves room for `site`.
+fn clear_of(site: &Site, town: Option<&Arc<Town>>) -> bool {
+    town.is_none_or(|town| {
+        let apart = town.site.center.distance(site.center);
+        apart > town.site.radius() + site.radius() + TOWN_CLEAR
+    })
+}

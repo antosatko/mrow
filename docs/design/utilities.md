@@ -42,7 +42,8 @@ Wrecked enemies pay `Scrap`. `find_place` keeps the place the car is in
 in `NearbyPlace`, with its stock drawn from the seed and the place's region:
 
 - **Farm**: three utilities, at least one for either slot.
-- **Town**: four upgrades, and half the time a gun. A bought gun replaces
+- **Town**, or the market place of a hill town: four upgrades, and half the
+  time a gun. A bought gun replaces
   the car's (`Loadout::swap_gun`): upgrades that fit move over, the rest go
   to the stash.
 - **Gas station**: no stock. The interact key repairs the car for free.

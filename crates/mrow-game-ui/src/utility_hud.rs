@@ -141,7 +141,7 @@ pub(crate) fn sync_utility_hud_view_model(
     let prompt = nearby.0.as_ref().filter(|_| open).map(|place| {
         let key = match place.kind {
             SiteKind::Farm => "hud.prompt.farm",
-            SiteKind::Town => "hud.prompt.town",
+            SiteKind::Town | SiteKind::HillTown => "hud.prompt.town",
             SiteKind::GasStation if damage.current < damage.max => "hud.prompt.gas",
             SiteKind::GasStation => "hud.prompt.gas_full",
             SiteKind::Station => "hud.prompt.station",
@@ -151,7 +151,7 @@ pub(crate) fn sync_utility_hud_view_model(
     let guide = navigation.target.map(|kind| {
         let place = strings.text(match kind {
             SiteKind::Station => "hud.guide.station",
-            SiteKind::Town => "hud.guide.town",
+            SiteKind::Town | SiteKind::HillTown => "hud.guide.town",
             SiteKind::Farm => "hud.guide.farm",
             SiteKind::GasStation => "hud.guide.gas",
         });

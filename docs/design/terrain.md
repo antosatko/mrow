@@ -133,7 +133,8 @@ it, and its pad and blend are clear of rivers and lakes; about 40% stand; the re
 is cached per region in `SiteMap`. The height field flattens the pad to the
 ground at its centre and blends back over `PAD_BLEND`, and `Site::cover`
 lays dirt for the town street, the forecourt, and ploughed farm rows. Props,
-pickups, and enemy spawns keep off pads (`TerrainHeight::on_site`).
+pickups, and enemy spawns keep off pads (`TerrainHeight::on_site`). Far
+bigger hill towns are placed apart from these: see [towns.md](towns.md).
 
 `places.rs` builds a site when the chunk under its centre loads, as a child
 of that chunk: `places/layout.rs` lists primitive pieces (boxes, gable

@@ -20,6 +20,7 @@ mod scatter;
 mod sites;
 mod summits;
 mod survey;
+mod towns;
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -46,6 +47,8 @@ pub use scatter::{PropKind, PropPlacement, placements};
 pub use sites::{REGION, Site, SiteKind, SiteMap};
 pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
+pub use towns::{Town, TownMap};
+use towns::{TownChunk, TownMaterial, town_chunk};
 
 use grass::{ChunkGrass, chunk_grass, store_grass};
 use mesh::ChunkData;
@@ -136,6 +139,7 @@ struct ChunkResult {
     water: Option<Mesh>,
     grass: Option<ChunkGrass>,
     props: Vec<PropPlacement>,
+    town: Option<TownChunk>,
 }
 
 /// Loaded chunks and chunk generation in flight.
@@ -182,7 +186,7 @@ pub struct TerrainPlugin;
 
 impl Plugin for TerrainPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((ground::plugin, grass::plugin, survey::plugin))
+        app.add_plugins((ground::plugin, grass::plugin, survey::plugin, towns::plugin))
             .init_resource::<TerrainChunks>()
             .init_resource::<TerrainFocus>()
             .init_resource::<TerrainHeading>()
@@ -311,6 +315,9 @@ fn request_chunks(
                 .map(rivers::water::WaterData::mesh),
                 grass,
                 props: placements(&height, seed, coord),
+                town: height
+                    .town_in_cell(TownMap::cell_of(coord.center()))
+                    .and_then(|town| town_chunk(&town, coord)),
             }
         });
         chunks.pending.insert(coord, task);
@@ -326,6 +333,7 @@ fn finish_chunks(
     props: Res<PropAssets>,
     mut images: ResMut<Assets<Image>>,
     water: Option<Res<crate::environment::RiverWater>>,
+    town_material: Res<TownMaterial>,
 ) {
     // Hold finished chunks until the prop models load, so none falls back
     // to primitive props.
@@ -365,6 +373,19 @@ fn finish_chunks(
         }
         if let Some(grass) = result.grass {
             store_grass(&mut commands, &mut images, entity, grass);
+        }
+        if let Some(town) = result.town {
+            commands.spawn((
+                Name::new("Town"),
+                Mesh3d(meshes.add(town.mesh)),
+                MeshMaterial3d(town_material.0.clone()),
+                DistanceFade,
+                Transform::default(),
+                RigidBody::Static,
+                town.collider,
+                crate::places::Structure,
+                ChildOf(entity),
+            ));
         }
         for prop in result.props {
             spawn_prop(&mut commands, &props, entity, prop);

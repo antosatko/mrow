@@ -4,6 +4,7 @@
 //! on every road travelled, and a car on one is first led down it.
 
 use super::*;
+use crate::terrain::{SiteKind, SiteMap};
 use std::collections::BTreeMap;
 
 /// How far from the start a road may be to set out on, in metres.
@@ -66,8 +67,21 @@ impl RoadMap {
             set_out = lead.last()?.xz();
             starts = self.starts(set_out, height);
         }
+        let town = height.town_near(from).filter(|_| lead.is_empty());
+        if let Some(town) = &town
+            && !stations
+            && wanted(SiteMap::region_of(town.site.center), &town.site)
+        {
+            return Some(town.way(from, town.site.shop)).filter(|way| !way.is_empty());
+        }
         for (road, a, b) in starts {
             let (nearest, _) = nearest_point(&road, set_out)?;
+            // Out of a hill town along its streets.
+            if let Some(town) = &town
+                && road[nearest].xz().distance(town.site.center) < town.site.radius()
+            {
+                lead = town.way(from, road[nearest].xz());
+            }
             let mut back = road[..=nearest].to_vec();
             back.reverse();
             for (site, points) in [(a, back), (b, road[nearest..].to_vec())] {
@@ -90,7 +104,14 @@ impl RoadMap {
                 continue;
             }
             if !stations && wanted(here.site.0, &here.site.1) {
-                return Some(here.points);
+                let mut points = here.points;
+                if here.site.1.kind == SiteKind::HillTown
+                    && let Some(end) = points.last().map(|end| end.xz())
+                    && let Some(town) = height.town_near(end)
+                {
+                    points.extend(town.way(end, here.site.1.shop));
+                }
+                return Some(points);
             }
             for other in sites_within(height, here.site.1.center, MAX_LENGTH) {
                 if done.contains_key(&other.0.into()) || other.0 == here.site.0 {
@@ -103,7 +124,7 @@ impl RoadMap {
                 if ordered(&here.site, &other).0.0 != here.site.0 {
                     onward.reverse();
                 }
-                let points = join(&here.points, &onward, &here.site.1);
+                let points = join(&here.points, &onward, &here.site.1, height);
                 if stations {
                     open.extend(self.climbs_along(&points, &wanted, height));
                 }
@@ -210,7 +231,7 @@ fn nearest_point(points: &[Vec3], from: Vec2) -> Option<(usize, f32)> {
 /// `before`, which ends at `site`, going on along `onward`, which starts
 /// there. Where both share a stretch of road the way turns off at the fork
 /// instead of driving into the place and back out.
-fn join(before: &[Vec3], onward: &[Vec3], site: &Site) -> Vec<Vec3> {
+fn join(before: &[Vec3], onward: &[Vec3], site: &Site, height: &TerrainHeight) -> Vec<Vec3> {
     let fork = (0..onward.len()).rev().find_map(|on| {
         before
             .iter()
@@ -221,12 +242,14 @@ fn join(before: &[Vec3], onward: &[Vec3], site: &Site) -> Vec<Vec3> {
         return [&before[..off], &onward[on..]].concat();
     }
     let mut points = before.to_vec();
-    if site.kind == super::super::SiteKind::Town
-        && let (Some(&end), Some(&start)) = (before.last(), onward.first())
-    {
-        // Down the town's street.
-        let steps = (end.distance(start) / STEP) as usize;
-        points.extend((1..steps).map(|i| end.lerp(start, i as f32 / steps as f32)));
+    if let (Some(&end), Some(&start)) = (before.last(), onward.first()) {
+        if site.kind == SiteKind::Town {
+            // Down the town's street.
+            let steps = (end.distance(start) / STEP) as usize;
+            points.extend((1..steps).map(|i| end.lerp(start, i as f32 / steps as f32)));
+        } else if let Some(town) = height.town_near(end.xz()) {
+            points.extend(town.way(end.xz(), start.xz()));
+        }
     }
     points.extend_from_slice(onward);
     points

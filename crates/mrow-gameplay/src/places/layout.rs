@@ -180,6 +180,8 @@ pub fn layout(site: &Site) -> Vec<Piece> {
         SiteKind::GasStation => gas_station(&mut builder),
         SiteKind::Farm => farm(&mut builder, &mut rng),
         SiteKind::Station => station(&mut builder),
+        // Built chunk by chunk with the terrain.
+        SiteKind::HillTown => {}
     }
     builder.pieces
 }

@@ -142,6 +142,15 @@ impl TerrainHeight {
             cover(SAND, track * (0.2 + 0.28 * road.rut()));
             cover(ASPHALT, track * (0.24 + 0.16 * speck).clamp(0.0, 1.0));
         }
+        // A hill town's streets and paving, over the end of any road into it.
+        if let Some(town) = &built.town {
+            let town = town.cover(point);
+            let paved = town.pavement.max(town.street);
+            // Paving is a paler, sandier stone than the streets.
+            cover(SAND, paved);
+            cover(ASPHALT, (paved * 0.6).max(town.street));
+            cleared = paved.max(cleared);
+        }
         cover(
             SAND,
             1.0 - smoothstep(WATER_LEVEL + 1.0, WATER_LEVEL + 3.0, height),

@@ -42,6 +42,8 @@ pub struct MapRequest {
 
 /// One pixel's samples.
 struct Pixel {
+    /// What a hill town has here: a roof, a street, or paving.
+    town: Option<[f32; 3]>,
     stages: Stages,
     biomes: [f32; Biome::ALL.len()],
     road: Option<super::RoadSample>,
@@ -129,7 +131,9 @@ fn sample(height: &TerrainHeight, world: &(dyn Fn(usize, usize) -> Vec2 + Sync))
                             let stages = height.stages(at.x, at.y);
                             let biomes = height.biomes.weights_at(at.x, at.y, stages.continents);
                             let road = height.road(at);
+                            let town = height.town_near(at);
                             out.push(Pixel {
+                                town: town.and_then(|town| town.map_color(at)),
                                 stages,
                                 biomes,
                                 road,
@@ -190,7 +194,9 @@ fn relief(height: &TerrainHeight, pixels: &[Pixel], normals: &[Vec3], step: f32)
                 return [0.27 - 0.16 * d, 0.51 - 0.24 * d, 0.67 - 0.2 * d];
             }
             let field = pixel.field.filter(|field| field.cover > 0.5);
-            let color = if let Some(field) = field {
+            let color = if let Some(town) = pixel.town {
+                town
+            } else if let Some(field) = field {
                 match field.crop {
                     Crop::Wheat => [0.86, 0.72, 0.34],
                     Crop::Greens => [0.36, 0.52, 0.2],

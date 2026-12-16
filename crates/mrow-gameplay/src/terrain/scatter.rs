@@ -13,7 +13,7 @@ use bevy::{
 };
 
 use super::{
-    CHUNK_SIZE, ChunkCoord,
+    CHUNK_SIZE, ChunkCoord, TownMap,
     debris::StandingProp,
     height::{TerrainHeight, in_tree_band},
 };
@@ -95,6 +95,11 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     let mut rng = SplitMix::new(seed, coord.0);
     let center = coord.center();
     let mut props = roadside_trees(height, coord, &mut SplitMix::new(!seed, coord.0));
+    props.extend(town_trees(
+        height,
+        coord,
+        &mut SplitMix::new(!seed, coord.0),
+    ));
     for (kind, attempts) in [
         (PropKind::Tree, TREE_ATTEMPTS),
         (PropKind::Rock, ROCK_ATTEMPTS),
@@ -155,6 +160,26 @@ fn in_field(height: &TerrainHeight, world: Vec2) -> bool {
     height
         .field_at(world)
         .is_some_and(|field| field.cover > 0.05)
+}
+
+/// The trees in a hill town's gardens and parks.
+fn town_trees(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<PropPlacement> {
+    let half = Vec2::splat(CHUNK_SIZE / 2.0);
+    let (low, high) = (coord.center() - half, coord.center() + half);
+    let Some(town) = height.town_in_cell(TownMap::cell_of(coord.center())) else {
+        return Vec::new();
+    };
+    let trees = town.trees_in(low, high).into_iter().map(|at| {
+        let local = at - coord.center();
+        PropPlacement {
+            kind: PropKind::Tree,
+            position: Vec3::new(local.x, height.height(at.x, at.y), local.y),
+            yaw: rng.unit() * std::f32::consts::TAU,
+            scale: 0.6 + rng.unit() * 0.4,
+            variant: rng.next() as u32,
+        }
+    });
+    trees.collect()
 }
 
 /// The trees standing in lines along the roads of a chunk: full-grown and

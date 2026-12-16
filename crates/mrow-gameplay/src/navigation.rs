@@ -160,7 +160,7 @@ fn choose_target(
     }
     let target = match navigation.target {
         None => Some(SiteKind::Town),
-        Some(SiteKind::Town) => Some(SiteKind::Farm),
+        Some(SiteKind::Town | SiteKind::HillTown) => Some(SiteKind::Farm),
         Some(SiteKind::Farm) => Some(SiteKind::GasStation),
         Some(SiteKind::GasStation) => Some(SiteKind::Station),
         Some(SiteKind::Station) => None,
@@ -244,7 +244,7 @@ fn search_way(
             from,
             kind == SiteKind::Station,
             |region, site| {
-                site.kind == kind
+                site.kind.trades_as() == kind
                     && here != Some(region)
                     && !shops::sold_out(seed, region, kind, &sold, &utilities, &loadout)
             },

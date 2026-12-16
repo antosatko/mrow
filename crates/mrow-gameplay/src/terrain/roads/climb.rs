@@ -19,7 +19,7 @@ use std::{
 use bevy::prelude::*;
 
 use super::{
-    INFLUENCE, MAX_LENGTH, Placed, ROUTE_MARGIN, Road, RoadMap, RoadPoint, RoadSegment, joined,
+    INFLUENCE, MAX_LENGTH, Placed, Road, RoadMap, RoadPoint, RoadSegment, TOWN_MARGIN, joined,
     may_cross, railings, sites_within,
 };
 use crate::terrain::{Site, SummitMap, TerrainHeight, WATER_LEVEL, smoothstep};
@@ -198,7 +198,7 @@ pub(super) fn stations_near(
 /// The pairs of places whose roads a climb to `station` may meet.
 pub(super) fn pairs(station: &Site, height: &TerrainHeight) -> Vec<(Placed, Placed)> {
     let (low, high) = (station.center - REACH, station.center + REACH);
-    let reach = REACH * 1.42 + MAX_LENGTH + ROUTE_MARGIN;
+    let reach = REACH * 1.42 + MAX_LENGTH + TOWN_MARGIN;
     let sites = sites_within(height, station.center, reach);
     let mut pairs = Vec::new();
     for (index, a) in sites.iter().enumerate() {
@@ -297,7 +297,8 @@ fn find(
             let water = height.water(at);
             let pad = sites
                 .iter()
-                .any(|(_, site)| site.center.distance(at) < site.radius() + 30.0);
+                .any(|(_, site)| site.center.distance(at) < site.radius() + 30.0)
+                || height.town_near(at).is_some();
             Spot {
                 ground,
                 blocked: pad

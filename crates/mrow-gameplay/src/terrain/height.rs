@@ -2,11 +2,12 @@
 //! erosion filter, rivers and lakes, fjord passages, shore cliffs, the
 //! flattened start area and site pads. Pure functions of the seed, so chunks
 //! generated in any order meet without seams. `cover.rs` says what the
-//! ground is made of.
+//! ground is made of, `places.rs` what is built where.
 
 mod cover;
+mod places;
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use bevy::prelude::*;
 use noise::{Fbm, MultiFractal, NoiseFn, Perlin, RidgedMulti};
@@ -19,6 +20,7 @@ use super::{
     roads::{RoadMap, RoadSample},
     sites::{PAD_BLEND, Site, SiteMap},
     summits::{self, SummitMap},
+    towns::{Town, TownMap},
 };
 
 pub use cover::{ASPHALT, DIRT, GRASS, ROCK, SAND, SOIL};
@@ -55,6 +57,7 @@ pub struct TerrainHeight {
     pub farmland: Farmland,
     pub sites: SiteMap,
     pub summits: SummitMap,
+    pub towns: TownMap,
     pub roads: RoadMap,
     pub rivers: RiverMap,
     /// Height of the flat start area (`start_height()`).
@@ -86,6 +89,7 @@ impl TerrainHeight {
             farmland: Farmland::new(seed),
             sites: SiteMap::new(seed),
             summits: SummitMap::new(seed),
+            towns: TownMap::new(seed),
             roads: RoadMap::default(),
             rivers: RiverMap::new(seed),
             start_height: OnceLock::new(),
@@ -369,63 +373,12 @@ impl TerrainHeight {
         land + lift * smoothstep(-0.3, 0.8, above)
     }
 
-    /// The site whose pad or blend reaches world `point`, if any.
-    pub fn site_near(&self, point: Vec2) -> Option<Site> {
-        self.sites
-            .near(point, |x, z| self.raw(x, z), |p, m| self.near_water(p, m))
-    }
-
-    /// The site or forecast station whose pad or blend reaches `point`.
-    pub fn place_at(&self, point: Vec2) -> Option<Site> {
-        let station = self.station_in_cell(SummitMap::cell_of(point));
-        station
-            .filter(|station| station.center.distance(point) < station.radius() + PAD_BLEND)
-            .or_else(|| self.site_near(point))
-    }
-
-    /// Whether world `point` is on a site's pad, `margin` metres included,
-    /// where buildings may stand.
-    pub fn on_site(&self, point: Vec2, margin: f32) -> bool {
-        [
-            self.site_near(point),
-            self.station_in_cell(SummitMap::cell_of(point)),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|site| point.distance(site.center) < site.radius() + margin)
-    }
-
-    /// The forecast station in a cell (`SummitMap::cell_of`), if a peak
-    /// there has one.
-    pub fn station_in_cell(&self, cell: IVec2) -> Option<Site> {
-        self.summits.in_cell(
-            cell,
-            |p| self.broad(p.x, p.y).height,
-            |p| self.raw(p.x, p.y),
-        )
-    }
-
-    /// The site in a region (`SiteMap::region_of`), if one stands there.
-    pub fn site_in_region(&self, region: IVec2) -> Option<Site> {
-        self.sites
-            .in_region(region, |x, z| self.raw(x, z), |p, m| self.near_water(p, m))
-    }
-
     /// Terrain height at world `x`, `z`.
     pub fn height(&self, x: f32, z: f32) -> f32 {
         let point = Vec2::new(x, z);
         let here = self.land(point);
         let raw = self.raw_on(point, &here);
         self.finish(point, raw, &here.water, &self.built(point))
-    }
-
-    /// What is built at `point`.
-    fn built(&self, point: Vec2) -> Built {
-        Built {
-            road: self.road(point),
-            station: self.station_in_cell(SummitMap::cell_of(point)),
-            site: self.site_near(point),
-        }
     }
 
     /// The land a climb to a station is laid on.
@@ -451,6 +404,9 @@ impl TerrainHeight {
             if let Some(canal) = &road.canal {
                 height = canal.shape(height);
             }
+        }
+        if let Some(town) = &built.town {
+            return town.shape(point, height);
         }
         match &built.site {
             Some(site) => {
@@ -572,6 +528,8 @@ pub(super) struct Built {
     pub station: Option<Site>,
     /// The site whose pad or blend reaches here.
     pub site: Option<Site>,
+    /// The same site's streets and ground, if it is a hill town.
+    pub town: Option<Arc<Town>>,
 }
 
 /// The stages of the height at one point (`TerrainHeight::stages`).

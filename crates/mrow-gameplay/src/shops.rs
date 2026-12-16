@@ -170,7 +170,7 @@ fn stock(seed: u32, region: IVec2, kind: SiteKind) -> Vec<Ware> {
                 .take(FARM_STOCK)
                 .collect()
         }
-        SiteKind::Town => {
+        SiteKind::Town | SiteKind::HillTown => {
             let mut wares: Vec<Ware> = (0..TOWN_UPGRADES)
                 .map(|salt| Ware::Upgrade(Upgrade::drawn(hash(seed, region, salt))))
                 .collect();
@@ -185,7 +185,7 @@ fn stock(seed: u32, region: IVec2, kind: SiteKind) -> Vec<Ware> {
 
 /// Whether `at` is in `site`, as far as shops and the guide care.
 pub(crate) fn inside(site: &Site, at: Vec2) -> bool {
-    at.distance(site.center) < site.radius() + MARGIN
+    at.distance(site.shop) < site.shop_radius() + MARGIN
 }
 
 /// Whether a place that sells things has nothing left the player can use.
@@ -227,15 +227,16 @@ fn find_place(
         return;
     };
     let region = SiteMap::region_of(site.center);
+    let kind = site.kind.trades_as();
     if nearby
         .0
         .as_ref()
-        .is_none_or(|place| place.region != region || place.kind != site.kind)
+        .is_none_or(|place| place.region != region || place.kind != kind)
     {
         nearby.0 = Some(Place {
-            kind: site.kind,
+            kind,
             region,
-            stock: stock(terrain.seed, region, site.kind),
+            stock: stock(terrain.seed, region, kind),
         });
     }
 }

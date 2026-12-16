@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 
 use super::{Road, RoadPoint, route::Route};
-use crate::terrain::{Site, TerrainHeight, sites::PAD_BLEND, smoothstep};
+use crate::terrain::{Site, SiteKind, TerrainHeight, sites::PAD_BLEND, smoothstep};
 
 /// Spacing of a road's points, in metres.
 const SPACING: f32 = 4.0;
@@ -63,10 +63,18 @@ pub(super) fn profile(height: &TerrainHeight, route: &Route, from: &Site, to: &S
                 site.radius(),
                 site.center.distance(point),
             );
-            heights[index] += (site.ground - heights[index]) * blend;
+            heights[index] += (height.site_ground(site, point) - heights[index]) * blend;
         }
     }
     limit_grade(&mut heights);
+    // A hill town's ground is its own, however steep.
+    for (index, &point) in line.iter().enumerate() {
+        for site in [from, to].iter().filter(|s| s.kind == SiteKind::HillTown) {
+            let distance = site.center.distance(point);
+            let blend = smoothstep(site.radius() + PAD_BLEND, site.radius(), distance);
+            heights[index] += (height.site_ground(site, point) - heights[index]) * blend;
+        }
+    }
     // Bridges stay above the water, with ramps up to them that round over
     // the top (a vertical curve of radius `CREST`, then the steepest grade)
     // rather than meeting in a peak that would throw a fast car.

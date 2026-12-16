@@ -31,6 +31,9 @@ const MAX_CUT: f32 = 16.0;
 pub enum SiteKind {
     /// Houses along a street, with a church tower.
     Town,
+    /// A whole town over a hill (`towns/` picks where, not this map). Its
+    /// radius is that of its land; the ground in it is not flat.
+    HillTown,
     /// A forecourt with pumps under a canopy and a shop.
     GasStation,
     /// A barn, silo, and farmhouse beside ploughed fields.
@@ -45,12 +48,24 @@ impl SiteKind {
     pub const fn radius(self) -> f32 {
         match self {
             Self::Town => 58.0,
+            Self::HillTown => 460.0,
             Self::GasStation => 24.0,
             Self::Farm => 46.0,
             Self::Station => 11.0,
         }
     }
+
+    /// The kind of place this is to shops and the guide.
+    pub const fn trades_as(self) -> Self {
+        match self {
+            Self::HillTown => Self::Town,
+            kind => kind,
+        }
+    }
 }
+
+/// How near a hill town's market place its shop is, in metres.
+const MARKET: f32 = 34.0;
 
 /// One place of interest. Its local frame has +X along the street or
 /// field rows; `yaw` turns it into the world.
@@ -63,6 +78,8 @@ pub struct Site {
     pub yaw: f32,
     /// Seeds the layout of the buildings.
     pub seed: u64,
+    /// Where it trades: its middle, or a hill town's market place.
+    pub shop: Vec2,
 }
 
 /// Where a road may join a place: a straight, level driveway clear of the
@@ -76,7 +93,16 @@ pub struct Entrance {
 }
 
 impl Site {
-    /// The driveways roads may join, matching the buildings in
+    /// How far around `shop` it trades.
+    pub fn shop_radius(&self) -> f32 {
+        match self.kind {
+            SiteKind::HillTown => MARKET,
+            kind => kind.radius(),
+        }
+    }
+
+    /// The driveways roads may join (`TerrainHeight::entrances` knows a hill
+    /// town's), matching the buildings in
     /// `places/layout.rs`: both ends of a town's street, the lane between a
     /// station's pumps and shop and the open side of its forecourt, and the
     /// gaps into a farm's yard.
@@ -99,6 +125,7 @@ impl Site {
                 (Vec2::new(-14.0, 3.0), Vec2::NEG_X),
             ],
             SiteKind::Station => &[(Vec2::new(0.0, 4.0), Vec2::Y)],
+            SiteKind::HillTown => &[],
         };
         local
             .iter()
@@ -141,7 +168,7 @@ impl Site {
                 let yard = smoothstep(14.0, 10.0, local.distance(Vec2::new(-16.0, 0.0))) * 0.8;
                 (field * (0.5 + 0.5 * furrows)).max(yard)
             }
-            SiteKind::Station => 0.0,
+            SiteKind::Station | SiteKind::HillTown => 0.0,
         }
     }
 }
@@ -195,6 +222,7 @@ impl SiteMap {
             ground: 0.0,
             yaw: rng.unit() * std::f32::consts::TAU,
             seed: rng.next(),
+            shop: center,
         })
     }
 

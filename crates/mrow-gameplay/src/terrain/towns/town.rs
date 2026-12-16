@@ -1,0 +1,332 @@
+//! A laid-out hill town: its ground, what covers each point of it, its
+//! buildings and trees, and the way along its streets.
+
+use std::{cmp::Reverse, collections::BinaryHeap};
+
+use bevy::prelude::*;
+
+use super::{
+    geometry::{inside, segment_distance},
+    graph::{EdgeKind, Graph},
+    houses::{Block, Building, PAVEMENT},
+    land::Land,
+    outline::Outline,
+};
+use crate::terrain::{
+    sites::{Entrance, PAD_BLEND, Site},
+    smoothstep,
+};
+
+/// Side of the squares that streets, plots, and buildings are indexed by.
+const CELL: f32 = 32.0;
+/// Furthest from a street or building anything asks about it, in metres.
+const REACH: f32 = 12.0;
+
+struct Street {
+    from: Vec2,
+    to: Vec2,
+    half_width: f32,
+}
+
+/// What lies in or near one square, as indices.
+#[derive(Clone, Default)]
+struct Square {
+    streets: Vec<u32>,
+    plots: Vec<u32>,
+    buildings: Vec<u32>,
+    trees: Vec<u32>,
+}
+
+/// How much of the ground at a point is street and pavement, each 0 to 1.
+pub(in crate::terrain) struct TownCover {
+    pub street: f32,
+    pub pavement: f32,
+}
+
+/// Everything inside is relative to the town's centre; the methods take and
+/// give world points.
+pub struct Town {
+    pub(in crate::terrain) site: Site,
+    land: Land,
+    outline: Outline,
+    entrances: Vec<Entrance>,
+    streets: Vec<Street>,
+    /// Paved grounds between streets.
+    plots: Vec<Vec<Vec2>>,
+    buildings: Vec<Building>,
+    trees: Vec<Vec2>,
+    squares: Vec<Square>,
+    side: i32,
+    /// The street net, for finding the way.
+    nodes: Vec<(Vec2, Vec<usize>)>,
+}
+
+impl Town {
+    pub(super) fn new(
+        site: Site,
+        land: Land,
+        outline: Outline,
+        entrances: Vec<Entrance>,
+        graph: &Graph,
+        blocks: Vec<Block>,
+    ) -> Self {
+        let reach = site.radius() + PAD_BLEND;
+        let side = 2 * (reach / CELL).ceil() as i32;
+        let mut town = Self {
+            site,
+            land,
+            outline,
+            entrances,
+            streets: Vec::new(),
+            plots: Vec::new(),
+            buildings: Vec::new(),
+            trees: Vec::new(),
+            squares: vec![Square::default(); (side * side) as usize],
+            side,
+            nodes: Vec::new(),
+        };
+        let drivable = |kind: EdgeKind| kind.is_street();
+        for (&(a, b), kind) in graph.edges.iter().filter(|(_, kind)| drivable(**kind)) {
+            let (from, to) = (graph.nodes[a].at, graph.nodes[b].at);
+            let half_width = kind.width() / 2.0;
+            let id = town.streets.len() as u32;
+            for square in town.squares_around(&[from, to], half_width + REACH) {
+                square.streets.push(id);
+            }
+            town.streets.push(Street {
+                from,
+                to,
+                half_width,
+            });
+        }
+        for block in blocks {
+            if block.paved {
+                let id = town.plots.len() as u32;
+                for square in town.squares_around(&block.plot, 0.0) {
+                    square.plots.push(id);
+                }
+                town.plots.push(block.plot);
+            }
+            for building in block.buildings {
+                let id = town.buildings.len() as u32;
+                for square in town.squares_around(&building.corners, REACH) {
+                    square.buildings.push(id);
+                }
+                town.buildings.push(building);
+            }
+            for tree in block.trees {
+                let id = town.trees.len() as u32;
+                for square in town.squares_around(&[tree], 0.0) {
+                    square.trees.push(id);
+                }
+                town.trees.push(tree);
+            }
+        }
+        town.nodes = (graph.nodes.iter().enumerate())
+            .map(|(i, node)| {
+                let next = node.next.iter().copied();
+                let next = next.filter(|&n| drivable(graph.kind(i, n))).collect();
+                (node.at, next)
+            })
+            .collect();
+        town
+    }
+
+    /// The squares that come within `margin` of the box around `points`.
+    fn squares_around(
+        &mut self,
+        points: &[Vec2],
+        margin: f32,
+    ) -> impl Iterator<Item = &mut Square> {
+        let (low, high) = points
+            .iter()
+            .fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(low, high), at| {
+                (low.min(*at), high.max(*at))
+            });
+        let side = self.side;
+        let cell = |at: Vec2| (at / CELL).floor().as_ivec2() + side / 2;
+        let (low, high) = (cell(low - margin), cell(high + margin));
+        (self.squares.iter_mut().enumerate())
+            .filter(move |(i, _)| {
+                let at = IVec2::new(*i as i32 % side, *i as i32 / side);
+                at.cmpge(low).all() && at.cmple(high).all()
+            })
+            .map(|(_, square)| square)
+    }
+
+    fn square(&self, local: Vec2) -> Option<&Square> {
+        let cell = (local / CELL).floor().as_ivec2() + self.side / 2;
+        (cell.cmpge(IVec2::ZERO).all() && cell.cmplt(IVec2::splat(self.side)).all())
+            .then(|| &self.squares[(cell.y * self.side + cell.x) as usize])
+    }
+
+    /// Whether the town or the blend around it reaches `world`.
+    pub fn reaches(&self, world: Vec2) -> bool {
+        let local = world - self.site.center;
+        local.length_squared() < (self.site.radius() + PAD_BLEND).powi(2)
+            && self.beyond(local) < PAD_BLEND
+    }
+
+    /// How far past the rim a point is, seen from the centre.
+    fn beyond(&self, local: Vec2) -> f32 {
+        local.length() - self.outline.reach(local)
+    }
+
+    /// `natural`, the height of the land at a point the town reaches, with
+    /// the town's own ground laid over it.
+    pub fn shape(&self, world: Vec2, natural: f32) -> f32 {
+        let blend = smoothstep(0.0, PAD_BLEND, self.beyond(world - self.site.center));
+        let ground = self.ground(world);
+        ground + (natural - ground) * blend
+    }
+
+    /// Height of the town's own ground at a point it reaches.
+    pub fn ground(&self, world: Vec2) -> f32 {
+        self.land.height(world - self.site.center)
+    }
+
+    pub(in crate::terrain) fn entrances(&self) -> Vec<Entrance> {
+        self.entrances.clone()
+    }
+
+    /// Distance from the edge of the nearest street, negative on it; no
+    /// more than `REACH` where none is near.
+    fn from_street(&self, local: Vec2, square: &Square) -> f32 {
+        square
+            .streets
+            .iter()
+            .map(|&id| {
+                let street = &self.streets[id as usize];
+                segment_distance(local, street.from, street.to) - street.half_width
+            })
+            .fold(REACH, f32::min)
+    }
+
+    pub(in crate::terrain) fn cover(&self, world: Vec2) -> TownCover {
+        let local = world - self.site.center;
+        let Some(square) = self.square(local) else {
+            return TownCover {
+                street: 0.0,
+                pavement: 0.0,
+            };
+        };
+        let off = self.from_street(local, square);
+        let paved = (square.plots.iter()).any(|&id| inside(&self.plots[id as usize], local));
+        TownCover {
+            street: smoothstep(0.5, -0.5, off),
+            pavement: if paved {
+                1.0
+            } else {
+                smoothstep(PAVEMENT + 0.5, PAVEMENT - 0.5, off)
+            },
+        }
+    }
+
+    /// What a map shows at a point of the town, if it is not open ground.
+    pub(in crate::terrain) fn map_color(&self, world: Vec2) -> Option<[f32; 3]> {
+        let local = world - self.site.center;
+        let roofed = (self.square(local)?.buildings.iter())
+            .any(|&id| self.buildings[id as usize].distance(local) <= 0.0);
+        let cover = self.cover(world);
+        if roofed {
+            Some([0.62, 0.32, 0.24])
+        } else if cover.street > 0.5 {
+            Some([0.3, 0.29, 0.27])
+        } else {
+            (cover.pavement > 0.5).then_some([0.66, 0.63, 0.57])
+        }
+    }
+
+    /// Whether streets, squares, or buildings come within `margin` of a
+    /// point, where nothing else may stand.
+    pub fn occupied(&self, world: Vec2, margin: f32) -> bool {
+        let local = world - self.site.center;
+        self.square(local).is_some_and(|square| {
+            self.from_street(local, square) < PAVEMENT.max(margin)
+                || (square.plots.iter()).any(|&id| inside(&self.plots[id as usize], local))
+                || (square.buildings.iter())
+                    .any(|&id| self.buildings[id as usize].distance(local) < margin)
+        })
+    }
+
+    /// The planted trees in the square world area from `low` to `high`.
+    pub(in crate::terrain) fn trees_in(&self, low: Vec2, high: Vec2) -> Vec<Vec2> {
+        let center = self.site.center;
+        (self.trees.iter())
+            .map(|tree| *tree + center)
+            .filter(|at| at.cmpge(low).all() && at.cmplt(high).all())
+            .collect()
+    }
+
+    /// The buildings whose middle is in the square world area from `low` to
+    /// `high`.
+    pub(super) fn buildings_in(&self, low: Vec2, high: Vec2) -> impl Iterator<Item = &Building> {
+        let (low, high) = (low - self.site.center, high - self.site.center);
+        self.buildings.iter().filter(move |building| {
+            let at = building.center();
+            at.cmpge(low).all() && at.cmplt(high).all()
+        })
+    }
+
+    /// The way along the streets between the junctions nearest two points,
+    /// on the ground, or nothing if no streets join them.
+    pub fn way(&self, from: Vec2, to: Vec2) -> Vec<Vec3> {
+        let nearest = |world: Vec2| {
+            let local = world - self.site.center;
+            (0..self.nodes.len())
+                .filter(|&i| !self.nodes[i].1.is_empty())
+                .min_by(|&a, &b| {
+                    let distance = |i: usize| self.nodes[i].0.distance_squared(local);
+                    distance(a).total_cmp(&distance(b))
+                })
+        };
+        let (Some(start), Some(goal)) = (nearest(from), nearest(to)) else {
+            return Vec::new();
+        };
+        // Costs in whole centimetres, which order in the heap.
+        let mut best = vec![u32::MAX; self.nodes.len()];
+        let mut came = vec![usize::MAX; self.nodes.len()];
+        best[start] = 0;
+        let mut open = BinaryHeap::from([Reverse((0, start))]);
+        while let Some(Reverse((cost, node))) = open.pop() {
+            if node == goal {
+                break;
+            }
+            if cost > best[node] {
+                continue;
+            }
+            for &next in &self.nodes[node].1 {
+                let length = self.nodes[node].0.distance(self.nodes[next].0);
+                let total = cost + (length * 100.0) as u32;
+                if total < best[next] {
+                    (best[next], came[next]) = (total, node);
+                    open.push(Reverse((total, next)));
+                }
+            }
+        }
+        if best[goal] == u32::MAX {
+            return Vec::new();
+        }
+        let mut turns = vec![goal];
+        while let Some(&last) = turns.last()
+            && last != start
+        {
+            turns.push(came[last]);
+        }
+        turns.reverse();
+        // As close as a road's points, so the guide follows every hump.
+        const STEP: f32 = 4.0;
+        let mut points = vec![self.nodes[start].0];
+        for pair in turns.windows(2) {
+            let (a, b) = (self.nodes[pair[0]].0, self.nodes[pair[1]].0);
+            let steps = (a.distance(b) / STEP).ceil().max(1.0) as usize;
+            points.extend((1..=steps).map(|i| a.lerp(b, i as f32 / steps as f32)));
+        }
+        (points.into_iter())
+            .map(|local| {
+                let at = local + self.site.center;
+                at.extend(self.ground(at)).xzy()
+            })
+            .collect()
+    }
+}

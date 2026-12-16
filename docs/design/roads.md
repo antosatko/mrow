@@ -14,7 +14,7 @@ a road turns at most 45 degrees per step with two straight steps between
 turns, so hairpins sweep about 40 m wide, and each turn costs 90 m of road
 in the open but 12 m in forest, so switchbacks stay on wooded hillsides,
 where the view does not invite speed. A road starts and ends on one of a
-place's driveways (`Site::entrances`: town street ends, the lanes into a
+place's driveways (`TerrainHeight::entrances`: town street ends, the lanes into a
 forecourt or farmyard), running straight along it until 40 m past the
 place's edge, and keeps off the rest of the place; the search picks the
 cheapest pair. Keep the entrances in step with `places/layout.rs`.
