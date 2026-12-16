@@ -80,6 +80,8 @@ land is worked out by the chunk tasks that first ask for it.
 
 A moisture noise (about 1.6 km features) picks the land biome: Rocky
 (dry), Meadow, Forest (wet).
+Farmland takes over wide gentle regions by its own mask
+([farmland.md](farmland.md)).
 The rare Fjord biome is placed by its own wide, low-frequency mask instead:
 inside it, the sea and the low coastal land around it (the continent layer,
 owned by `BiomeMap`) drown, but only beside a broad sea (the continent
@@ -164,15 +166,16 @@ sky and water could not draw where the land has faded. An observer adds the
 ## Ground material (`gameplay/terrain/ground.rs`, `ground.wesl`)
 
 The mesh carries the ground-kind weights (grass and dirt in UV0, rock and
-sand in UV1, asphalt in the vertex colour's alpha, snow the remainder) and
-the grass tint (vertex colour). The shader blends six texture-array layers per pixel, sharpened by each
+sand in UV1, asphalt in the vertex colour's alpha, field soil in the
+tangent, snow the remainder) and
+the grass tint (vertex colour). The shader blends seven texture-array layers per pixel, sharpened by each
 layer's height map, projects flat kinds from above and dirt and rock from
 three sides, samples top-down projections without a visible grid (two randomly offset
 samples cross-faded by noise, after Inigo Quilez), adds broad brightness
 patches, and keeps the
 scanned roughness in a matte range with low reflectance.
 Textures are `assets/textures/ground_*.webp`, built by
-`tools/pack_textures.py` from CC0 ambientCG sets (`assets/textures/CREDITS.md`);
+`tools/pack_textures.py` from CC0 sets (`assets/textures/CREDITS.md`);
 mipmaps are generated on load. Without them each layer is its average
 colour.
 
