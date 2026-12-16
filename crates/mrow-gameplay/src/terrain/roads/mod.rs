@@ -216,33 +216,7 @@ impl RoadMap {
     /// The nearest road to `point` within its reach, if any.
     pub fn sample(&self, point: Vec2, height: &TerrainHeight) -> Option<RoadSample> {
         let cell = (point / CELL).floor().as_ivec2();
-        let mut best: Option<RoadSample> = None;
-        let (mut below, mut above) = (f32::INFINITY, f32::NEG_INFINITY);
-        for segment in self.segments(cell, height).iter() {
-            let (distance, road) = segment.nearest(point);
-            if !road.bridge && distance < INFLUENCE {
-                let out = (distance - HALF_WIDTH - SHOULDER).max(0.0);
-                let fade = smoothstep(INFLUENCE * 0.7, INFLUENCE, distance) * 1000.0;
-                let (cut, fill) = sample::slopes(road.track);
-                below = below.min(road.height + out * cut + fade);
-                above = above.max(road.height - out * fill - fade);
-            }
-            if distance < INFLUENCE && best.is_none_or(|b| distance < b.distance) {
-                best = Some(RoadSample {
-                    distance,
-                    height: road.height,
-                    bridge: road.bridge,
-                    track: road.track,
-                    below,
-                    above,
-                });
-            }
-        }
-        best.map(|best| RoadSample {
-            below,
-            above,
-            ..best
-        })
+        RoadSample::among(&self.segments(cell, height), point)
     }
 
     /// The roads near `center` (within `radius` of their sites), for the

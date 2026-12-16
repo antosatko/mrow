@@ -12,7 +12,11 @@ use bevy::{
     prelude::*,
 };
 
-use super::{CHUNK_SIZE, ChunkCoord, debris::StandingProp, height::TerrainHeight};
+use super::{
+    CHUNK_SIZE, ChunkCoord,
+    debris::StandingProp,
+    height::{TerrainHeight, in_tree_band},
+};
 use crate::layers::GameLayer;
 
 const TREE_ATTEMPTS: u32 = 40;
@@ -106,12 +110,25 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
             {
                 continue;
             }
-            let y = height.height(world.x, world.y);
-            let normal = height.normal(world.x, world.y, 1.0);
+            // The cheapest tests first: a height takes many noise samples,
+            // and a normal four heights.
             let biome = height.biomes.params(world.x, world.y);
+            let density = match kind {
+                PropKind::Tree => biome.tree_density,
+                PropKind::Rock => biome.rock_density,
+                PropKind::Rail => 0.0,
+            };
+            if keep >= density {
+                continue;
+            }
+            let y = height.height(world.x, world.y);
+            if kind == PropKind::Tree && !in_tree_band(y) {
+                continue;
+            }
+            let normal = height.normal(world.x, world.y, 1.0);
             let suitable = match kind {
-                PropKind::Tree => height.is_grassland(y, normal) && keep < biome.tree_density,
-                PropKind::Rock => normal.y > 0.6 && keep < biome.rock_density,
+                PropKind::Tree => height.is_grassland(y, normal),
+                PropKind::Rock => normal.y > 0.6,
                 PropKind::Rail => false,
             };
             if suitable {

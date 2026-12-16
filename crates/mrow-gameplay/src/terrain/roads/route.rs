@@ -134,7 +134,7 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
     let mut spot = |index: usize| -> Spot {
         *spots[index].get_or_insert_with(|| {
             let point = at(index);
-            let ground = height.river_base(point);
+            let (ground, forest) = height.route_base(point);
             let water = height.water(point);
             let pad = pads
                 .iter()
@@ -142,7 +142,6 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
                 || [from, to]
                     .iter()
                     .any(|site| site.center.distance(point) < site.radius() + SITE_CLEAR);
-            let forest = height.biomes.weights(point.x, point.y)[crate::terrain::Biome::FOREST];
             Spot {
                 turn: TURN.0 + (TURN.1 - TURN.0) * crate::terrain::smoothstep(0.3, 0.7, forest),
                 ground,

@@ -14,7 +14,7 @@ and the water's channels and shores are applied once more so they stay
 exact. Within 30 m of
 the origin the ground is flat (blending out over 50 m) so a new game starts
 on level ground. `TerrainHeight::ground` gives each point weights for six
-ground kinds from the biome, height, and slope: sand near the sea, grass
+ground kinds (`height/cover.rs`) from the biome, height, and slope: sand near the sea, grass
 with dirt on moderate slopes and dry patches, rock on steep slopes, snow high
 up, asphalt on roads, plus a grass tint from the biome.
 
@@ -53,6 +53,8 @@ its shore, and a river reaching lower water (another river, a lake, or a
 later stretch of its own course) drops its bed to just under it, falling
 at most 2.5 m per 10 m upstream of there. A reach that climbs back out
 holds no water.
+Only rivers that reach a tile are settled when it is indexed, against all
+the water around them.
 Traces are cached per tile and their reaches and lakes indexed per chunk
 cell, so a point looks only at nearby water. Water carves a channel and
 banks into the ground and, where its surface would stand above the land
@@ -141,9 +143,12 @@ get static colliders; roofs, fences, and trim do not.
 
 The world is 64 m chunks of 64×64 cells (1 m) around `TerrainFocus` (the start
 point while loading, then the car), within `PlayerSettings::view_distance`
-chunks. Chunks outside the radius plus one are despawned. Generation (mesh
-data, collider heights, prop placement) runs on the async task pool, at most
-`MAX_TASKS` at once, nearest first. Each chunk gets a render mesh and an
+chunks. Chunks outside the radius plus one are despawned. Generation (mesh,
+collider, prop placement) runs on the async task pool, at most
+`MAX_TASKS` at once, nearest first. `patch.rs` samples each layer once per
+grid point and shares it between neighbours (slopes for erosion, normals,
+ground cover); its heights must stay exactly those of
+`TerrainHeight::height`. Each chunk gets a render mesh and an
 Avian heightfield collider with the same triangulation (with parry's
 internal-edge fix, so nothing catches on cell edges), so the car drives on
 exactly what is drawn. Chunk and prop meshes carry `DistanceFade`: Bevy's

@@ -12,6 +12,7 @@ mod grass;
 mod ground;
 mod height;
 mod mesh;
+mod patch;
 mod rivers;
 mod roads;
 mod scatter;
@@ -46,7 +47,7 @@ pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
 
 use grass::{ChunkGrass, chunk_grass, store_grass};
-use mesh::{ChunkData, ground_collider};
+use mesh::ChunkData;
 use mrow_core::state::AppState;
 pub(crate) use scatter::PropAssets;
 use scatter::spawn_prop;
@@ -119,9 +120,11 @@ pub struct TerrainFocus(pub Vec3);
 #[derive(Component)]
 pub struct TerrainChunk(pub ChunkCoord);
 
+/// A chunk built by its task, ready to spawn.
 struct ChunkResult {
-    data: ChunkData,
-    water: Option<rivers::water::WaterData>,
+    mesh: Mesh,
+    collider: Collider,
+    water: Option<Mesh>,
     grass: Option<ChunkGrass>,
     props: Vec<PropPlacement>,
 }
@@ -131,6 +134,9 @@ struct ChunkResult {
 pub struct TerrainChunks {
     loaded: HashMap<ChunkCoord, Entity>,
     pending: HashMap<ChunkCoord, Task<ChunkResult>>,
+    /// The focus chunk and view radius whose every chunk has been asked
+    /// for, so there is nothing to look for until one of them changes.
+    complete: Option<(ChunkCoord, i32)>,
 }
 
 impl TerrainChunks {
@@ -212,6 +218,7 @@ fn reset_chunks(mut chunks: ResMut<TerrainChunks>, mut commands: Commands) {
         commands.entity(entity).try_despawn();
     }
     chunks.pending.clear();
+    chunks.complete = None;
 }
 
 /// The chunks to keep for a focus chunk and view radius, nearest first.
@@ -234,6 +241,10 @@ fn request_chunks(
 ) {
     let center = ChunkCoord::containing(focus.0);
     let radius = settings.view_distance as i32;
+    if chunks.complete == Some((center, radius)) {
+        return;
+    }
+    let chunks = chunks.as_mut();
 
     // Unload beyond the view radius, with a one-chunk margin so a car on a
     // chunk border does not load and unload the same row repeatedly.
@@ -251,25 +262,30 @@ fn request_chunks(
 
     let pool = AsyncComputeTaskPool::get();
     for coord in wanted_chunks(center, radius) {
-        if chunks.pending.len() >= MAX_TASKS {
-            break;
-        }
         if chunks.loaded.contains_key(&coord) || chunks.pending.contains_key(&coord) {
             continue;
+        }
+        if chunks.pending.len() >= MAX_TASKS {
+            return;
         }
         let height = terrain.height.clone();
         let seed = terrain.seed;
         let task = pool.spawn(async move {
             let data = ChunkData::generate(&height, coord);
+            let grass = chunk_grass(&data);
+            let (mesh, collider) = data.build();
             ChunkResult {
-                water: rivers::water::WaterData::build(&height.water_features(coord.0), coord),
-                grass: chunk_grass(&data),
+                mesh,
+                collider,
+                water: rivers::water::WaterData::build(&height.water_features(coord.0), coord)
+                    .map(rivers::water::WaterData::mesh),
+                grass,
                 props: placements(&height, seed, coord),
-                data,
             }
         });
         chunks.pending.insert(coord, task);
     }
+    chunks.complete = Some((center, radius));
 }
 
 fn finish_chunks(
@@ -283,7 +299,7 @@ fn finish_chunks(
 ) {
     // Hold finished chunks until the prop models load, so none falls back
     // to primitive props.
-    if !props.ready() {
+    if chunks.pending.is_empty() || !props.ready() {
         return;
     }
     let mut done = Vec::new();
@@ -299,19 +315,19 @@ fn finish_chunks(
             .spawn((
                 Name::new(format!("Chunk {} {}", coord.0.x, coord.0.y)),
                 TerrainChunk(coord),
-                Mesh3d(meshes.add(result.data.mesh())),
+                Mesh3d(meshes.add(result.mesh)),
                 MeshMaterial3d(material.material.clone()),
                 DistanceFade,
                 Transform::from_xyz(center.x, 0.0, center.y),
                 RigidBody::Static,
-                ground_collider(result.data.heights),
+                result.collider,
                 DespawnOnExit::<AppState>(AppState::InGame),
             ))
             .id();
         if let (Some(surface), Some(water)) = (result.water, &water) {
             commands.spawn((
                 Name::new("River water"),
-                Mesh3d(meshes.add(surface.mesh())),
+                Mesh3d(meshes.add(surface)),
                 MeshMaterial3d(water.0.clone()),
                 Transform::default(),
                 ChildOf(entity),

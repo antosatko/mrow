@@ -7,7 +7,7 @@ fn the_collider_matches_the_height_field() {
     let height = TerrainHeight::new(3);
     let coord = ChunkCoord(IVec2::new(4, 2));
     let data = mesh::ChunkData::generate(&height, coord);
-    let collider = super::mesh::ground_collider(data.heights);
+    let (_, collider) = data.build();
     let center = coord.center();
     let step = CHUNK_SIZE / CHUNK_CELLS as f32;
     for (ix, iz) in [(3, 7), (20, 5), (11, 29)] {

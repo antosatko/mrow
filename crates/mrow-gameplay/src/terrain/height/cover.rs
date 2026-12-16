@@ -1,0 +1,125 @@
+//! What covers the ground at a point: how much of each ground kind, the
+//! grass tint, and wild flowers.
+
+use bevy::prelude::*;
+use noise::NoiseFn;
+
+use super::{Built, Land, SNOW_LINE, TerrainHeight, WATER_LEVEL, smoothstep};
+use crate::terrain::{ROAD_HALF_WIDTH, ground::LAYER_COLORS, roads::RoadSample};
+
+/// The ground kinds, in texture-layer order.
+pub const GRASS: usize = 0;
+pub const DIRT: usize = 1;
+pub const ROCK: usize = 2;
+pub const SAND: usize = 3;
+pub const SNOW: usize = 4;
+pub const ASPHALT: usize = 5;
+
+/// What the ground is made of at one point.
+pub struct Ground {
+    /// Share of each kind, summing to 1.
+    pub weights: [f32; 6],
+    /// Linear colour multiplier for the grass kind.
+    pub tint: Vec3,
+}
+
+fn srgb_to_linear(color: Vec3) -> Vec3 {
+    let channel = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    Vec3::new(channel(color.x), channel(color.y), channel(color.z))
+}
+
+impl TerrainHeight {
+    /// How thick wild flowers grow at `x`, `z` on grassy ground, 0 to 1:
+    /// in a strip along road verges, and in patches over open meadows that
+    /// thin out in forest shade (`moisture` is the biome's). `road` is the
+    /// nearest one.
+    pub fn flowers(&self, x: f32, z: f32, moisture: f32, road: Option<&RoadSample>) -> f32 {
+        let patches =
+            self.tint
+                .get([f64::from(x) / 23.0 + 311.0, f64::from(z) / 23.0 - 97.0]) as f32;
+        let meadow = smoothstep(0.15, 0.55, patches) * (1.0 - smoothstep(0.55, 0.85, moisture));
+        let verge = road.map_or(0.0, |road| {
+            let edge = ROAD_HALF_WIDTH + 1.5;
+            smoothstep(edge, edge + 1.0, road.distance)
+                * (1.0 - smoothstep(edge + 5.0, edge + 9.0, road.distance))
+                * (0.55 + 0.45 * smoothstep(-0.4, 0.2, patches))
+        });
+        meadow.max(verge)
+    }
+
+    /// What the ground is made of at a point at `height` with surface
+    /// `normal`, on `land` with `built` on it.
+    pub(in crate::terrain) fn ground(
+        &self,
+        point: Vec2,
+        height: f32,
+        normal: Vec3,
+        land: &Land,
+        built: &Built,
+    ) -> Ground {
+        let biome = land.biome();
+        let p = [f64::from(point.x), f64::from(point.y)];
+        let tint = self.tint.get([p[0] / 40.0, p[1] / 40.0]) as f32 * 0.5 + 0.5;
+        // Each rule takes its share from everything below it.
+        let mut weights = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let mut cover = |kind: usize, amount: f32| {
+            for weight in &mut weights {
+                *weight *= 1.0 - amount;
+            }
+            weights[kind] += amount;
+        };
+        // Bare soil on moderate slopes and in dry patches.
+        let worn = 1.0 - smoothstep(0.86, 0.95, normal.y);
+        let dry_patch = smoothstep(0.42, 0.2, tint) * (1.0 - biome.moisture);
+        cover(DIRT, (worn * 0.85 + dry_patch).min(1.0));
+        // Gravel along river beds and lake shores.
+        cover(SAND, land.water.gravel() * 0.85);
+        // Streets, forecourts, and ploughed fields.
+        if let Some(site) = &built.site {
+            cover(DIRT, site.cover(point));
+        }
+        let mut cleared = 0.0;
+        if let Some(road) = built.road {
+            let noise = |scale: f64| self.detail.get([p[0] / scale, p[1] / scale]) as f32;
+            let (patch, speck) = (noise(9.0), noise(3.1));
+            let road = road.frayed(patch + speck * 0.5);
+            // Snow lies in patches on a track, least in the ruts.
+            let drift = (0.3 + patch * 0.5).clamp(0.0, 0.7) * (1.0 - 0.7 * road.rut());
+            cleared = road.surface() * (1.0 - road.track * drift);
+            cover(DIRT, road.shoulder() * (0.9 - 0.25 * road.track));
+            cover(ASPHALT, road.surface() * (1.0 - road.track));
+            // Stones all over a track, pale packed earth where wheels run,
+            // and grass left between and beside them.
+            let track = road.surface() * road.track;
+            let tufts = smoothstep(-0.1, 0.5, speck + patch * 0.6);
+            cover(GRASS, track * tufts * (1.0 - road.rut()) * 0.55);
+            cover(SAND, track * (0.2 + 0.28 * road.rut()));
+            cover(ASPHALT, track * (0.24 + 0.16 * speck).clamp(0.0, 1.0));
+        }
+        cover(
+            SAND,
+            1.0 - smoothstep(WATER_LEVEL + 1.0, WATER_LEVEL + 3.0, height),
+        );
+        cover(ROCK, 1.0 - smoothstep(0.72, 0.85, normal.y));
+        // Roads are kept clear of it.
+        let snowy = smoothstep(SNOW_LINE - 8.0, SNOW_LINE + 8.0, height + tint * 10.0)
+            * smoothstep(0.6, 0.75, normal.y)
+            * (1.0 - 0.94 * cleared);
+        cover(SNOW, snowy);
+
+        // The grass texture tinted toward the biome's grass colour, a little
+        // darker than the blades' average, as soil between blades is: gaps
+        // in the grass then read as depth, not holes.
+        let grass = biome.ground_dry.lerp(biome.ground_lush, tint) * 0.85;
+        let reference = Vec3::from(LAYER_COLORS[GRASS]);
+        let tint = (srgb_to_linear(grass) / srgb_to_linear(reference))
+            .clamp(Vec3::splat(0.25), Vec3::splat(1.5));
+        Ground { weights, tint }
+    }
+}

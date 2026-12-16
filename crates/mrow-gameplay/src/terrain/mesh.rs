@@ -1,7 +1,13 @@
-//! Builds one chunk's render mesh, collider heights, and grass maps from
-//! the height field. Runs on a task-pool thread, so it only produces plain
-//! data.
+//! Builds one chunk's render mesh, collider, and grass maps from the height
+//! field. Runs on a task-pool thread, so it only produces plain data.
 
+use avian3d::{
+    parry::{
+        shape::{HeightFieldFlags, SharedShape},
+        utils::Array2,
+    },
+    prelude::Collider,
+};
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{Indices, PrimitiveTopology},
@@ -11,6 +17,7 @@ use bevy::{
 use super::{
     CHUNK_CELLS, CHUNK_SIZE, ChunkCoord,
     height::{ASPHALT, DIRT, GRASS, ROCK, SAND, TerrainHeight},
+    patch::{Patch, STEP},
     smoothstep,
 };
 
@@ -26,70 +33,35 @@ pub struct ChunkData {
     /// How much grass grows at each vertex, 0 to 1.
     grass: Vec<f32>,
     indices: Vec<u32>,
-    /// Collider heights, indexed `[x][z]` as `Collider::heightfield` expects.
-    pub heights: Vec<Vec<f32>>,
-}
-
-/// The collider for a chunk's `heights`, with parry's internal-edge fix so
-/// wheels and the body slide across cell edges instead of catching on them.
-pub fn ground_collider(heights: Vec<Vec<f32>>) -> avian3d::prelude::Collider {
-    use avian3d::parry::{
-        shape::{HeightFieldFlags, SharedShape},
-        utils::Array2,
-    };
-    let rows = heights.len();
-    let columns = heights[0].len();
-    let data: Vec<f32> = heights.into_iter().flatten().collect();
-    SharedShape::heightfield_with_flags(
-        Array2::new(rows, columns, data),
-        Vec3::new(CHUNK_SIZE, 1.0, CHUNK_SIZE),
-        HeightFieldFlags::FIX_INTERNAL_EDGES,
-    )
-    .into()
+    /// Collider heights, by x and then z as the heightfield shape stores them.
+    heights: Vec<f32>,
 }
 
 impl ChunkData {
     pub fn generate(height: &TerrainHeight, coord: ChunkCoord) -> Self {
         let center = coord.center();
         let verts = CHUNK_CELLS + 1;
-        let step = CHUNK_SIZE / CHUNK_CELLS as f32;
         let mut positions = Vec::with_capacity(verts * verts);
         let mut normals = Vec::with_capacity(verts * verts);
         let mut colors = Vec::with_capacity(verts * verts);
         let mut weights_a = Vec::with_capacity(verts * verts);
         let mut weights_b = Vec::with_capacity(verts * verts);
         let mut grass = Vec::with_capacity(verts * verts);
-        let mut heights = vec![vec![0.0; verts]; verts];
-
-        // Heights with a one-cell border, so normals come from the grid
-        // (the same central differences `TerrainHeight::normal` takes)
-        // instead of four more samples per vertex.
-        let border = verts + 2;
-        let grid: Vec<f32> = (0..border * border)
-            .map(|index| {
-                let (ix, iz) = (index % border, index / border);
-                let x = center.x + (ix as f32 - 1.0) * step - CHUNK_SIZE * 0.5;
-                let z = center.y + (iz as f32 - 1.0) * step - CHUNK_SIZE * 0.5;
-                height.height(x, z)
-            })
-            .collect();
-        let at = |ix: usize, iz: usize| grid[(iz + 1) * border + ix + 1];
+        let mut heights = vec![0.0; verts * verts];
+        let patch = Patch::new(height, coord);
 
         // Row-major in z, then x.
         for iz in 0..verts {
             for ix in 0..verts {
-                let local_x = ix as f32 * step - CHUNK_SIZE * 0.5;
-                let local_z = iz as f32 * step - CHUNK_SIZE * 0.5;
-                let x = center.x + local_x;
-                let z = center.y + local_z;
-                let y = at(ix, iz);
-                let dx = grid[(iz + 1) * border + ix + 2] - grid[(iz + 1) * border + ix];
-                let dz = grid[(iz + 2) * border + ix + 1] - grid[iz * border + ix + 1];
-                let normal = Vec3::new(-dx, 2.0 * step, -dz).normalize();
-                positions.push([local_x, y, local_z]);
+                let local = Vec2::new(ix as f32, iz as f32) * STEP - CHUNK_SIZE * 0.5;
+                let world = center + local;
+                let y = patch.height(ix, iz);
+                let normal = patch.normal(ix, iz);
+                positions.push([local.x, y, local.y]);
                 normals.push(normal.to_array());
-                let biome = height.biomes.params(x, z);
-                let ground = height.ground(x, z, y, normal, &biome);
+                let (land, built) = (patch.land(ix, iz), patch.built(ix, iz));
+                let biome = land.biome();
+                let ground = height.ground(world, y, normal, land, built);
                 let w = ground.weights;
                 // Sparse where it is dry, thinner in the shade of forests,
                 // and only where the ground is mostly grass.
@@ -98,7 +70,8 @@ impl ChunkData {
                 let grassy = smoothstep(0.4, 0.85, w[GRASS]) * lush * shade;
                 // Alpha carries the asphalt weight, or the wild flowers'
                 // negated: they never share ground (`ground.wesl`).
-                let flowers = grassy * height.flowers(x, z, biome.moisture);
+                let flowers =
+                    grassy * height.flowers(world.x, world.y, biome.moisture, built.road.as_ref());
                 let alpha = if w[ASPHALT] > 0.0 {
                     w[ASPHALT]
                 } else {
@@ -108,7 +81,7 @@ impl ChunkData {
                 weights_a.push([w[GRASS], w[DIRT]]);
                 weights_b.push([w[ROCK], w[SAND]]);
                 grass.push(grassy);
-                heights[ix][iz] = y;
+                heights[ix * verts + iz] = y;
             }
         }
 
@@ -136,17 +109,20 @@ impl ChunkData {
         }
     }
 
-    pub fn mesh(&self) -> Mesh {
-        Mesh::new(
+    /// The chunk's render mesh and collider.
+    pub fn build(self) -> (Mesh, Collider) {
+        let collider = ground_collider(self.heights);
+        let mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions.clone())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals.clone())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors.clone())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.weights_a.clone())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.weights_b.clone())
-        .with_inserted_indices(Indices::U32(self.indices.clone()))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.weights_a)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.weights_b)
+        .with_inserted_indices(Indices::U32(self.indices));
+        (mesh, collider)
     }
 
     /// A per-vertex value sampled bilinearly at the centre of each of
@@ -180,4 +156,16 @@ impl ChunkData {
     pub fn grass_density(&self, texels: usize) -> Vec<f32> {
         self.resample(|index| self.grass[index], texels)
     }
+}
+
+/// The collider for a chunk's `heights`, with parry's internal-edge fix so
+/// wheels and the body slide across cell edges instead of catching on them.
+fn ground_collider(heights: Vec<f32>) -> Collider {
+    const VERTS: usize = CHUNK_CELLS + 1;
+    SharedShape::heightfield_with_flags(
+        Array2::new(VERTS, VERTS, heights),
+        Vec3::new(CHUNK_SIZE, 1.0, CHUNK_SIZE),
+        HeightFieldFlags::FIX_INTERNAL_EDGES,
+    )
+    .into()
 }

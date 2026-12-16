@@ -1,7 +1,9 @@
 //! The nearest road to a point and how it shapes the ground there: the flat
 //! surface and shoulders, the cut wall uphill and the embankment downhill.
 
-use super::{HALF_WIDTH, INFLUENCE, SHOULDER, smoothstep};
+use bevy::prelude::*;
+
+use super::{HALF_WIDTH, INFLUENCE, RoadSegment, SHOULDER, smoothstep};
 
 /// Rise of a cut wall per metre out from the shoulder, beside asphalt (a
 /// steep rock face) and beside a track (a worn bank).
@@ -12,7 +14,7 @@ const FILL_SLOPE: [f32; 2] = [0.8, 0.6];
 const RUT: f32 = 1.2;
 
 /// The cut and fill slopes of a road that is `track` (0 to 1) a track.
-pub(super) fn slopes(track: f32) -> (f32, f32) {
+fn slopes(track: f32) -> (f32, f32) {
     let mix = |[road, dirt]: [f32; 2]| road + (dirt - road) * track;
     (mix(CUT_SLOPE), mix(FILL_SLOPE))
 }
@@ -34,6 +36,38 @@ pub struct RoadSample {
 }
 
 impl RoadSample {
+    /// The nearest road to `point` among `segments`, those of the cell it is
+    /// in, if one reaches it.
+    pub(in crate::terrain) fn among(segments: &[RoadSegment], point: Vec2) -> Option<Self> {
+        let mut best: Option<RoadSample> = None;
+        let (mut below, mut above) = (f32::INFINITY, f32::NEG_INFINITY);
+        for segment in segments {
+            let (distance, road) = segment.nearest(point);
+            if !road.bridge && distance < INFLUENCE {
+                let out = (distance - HALF_WIDTH - SHOULDER).max(0.0);
+                let fade = smoothstep(INFLUENCE * 0.7, INFLUENCE, distance) * 1000.0;
+                let (cut, fill) = slopes(road.track);
+                below = below.min(road.height + out * cut + fade);
+                above = above.max(road.height - out * fill - fade);
+            }
+            if distance < INFLUENCE && best.is_none_or(|b| distance < b.distance) {
+                best = Some(RoadSample {
+                    distance,
+                    height: road.height,
+                    bridge: road.bridge,
+                    track: road.track,
+                    below,
+                    above,
+                });
+            }
+        }
+        best.map(|best| RoadSample {
+            below,
+            above,
+            ..best
+        })
+    }
+
     /// How much of the ground here is road surface, 0 to 1.
     pub fn surface(&self) -> f32 {
         if self.bridge {

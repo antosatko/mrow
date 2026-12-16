@@ -1,7 +1,10 @@
 //! The terrain height field: seeded noise layers shaped by the biome, the
 //! erosion filter, rivers and lakes, fjord passages, shore cliffs, the
-//! flattened start area and site pads, and the ground colour at a point. Pure functions of the seed, so chunks
-//! generated in any order meet without seams.
+//! flattened start area and site pads. Pure functions of the seed, so chunks
+//! generated in any order meet without seams. `cover.rs` says what the
+//! ground is made of.
+
+mod cover;
 
 use std::sync::OnceLock;
 
@@ -11,12 +14,13 @@ use noise::{Fbm, MultiFractal, NoiseFn, Perlin, RidgedMulti};
 use super::{
     biome::{Biome, BiomeMap, BiomeParams, blend},
     erosion::Erosion,
-    ground::LAYER_COLORS,
     rivers::{Feature, RiverMap, WaterSample},
     roads::{RoadMap, RoadSample},
     sites::{PAD_BLEND, Site, SiteMap},
     summits::{self, SummitMap},
 };
+
+pub use cover::{ASPHALT, DIRT, GRASS, ROCK, SAND};
 
 /// Height of the sea surface, in metres.
 pub const WATER_LEVEL: f32 = -6.0;
@@ -25,6 +29,8 @@ const START_FLAT_RADIUS: f32 = 30.0;
 /// Width of the blend from the flat start area into the noise terrain.
 const START_BLEND: f32 = 50.0;
 pub const SNOW_LINE: f32 = 70.0;
+/// Distance to the points the erosion filter takes the slope from, in metres.
+pub(super) const SLOPE_STEP: f32 = 3.0;
 /// Height of the rolling hills where a biome's relief is 1, in metres.
 const HILLS: f32 = 15.0;
 
@@ -101,17 +107,17 @@ impl TerrainHeight {
         let hills = self.hills.get(p) as f32;
         // Mountains rise only where the continent layer is high.
         let mask = smoothstep(0.05, 0.45, continents);
-        let mountains = self.ranges(p);
-        let relief = blend(weights).relief;
+        let mountains = if mask > 0.0 { self.ranges(p) } else { 0.0 };
+        let biome = blend(weights);
         Broad {
             height: continents * 38.0
                 + shelf(continents)
-                + hills * HILLS * relief
+                + hills * HILLS * biome.relief
                 + mask * mountains,
             continents,
             hills,
-            relief,
-            fjord: weights[Biome::FJORD],
+            biome,
+            weights,
         }
     }
 
@@ -148,21 +154,28 @@ impl TerrainHeight {
         self.shaped(point.x, point.y, &broad, broad.height)
     }
 
+    /// What roads are routed by: `river_base`, and the share of forest.
+    pub(super) fn route_base(&self, point: Vec2) -> (f32, f32) {
+        let broad = self.broad(point.x, point.y);
+        let ground = self.shaped(point.x, point.y, &broad, broad.height);
+        (ground, broad.weights[Biome::FOREST])
+    }
+
     /// `land` (the broad height, eroded or not) with detail, shore cliffs,
     /// and fjords added.
     fn shaped(&self, x: f32, z: f32, broad: &Broad, land: f32) -> f32 {
         let p = [f64::from(x), f64::from(z)];
         let detail = self.detail.get([p[0] / 22.0, p[1] / 22.0]) as f32;
-        let land = land + detail * 0.5 * broad.relief;
+        let land = land + detail * 0.5 * broad.biome.relief;
         let land = self.shore_cliffs(p, broad.continents, land);
-        if broad.fjord > 0.0 {
+        if broad.fjord() > 0.0 {
             let fjord = self.fjord_height(p, broad, detail);
             // Fjord water cuts into the land only well inside the fjord, so
             // a passage ends in a short head rather than a long trench.
             let weight = if fjord < land {
-                smoothstep(0.8, 0.95, broad.fjord)
+                smoothstep(0.8, 0.95, broad.fjord())
             } else {
-                broad.fjord
+                broad.fjord()
             };
             land + (fjord - land) * weight
         } else {
@@ -194,34 +207,60 @@ impl TerrainHeight {
     /// site pads.
     pub(super) fn raw(&self, x: f32, z: f32) -> f32 {
         let point = Vec2::new(x, z);
-        let broad = self.broad(x, z);
-        let water = self.water(point);
+        self.raw_on(point, &self.land(point))
+    }
+
+    /// The land at `point` before erosion.
+    fn land(&self, point: Vec2) -> Land {
+        self.land_with(point, self.water(point))
+    }
+
+    /// `land` where the water is already known.
+    pub(super) fn land_with(&self, point: Vec2, water: WaterSample) -> Land {
+        Land {
+            broad: self.broad(point.x, point.y),
+            water,
+        }
+    }
+
+    /// `raw` at `point`, whose land is `here`.
+    fn raw_on(&self, point: Vec2, here: &Land) -> f32 {
+        self.eroded(point, here, |toward, wet| {
+            let at = point + toward.as_vec2() * SLOPE_STEP;
+            if wet {
+                self.land(at).valley(true)
+            } else {
+                self.broad(at.x, at.y).height
+            }
+        })
+    }
+
+    /// `raw` at `point`, whose land is `here`. `valley` gives `Land::valley`
+    /// for the point `SLOPE_STEP` away along a unit step on the XZ plane.
+    pub(super) fn eroded(
+        &self,
+        point: Vec2,
+        here: &Land,
+        valley: impl Fn(IVec2, bool) -> f32,
+    ) -> f32 {
+        let Land { broad, water } = here;
         // Valleys and lake basins are cut into the broad shape first, and
         // erosion then works on the result, so its gullies run down valley
         // sides into the water as they would have formed.
         let mut land = water.carved(broad.height);
         let erosion = water.erosion() * smoothstep(-0.2, -0.1, broad.continents);
         if erosion > 0.0 {
-            const STEP: f32 = 3.0;
-            let valley = |dx: f32, dz: f32| {
-                let at = Vec2::new(x + dx, z + dz);
-                let broad = self.broad(at.x, at.y).height;
-                if water.outside < 60.0 {
-                    self.water(at).carved(broad)
-                } else {
-                    broad
-                }
-            };
+            let wet = water.outside < 60.0;
             let gradient = Vec2::new(
-                valley(STEP, 0.0) - valley(-STEP, 0.0),
-                valley(0.0, STEP) - valley(0.0, -STEP),
-            ) / (2.0 * STEP);
+                valley(IVec2::X, wet) - valley(IVec2::NEG_X, wet),
+                valley(IVec2::Y, wet) - valley(IVec2::NEG_Y, wet),
+            ) / (2.0 * SLOPE_STEP);
             // Ridges between gullies may not rise out of the sea.
             let cut = self.erosion.cut(point, gradient, erosion);
             land +=
                 cut * smoothstep(WATER_LEVEL, WATER_LEVEL + 4.0, land).max(f32::from(cut < 0.0));
         }
-        water.carved(self.shaped(x, z, &broad, land))
+        water.carved(self.shaped(point.x, point.y, broad, land))
     }
 
     /// Fjord land: open water crossed by a network of narrow, winding land
@@ -230,7 +269,7 @@ impl TerrainHeight {
     /// a rolling, bumpy crest and wavy shores, and slopes into the water like
     /// a natural ridge.
     fn fjord_height(&self, p: [f64; 2], broad: &Broad, detail: f32) -> f32 {
-        let (hills, weight) = (broad.hills, broad.fjord);
+        let (hills, weight) = (broad.hills, broad.fjord());
         let noise = |scale: f64, offset: f64| {
             self.fjord_warp
                 .get([p[0] / scale + offset, p[1] / scale - offset]) as f32
@@ -356,37 +395,45 @@ impl TerrainHeight {
 
     /// Terrain height at world `x`, `z`.
     pub fn height(&self, x: f32, z: f32) -> f32 {
-        self.finish(x, z, self.raw(x, z))
+        let point = Vec2::new(x, z);
+        let here = self.land(point);
+        let raw = self.raw_on(point, &here);
+        self.finish(point, raw, &here.water, &self.built(point))
     }
 
-    /// `height` at `point` with the pad of a forecast station near it.
-    fn levelled(&self, point: Vec2, height: f32) -> f32 {
-        match self.station_in_cell(SummitMap::cell_of(point)) {
-            Some(station) => summits::level(&station, point, height),
-            None => height,
+    /// What is built at `point`.
+    fn built(&self, point: Vec2) -> Built {
+        Built {
+            road: self.road(point),
+            station: self.station_in_cell(SummitMap::cell_of(point)),
+            site: self.site_near(point),
         }
     }
 
     /// The land a climb to a station is laid on.
     pub(super) fn natural(&self, x: f32, z: f32) -> f32 {
-        self.levelled(Vec2::new(x, z), self.raw(x, z))
+        let point = Vec2::new(x, z);
+        let station = self.station_in_cell(SummitMap::cell_of(point));
+        levelled(station.as_ref(), point, self.raw(x, z))
     }
 
-    /// `raw` with the start area, roads, and site pads shaped in.
-    fn finish(&self, x: f32, z: f32, raw: f32) -> f32 {
-        let point = Vec2::new(x, z);
+    /// `raw` with the start area, and the roads and pads in `built`, shaped
+    /// in. `water` is the water at `point`.
+    pub(super) fn finish(&self, point: Vec2, raw: f32, water: &WaterSample, built: &Built) -> f32 {
         let distance = point.length();
         let blend = smoothstep(START_FLAT_RADIUS, START_FLAT_RADIUS + START_BLEND, distance);
         let start = self.start_height();
-        let mut height = self.levelled(point, start + (raw - start) * blend);
-        if let Some(road) = self.road(point) {
-            let rock = self.detail.get([f64::from(x) / 7.0, f64::from(z) / 7.0]) as f32
-                + 0.5 * self.detail.get([f64::from(x) / 2.5, f64::from(z) / 2.5]) as f32;
-            height = road.shape(height, rock, self.water(point).outside);
+        let natural = start + (raw - start) * blend;
+        let mut height = levelled(built.station.as_ref(), point, natural);
+        if let Some(road) = &built.road {
+            let p = [f64::from(point.x), f64::from(point.y)];
+            let rock = self.detail.get([p[0] / 7.0, p[1] / 7.0]) as f32
+                + 0.5 * self.detail.get([p[0] / 2.5, p[1] / 2.5]) as f32;
+            height = road.shape(height, rock, water.outside);
         }
-        match self.site_near(Vec2::new(x, z)) {
+        match &built.site {
             Some(site) => {
-                let distance = site.center.distance(Vec2::new(x, z));
+                let distance = site.center.distance(point);
                 let blend = smoothstep(site.radius(), site.radius() + PAD_BLEND, distance);
                 site.ground + (height - site.ground) * blend
             }
@@ -406,18 +453,19 @@ impl TerrainHeight {
 
     /// Every stage of the height at world `x`, `z`, for the map export.
     pub fn stages(&self, x: f32, z: f32) -> Stages {
-        let broad = self.broad(x, z);
-        let water = self.water(Vec2::new(x, z));
+        let point = Vec2::new(x, z);
+        let here = self.land(point);
+        let raw = self.raw_on(point, &here);
+        let Land { broad, water } = here;
         let carved = water.carved(broad.height);
         let unseen = water.carved(self.shaped(x, z, &broad, carved));
-        let raw = self.raw(x, z);
         Stages {
             broad: broad.height,
             continents: broad.continents,
-            fjord: broad.fjord,
+            fjord: broad.fjord(),
             carved,
             erosion: raw - unseen,
-            height: self.finish(x, z, raw),
+            height: self.finish(point, raw, &water, &self.built(point)),
             water,
         }
     }
@@ -430,92 +478,20 @@ impl TerrainHeight {
         Vec3::new(-dx, 2.0 * step, -dz).normalize()
     }
 
-    /// How thick wild flowers grow at `x`, `z` on grassy ground, 0 to 1:
-    /// in a strip along road verges, and in patches over open meadows that
-    /// thin out in forest shade (`moisture` is the biome's).
-    pub fn flowers(&self, x: f32, z: f32, moisture: f32) -> f32 {
-        let patches =
-            self.tint
-                .get([f64::from(x) / 23.0 + 311.0, f64::from(z) / 23.0 - 97.0]) as f32;
-        let meadow = smoothstep(0.15, 0.55, patches) * (1.0 - smoothstep(0.55, 0.85, moisture));
-        let verge = self.road(Vec2::new(x, z)).map_or(0.0, |road| {
-            let edge = super::ROAD_HALF_WIDTH + 1.5;
-            smoothstep(edge, edge + 1.0, road.distance)
-                * (1.0 - smoothstep(edge + 5.0, edge + 9.0, road.distance))
-                * (0.55 + 0.45 * smoothstep(-0.4, 0.2, patches))
-        });
-        meadow.max(verge)
-    }
-
-    /// What the ground is made of at a point at `height` with surface
-    /// `normal`, in the blended `biome` there.
-    pub fn ground(&self, x: f32, z: f32, height: f32, normal: Vec3, biome: &BiomeParams) -> Ground {
-        let tint = self.tint.get([f64::from(x) / 40.0, f64::from(z) / 40.0]) as f32 * 0.5 + 0.5;
-        // Each rule takes its share from everything below it.
-        let mut weights = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
-        let mut cover = |kind: usize, amount: f32| {
-            for weight in &mut weights {
-                *weight *= 1.0 - amount;
-            }
-            weights[kind] += amount;
-        };
-        // Bare soil on moderate slopes and in dry patches.
-        let worn = 1.0 - smoothstep(0.86, 0.95, normal.y);
-        let dry_patch = smoothstep(0.42, 0.2, tint) * (1.0 - biome.moisture);
-        cover(DIRT, (worn * 0.85 + dry_patch).min(1.0));
-        // Gravel along river beds and lake shores.
-        cover(SAND, self.water(Vec2::new(x, z)).gravel() * 0.85);
-        // Streets, forecourts, and ploughed fields.
-        let point = Vec2::new(x, z);
-        if let Some(site) = self.site_near(point) {
-            cover(DIRT, site.cover(point));
-        }
-        let mut cleared = 0.0;
-        if let Some(road) = self.road(point) {
-            let noise = |scale: f64| {
-                self.detail
-                    .get([point.x as f64 / scale, point.y as f64 / scale]) as f32
-            };
-            let (patch, speck) = (noise(9.0), noise(3.1));
-            let road = road.frayed(patch + speck * 0.5);
-            // Snow lies in patches on a track, least in the ruts.
-            let drift = (0.3 + patch * 0.5).clamp(0.0, 0.7) * (1.0 - 0.7 * road.rut());
-            cleared = road.surface() * (1.0 - road.track * drift);
-            cover(DIRT, road.shoulder() * (0.9 - 0.25 * road.track));
-            cover(ASPHALT, road.surface() * (1.0 - road.track));
-            // Stones all over a track, pale packed earth where wheels run,
-            // and grass left between and beside them.
-            let track = road.surface() * road.track;
-            let tufts = smoothstep(-0.1, 0.5, speck + patch * 0.6);
-            cover(GRASS, track * tufts * (1.0 - road.rut()) * 0.55);
-            cover(SAND, track * (0.2 + 0.28 * road.rut()));
-            cover(ASPHALT, track * (0.24 + 0.16 * speck).clamp(0.0, 1.0));
-        }
-        cover(
-            SAND,
-            1.0 - smoothstep(WATER_LEVEL + 1.0, WATER_LEVEL + 3.0, height),
-        );
-        cover(ROCK, 1.0 - smoothstep(0.72, 0.85, normal.y));
-        // Roads are kept clear of it.
-        let snowy = smoothstep(SNOW_LINE - 8.0, SNOW_LINE + 8.0, height + tint * 10.0)
-            * smoothstep(0.6, 0.75, normal.y)
-            * (1.0 - 0.94 * cleared);
-        cover(SNOW, snowy);
-
-        // The grass texture tinted toward the biome's grass colour, a little
-        // darker than the blades' average, as soil between blades is: gaps
-        // in the grass then read as depth, not holes.
-        let grass = biome.ground_dry.lerp(biome.ground_lush, tint) * 0.85;
-        let reference = Vec3::from(LAYER_COLORS[GRASS]);
-        let tint = (srgb_to_linear(grass) / srgb_to_linear(reference))
-            .clamp(Vec3::splat(0.25), Vec3::splat(1.5));
-        Ground { weights, tint }
-    }
-
     /// Whether trees grow at a point: grassland, not steep, above the beach.
     pub fn is_grassland(&self, height: f32, normal: Vec3) -> bool {
-        normal.y > 0.88 && height > WATER_LEVEL + 3.0 && height < SNOW_LINE - 12.0
+        normal.y > 0.88 && in_tree_band(height)
     }
+}
+
+/// Whether trees can grow at `height`: above the beach, below the snow.
+pub(super) fn in_tree_band(height: f32) -> bool {
+    height > WATER_LEVEL + 3.0 && height < SNOW_LINE - 12.0
+}
+
+/// `height` at `point` with the pad of `station` levelled in.
+fn levelled(station: Option<&Site>, point: Vec2, height: f32) -> f32 {
+    station.map_or(height, |station| summits::level(station, point, height))
 }
 
 /// A step at the coast: land stands clearly above the sea and the sea
@@ -529,8 +505,47 @@ struct Broad {
     height: f32,
     continents: f32,
     hills: f32,
-    relief: f32,
-    fjord: f32,
+    biome: BiomeParams,
+    /// Each biome's share, in `Biome::ALL` order.
+    weights: [f32; Biome::ALL.len()],
+}
+
+impl Broad {
+    fn fjord(&self) -> f32 {
+        self.weights[Biome::FJORD]
+    }
+}
+
+/// The land at one point before erosion.
+pub(super) struct Land {
+    broad: Broad,
+    pub water: WaterSample,
+}
+
+impl Land {
+    /// The broad height, with the water's valley carved in if `wet`.
+    pub fn valley(&self, wet: bool) -> f32 {
+        if wet {
+            self.water.carved(self.broad.height)
+        } else {
+            self.broad.height
+        }
+    }
+
+    /// The blended biome here.
+    pub fn biome(&self) -> &BiomeParams {
+        &self.broad.biome
+    }
+}
+
+/// What is built at one point.
+pub(super) struct Built {
+    /// The nearest road, if one reaches here.
+    pub road: Option<RoadSample>,
+    /// The forecast station of this point's cell, however far.
+    pub station: Option<Site>,
+    /// The site whose pad or blend reaches here.
+    pub site: Option<Site>,
 }
 
 /// The stages of the height at one point (`TerrainHeight::stages`).
@@ -548,33 +563,6 @@ pub struct Stages {
     /// The final height, as chunks are built from.
     pub height: f32,
     pub water: WaterSample,
-}
-
-/// The ground kinds, in texture-layer order.
-pub const GRASS: usize = 0;
-pub const DIRT: usize = 1;
-pub const ROCK: usize = 2;
-pub const SAND: usize = 3;
-pub const SNOW: usize = 4;
-pub const ASPHALT: usize = 5;
-
-/// What the ground is made of at one point.
-pub struct Ground {
-    /// Share of each kind, summing to 1.
-    pub weights: [f32; 6],
-    /// Linear colour multiplier for the grass kind.
-    pub tint: Vec3,
-}
-
-fn srgb_to_linear(color: Vec3) -> Vec3 {
-    let channel = |c: f32| {
-        if c <= 0.04045 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    Vec3::new(channel(color.x), channel(color.y), channel(color.z))
 }
 
 /// The larger of `a` and `b`, rounded over a band `k` wide so the two

@@ -21,6 +21,10 @@ const OCTAVES: usize = 4;
 /// Gully depth per metre of cell size and unit of slope.
 const DEPTH: f32 = 0.16;
 
+/// Squared distance (in cells) past which a cell's stripes have no weight:
+/// where `exp(-2 d) < 0.011`.
+const NO_WEIGHT: f32 = 2.256;
+
 pub struct Erosion {
     seed: u32,
 }
@@ -74,7 +78,12 @@ impl Erosion {
                 let cell = base + Vec2::new(i as f32, j as f32);
                 let pivot = cell + Vec2::splat(0.5) + self.jitter(cell, octave) * 0.5;
                 let offset = p - pivot;
-                let weight = ((-2.0 * offset.length_squared()).exp() - 0.011).max(0.0);
+                let distance = offset.length_squared();
+                // About half the cells are too far to have any weight.
+                if distance > NO_WEIGHT {
+                    continue;
+                }
+                let weight = ((-2.0 * distance).exp() - 0.011).max(0.0);
                 let phase = offset.dot(across) * TAU;
                 sum += Vec2::new(phase.cos(), phase.sin()) * weight;
                 weights += weight;
