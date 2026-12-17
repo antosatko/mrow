@@ -191,8 +191,7 @@ fn build(
             MeshMaterial3d(assets.paints[piece.paint.index()].clone()),
             DistanceFade,
         );
-        let placed = Transform::from_translation(piece.center)
-            .with_rotation(Quat::from_rotation_y(piece.yaw));
+        let placed = Transform::from_translation(piece.center).with_rotation(piece.rotation);
         if !piece.solid {
             commands.spawn((mesh, placed.with_scale(piece.size), ChildOf(root)));
             continue;

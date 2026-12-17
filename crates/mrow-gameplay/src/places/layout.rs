@@ -105,7 +105,7 @@ pub struct Piece {
     pub shape: Shape,
     pub center: Vec3,
     pub size: Vec3,
-    pub yaw: f32,
+    pub rotation: Quat,
     pub paint: Paint,
     /// Whether the car collides with it.
     pub solid: bool,
@@ -128,14 +128,42 @@ impl Builder<'_> {
     }
 
     fn add(&mut self, shape: Shape, center: Vec3, size: Vec3, paint: Paint, solid: bool) {
+        let rotation = Quat::from_rotation_y(self.yaw);
         self.pieces.push(Piece {
             shape,
-            center: self.origin + Quat::from_rotation_y(self.yaw) * center,
+            center: self.origin + rotation * center,
             size,
-            yaw: self.yaw,
+            rotation,
             paint,
             solid,
         });
+    }
+
+    /// A line painted on the ground from `start` to `end`, in short pieces
+    /// that each lie along the slope there.
+    fn line(&mut self, start: Vec2, end: Vec2, width: f32) {
+        const PIECE: f32 = 1.2;
+        let pieces = (start.distance(end) / PIECE).ceil().max(1.0);
+        let on_ground = |at: Vec2| Vec3::new(at.x, (self.ground)(at), at.y);
+        for piece in 0..pieces as usize {
+            let [a, b] = [0.0, 1.0].map(|t| start.lerp(end, (piece as f32 + t) / pieces));
+            let aside = (b - a).normalize_or_zero().perp() * 0.5;
+            let middle = (a + b) / 2.0;
+            let along = on_ground(b) - on_ground(a);
+            let across = on_ground(middle + aside) - on_ground(middle - aside);
+            let up = across.cross(along);
+            let up = if up.y < 0.0 { -up } else { up };
+            self.pieces.push(Piece {
+                shape: Shape::Block,
+                // Its top barely shows.
+                center: (on_ground(a) + on_ground(b)) / 2.0 - Vec3::Y * 0.015,
+                // Overlapping a little, so no gap opens where they bend.
+                size: Vec3::new(width, 0.07, along.length() + 0.03),
+                rotation: Transform::default().looking_to(along, up).rotation,
+                paint: Paint::White,
+                solid: false,
+            });
+        }
     }
 
     /// A gabled house facing local +Z, its front door and windows on that
@@ -204,13 +232,7 @@ pub fn rest_site(ground: &dyn Fn(Vec2) -> f32) -> Vec<Piece> {
     };
     for bay in 0..9u8 {
         let x = (f32::from(bay) - 4.0) * 3.4;
-        b.at(Vec2::new(x, -8.8), 0.0).add(
-            Shape::Block,
-            Vec3::ZERO,
-            Vec3::new(0.14, 0.05, 4.6),
-            Paint::White,
-            false,
-        );
+        b.line(Vec2::new(x, -6.5), Vec2::new(x, -11.1), 0.14);
     }
     b.at(Vec2::new(-16.0, -15.0), 0.0);
     for (x, z) in [(-1.8, -1.2), (-1.8, 1.2), (1.8, -1.2), (1.8, 1.2)] {

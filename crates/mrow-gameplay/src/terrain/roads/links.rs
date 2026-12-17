@@ -48,6 +48,9 @@ const LEVEL: f32 = 0.05;
 /// Metres without a junction past a hill town's rim, and around a ramp truck.
 const RIM_CLEAR: f32 = 170.0;
 const RAMP_CLEAR: f32 = 70.0;
+/// How often to look for a way with fewer than `BANKS` points on a high bank.
+const TRIES: usize = 3;
+const BANKS: usize = 4;
 /// How near a driveway's inner end a road that uses it starts.
 const USES: f32 = 6.0;
 
@@ -203,33 +206,55 @@ impl RoadMap {
                 .flat_map(|road| road.points.iter().step_by(2))
                 .flat_map(|point| near_cells(point.position))
                 .collect();
-            let plan = Plan {
-                low,
-                high,
-                starts: &[Door::of(&home.1, &gate, 0.0)],
-                goals: &doors,
-                blocked: &|at| built.contains(&cell_of(at)) || !own_land(at),
+            let find = |start: Door, avoid: &[Vec2]| {
+                let plan = Plan {
+                    low,
+                    high,
+                    starts: &[start],
+                    goals: &doors,
+                    blocked: &|at| built.contains(&cell_of(at)) || !own_land(at),
+                    avoid,
+                };
+                route::search(height, &plan)
             };
-            let Some((goal, route)) = route::search(height, &plan) else {
-                continue;
-            };
-            let (mut road, to, onward) = match &targets[goal] {
-                Target::Place(to) => {
-                    let road = profile::profile(height, &route, &[&home.1, &to.1], None);
-                    (road, *to, Vec::new())
-                }
-                Target::Road(index, i) => {
-                    let Met { ends, road: host } = &met[*index];
-                    let meet = host.points[*i];
-                    let road = profile::profile(height, &route, &[&home.1], Some(meet));
-                    // On to the end of that road that is not here.
-                    if ends[1].0 == home.0 {
-                        let back = host.points[..*i].iter().rev().copied().collect();
-                        (road, ends[0], back)
-                    } else {
-                        (road, ends[1], host.points[i + 1..].to_vec())
+            let lay = |avoid: &[Vec2]| {
+                let door = || Door::of(&home.1, &gate, 0.0);
+                let (goal, route) = match find(door(), avoid)? {
+                    (_, route) if route.loops() => {
+                        find(door().near(), avoid).filter(|(_, route)| !route.loops())?
                     }
-                }
+                    found => found,
+                };
+                Some(match &targets[goal] {
+                    Target::Place(to) => {
+                        let road = profile::profile(height, &route, &[&home.1, &to.1], None);
+                        (road, *to, Vec::new())
+                    }
+                    Target::Road(index, i) => {
+                        let Met { ends, road: host } = &met[*index];
+                        let meet = host.points[*i];
+                        let road = profile::profile(height, &route, &[&home.1], Some(meet));
+                        // On to the end of that road that is not here.
+                        if ends[1].0 == home.0 {
+                            let back = host.points[..*i].iter().rev().copied().collect();
+                            (road, ends[0], back)
+                        } else {
+                            (road, ends[1], host.points[i + 1..].to_vec())
+                        }
+                    }
+                })
+            };
+            // Nobody misses a link that could only run along a high bank.
+            let mut avoid = Vec::new();
+            let found = (0..TRIES).find_map(|_| {
+                let found = lay(&avoid)?;
+                let banks = profile::banks(&found.0, height);
+                let low = banks.len() < BANKS;
+                avoid.extend(banks);
+                low.then_some(found)
+            });
+            let Some((mut road, to, onward)) = found else {
+                continue;
             };
             road.rails = railings::wanted(
                 &road.points,

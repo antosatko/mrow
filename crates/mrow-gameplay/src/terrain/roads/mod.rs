@@ -179,6 +179,31 @@ impl RoadSegment {
     }
 }
 
+/// Lays the road from `a` to `b` on its own. One that would stand on a high
+/// bank somewhere looks for a way around that spot, and the lower of the
+/// ways found is taken.
+fn lay(height: &TerrainHeight, a: &Site, b: &Site) -> Option<Road> {
+    const TRIES: usize = 3;
+    let mut avoid = Vec::new();
+    let mut best: Option<(usize, Road)> = None;
+    for _ in 0..TRIES {
+        let Some(route) = route::route(height, a, b, &avoid) else {
+            break;
+        };
+        let road = profile::profile(height, &route, &[a, b], None);
+        let banks = profile::banks(&road, height);
+        if best.as_ref().is_none_or(|(least, _)| banks.len() < *least) {
+            best = Some((banks.len(), road));
+        }
+        // A few points are no more than a dip.
+        if banks.len() < 4 {
+            break;
+        }
+        avoid.extend(banks);
+    }
+    best.map(|(_, road)| road)
+}
+
 /// The roads of one world seed, routed and indexed on demand.
 #[derive(Default)]
 pub struct RoadMap {
@@ -418,9 +443,9 @@ impl RoadMap {
             return known.clone();
         }
         let road = joined(height, &a.1, &b.1)
-            .then(|| route::route(height, &a.1, &b.1))
+            .then(|| lay(height, &a.1, &b.1))
             .flatten()
-            .map(|route| Arc::new(profile::profile(height, &route, &[&a.1, &b.1], None)));
+            .map(Arc::new);
         self.routed
             .write()
             .unwrap_or_else(PoisonError::into_inner)
@@ -516,20 +541,20 @@ impl RoadMap {
                 {
                     trucks[slot].push(ramp);
                 }
-                for bridge in road.bridges() {
-                    // Roads sharing a trunk share its bridges too.
-                    if let Some(slot) = slot((bridge.start.xz() + bridge.end.xz()) / 2.0)
-                        && !decks[slot].contains(&bridge)
-                    {
-                        decks[slot].push(bridge);
-                    }
-                }
                 near.push(road);
             }
         }
         let stations = climb::stations_near(low, high, height);
         near.extend(stations.filter_map(|(cell, _)| self.climb(cell, height)));
         near.extend(self.link_roads(low - reach, high + reach, height));
+        for bridge in near.iter().flat_map(|road| road.bridges()) {
+            // Roads sharing a trunk share its bridges too.
+            if let Some(slot) = slot((bridge.start.xz() + bridge.end.xz()) / 2.0)
+                && !decks[slot].contains(&bridge)
+            {
+                decks[slot].push(bridge);
+            }
+        }
         // Of two that would overlap on a shared trunk, one.
         let mut rests: Vec<Rest> = Vec::new();
         for rest in near.iter().filter_map(|road| road.rest) {

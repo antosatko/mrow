@@ -52,15 +52,15 @@ pub struct Rest {
 }
 
 impl Rest {
-    /// The world point `out` metres from the road's middle, `along` metres to
-    /// the right as seen from the site, facing the road.
+    /// The world point `out` metres from the road's middle and `along` metres
+    /// along it, on the local X axis of things that face it.
     pub fn world(&self, along: f32, out: f32) -> Vec2 {
         self.middle.xz() + self.side() * along + self.out * out
     }
 
     /// The local X axis of things that face the road.
     fn side(&self) -> Vec2 {
-        -self.out.perp()
+        self.out.perp()
     }
 
     /// The yaw of things there that face the road (+Z).

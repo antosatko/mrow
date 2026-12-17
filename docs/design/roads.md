@@ -29,8 +29,11 @@ sites, before any is turned, so nothing that decides it may ask for
 
 `profile.rs` simplifies and rounds
 the route, resamples it every 4 m, averages the ground along it, eases it
-onto each pad, limits the grade to 9%, and lifts it over rivers; a bridge
-spans the river and its banks to where the ground nears the deck. Roads are
+onto each pad, limits the grade to 9%, or up to 15% around spots where the
+road would otherwise stand more than 3 m above the land, and lifts it over rivers; a bridge
+spans the river and its banks to where the ground nears the deck. Where a
+road still stands on a bank over 7 m high, `lay` routes it again around that
+spot, up to twice, and keeps the lowest. Roads are
 cached per pair of sites and their segments indexed per 64 m cell. Near
 each end a road follows any road from the same site with a lower key that
 runs within 25 m of it, as that road finally runs (`trunk.rs`), up to the
@@ -67,7 +70,8 @@ ends at a free side of a place nearby, best of all one that only one road
 reaches, or in a level junction on another road, which closes a loop. A place
 whose roads all come in on one side gets a link out of the other, which loops
 around to a road within about 500 m, so nearly every place is a way through;
-on a headland there may be no room. A link never crosses a road and stays on
+on a headland there may be no room. A link that would circle on itself or run along a
+high bank is left out. A link never crosses a road and stays on
 land nearer its own town (or place) than any other. Links depend on the roads
 between places, those of places on those of towns, and climbs may meet any of
 them, never the other way round. `RoadMap::links` caches them; they are not

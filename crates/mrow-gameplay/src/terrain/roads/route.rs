@@ -25,6 +25,9 @@ use crate::terrain::{Site, SiteKind, SiteMap, TerrainHeight, WATER_LEVEL, sites:
 /// turn, and how far from that edge the rest of the road keeps.
 const DRIVEWAY: f32 = 40.0;
 const SITE_CLEAR: f32 = 20.0;
+/// Turning more than this between any two points of a route is a circle, in
+/// radians.
+const CIRCLE: f32 = 5.0;
 /// Cost of using a driveway meant for another road, in metres of road.
 const OTHER_DOOR: f32 = 500.0;
 /// Grid spacing, in metres.
@@ -33,6 +36,9 @@ const STEP: f32 = 16.0;
 const LAKE_CLEAR: f32 = 35.0;
 /// Extra cost of crossing a river, in metres of road.
 const CROSSING: f32 = 350.0;
+/// How near a point to avoid is too near, in metres, and what a metre there
+/// costs on top.
+const AVOID: (f32, f32) = (30.0, 8.0);
 /// Grade that costs twice as much as flat road.
 const GRADE: f32 = 0.08;
 /// Straight steps the road runs after a 45 degree turn before the next.
@@ -65,6 +71,8 @@ struct Spot {
     bank: bool,
     /// Cost of a 45 degree turn here.
     turn: f32,
+    /// Near a point to avoid.
+    avoid: bool,
 }
 
 /// An open node: estimated total cost, then index.
@@ -93,6 +101,30 @@ pub(super) struct Route {
     pub arrive: [Vec2; 2],
 }
 
+impl Route {
+    /// Whether it goes round in a circle on its way: where water or a slope
+    /// leaves no room to turn at once, the search may make the turn the long
+    /// way round, across its own start.
+    pub fn loops(&self) -> bool {
+        let points: Vec<Vec2> = (self.leave.iter())
+            .chain(&self.run)
+            .chain(&self.arrive)
+            .copied()
+            .collect();
+        let ways: Vec<Vec2> = (points.windows(2))
+            .map(|pair| pair[1] - pair[0])
+            .filter(|way| way.length_squared() > 1.0)
+            .collect();
+        let (mut turned, mut least, mut most) = (0.0f32, 0.0f32, 0.0f32);
+        for pair in ways.windows(2) {
+            turned += pair[0].angle_to(pair[1]);
+            least = least.min(turned);
+            most = most.max(turned);
+        }
+        most - least > CIRCLE
+    }
+}
+
 /// Where a road may start or end: straight from `inner` by `edge` to `gate`,
 /// where it is free to turn.
 pub(super) struct Door {
@@ -106,6 +138,14 @@ pub(super) struct Door {
 }
 
 impl Door {
+    /// The same door with its gate close by, so the road may turn sooner.
+    pub fn near(self) -> Self {
+        Self {
+            gate: self.edge + self.out * (DRIVEWAY * 0.25),
+            ..self
+        }
+    }
+
     /// The driveway of `site` at `entrance`.
     pub fn of(site: &Site, entrance: &Entrance, cost: f32) -> Self {
         let depth = (entrance.inner - site.center).dot(entrance.out);
@@ -128,11 +168,18 @@ pub(super) struct Plan<'a> {
     pub starts: &'a [Door],
     pub goals: &'a [Door],
     pub blocked: &'a dyn Fn(Vec2) -> bool,
+    /// Points best kept away from.
+    pub avoid: &'a [Vec2],
 }
 
-/// The route from `from` to `to`, or `None` if there is none inside the
-/// search box.
-pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Route> {
+/// The route from `from` to `to`, best away from `avoid`, or `None` if there
+/// is none inside the search box.
+pub(super) fn route(
+    height: &TerrainHeight,
+    from: &Site,
+    to: &Site,
+    avoid: &[Vec2],
+) -> Option<Route> {
     if from.center.distance(to.center) > MAX_LENGTH {
         return None;
     }
@@ -152,14 +199,24 @@ pub(super) fn route(height: &TerrainHeight, from: &Site, to: &Site) -> Option<Ro
             })
             .collect()
     };
-    let plan = Plan {
-        low: from.center.min(to.center) - Vec2::splat(margin(from, to)),
-        high: from.center.max(to.center) + Vec2::splat(margin(from, to)),
-        starts: &doors(from, to),
-        goals: &doors(to, from),
-        blocked: &|_| false,
+    let find = |starts: &[Door], goals: &[Door]| {
+        let plan = Plan {
+            low: from.center.min(to.center) - Vec2::splat(margin(from, to)),
+            high: from.center.max(to.center) + Vec2::splat(margin(from, to)),
+            starts,
+            goals,
+            blocked: &|_| false,
+            avoid,
+        };
+        search(height, &plan).map(|(_, route)| route)
     };
-    search(height, &plan).map(|(_, route)| route)
+    let (starts, goals) = (doors(from, to), doors(to, from));
+    let route = find(&starts, &goals)?;
+    if !route.loops() {
+        return Some(route);
+    }
+    let near = |doors: Vec<Door>| doors.into_iter().map(Door::near).collect::<Vec<_>>();
+    find(&near(starts), &near(goals)).filter(|route| !route.loops())
 }
 
 /// The cheapest way `plan` allows, and the index of the goal it reaches.
@@ -170,6 +227,7 @@ pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Rout
         starts,
         goals,
         blocked,
+        avoid,
     } = plan;
     let size = ((high - low) / STEP).ceil().as_uvec2() + 1;
     let (w, h) = (size.x as usize, size.y as usize);
@@ -204,6 +262,7 @@ pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Rout
                     || blocked(point),
                 river: water.outside < 1.0,
                 bank: water.outside < 14.0,
+                avoid: avoid.iter().any(|to| to.distance(point) < AVOID.0),
             }
         })
     };
@@ -296,6 +355,9 @@ pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Rout
                 }
             } else if there.bank {
                 step += length * 2.0;
+            }
+            if there.avoid {
+                step += length * AVOID.1;
             }
             let next_run = if turn == 0 {
                 (run + 1).min(STRAIGHT)
