@@ -154,6 +154,8 @@ fn settings_contents() -> impl SceneList {
                 --
                 @number_setting(NumberSetting::ViewDistance)
                 --
+                @toggle_setting(ToggleSetting::Grass)
+                --
                 @number_setting(NumberSetting::GrassDistance)
                 --
                 @number_setting(NumberSetting::GrassDensity)

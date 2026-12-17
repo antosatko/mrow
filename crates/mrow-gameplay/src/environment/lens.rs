@@ -29,7 +29,8 @@ pub(super) fn plugin(app: &mut App) {
 #[derive(Component, ExtractComponent, Clone, Copy, Default, ShaderType)]
 #[extract_app(RenderApp)]
 pub(crate) struct WetLens {
-    /// How wet the lens is (0 to 1), seconds, and two unused.
+    /// How wet the lens is (0 to 1), seconds, how strongly drops show, and
+    /// one unused.
     lens: Vec4,
 }
 
@@ -56,10 +57,11 @@ pub(super) fn wet_the_lens(
         } else {
             0.0
         };
+        let strength = settings.graphics.rain_strength();
         match lens {
             None if wet > 0.0 => {
                 commands.entity(entity).insert(WetLens {
-                    lens: Vec4::new(wet, 0.0, 0.0, 0.0),
+                    lens: Vec4::new(wet, 0.0, strength, 0.0),
                 });
             }
             Some(_) if wet <= 0.0 => {
@@ -67,6 +69,7 @@ pub(super) fn wet_the_lens(
             }
             Some(mut lens) if !physics.is_paused() => {
                 lens.lens.x = wet;
+                lens.lens.z = strength;
                 // Wrapped where every drop's cycle is whole (`lens.wesl`).
                 lens.lens.y = (lens.lens.y + time.delta_secs()) % 600.0;
             }

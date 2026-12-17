@@ -21,6 +21,7 @@ use mrow_core::state::AppState;
 use super::{air::haze_color, lightning::Lightning};
 use crate::{
     camera::GameplayCamera,
+    settings::PlayerSettings,
     terrain::{SNOW_LINE, SplitMix, smoothstep},
     weather::Weather,
 };
@@ -50,7 +51,8 @@ struct RainUniform {
     color: Vec4,
     /// The box's size, and the share of drops that are snow in `w`.
     size: Vec4,
-    /// How far rain and snow have fallen, wrapped to the box.
+    /// How far rain and snow have fallen, wrapped to the box, and how
+    /// strongly they show in the first `w`.
     rain_fallen: Vec4,
     snow_fallen: Vec4,
     /// How rain and snow move past the camera, in metres per second.
@@ -148,6 +150,7 @@ pub(super) fn fall(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
     weather: Res<Weather>,
+    settings: Res<PlayerSettings>,
     lightning: Res<Lightning>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
     mut rains: Query<
@@ -200,7 +203,7 @@ pub(super) fn fall(
     material.rain = RainUniform {
         color: color.extend(look.rain),
         size: BOX.extend(snow),
-        rain_fallen: state.rain.extend(0.0),
+        rain_fallen: state.rain.extend(settings.graphics.rain_strength()),
         snow_fallen: state.snow.extend(0.0),
         rain_past: (RAIN_FALL - state.motion).extend(0.0),
         snow_past: (SNOW_FALL - state.motion).extend(0.0),

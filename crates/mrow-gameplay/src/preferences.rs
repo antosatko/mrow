@@ -42,6 +42,7 @@ fn to_text(settings: &PlayerSettings) -> String {
         ("shadows", graphics.shadows.key().into()),
         ("bloom", graphics.bloom.to_string()),
         ("view-distance", graphics.view_distance.to_string()),
+        ("grass", graphics.grass.to_string()),
         ("grass-distance", graphics.grass_distance.to_string()),
         ("grass-density", graphics.grass_density.to_string()),
         ("grass-shadows", graphics.grass_shadows.to_string()),
@@ -105,6 +106,7 @@ fn from_text(text: &str) -> PlayerSettings {
                 let chunks = number(VIEW_DISTANCE_RANGE).map(f32::round);
                 set(&mut graphics.view_distance, chunks);
             }
+            "grass" => set(&mut graphics.grass, flag),
             "grass-distance" => set(&mut graphics.grass_distance, number(GRASS_DISTANCE_RANGE)),
             "grass-density" => set(&mut graphics.grass_density, number(GRASS_DENSITY_RANGE)),
             "grass-shadows" => set(&mut graphics.grass_shadows, flag),

@@ -60,7 +60,8 @@ fn vertex(in: Vertex) -> Drop {
     let edge = min(size.x, size.y) * 0.5;
     let near = smoothstep(0.8, 2.5, away);
     let far = 1.0 - smoothstep(edge * 0.75, edge * 1.5, away);
-    out.alpha = mix(0.75, 0.95, snow) * near * far * sqrt(true_width / width);
+    out.alpha = mix(0.75, 0.95, snow) * near * far * sqrt(true_width / width)
+        * rain.rain_fallen.w;
     out.corner = in.corner;
     out.snow = snow;
     out.position = view.clip_from_world * vec4(eye + place, 1.0);

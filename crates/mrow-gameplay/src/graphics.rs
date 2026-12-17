@@ -122,6 +122,8 @@ pub struct GraphicsSettings {
     pub shadows: Quality,
     pub bloom: bool,
     pub view_distance: f32,
+    /// Grass and crops are drawn at all.
+    pub grass: bool,
     pub grass_distance: f32,
     pub grass_density: f32,
     pub grass_shadows: bool,
@@ -146,6 +148,7 @@ impl Default for GraphicsSettings {
             shadows: Quality::High,
             bloom: true,
             view_distance: 7.0,
+            grass: true,
             grass_distance: 250.0,
             grass_density: 100.0,
             grass_shadows: true,
@@ -172,6 +175,7 @@ impl GraphicsSettings {
             shadows: Quality::High,
             bloom: true,
             view_distance: 7.0,
+            grass: true,
             grass_distance: 250.0,
             grass_density: 100.0,
             grass_shadows: true,
@@ -214,6 +218,21 @@ impl GraphicsSettings {
         Preset::ALL
             .into_iter()
             .find(|preset| self.with_preset(*preset) == *self)
+    }
+
+    /// How strongly falling rain and drops on the lens show. TAA blends them
+    /// over frames; without it they would cover the view.
+    pub fn rain_strength(&self) -> f32 {
+        if self.antialiasing == AntiAliasing::Taa {
+            1.0
+        } else {
+            0.4
+        }
+    }
+
+    /// How far from the camera grass is drawn, in metres.
+    pub fn grass_reach(&self) -> f32 {
+        if self.grass { self.grass_distance } else { 0.0 }
     }
 
     /// Chunks of view distance.

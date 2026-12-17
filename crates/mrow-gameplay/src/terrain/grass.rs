@@ -289,8 +289,13 @@ fn stream_grass(
     let center = ChunkCoord::containing(focus.0).0;
     // Every chunk the grass reaches into with the car anywhere on its own,
     // save the corners, where it has thinned out.
-    let reach = settings.graphics.grass_distance / CHUNK_SIZE - 0.44;
-    let (grass_near, crops_near) = (reach * reach, (reach * CROPS_SHARE).powi(2));
+    let reach = settings.graphics.grass_reach() / CHUNK_SIZE - 0.44;
+    // Below zero nothing is near, not even the car's own chunk.
+    let (grass_near, crops_near) = if reach > 0.0 {
+        (reach * reach, (reach * CROPS_SHARE).powi(2))
+    } else {
+        (-KEEP - 1.0, -KEEP - 1.0)
+    };
     for (chunk, coord, mut maps) in &mut chunks {
         let distance = (coord.0.0 - center).length_squared() as f32;
         let GrassMaps {

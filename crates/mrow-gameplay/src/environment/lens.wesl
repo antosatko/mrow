@@ -6,7 +6,7 @@
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 
 struct WetLens {
-    // x: how wet, 0 to 1; y: seconds.
+    // x: how wet, 0 to 1; y: seconds; z: how strongly drops show.
     lens: vec4<f32>,
 }
 
@@ -64,14 +64,16 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let p = vec2(in.uv.x * aspect, in.uv.y);
     let time = settings.lens.y;
     let aimed = length((in.uv - 0.5) * vec2(aspect, 1.0));
-    let wet = settings.lens.x * smoothstep(0.12, 0.5, aimed);
+    let strength = settings.lens.z;
+    // Fewer drops, too, where they show less.
+    let wet = settings.lens.x * smoothstep(0.12, 0.5, aimed) * sqrt(strength);
 
     var offset = still_drops(p, 14.0, wet, time, 4.0);
     offset += still_drops(p + 3.7, 30.0, wet, time, 3.0);
     offset += running_drops(p, wet, time);
     // Strong enough to turn the picture over inside a drop, as real ones do.
-    let uv = clamp(in.uv + offset * vec2(1.0 / aspect, 1.0) * 3.5, vec2(0.001), vec2(0.999));
-    let edge = min(length(offset) * 14.0, 0.18);
+    let uv = clamp(in.uv + offset * vec2(1.0 / aspect, 1.0) * 3.5 * strength, vec2(0.001), vec2(0.999));
+    let edge = min(length(offset) * 14.0, 0.18) * strength;
     var color = textureSampleLevel(screen, screen_sampler, uv, 0.0);
     if edge > 0.0 {
         // Drops shrink the picture, so smooth what they show.

@@ -59,7 +59,7 @@
     },
     "crow-flies": {
       "name": "As the crow flies",
-      "description": "One finish line, four cars, and nobody to say which way is best."
+      "description": "One finish line, four cars, and water and hills where the straight line goes. Find the way round that the others miss."
     },
     "summit-drop": {
       "name": "Summit drop",
@@ -67,23 +67,23 @@
     },
     "strait-crossing": {
       "name": "Strait crossing",
-      "description": "The shortest way is across the water. The float ring keeps you up and the propeller pushes."
+      "description": "A fjord cuts the way into islands. Drive where there is land; where there is none, the float ring keeps you up and the propeller pushes."
     },
     "open-country": {
       "name": "Open country",
-      "description": "A long run over hills and rivers in a car and with a utility of your choice."
+      "description": "A long way round hills and bays, in a car and with a utility of your choice."
     },
     "country-road": {
       "name": "Country road",
-      "description": "Three rivals in the same car as you, and room to pass if you are brave."
+      "description": "Through the fields against three rivals in the same car as you, with room to pass if you are brave."
     },
     "heavy-haulage": {
       "name": "Heavy haulage",
-      "description": "Six trucks on one road. Each carries rockets for a quick dash."
+      "description": "Six trucks on one mountain road. Keep up your speed for the climbs, and mind the way down."
     },
     "grand-tour": {
       "name": "Grand tour",
-      "description": "The long one: six kilometres of road against five rivals, in your own car."
+      "description": "The long one: ten kilometres of farmland, forest, hills and bridges against five rivals, in your own car."
     },
     "custom": {
       "name": "Your own race",
@@ -112,7 +112,6 @@
     "best_medal": "Best time {time}, {medal}",
     "no_best": "No time set yet",
     "unrecorded": "Times in your own races are not kept",
-    "world": "World {seed}",
     "kind_title": "Kind of race",
     "kind": {
       "timed": "Timed run",
@@ -138,6 +137,7 @@
     "utility_banned": "None",
     "world_title": "World",
     "new_world": "Another world",
+    "recent_title": "Raced before",
     "hud": {
       "checkpoint": "Checkpoint {number} of {count}",
       "finish": "To the finish",
@@ -238,6 +238,8 @@
     "ambient_occlusion_tip": "Soft darkening where things touch, such as under the car. It looks grainy without TAA.",
     "shadows": "Shadows",
     "shadows_tip": "How fine the sun's shadows are and how far away they are drawn. Off saves the most.",
+    "grass": "Grass",
+    "grass_tip": "Grass and crops in the fields. Off saves a lot.",
     "grass_distance": "Grass distance (m)",
     "grass_distance_tip": "How far from the camera grass and crops grow.",
     "grass_density": "Grass density (%)",

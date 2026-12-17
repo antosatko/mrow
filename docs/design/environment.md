@@ -60,6 +60,7 @@ TAA), ambient occlusion, shadows, bloom, view distance, and the grass's
 distance, density and shadows. High is the look described here and the
 default. Matters of taste (sharpening, motion blur, raindrops on the lens,
 field of view, brightness, gamma, contrast, saturation) and the window are
-left alone by presets, and the colour controls multiply the designed values.
+left alone by presets, as is whether there is grass at all, and the colour controls multiply the designed values.
 Systems there write them to the camera, the sun and the window when they
-change; the terrain reads its own.
+change; the terrain reads its own. Rain in the air and on the
+lens is fainter without TAA (`rain_strength`), which otherwise blends it.
