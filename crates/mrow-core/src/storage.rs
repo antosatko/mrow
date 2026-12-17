@@ -48,6 +48,8 @@ pub enum DataFile {
     Records,
     /// Worlds the player's own races were run in.
     Worlds,
+    /// The last run's log, in the build for players.
+    Log,
     /// The last run's performance report (`benchmark`).
     Benchmark,
     /// The last run's per-system heatmap page (`benchmark`).
@@ -130,6 +132,7 @@ impl Storage {
             DataFile::Records => self.data.join("records.txt"),
             DataFile::Worlds => self.data.join("worlds.txt"),
             DataFile::Settings => self.config.join("settings.txt"),
+            DataFile::Log => self.data.join("log.txt"),
             DataFile::Benchmark => self.data.join("benchmark.txt"),
             DataFile::BenchmarkHeatmap => self.data.join("benchmark-heatmap.html"),
         }

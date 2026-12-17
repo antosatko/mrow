@@ -57,8 +57,8 @@ noise texture there are no clouds.
 `GraphicsSettings` (in `PlayerSettings`) holds what the player can change. A
 `Preset` sets everything that costs speed: anti-aliasing (none, FXAA, SMAA,
 TAA), ambient occlusion, shadows, bloom, view distance, and the grass's
-distance, density and shadows. High is the look described here and the
-default. Matters of taste (sharpening, motion blur, raindrops on the lens,
+distance, density and shadows. High is the look described here. The
+defaults match no preset: they look further with lighter effects. Matters of taste (sharpening, motion blur, raindrops on the lens,
 field of view, brightness, gamma, contrast, saturation) and the window are
 left alone by presets, as is whether there is grass at all, and the colour controls multiply the designed values.
 Systems there write them to the camera, the sun and the window when they

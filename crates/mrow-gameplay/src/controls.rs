@@ -137,7 +137,7 @@ impl InputAction {
             Self::UseBack => [Some(Mouse(MouseButton::Right)), Some(Key(KeyCode::KeyG))],
             Self::Interact => [Some(Key(KeyCode::KeyE)), None],
             Self::Navigate => [Some(Key(KeyCode::KeyN)), None],
-            Self::GunBuilding => [Some(Key(KeyCode::KeyI)), Some(Key(KeyCode::KeyB))],
+            Self::GunBuilding => [Some(Key(KeyCode::Tab)), Some(Key(KeyCode::KeyB))],
             Self::Console => [Some(Key(KeyCode::Backquote)), Some(Key(KeyCode::F1))],
             Self::Back => [Some(Mouse(MouseButton::Right)), None],
             Self::Pause => [Some(Key(KeyCode::KeyP)), None],
