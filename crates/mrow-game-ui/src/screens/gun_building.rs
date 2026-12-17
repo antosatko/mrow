@@ -26,17 +26,35 @@ use mrow_gameplay::{
     weapons::{Socket, Upgrade},
 };
 
-use super::window::game_window;
+use super::window::{game_window, when};
 
 /// Width kept for a column's scrollbar.
 const GUTTER: f32 = 12.0;
 
-pub(crate) fn gun_building_panel() -> impl Scene {
-    let spec = WindowSpec::new("gun_building.title", WindowSize::Large)
-        .with_help("gun_building.title", "gun_building.help")
+/// Without `weapons` the window is only for swapping utilities.
+pub(crate) fn gun_building_panel(weapons: bool) -> impl Scene {
+    let (title, help, size) = if weapons {
+        ("gun_building.title", "gun_building.help", WindowSize::Large)
+    } else {
+        (
+            "gun_building.utilities_title",
+            "gun_building.utilities_help",
+            WindowSize::Medium,
+        )
+    };
+    let spec = WindowSpec::new(title, size)
+        .with_help(title, help)
         .closable();
-    let stash: Vec<_> = (0..Upgrade::ALL.len()).map(stash_button).collect();
-    let sockets: Vec<_> = (0..SOCKET_ROWS).map(socket_row).collect();
+    // The small window is as high as what is in it, and a list that scrolls
+    // has no height of its own.
+    let height = if weapons { 0.0 } else { 330.0 };
+    let rows = if weapons { SOCKET_ROWS } else { 0 };
+    let sockets: Vec<_> = (0..rows).map(socket_row).collect();
+    let stash = when(weapons, bsn_list! { @stash_column() });
+    let gun_tab = when(
+        weapons,
+        bsn_list! { @view_tab("gun_building.view.gun", BuildView::Gun) },
+    );
     let utilities: Vec<_> = (0..UTILITY_ROWS).map(utility_button).collect();
     bsn! {
         @game_window(31, UiLayer::GunBuilding, spec, bsn_list! {
@@ -44,46 +62,13 @@ pub(crate) fn gun_building_panel() -> impl Scene {
                 width: percent(100),
                 flex_grow: 1.0,
                 min_width: px(0),
-                min_height: px(0),
+                min_height: px(height),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Stretch,
                 column_gap: px(16),
             }
             Children [
-                // The stash.
-                Node {
-                    width: px(250),
-                    flex_shrink: 0.0,
-                    min_height: px(0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(8),
-                }
-                Children [
-                    @section_header("gun_building.stash")
-                    --
-                    @screen_tabs()
-                    Children [
-                        @filter_tab("gun_building.filter.all", None, true)
-                        --
-                        @filter_tab("gun_building.socket.barrel", Some(Socket::Barrel), false)
-                        --
-                        @filter_tab("gun_building.socket.round", Some(Socket::Round), false)
-                        --
-                        @filter_tab("gun_building.socket.trail", Some(Socket::Trail), false)
-                        --
-                        @filter_tab("gun_building.socket.hit", Some(Socket::Hit), false)
-                        --
-                        @filter_tab("gun_building.socket.blast", Some(Socket::Blast), false)
-                    ]
-                    --
-                    @muted_text("gun_building.stash_empty", 13.0)
-                    BuildRow::StashEmpty
-                    --
-                    @muted_text("gun_building.filter_empty", 13.0)
-                    BuildRow::FilterEmpty
-                    --
-                    @scrolling(bsn_list! { {stash} })
-                ]
+                {stash}
                 --
                 // The socket tree, or the utilities.
                 Node {
@@ -97,7 +82,7 @@ pub(crate) fn gun_building_panel() -> impl Scene {
                 Children [
                     @screen_tabs()
                     Children [
-                        @view_tab("gun_building.view.gun", BuildView::Gun)
+                        {gun_tab}
                         --
                         @view_tab("gun_building.view.front", BuildView::Utilities(UtilitySlot::Front))
                         --
@@ -117,6 +102,46 @@ pub(crate) fn gun_building_panel() -> impl Scene {
                 @details()
             ]
         })
+    }
+}
+
+/// The loose upgrades and their filters.
+fn stash_column() -> impl Scene {
+    let stash: Vec<_> = (0..Upgrade::ALL.len()).map(stash_button).collect();
+    bsn! {
+        Node {
+            width: px(250),
+            flex_shrink: 0.0,
+            min_height: px(0),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+        }
+        Children [
+            @section_header("gun_building.stash")
+            --
+            @screen_tabs()
+            Children [
+                @filter_tab("gun_building.filter.all", None, true)
+                --
+                @filter_tab("gun_building.socket.barrel", Some(Socket::Barrel), false)
+                --
+                @filter_tab("gun_building.socket.round", Some(Socket::Round), false)
+                --
+                @filter_tab("gun_building.socket.trail", Some(Socket::Trail), false)
+                --
+                @filter_tab("gun_building.socket.hit", Some(Socket::Hit), false)
+                --
+                @filter_tab("gun_building.socket.blast", Some(Socket::Blast), false)
+            ]
+            --
+            @muted_text("gun_building.stash_empty", 13.0)
+            BuildRow::StashEmpty
+            --
+            @muted_text("gun_building.filter_empty", 13.0)
+            BuildRow::FilterEmpty
+            --
+            @scrolling(bsn_list! { {stash} })
+        ]
     }
 }
 

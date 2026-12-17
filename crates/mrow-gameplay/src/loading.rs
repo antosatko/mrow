@@ -14,6 +14,8 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LoadingStep {
+    /// Laying out a race's course.
+    Course,
     #[default]
     Rivers,
     Places,
@@ -28,6 +30,7 @@ impl LoadingStep {
     /// Where the step starts and ends on the bar, by how long it takes.
     const fn span(self) -> (f32, f32) {
         match self {
+            Self::Course => (0.0, 0.0),
             Self::Rivers => (0.0, 0.32),
             Self::Places => (0.32, 0.36),
             Self::Roads => (0.36, 0.42),
@@ -72,6 +75,7 @@ fn track_loading(
 ) {
     let (stage, surveyed) = survey.progress();
     let (step, share) = match stage {
+        _ if survey.held() => (LoadingStep::Course, 0.0),
         SurveyStage::Rivers => (LoadingStep::Rivers, surveyed),
         SurveyStage::Sites => (LoadingStep::Places, surveyed),
         SurveyStage::Roads => (LoadingStep::Roads, surveyed),
@@ -83,7 +87,7 @@ fn track_loading(
                 // Play begins once the view has settled, which can be
                 // before its furthest land is in.
                 let center = ChunkCoord::containing(focus.0);
-                let wanted = wanted_chunks(center, settings.view_distance as i32).len();
+                let wanted = wanted_chunks(center, settings.graphics.view_chunks() as i32).len();
                 let loaded = chunks.loaded_count() as f32 / wanted.max(1) as f32;
                 (LoadingStep::View, loaded.max(warmth.share()).min(1.0))
             }

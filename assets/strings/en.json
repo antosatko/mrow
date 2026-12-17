@@ -14,14 +14,156 @@
   "menu": {
     "title": "Mrow",
     "continue": "Continue",
-    "new_game": "New drive",
-    "zen": "Zen drive",
+    "play": "Play",
     "load_save": "Load game",
     "settings": "Settings",
     "credits": "Credits",
     "exit": "Exit to Desktop"
   },
+  "mode": {
+    "title": "Choose a mode",
+    "choose": "Choose",
+    "survival": {
+      "name": "Survival",
+      "description": "Drive as far as you can while armed enemies hunt you. Build a gun out of upgrades, earn scrap, trade it in towns, and keep the car in one piece."
+    },
+    "race": {
+      "name": "Racing",
+      "description": "Races against the clock or against rivals, on roads and across country, in a car the race provides or one you set up. No guns."
+    },
+    "zen": {
+      "name": "Zen",
+      "description": "Just the open land and a car at its best. No guns, no enemies, no damage."
+    }
+  },
+  "race": {
+    "title": "Races",
+    "help": "Pick a race to see what it is like. Some provide the car, others let you set up your own. The last one is yours to put together. Best times and medals are kept for the races that come with the game.",
+    "start": "Race",
+    "set_up_car": "Set up the car",
+    "restart": "Race again",
+    "choose": "Choose another race",
+    "main_menu": "Main menu",
+    "no_course": "No course like this fits near the start of this world. Try another length or a new world.",
+    "first-lap": {
+      "name": "First lap",
+      "description": "A nimble little car, a country road, and a clock that forgives a mistake or two."
+    },
+    "afterburner": {
+      "name": "Afterburner",
+      "description": "A rally car with a rocket on its back. The straights are yours; the bends are up to you."
+    },
+    "wet-delivery": {
+      "name": "Wet delivery",
+      "description": "A loaded truck, a wet road, and somebody who wants it there on time."
+    },
+    "crow-flies": {
+      "name": "As the crow flies",
+      "description": "One finish line, four cars, and nobody to say which way is best."
+    },
+    "summit-drop": {
+      "name": "Summit drop",
+      "description": "Start high up and get down fast. Spread the wings where the ground falls away."
+    },
+    "strait-crossing": {
+      "name": "Strait crossing",
+      "description": "The shortest way is across the water. The float ring keeps you up and the propeller pushes."
+    },
+    "open-country": {
+      "name": "Open country",
+      "description": "A long run over hills and rivers in a car and with a utility of your choice."
+    },
+    "country-road": {
+      "name": "Country road",
+      "description": "Three rivals in the same car as you, and room to pass if you are brave."
+    },
+    "heavy-haulage": {
+      "name": "Heavy haulage",
+      "description": "Six trucks on one road. Each carries rockets for a quick dash."
+    },
+    "grand-tour": {
+      "name": "Grand tour",
+      "description": "The long one: six kilometres of road against five rivals, in your own car."
+    },
+    "custom": {
+      "name": "Your own race",
+      "description": "Put a race together yourself: what kind, how far, against how many, and in which world."
+    },
+    "medal": {
+      "gold": "gold",
+      "silver": "silver",
+      "bronze": "bronze"
+    },
+    "goal": {
+      "timed": "Timed run: reach each checkpoint before the clock runs out. Every checkpoint adds time.",
+      "cross-country": "Cross-country: reach the finish, whichever way you like.",
+      "road": "Road race: follow the road through every checkpoint."
+    },
+    "course": "About {distance} km",
+    "car_given": "Car provided: {car}",
+    "car_own": "Your own car",
+    "utilities": "Utilities: {names}",
+    "utility_own": "one of your choice",
+    "no_utilities": "No utilities",
+    "rivals": "Rivals: {count}",
+    "rivals_none": "No rivals: medals go by time",
+    "weather": "Weather: {weather}",
+    "best": "Best time {time}",
+    "best_medal": "Best time {time}, {medal}",
+    "no_best": "No time set yet",
+    "unrecorded": "Times in your own races are not kept",
+    "world": "World {seed}",
+    "kind_title": "Kind of race",
+    "kind": {
+      "timed": "Timed run",
+      "cross-country": "Cross-country",
+      "road": "Road race"
+    },
+    "length_title": "Length",
+    "length": {
+      "short": "1.5 km",
+      "medium": "3 km",
+      "long": "5 km",
+      "marathon": "8 km"
+    },
+    "rivals_title": "Rivals",
+    "rival_count": {
+      "none": "None",
+      "few": "3",
+      "some": "5",
+      "many": "7"
+    },
+    "utility_title": "Utilities",
+    "utility_allowed": "One each",
+    "utility_banned": "None",
+    "world_title": "World",
+    "new_world": "Another world",
+    "hud": {
+      "checkpoint": "Checkpoint {number} of {count}",
+      "finish": "To the finish",
+      "place": "{place} of {field}",
+      "go": "Go!",
+      "ahead": "{distance} m ahead",
+      "left": "{distance} m, to your left",
+      "right": "{distance} m, to your right",
+      "behind": "{distance} m, behind you"
+    },
+    "result": {
+      "title": "Race over",
+      "finished": "Finished",
+      "place": "Finished {place} of {field}",
+      "out_of_time": "Out of time",
+      "time": "Your time: {time}",
+      "no_time": "You did not reach the finish",
+      "medal": "Medal: {medal}",
+      "no_medal": "No medal this time",
+      "targets": "Gold {gold}, silver {silver}, bronze {bronze}",
+      "record": "A new best time!",
+      "hint": "During a race, {key-reset-car} puts the car back on the course."
+    }
+  },
   "loading": {
+    "course": "Laying out the course",
     "rivers": "Tracing rivers",
     "places": "Placing farms and warehouses",
     "roads": "Building roads",
@@ -41,6 +183,7 @@
     "help": "Changes apply immediately and are kept for your next session.",
     "tab": {
       "general": "General",
+      "display": "Display",
       "graphics": "Graphics",
       "audio": "Audio",
       "camera": "Camera",
@@ -71,7 +214,58 @@
     "mouse_sensitivity": "Mouse sensitivity",
     "mouse_sensitivity_tip": "How fast moving the mouse turns the camera around the car.",
     "view_distance": "View distance (chunks)",
-    "view_distance_tip": "How many 64 m terrain chunks are kept around the car in each direction. Higher shows more land but costs more to generate and draw."
+    "view_distance_tip": "How many 64 m terrain chunks are kept around the car in each direction. Higher shows more land but costs more to generate and draw.",
+    "preset": "Preset",
+    "preset_tip": "Sets everything on this page at once. High is how the game was designed to look; pick a lower one for more frames per second. Changing a setting below makes it Custom.",
+    "preset_option": {
+      "custom": "Custom"
+    },
+    "quality": {
+      "off": "Off",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "ultra": "Ultra"
+    },
+    "antialiasing": "Anti-aliasing",
+    "antialiasing_tip": "Smooths jagged edges. TAA is the smoothest and steadies grass in motion, at the cost of a little sharpness. SMAA is crisp, FXAA is the cheapest.",
+    "antialiasing_option": {
+      "fxaa": "FXAA",
+      "smaa": "SMAA",
+      "taa": "TAA"
+    },
+    "ambient_occlusion": "Ambient occlusion",
+    "ambient_occlusion_tip": "Soft darkening where things touch, such as under the car. It looks grainy without TAA.",
+    "shadows": "Shadows",
+    "shadows_tip": "How fine the sun's shadows are and how far away they are drawn. Off saves the most.",
+    "grass_distance": "Grass distance (m)",
+    "grass_distance_tip": "How far from the camera grass and crops grow.",
+    "grass_density": "Grass density (%)",
+    "grass_density_tip": "How many blades of grass there are.",
+    "grass_shadows": "Grass shadows",
+    "grass_shadows_tip": "Blades near the camera cast shadows.",
+    "bloom": "Bloom",
+    "bloom_tip": "A glow around the sun and its glints.",
+    "fullscreen": "Full screen",
+    "fullscreen_tip": "Covers the whole screen, without a window frame.",
+    "vsync": "V-sync",
+    "vsync_tip": "Draws in step with the screen, so the picture does not tear. Off gives more frames per second and quicker controls.",
+    "brightness": "Brightness (%)",
+    "brightness_tip": "How much light the camera lets in.",
+    "gamma": "Gamma (%)",
+    "gamma_tip": "Lightens or darkens the middle tones, and leaves black and white alone. Raise it if shadows are hard to see into.",
+    "contrast": "Contrast (%)",
+    "contrast_tip": "The difference between dark and light.",
+    "saturation": "Colour (%)",
+    "saturation_tip": "How strong colours are. At 0 the picture is black and white.",
+    "sharpening": "Sharpening (%)",
+    "sharpening_tip": "Brings out fine detail, which TAA softens.",
+    "motion_blur": "Motion blur (%)",
+    "motion_blur_tip": "Smears what moves fast across the screen.",
+    "raindrops": "Raindrops on the lens",
+    "raindrops_tip": "Drops run down the picture while it rains.",
+    "field_of_view": "Field of view (°)",
+    "field_of_view_tip": "How wide the camera sees when the car stands still. Speed widens it further."
   },
   "keybinds": {
     "title": "Keybinds",
@@ -165,11 +359,11 @@
     "load_help": "The autosave is written whenever you leave the game. The numbered slots hold the games you saved yourself from the game menu; Rename gives one a name. Delete asks for a second click and cannot be undone.",
     "load_game_help": "Loading leaves the current game. It is saved to the autosave first, so nothing is lost; Continue in the main menu brings it back.",
     "save_help": "Save the current drive into a slot. Saving over a slot that holds a game asks for a second click and keeps the slot's name. Rename names a slot; press Enter or OK to keep the name, and leave it blank to show the slot number again.",
-    "none": "No saved games yet. Start a new drive; leaving it writes the autosave.",
+    "none": "No saved games yet. Leaving a drive writes the autosave.",
     "autosave": "Autosave",
     "slot": "Slot {number}",
     "empty": "Empty",
-    "details": "{distance} km driven, saved {when}",
+    "details": "{mode}, {distance} km driven, saved {when}",
     "just_now": "just now",
     "minutes_ago": "{count} min ago",
     "hours_ago": "{count} h ago",
@@ -202,7 +396,11 @@
     "kmh": "km/h",
     "mph": "mph",
     "odometer": "{distance} km",
-    "hint": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-fire-main} fire  {key-gun-building} gun and utilities  {key-navigate} find the way  {key-reset-car} reset  {key-camera-view} camera",
+    "hint": {
+      "survival": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-fire-main} fire  {key-gun-building} gun and utilities  {key-navigate} find the way  {key-reset-car} reset  {key-camera-view} camera",
+      "race": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-use-front} / {key-use-back} utilities  {key-reset-car} back to the course  {key-camera-view} camera",
+      "zen": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-gun-building} utilities  {key-navigate} find the way  {key-reset-car} reset  {key-camera-view} camera"
+    },
     "durability": "Durability",
     "energy": "Energy",
     "guide": {
@@ -237,8 +435,17 @@
     "body": "Before you hit the road: how should the game refer to you? You can change this later in Settings."
   },
   "garage": {
-    "title": "Garage",
-    "help": "Pick a vehicle, spend its upgrade points, and choose its gun and the first utility. Each slider spans what that vehicle allows for the stat; drag it, or use − and + for one level at a time. Every level above the lowest costs a point.",
+    "title": {
+      "survival": "Set up your drive",
+      "race": "Set up your car",
+      "zen": "Set up your drive"
+    },
+    "help": {
+      "survival": "Pick a vehicle, spend its upgrade points, and choose its gun and the first utility. Each slider spans what that vehicle allows for the stat; drag it, or use − and + for one level at a time. Every level above the lowest costs a point. The weather and how hard enemies press you are up to you too.",
+      "race": "Pick a vehicle and spend its points on how it drives; what only matters in a fight is left out. Each slider spans what that vehicle allows for the stat. Every level above the lowest costs a point.",
+      "zen": "Pick a vehicle, the utility to start with, and the weather. Every stat is at the top, whatever the vehicle."
+    },
+    "vehicle": "Vehicle",
     "model": {
       "hatchback": "Hatchback",
       "rally": "Rally",
@@ -251,7 +458,6 @@
     },
     "upgrades": "Upgrades",
     "points": "Upgrade points left: {left} of {budget}",
-    "zen": "Zen drive: every stat starts at the top, with 20 of every upgrade, every utility, no enemies, and no damage.",
     "stat": {
       "power": "Power",
       "top_speed": "Top speed",
@@ -282,6 +488,18 @@
     "weapon_help": "The gun aims at the crosshair. Every shot costs reactor energy. Warehouses and towns sometimes sell another gun.",
     "utility": "First utility",
     "utility_help": "Farms sell the others. A car carries one at the front or side and one on its back.",
+    "utility_race": "Utility",
+    "utility_help_race": "The car carries this one for the whole race.",
+    "utility_help_zen": "You have the others too, and can swap them while driving with {key-gun-building}.",
+    "threat": {
+      "title": "Enemies",
+      "calm": "Calm",
+      "normal": "Normal",
+      "relentless": "Relentless",
+      "help": "How often enemies arrive, and how quickly their guns gain upgrades."
+    },
+    "weather": "Weather",
+    "weather_changing": "Changing",
     "characteristics": "Characteristics",
     "top_speed": "Top speed: {speed} {unit}",
     "mass": "Mass: {mass} kg",
@@ -342,6 +560,8 @@
   "gun_building": {
     "title": "Gun and utilities",
     "help": "Fit upgrades from the stash into your gun's sockets. Each socket is for one use: Barrel changes how the gun fires, Round the round itself, Trail what it leaves along its flight, On hit what happens where it lands, and On blast what happens where something bursts. Some upgrades open sockets of their own, so effects build on each other; they take effect in the order the tree lists them, top to bottom. Warehouses and towns sell upgrades, and farms sell utilities. The Front or side and Back tabs list the utilities you own; pick one to fit it. The drive is paused while this window is open.",
+    "utilities_title": "Utilities",
+    "utilities_help": "The car carries one utility at the front or side and one on its back. Pick one to fit it. The drive is paused while this window is open.",
     "stash": "Stash",
     "stash_empty": "Nothing here yet. Warehouses and towns sell upgrades for scrap.",
     "stash_item": "{name} ×{count}",
@@ -356,6 +576,7 @@
     },
     "no_utilities": "Nothing for this slot yet. Farms sell utilities.",
     "utility_hint": "Pick a utility to fit it. One that recharges starts empty after a swap.",
+    "utility_detail": "Point at a utility to read what it does.",
     "fitted": "{name} (fitted)",
     "empty": "Empty",
     "fit_here": "Fit here",
@@ -688,7 +909,8 @@
     "several_upgrades": "\"{upgrade}\" fits several upgrades: {upgrades}.",
     "spawning": "Sending enemies: {count}. They arrive when you close the console.",
     "killed": "Enemies to wreck when you close the console: {count}.",
-    "no_enemies": "Zen drives have no enemies.",
+    "no_enemies": "There are no enemies in this mode.",
+    "not_in_race": "Not during a race.",
     "weather": "This weather stays from now on: {weather}. It moves in within half a minute.",
     "weather_auto": "The weather changes by itself again.",
     "not_found": "No {target} found within reach.",

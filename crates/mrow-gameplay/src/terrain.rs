@@ -54,6 +54,7 @@ pub use survey::{Survey, SurveyStage};
 pub use towns::{Town, TownMap};
 use towns::{TownChunk, TownMaterial, town_chunk};
 
+pub(crate) use grass::set_grass;
 use grass::{ChunkGrass, chunk_grass, store_grass};
 use mesh::ChunkData;
 use mrow_core::state::AppState;
@@ -267,7 +268,7 @@ fn request_chunks(
     let center = ChunkCoord::containing(focus.0);
     let lead = (heading.0.with_y(0.0) * LEAD_TIME).clamp_length_max(LEAD);
     let ahead = ChunkCoord::containing(focus.0 + lead);
-    let radius = settings.view_distance as i32;
+    let radius = settings.graphics.view_chunks() as i32;
     if chunks.complete == Some((center, ahead, radius)) {
         return;
     }
@@ -424,7 +425,10 @@ fn fade_new_mesh(
     chunks: Query<(), With<TerrainChunk>>,
     mut commands: Commands,
 ) {
-    let range = fade_range(settings.view_distance, chunks.contains(added.entity));
+    let range = fade_range(
+        settings.graphics.view_chunks(),
+        chunks.contains(added.entity),
+    );
     commands.entity(added.entity).try_insert(range);
 }
 
@@ -439,7 +443,7 @@ fn update_fades(
     mut waters: ResMut<Assets<crate::environment::SeaMaterial>>,
     all: Query<(Entity, Has<TerrainChunk>), With<DistanceFade>>,
 ) {
-    let range = visible_range(settings.view_distance);
+    let range = visible_range(settings.graphics.view_chunks());
     if let Some(ground) = &ground {
         ground::set_fade(&mut grounds, &ground.material, range);
     }
@@ -451,7 +455,7 @@ fn update_fades(
         // may be gone by the time this is carried out.
         commands
             .entity(entity)
-            .try_insert(fade_range(settings.view_distance, is_chunk));
+            .try_insert(fade_range(settings.graphics.view_chunks(), is_chunk));
     }
 }
 

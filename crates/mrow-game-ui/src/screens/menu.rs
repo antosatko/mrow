@@ -4,7 +4,7 @@ use bevy::{prelude::*, ui_widgets::Activate};
 use mrow_ui::{CarbonButtonTone, WindowSize, WindowSpec, action_button};
 
 use mrow_core::{state::AppState, storage::Storage};
-use mrow_gameplay::{GameMode, GameStartMode, SaveSlot, has_saved_game};
+use mrow_gameplay::{GameStartMode, SaveSlot, has_saved_game};
 
 use super::window::app_window;
 
@@ -27,10 +27,10 @@ fn scene(can_continue: bool) -> impl SceneList {
 
 /// The main menu. The way into the game is the one filled (primary) button
 /// and comes first, so it also gets keyboard focus: Continue when there is a
-/// save, otherwise New game.
+/// save, otherwise Play.
 fn main_menu(can_continue: bool) -> impl Scene {
     let spec = WindowSpec::new("menu.title", WindowSize::Compact);
-    let (continue_button, new_game_tone): (Vec<Box<dyn Scene>>, _) = if can_continue {
+    let (continue_button, play_tone): (Vec<Box<dyn Scene>>, _) = if can_continue {
         (
             vec![Box::new(continue_button())],
             CarbonButtonTone::Secondary,
@@ -43,9 +43,7 @@ fn main_menu(can_continue: bool) -> impl Scene {
             Node { width: percent(100), flex_direction: FlexDirection::Column }
             Children [ {continue_button} ]
             --
-            @new_game_button(new_game_tone)
-            --
-            @zen_button()
+            @menu_button("menu.play", play_tone, AppState::ModeSelect)
             --
             @menu_button("menu.load_save", CarbonButtonTone::Secondary, AppState::Load)
             --
@@ -66,36 +64,6 @@ fn continue_button() -> impl Scene {
             mut next_state: ResMut<NextState<AppState>>| {
             *start_mode = GameStartMode::Load(SaveSlot::Autosave);
             next_state.set(AppState::Loading);
-        })
-    }
-}
-
-fn new_game_button(tone: CarbonButtonTone) -> impl Scene {
-    bsn! {
-        @action_button("menu.new_game", tone)
-        on(|_activate: On<Activate>,
-            mut start_mode: ResMut<GameStartMode>,
-            mut mode: ResMut<GameMode>,
-            mut next_state: ResMut<NextState<AppState>>| {
-            *start_mode = GameStartMode::NewGame;
-            *mode = GameMode::Standard;
-            next_state.set(AppState::Garage);
-        })
-    }
-}
-
-/// A new drive in zen mode: free exploration, through the garage to pick
-/// the vehicle and turret.
-fn zen_button() -> impl Scene {
-    bsn! {
-        @action_button("menu.zen", CarbonButtonTone::Secondary)
-        on(|_activate: On<Activate>,
-            mut start_mode: ResMut<GameStartMode>,
-            mut mode: ResMut<GameMode>,
-            mut next_state: ResMut<NextState<AppState>>| {
-            *start_mode = GameStartMode::NewGame;
-            *mode = GameMode::Zen;
-            next_state.set(AppState::Garage);
         })
     }
 }

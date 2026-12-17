@@ -7,17 +7,19 @@
 //! `weapons::Targets`, which sends `EnemyDamage`.
 
 mod drive;
+pub(crate) use drive::knock_props;
 mod gunner;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
 use crate::{
-    GameMode, GameplaySet,
+    DriveRules, GameplaySet,
     audio::{Sfx, SoundCue},
     camera::CameraShake,
     car::{AiCar, Car, CarTuning, spawn_ai_car},
     layers::GameLayer,
+    mode::with_enemies,
     notifications::GameNotice,
     shops::Scrap,
     terrain::{Terrain, TerrainChunks, WATER_LEVEL},
@@ -189,7 +191,7 @@ impl Plugin for EnemiesPlugin {
                     spawn_enemies,
                     drive::drive_enemies,
                     drive::right_enemies,
-                    drive::knock_props,
+                    knock_props,
                     gunner::aim_enemies,
                     wreck_ordered_enemies,
                     damage_enemies,
@@ -198,8 +200,7 @@ impl Plugin for EnemiesPlugin {
                     .chain()
                     .in_set(GameplaySet::Simulation)
                     .run_if(running)
-                    // Zen drives have no enemies.
-                    .run_if(|mode: Res<GameMode>| !mode.is_zen())
+                    .run_if(with_enemies)
                     .run_if(in_state(AppState::InGame)),
             );
     }
@@ -237,6 +238,7 @@ fn spawn_point(
 fn spawn_enemies(
     mut commands: Commands,
     time: Res<Time>,
+    rules: Res<DriveRules>,
     mut spawner: ResMut<EnemySpawner>,
     mut orders: ResMut<EnemyOrders>,
     mut rng: ResMut<EnemyRng>,
@@ -251,7 +253,7 @@ fn spawn_enemies(
     };
     let ordered = orders.spawn > 0;
     if !orders.stay_away {
-        spawner.elapsed += time.delta_secs();
+        spawner.elapsed += time.delta_secs() * rules.threat.pace();
     }
     if !ordered && (orders.stay_away || spawner.elapsed < spawner.next) {
         return;

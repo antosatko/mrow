@@ -1,19 +1,34 @@
-//! BSN scene for the driving HUD: speedometer, odometer, scrap, and the
+//! BSN scene for the driving HUD, with the parts the game mode uses: speedometer, odometer, scrap, and the
 //! durability and weapon energy bars in the bottom right, the control hint in
 //! the bottom left, the utility cards beside the speedometer, a place's prompt
-//! above the car, and the crosshair in the centre with its hit marker and the gun's gauge.
+//! above the car, and the crosshair in the centre with its hit marker and the gun's gauge, and how a
+//! race stands at the top.
 
 use bevy::prelude::*;
 use mrow_ui::{CarbonText, CarbonTheme};
 
 use crate::{
     hud::{DurabilityFill, EnergyFill, OdometerText, SpeedText, SpeedUnitText},
+    race_hud::RacePart,
     utility_hud::UtilityPart,
     weapon_hud::{GaugeFill, GaugeTrack, HitMarkerTick},
 };
 use mrow_core::state::AppState;
+use mrow_gameplay::GameMode;
 
-pub(crate) fn hud() -> impl Scene {
+use super::window::when;
+
+/// The parts `mode` has use for.
+pub(crate) fn hud(mode: GameMode) -> impl Scene {
+    let hint = match mode {
+        GameMode::Survival => "hud.hint.survival",
+        GameMode::Race => "hud.hint.race",
+        GameMode::Zen => "hud.hint.zen",
+    };
+    let bars = when(mode.has_weapons(), bsn_list! { @bars() });
+    let crosshair = when(mode.has_weapons(), bsn_list! { @crosshair() });
+    let guide = when(!mode.is_race(), bsn_list! { @guide() -- @place_prompt() });
+    let race = when(mode.is_race(), bsn_list! { @race_status() -- @race_call() });
     bsn! {
         Node {
             position_type: PositionType::Absolute,
@@ -58,52 +73,14 @@ pub(crate) fn hud() -> impl Scene {
                 TextFont { font_size: px(15) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().warning)))
                 --
-                Node { width: percent(100), margin: UiRect::top(px(8)), flex_direction: FlexDirection::Column, row_gap: px(3) }
-                Children [
-                    Text("")
-                    CarbonText("hud.durability")
-                    TextFont { font_size: px(11) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-                    --
-                    Node {
-                        width: percent(100),
-                        height: px(6),
-                        overflow: Overflow::clip(),
-                        border_radius: BorderRadius::all(px(3)),
-                    }
-                    template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
-                    Children [
-                        Node { width: percent(100), height: percent(100), border_radius: BorderRadius::all(px(3)) }
-                        BackgroundColor(Color::NONE)
-                        DurabilityFill
-                    ]
-                    --
-                    Text("")
-                    CarbonText("hud.energy")
-                    TextFont { font_size: px(11) }
-                    Node { margin: UiRect::top(px(4)) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-                    --
-                    Node {
-                        width: percent(100),
-                        height: px(6),
-                        overflow: Overflow::clip(),
-                        border_radius: BorderRadius::all(px(3)),
-                    }
-                    template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
-                    Children [
-                        Node { width: percent(100), height: percent(100), border_radius: BorderRadius::all(px(3)) }
-                        BackgroundColor(Color::NONE)
-                        EnergyFill
-                    ]
-                ]
+                {bars}
             ]
             --
-            @crosshair()
+            {crosshair}
             --
-            @guide()
+            {guide}
             --
-            @place_prompt()
+            {race}
             --
             @utility_cards()
             --
@@ -117,11 +94,124 @@ pub(crate) fn hud() -> impl Scene {
             template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.7))))
             Children [
                 Text("")
-                CarbonText("hud.hint")
+                CarbonText(hint)
                 TextFont { font_size: px(13) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
             ]
         ]
+    }
+}
+
+/// Durability and reactor energy.
+fn bars() -> impl Scene {
+    bsn! {
+        Node { width: percent(100), margin: UiRect::top(px(8)), flex_direction: FlexDirection::Column, row_gap: px(3) }
+        Children [
+            Text("")
+            CarbonText("hud.durability")
+            TextFont { font_size: px(11) }
+            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            --
+            Node {
+                width: percent(100),
+                height: px(6),
+                overflow: Overflow::clip(),
+                border_radius: BorderRadius::all(px(3)),
+            }
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
+            Children [
+                Node { width: percent(100), height: percent(100), border_radius: BorderRadius::all(px(3)) }
+                BackgroundColor(Color::NONE)
+                DurabilityFill
+            ]
+            --
+            Text("")
+            CarbonText("hud.energy")
+            TextFont { font_size: px(11) }
+            Node { margin: UiRect::top(px(4)) }
+            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            --
+            Node {
+                width: percent(100),
+                height: px(6),
+                overflow: Overflow::clip(),
+                border_radius: BorderRadius::all(px(3)),
+            }
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
+            Children [
+                Node { width: percent(100), height: percent(100), border_radius: BorderRadius::all(px(3)) }
+                BackgroundColor(Color::NONE)
+                EnergyFill
+            ]
+        ]
+    }
+}
+
+/// How the race stands: the next gate, the place, and the clock.
+fn race_status() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            top: px(20),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(6),
+        }
+        Pickable::IGNORE
+        Children [
+            Node {
+                padding: UiRect::axes(px(20), px(8)),
+                column_gap: px(26),
+                align_items: AlignItems::Baseline,
+                border_radius: BorderRadius::all(px(10)),
+            }
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.82))))
+            Children [
+                @race_text(RacePart::Gate, 17.0)
+                --
+                @race_text(RacePart::Left, 28.0)
+                --
+                @race_text(RacePart::Clock, 17.0)
+                --
+                @race_text(RacePart::Place, 17.0)
+            ]
+            --
+            @race_text(RacePart::Bearing, 14.0)
+            Node {
+                padding: UiRect::axes(px(14), px(6)),
+                border_radius: BorderRadius::all(px(8)),
+            }
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.7))))
+        ]
+    }
+}
+
+/// The countdown, in large figures over the road ahead.
+fn race_call() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            top: percent(22),
+            justify_content: JustifyContent::Center,
+        }
+        Pickable::IGNORE
+        Children [
+            @race_text(RacePart::Call, 92.0)
+            TextShadow
+        ]
+    }
+}
+
+fn race_text(part: RacePart, size: f32) -> impl Scene {
+    bsn! {
+        Text("")
+        template(move |_| Ok(part))
+        TextFont { font_size: px(size) }
+        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
     }
 }
 

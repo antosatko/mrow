@@ -1,7 +1,8 @@
 //! The guide along the roads to the nearest town, farm, gas station or
 //! forecast station: the player cycles the kind with one key, the way is searched on a background
 //! thread (`terrain/roads/way.rs`), and arrows on the road show it ahead of
-//! the car. It is searched again when the car strays.
+//! the car. It is searched again when the car strays. In a race the arrows
+//! show the course instead.
 
 use bevy::{
     light::NotShadowCaster,
@@ -12,10 +13,11 @@ use bevy::{
 use mrow_core::state::AppState;
 
 use crate::{
-    GameplaySet,
+    GameMode, GameplaySet,
     camera::GameplayCamera,
     car::Car,
     controls::{ActionInput, InputAction},
+    mode::racing,
     shops::{self, SoldWares},
     terrain::{SiteKind, SiteMap, SummitMap, Terrain},
     ui_stack::UiStack,
@@ -67,7 +69,7 @@ pub enum GuideState {
 
 /// The way being followed and the search for a new one.
 #[derive(Resource, Default)]
-struct Guide {
+pub(crate) struct Guide {
     /// Points on the road, and each one's distance along the way.
     way: Vec<Vec3>,
     along: Vec<f32>,
@@ -77,6 +79,49 @@ struct Guide {
     /// Seconds until a search may start.
     wait: f32,
     wanted: bool,
+}
+
+impl Guide {
+    /// Follows `way`, which the player did not ask for.
+    pub(crate) fn lead(&mut self, way: Vec<Vec3>) {
+        *self = default();
+        self.take(way);
+    }
+
+    fn take(&mut self, way: Vec<Vec3>) {
+        self.way = way;
+        self.nearest = 0;
+        let mut total = 0.0;
+        self.along = (0..self.way.len())
+            .map(|index| {
+                if index > 0 {
+                    total += self.way[index].distance(self.way[index - 1]);
+                }
+                total
+            })
+            .collect();
+    }
+
+    /// Finds the point of the way nearest `at` and returns how far off it
+    /// is.
+    pub(crate) fn follow(&mut self, at: Vec2) -> f32 {
+        let distance = |index: usize| self.way[index].xz().distance_squared(at);
+        let closest = |range: std::ops::Range<usize>| {
+            range.min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
+        };
+        // Near the last point first, so a way that passes the same spot
+        // twice is followed in order.
+        let last = self.way.len();
+        let window = self.nearest.saturating_sub(10)..(self.nearest + 60).min(last);
+        let mut nearest = closest(window).unwrap_or(0);
+        if last > 0 && distance(nearest) > 30.0 * 30.0 {
+            nearest = closest(0..last).unwrap_or(0);
+        }
+        self.nearest = nearest;
+        self.way
+            .get(nearest)
+            .map_or(f32::INFINITY, |point| point.xz().distance(at))
+    }
 }
 
 /// One of the arrows on the road, by its place in the row.
@@ -93,8 +138,8 @@ impl Plugin for NavigationPlugin {
             .add_systems(
                 Update,
                 (
-                    choose_target.in_set(GameplaySet::Input),
-                    (search_way, follow_way, place_arrows)
+                    choose_target.in_set(GameplaySet::Input).run_if(not(racing)),
+                    ((search_way, follow_way).run_if(not(racing)), place_arrows)
                         .chain()
                         .in_set(GameplaySet::Simulation),
                 )
@@ -182,6 +227,7 @@ fn choose_target(
 fn search_way(
     time: Res<Time>,
     terrain: Res<Terrain>,
+    mode: Res<GameMode>,
     sold: Res<SoldWares>,
     utilities: Res<Utilities>,
     loadout: Res<Loadout>,
@@ -207,17 +253,7 @@ fn search_way(
             target: Some(kind),
             state,
         });
-        guide.way = found.unwrap_or_default();
-        guide.nearest = 0;
-        let mut total = 0.0;
-        guide.along = (0..guide.way.len())
-            .map(|index| {
-                if index > 0 {
-                    total += guide.way[index].distance(guide.way[index - 1]);
-                }
-                total
-            })
-            .collect();
+        guide.take(found.unwrap_or_default());
         return;
     }
     let Ok(car) = cars.single() else {
@@ -231,6 +267,7 @@ fn search_way(
     let from = car.translation.xz();
     let seed = terrain.seed;
     let height = terrain.height.clone();
+    let trade = mode.has_trade();
     let (sold, utilities, loadout) = (sold.clone(), utilities.clone(), loadout.clone());
     guide.search = Some(AsyncComputeTaskPool::get().spawn(async move {
         let here = height
@@ -246,7 +283,7 @@ fn search_way(
             |region, site| {
                 site.kind.trades_as() == kind
                     && here != Some(region)
-                    && !shops::sold_out(seed, region, kind, &sold, &utilities, &loadout)
+                    && !(trade && shops::sold_out(seed, region, kind, &sold, &utilities, &loadout))
             },
             &height,
         )
@@ -278,19 +315,8 @@ fn follow_way(
         *guide = default();
         return;
     }
-    let distance = |index: usize| guide.way[index].xz().distance_squared(at);
-    let closest =
-        |range: std::ops::Range<usize>| range.min_by(|a, b| distance(*a).total_cmp(&distance(*b)));
-    // Near the last point first, so a way that passes the same spot twice
-    // is followed in order.
-    let last = guide.way.len();
-    let window = guide.nearest.saturating_sub(10)..(guide.nearest + 60).min(last);
-    let mut nearest = closest(window).unwrap_or(0);
-    if distance(nearest) > 30.0 * 30.0 {
-        nearest = closest(0..last).unwrap_or(0);
-    }
-    let strayed = distance(nearest) > STRAY * STRAY;
-    guide.nearest = nearest;
+    let strayed = guide.follow(at) > STRAY;
+    let (nearest, last) = (guide.nearest, guide.way.len());
     guide.wanted |= strayed && guide.search.is_none();
 
     let glance = guide.along[nearest] + GLANCE;

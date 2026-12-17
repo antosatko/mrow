@@ -11,6 +11,7 @@ use mrow_ui::{CarbonStrings, CarbonTab};
 
 use crate::{shop::utility_kind, strings::number};
 use mrow_gameplay::{
+    GameMode,
     utilities::{FitUtility, Utilities, Utility, UtilitySlot},
     vehicle::WeaponTuning,
     weapons::{
@@ -153,6 +154,16 @@ pub(crate) enum BuildText {
     SocketName(usize),
     SocketLabel(usize),
     UtilityLabel(usize),
+}
+
+/// Shows the tab a mode starts on: without guns, the front utilities.
+pub(crate) fn reset_gun_building(mode: Res<GameMode>, mut selection: ResMut<GunBuildingSelection>) {
+    let view = if mode.has_weapons() {
+        BuildView::Gun
+    } else {
+        BuildView::Utilities(UtilitySlot::Front)
+    };
+    *selection = GunBuildingSelection { view, ..default() };
 }
 
 pub(crate) fn upgrade_name(strings: &CarbonStrings, upgrade: Upgrade) -> String {
@@ -417,7 +428,8 @@ pub(crate) fn gun_building_projection(
                 Some(Subject::Utility(utility)) => {
                     strings.text(&format!("utility.{}.description", utility.key()))
                 }
-                None => strings.text("gun_building.hint"),
+                None if vm.view == BuildView::Gun => strings.text("gun_building.hint"),
+                None => strings.text("gun_building.utility_detail"),
             },
             BuildText::Energy => match vm.view {
                 BuildView::Gun => strings.plain(

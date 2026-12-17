@@ -2,14 +2,14 @@
 //! the distance driven, the vehicle build and its durability, the gun with
 //! the upgrades fitted into it, the stash of loose upgrades, which upgrade
 //! crates have been taken, the utilities, the scrap and what it bought, the
-//! weather, and the game mode.
+//! weather, the game mode, and the rules chosen for the drive.
 
 use std::io;
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use crate::{
-    GameMode,
+    DriveRules, GameMode, Threat,
     car::{Car, CarDamage, CarTelemetry, heading},
     pickups::FoundPickups,
     shops::{Scrap, SoldWares},
@@ -17,7 +17,7 @@ use crate::{
     utilities::{Utilities, Utility, UtilitySlot},
     vehicle::{Stat, VehicleBuild, VehicleModel},
     weapons::{Armory, Loadout, MountedTurret, TurretKind, Upgrade},
-    weather::{Weather, WeatherClock},
+    weather::{Weather, WeatherClock, WeatherKind},
 };
 use mrow_core::storage::Storage;
 
@@ -37,8 +37,9 @@ pub use slots::{
 /// Version 6 left one gun per car and added utilities, scrap and sold wares:
 /// the second turret's upgrades in older saves go to the stash, and the rest
 /// starts empty. Version 7 added the weather's clock; older saves start at
-/// its beginning.
-const SAVE_VERSION: u32 = 7;
+/// its beginning. Version 8 added the drive's rules; older saves have the
+/// default ones.
+const SAVE_VERSION: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SaveData {
@@ -57,6 +58,7 @@ pub(crate) struct SaveData {
     pub(crate) sold: SoldWares,
     pub(crate) weather: WeatherClock,
     pub(crate) mode: GameMode,
+    pub(crate) rules: DriveRules,
     /// The name the player gave the save, if any (see `clean_save_name`).
     pub(crate) name: Option<String>,
 }
@@ -95,10 +97,16 @@ pub(crate) struct GameSnapshot<'w, 's> {
     sold: Res<'w, SoldWares>,
     weather: Res<'w, Weather>,
     mode: Res<'w, GameMode>,
+    rules: Res<'w, DriveRules>,
     car: Query<'w, 's, &'static Transform, With<Car>>,
 }
 
 impl GameSnapshot<'_, '_> {
+    /// Whether the running game's mode can be saved at all.
+    pub(crate) fn can_save(&self) -> bool {
+        self.mode.saves()
+    }
+
     pub(crate) fn save(&self, slot: SaveSlot) -> io::Result<()> {
         let Ok(car) = self.car.single() else {
             return Err(io::Error::new(
@@ -106,6 +114,12 @@ impl GameSnapshot<'_, '_> {
                 "there is no car to save",
             ));
         };
+        if !self.can_save() {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "this mode has no saves",
+            ));
+        }
         // A wreck is never saved, so loading always gives a drivable car.
         if self.damage.wrecked() {
             return Err(io::Error::new(
@@ -129,6 +143,7 @@ impl GameSnapshot<'_, '_> {
             sold: self.sold.clone(),
             weather: self.weather.clock,
             mode: *self.mode,
+            rules: *self.rules,
             // Saving over a named slot keeps its name.
             name: previous.and_then(|old| old.name),
         };
@@ -163,7 +178,7 @@ pub(crate) fn autosave_new_drive(
     snapshot: GameSnapshot,
     mut slots: ResMut<SaveSlots>,
 ) {
-    if saved.0 {
+    if saved.0 || !snapshot.can_save() {
         return;
     }
     if *start_mode != crate::GameStartMode::NewGame {
@@ -282,12 +297,15 @@ fn serialize_save(save: &SaveData) -> String {
         .iter()
         .map(|(x, z)| format!("found {x} {z}\n"))
         .collect();
-    let mode = match save.mode {
-        GameMode::Standard => "",
-        GameMode::Zen => "mode zen\n",
-    };
+    let mode = format!("mode {}\n", save.mode.key());
+    let threat = format!("threat {}\n", save.rules.threat.key());
+    let sky = save
+        .rules
+        .weather
+        .map(|kind| format!("sky {}\n", kind.key()))
+        .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{turret}{stash}{found}{utilities}scrap {}\nweather {} {}\n{sold}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {}\n{sold}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -318,7 +336,8 @@ fn parse_save(content: &str) -> Option<SaveData> {
     let mut weather = WeatherClock::default();
     let mut armory = Armory::default();
     let mut found = FoundPickups::default();
-    let mut mode = GameMode::Standard;
+    let mut mode = GameMode::default();
+    let mut rules = DriveRules::default();
 
     for line in content.lines() {
         // A name is the rest of its line and may contain spaces.
@@ -384,11 +403,9 @@ fn parse_save(content: &str) -> Option<SaveData> {
                     armory.stash.push(upgrade);
                 }
             }
-            "mode" => {
-                if parts.next()? == "zen" {
-                    mode = GameMode::Zen;
-                }
-            }
+            "mode" => mode = GameMode::from_key(parts.next()?).unwrap_or_default(),
+            "threat" => rules.threat = Threat::from_key(parts.next()?).unwrap_or_default(),
+            "sky" => rules.weather = WeatherKind::from_key(parts.next()?),
             "stash" => armory.stash.extend(Upgrade::from_key(parts.next()?)),
             "found" => {
                 let x = parts.next()?.parse().ok()?;
@@ -438,6 +455,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
         sold,
         weather,
         mode,
+        rules,
         name,
     })
 }

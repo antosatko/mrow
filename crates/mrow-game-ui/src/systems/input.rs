@@ -4,8 +4,10 @@ use bevy::{prelude::*, window::WindowFocused};
 use mrow_ui::{CarbonReferenceCard, CarbonWindow, WindowCloseRequested};
 
 use mrow_gameplay::{
+    GameMode,
     car::CarWrecked,
     controls::{ActionInput, InputAction},
+    race::RaceEnded,
     shops::NearbyPlace,
     terrain::SiteKind,
     ui_stack::{UiLayer, UiStack},
@@ -17,9 +19,10 @@ pub fn handle_ui_input(
     mut ui: ResMut<UiStack>,
     reference_card: Res<CarbonReferenceCard>,
     nearby: Res<NearbyPlace>,
+    mode: Res<GameMode>,
 ) {
-    // The wreck screen is closed only by its own buttons.
-    if ui.wrecked() {
+    // The wreck screen and a race's result are closed only by their buttons.
+    if ui.over() {
         return;
     }
     // Escape is fixed (not rebindable). An open reference card takes Escape
@@ -41,7 +44,7 @@ pub fn handle_ui_input(
 
     // The gun-building key opens the window over the drive and closes it
     // again.
-    if input.just_pressed(InputAction::GunBuilding) {
+    if input.just_pressed(InputAction::GunBuilding) && mode.refits() {
         if ui.contains(UiLayer::GunBuilding) {
             ui.remove(UiLayer::GunBuilding);
         } else if ui.is_empty() {
@@ -97,6 +100,13 @@ pub fn pause_on_focus_loss(mut focus: MessageReader<WindowFocused>, mut ui: ResM
 pub fn open_wreck_screen(mut wrecked: MessageReader<CarWrecked>, mut ui: ResMut<UiStack>) {
     if wrecked.read().last().is_some() {
         ui.push(UiLayer::Wrecked);
+    }
+}
+
+/// Opens the result once a race is over.
+pub fn open_race_result(mut ended: MessageReader<RaceEnded>, mut ui: ResMut<UiStack>) {
+    if ended.read().last().is_some() {
+        ui.push(UiLayer::RaceResult);
     }
 }
 

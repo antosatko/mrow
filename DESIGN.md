@@ -44,12 +44,13 @@ This file holds the rules every change follows. Feature designs live in
 | File | Read when changing |
 | --- | --- |
 | [driving.md](docs/design/driving.md) | Car physics, controls, camera, HUD |
-| [vehicles.md](docs/design/vehicles.md) | Vehicle models, stat budgets, garage, zen mode, durability, wreck screen |
+| [vehicles.md](docs/design/vehicles.md) | Vehicle models, stat budgets, garage, game modes and zen, durability, wreck screen |
+| [racing.md](docs/design/racing.md) | Race challenges, courses and gates, medals and records, rivals |
 | [weapons.md](docs/design/weapons.md) | Turrets and their behaviour, the loadout, projectiles |
 | [gun-building.md](docs/design/gun-building.md) | Upgrade sockets and tags, stacking order, fire, pickups, the gun-building window |
 | [utilities.md](docs/design/utilities.md) | Utilities and their slots, scrap, shops and repairs at places of interest, the guide along the roads |
 | [enemies.md](docs/design/enemies.md) | Enemy cars: spawning, AI driving, guns, and upgrades |
-| [environment.md](docs/design/environment.md) | Sky, sun, haze, sea, clouds |
+| [environment.md](docs/design/environment.md) | Sky, sun, haze, sea, clouds, graphics settings and presets |
 | [weather.md](docs/design/weather.md) | Weather schedule, rain, fog, lightning, forecast stations |
 | [roads.md](docs/design/roads.md) | Road network, routing, trunks and forks, bridges, railings, ramp trucks |
 | [farmland.md](docs/design/farmland.md) | Farmland biome: fields, hills, crops, canals, tree lines, dirt tracks |

@@ -12,7 +12,7 @@ To add one, add a variant, its slot and activation, its effect, its parts in
 `Utilities` (saved) is what the player owns and has fitted. All owned ones
 are kept and swapped in the gun-building window (`FitUtility`). A new run
 starts with the one picked in the garage (`StarterUtility`); zen drives own
-all of them.
+all but the weapons among them, and a race brings its own.
 
 `read_utility_controls` collects held keys and presses in `Update`
 (`UseFront`, Left Shift or Q; `UseBack`, right mouse or G). `run_slots` then

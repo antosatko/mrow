@@ -9,6 +9,8 @@ mod gun_building;
 mod hud;
 mod keybinds;
 mod notifications;
+mod race_hud;
+mod races;
 mod saves;
 mod screens;
 mod shop;
@@ -44,6 +46,8 @@ impl Plugin for UiPlugin {
             .init_resource::<screens::settings::ShownSettings>()
             .init_resource::<garage::GarageViewModel>()
             .init_resource::<hud::HudViewModel>()
+            .init_resource::<race_hud::RaceHudViewModel>()
+            .init_resource::<races::RacesViewModel>()
             .init_resource::<gun_building::GunBuildingSelection>()
             .init_resource::<gun_building::GunBuildingViewModel>()
             .init_resource::<shop::ShopViewModel>()
@@ -61,7 +65,7 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     strings::language_dropdown_projection,
-                    screens::settings::pronouns_dropdown_projection,
+                    screens::setting_controls::setting_controls_projection,
                     screens::settings::settings_tabs_projection,
                     confirm::confirm_button_projection,
                     systems::apply_ui_scale,
@@ -118,7 +122,16 @@ impl Plugin for UiPlugin {
                 screens::settings::scene.spawn(),
             )
             .add_systems(OnEnter(AppState::Credits), screens::credits::scene.spawn())
-            .add_systems(OnEnter(AppState::Garage), screens::garage::scene.spawn())
+            .add_systems(OnEnter(AppState::Garage), screens::garage::spawn)
+            .add_systems(OnEnter(AppState::ModeSelect), screens::modes::scene.spawn())
+            .add_systems(OnEnter(AppState::RaceSelect), screens::races::scene.spawn())
+            .add_systems(
+                Update,
+                (races::sync_races_view_model, races::races_projection)
+                    .chain()
+                    .in_set(UiSet::Projection)
+                    .run_if(in_state(AppState::RaceSelect)),
+            )
             .add_systems(
                 Update,
                 (garage::sync_garage_view_model, garage::garage_projection)
@@ -171,7 +184,8 @@ impl Plugin for UiPlugin {
             .add_systems(
                 OnEnter(AppState::InGame),
                 (
-                    screens::gameplay::scene.spawn(),
+                    screens::gameplay::spawn,
+                    gun_building::reset_gun_building,
                     notifications::reset_notifications,
                     saves::reset_save_rename,
                 ),
@@ -189,6 +203,8 @@ impl Plugin for UiPlugin {
                                 | AppState::Load
                                 | AppState::Credits
                                 | AppState::Garage
+                                | AppState::ModeSelect
+                                | AppState::RaceSelect
                         )
                     }),
             )
@@ -196,6 +212,7 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     systems::open_wreck_screen,
+                    systems::open_race_result,
                     systems::pause_on_focus_loss,
                     systems::handle_ui_input,
                 )
@@ -206,7 +223,7 @@ impl Plugin for UiPlugin {
             )
             .add_systems(
                 Update,
-                systems::player_settings_projection
+                systems::ui_scale_slider_projection
                     .in_set(UiSet::Projection)
                     .run_if(in_state(AppState::Settings)),
             )
@@ -214,9 +231,15 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     systems::overlay_visibility_projection,
-                    systems::player_settings_projection,
+                    systems::ui_scale_slider_projection,
                     keybinds::sync_action_key_texts,
-                    (hud::sync_hud_view_model, hud::hud_projection).chain(),
+                    (
+                        hud::sync_hud_view_model,
+                        hud::hud_projection,
+                        race_hud::sync_race_hud_view_model,
+                        race_hud::race_hud_projection,
+                    )
+                        .chain(),
                     (
                         weapon_hud::sync_weapon_hud_view_model,
                         weapon_hud::weapon_hud_projection,
@@ -278,10 +301,12 @@ mod tests {
         assert_parameters_are_valid(gun_building::gun_building_projection);
         assert_parameters_are_valid(utility_hud::utility_hud_projection);
         assert_parameters_are_valid(shop::shop_projection);
-        assert_parameters_are_valid(screens::settings::pronouns_dropdown_projection);
+        assert_parameters_are_valid(screens::setting_controls::setting_controls_projection);
         assert_parameters_are_valid(screens::settings::settings_tabs_projection);
         assert_parameters_are_valid(garage::garage_projection);
-        assert_parameters_are_valid(systems::player_settings_projection);
+        assert_parameters_are_valid(races::races_projection);
+        assert_parameters_are_valid(race_hud::race_hud_projection);
+        assert_parameters_are_valid(systems::ui_scale_slider_projection);
         assert_parameters_are_valid(notifications::notification_projection);
         assert_parameters_are_valid(screens::loading::loading_projection);
         assert_parameters_are_valid(console::focus_console_field);

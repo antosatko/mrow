@@ -34,6 +34,8 @@ pub enum SurveyStage {
 #[derive(Resource, Default)]
 pub struct Survey {
     height: Option<Arc<TerrainHeight>>,
+    /// Waiting for a race's course, which decides where play starts.
+    held: bool,
     /// The cells of the chunks play waits for.
     cells: Vec<IVec2>,
     stage: SurveyStage,
@@ -70,6 +72,22 @@ impl Survey {
             turn + batch * (1.0 - turn)
         };
         (self.stage, share)
+    }
+
+    /// Keeps the survey of the next world from starting until `release`.
+    pub(crate) fn hold(&mut self) {
+        *self = Self {
+            held: true,
+            ..default()
+        };
+    }
+
+    pub(crate) fn release(&mut self) {
+        self.held = false;
+    }
+
+    pub(crate) fn held(&self) -> bool {
+        self.held
     }
 
     pub(super) fn done(&self) -> bool {
@@ -243,6 +261,9 @@ pub(super) fn run_survey(
     focus: Res<TerrainFocus>,
     mut survey: ResMut<Survey>,
 ) {
+    if survey.held {
+        return;
+    }
     let known = survey.height.as_ref();
     if !known.is_some_and(|height| Arc::ptr_eq(height, &terrain.height)) {
         survey.start(&terrain.height, focus.0);

@@ -38,6 +38,8 @@ pub(crate) fn apply_update_mode(state: Res<State<AppState>>, mut settings: ResMu
         | AppState::Settings
         | AppState::Keybinds
         | AppState::Credits
+        | AppState::ModeSelect
+        | AppState::RaceSelect
         | AppState::Garage => WinitSettings {
             // Low power: window events (cursor, keys, resize) wake the app,
             // raw device events such as mouse motion at the sensor's polling

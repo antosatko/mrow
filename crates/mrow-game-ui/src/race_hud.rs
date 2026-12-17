@@ -1,0 +1,235 @@
+//! What the HUD says of a race (the next gate and the way to it, the clock,
+//! the place, the countdown) and the window with its result: their ViewModel
+//! and projection.
+
+use bevy::prelude::*;
+use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme};
+
+use crate::{
+    races::{medal_name, race_time},
+    strings::number,
+};
+use mrow_gameplay::{
+    camera::GameplayCamera,
+    car::Car,
+    race::{Race, RaceOutcome, RacePhase},
+};
+
+/// Seconds the call to go stays.
+const GO_TIME: f32 = 1.2;
+/// Seconds left on the clock at which it turns red.
+const HURRY: f32 = 6.0;
+/// Angles from the view's middle, in radians, up to which a gate is ahead,
+/// and beyond which it is behind.
+const AHEAD: f32 = 0.45;
+const BEHIND: f32 = 2.2;
+
+/// A part of the race HUD the projection writes.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum RacePart {
+    /// The next gate among all.
+    #[default]
+    Gate,
+    /// Time left, in a timed run.
+    Left,
+    Clock,
+    Place,
+    /// How far the next gate is and where.
+    Bearing,
+    /// The countdown.
+    Call,
+}
+
+/// A line of the result window.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ResultText {
+    #[default]
+    Headline,
+    Time,
+    Medal,
+    Best,
+}
+
+#[derive(Resource, Debug, Default, PartialEq)]
+pub(crate) struct RaceHudViewModel {
+    gate: String,
+    left: String,
+    hurry: bool,
+    clock: String,
+    place: String,
+    bearing: String,
+    call: String,
+    result: [String; 4],
+}
+
+pub(crate) fn sync_race_hud_view_model(
+    race: Res<Race>,
+    strings: Res<CarbonStrings>,
+    cars: Query<&Transform, With<Car>>,
+    cameras: Query<&GlobalTransform, With<GameplayCamera>>,
+    parts: Query<(), With<RacePart>>,
+    mut view_model: ResMut<RaceHudViewModel>,
+) {
+    // Only races have the HUD for one.
+    if parts.is_empty() {
+        return;
+    }
+    let count = race.gates().len();
+    let gate = if race.next + 1 >= count {
+        strings.text("race.hud.finish")
+    } else {
+        strings.plain(
+            "race.hud.checkpoint",
+            &[
+                ("number", number(race.next + 1)),
+                ("count", number(count - 1)),
+            ],
+        )
+    };
+    let bearing = match (race.next_gate(), cars.single(), cameras.single()) {
+        (Some(gate), Ok(car), Ok(camera)) => {
+            let way = gate.at.xz() - car.translation.xz();
+            let view = camera.forward().xz();
+            // X is east and Z south, so a positive angle is to the right.
+            let angle = view.angle_to(way);
+            let side = if angle.abs() < AHEAD {
+                "race.hud.ahead"
+            } else if angle.abs() > BEHIND {
+                "race.hud.behind"
+            } else if angle > 0.0 {
+                "race.hud.right"
+            } else {
+                "race.hud.left"
+            };
+            let metres = (way.length() / 10.0).round() * 10.0;
+            strings.plain(side, &[("distance", number(metres))])
+        }
+        _ => String::new(),
+    };
+    let call = match race.phase {
+        // The last half second before the count shows nothing.
+        RacePhase::Grid(left) if left <= 3.0 => format!("{:.0}", left.ceil()),
+        RacePhase::Running if race.clock < GO_TIME => strings.text("race.hud.go"),
+        _ => String::new(),
+    };
+    let place = if race.field > 1 {
+        strings.plain(
+            "race.hud.place",
+            &[("place", number(race.place)), ("field", number(race.field))],
+        )
+    } else {
+        String::new()
+    };
+    let result = match &race.phase {
+        RacePhase::Over(outcome) => result(&strings, outcome, race.targets),
+        _ => default(),
+    };
+    view_model.set_if_neq(RaceHudViewModel {
+        gate,
+        left: race
+            .left
+            .map(|left| format!("{:.1}", left.max(0.0)))
+            .unwrap_or_default(),
+        hurry: race.left.is_some_and(|left| left < HURRY),
+        clock: race_time(race.clock),
+        place,
+        bearing,
+        call,
+        result,
+    });
+}
+
+fn result(
+    strings: &CarbonStrings,
+    outcome: &RaceOutcome,
+    targets: Option<[f32; 3]>,
+) -> [String; 4] {
+    let time = |seconds: f32| CarbonInline::text(race_time(seconds));
+    let headline = match outcome.time {
+        None => strings.text("race.result.out_of_time"),
+        Some(_) if outcome.field > 1 => strings.plain(
+            "race.result.place",
+            &[
+                ("place", number(outcome.place)),
+                ("field", number(outcome.field)),
+            ],
+        ),
+        Some(_) => strings.text("race.result.finished"),
+    };
+    let taken = outcome.time.map_or_else(
+        || strings.text("race.result.no_time"),
+        |taken| strings.plain("race.result.time", &[("time", time(taken))]),
+    );
+    let mut medal = outcome.medal.map_or_else(
+        || strings.text("race.result.no_medal"),
+        |medal| {
+            let name = CarbonInline::text(medal_name(strings, medal));
+            strings.plain("race.result.medal", &[("medal", name)])
+        },
+    );
+    if let Some([gold, silver, bronze]) = targets {
+        medal.push('\n');
+        medal.push_str(&strings.plain(
+            "race.result.targets",
+            &[
+                ("gold", time(gold)),
+                ("silver", time(silver)),
+                ("bronze", time(bronze)),
+            ],
+        ));
+    }
+    let best = match outcome.best {
+        _ if outcome.record => strings.text("race.result.record"),
+        Some(best) => strings.plain("race.best", &[("time", time(best))]),
+        None => strings.text("race.no_best"),
+    };
+    [headline, taken, medal, best]
+}
+
+pub(crate) fn race_hud_projection(
+    view_model: Res<RaceHudViewModel>,
+    theme: Res<CarbonTheme>,
+    added: Query<(), Or<(Added<RacePart>, Added<ResultText>)>>,
+    mut parts: Query<(&RacePart, &mut Text, &mut Node, &mut TextColor), Without<ResultText>>,
+    mut results: Query<(&ResultText, &mut Text), Without<RacePart>>,
+) {
+    if !view_model.is_changed() && added.is_empty() {
+        return;
+    }
+    let write = |text: &mut Mut<Text>, next: &String| {
+        if text.0 != *next {
+            text.0.clone_from(next);
+        }
+    };
+    for (part, mut text, mut node, mut color) in &mut parts {
+        let next = match part {
+            RacePart::Gate => &view_model.gate,
+            RacePart::Left => &view_model.left,
+            RacePart::Clock => &view_model.clock,
+            RacePart::Place => &view_model.place,
+            RacePart::Bearing => &view_model.bearing,
+            RacePart::Call => &view_model.call,
+        };
+        write(&mut text, next);
+        // An empty line leaves no gap in the row.
+        let display = if next.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if node.display != display {
+            node.display = display;
+        }
+        if *part == RacePart::Left {
+            let wanted = if view_model.hurry {
+                theme.danger
+            } else {
+                theme.ink
+            };
+            color.set_if_neq(TextColor(wanted));
+        }
+    }
+    for (line, mut text) in &mut results {
+        write(&mut text, &view_model.result[*line as usize]);
+    }
+}

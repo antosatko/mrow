@@ -29,6 +29,14 @@ pub enum Stat {
 }
 
 impl Stat {
+    /// Whether it changes how the car drives, rather than how it fights.
+    pub const fn drives(self) -> bool {
+        matches!(
+            self,
+            Self::Power | Self::TopSpeed | Self::Grip | Self::Handling
+        )
+    }
+
     pub const ALL: [Self; 7] = [
         Self::Power,
         Self::TopSpeed,

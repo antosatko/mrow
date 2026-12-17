@@ -15,6 +15,7 @@ use crate::{
     audio::{Sfx, SoundCue},
     car::{Car, CarDamage},
     controls::{ActionInput, InputAction},
+    mode::with_trade,
     notifications::GameNotice,
     terrain::{Site, SiteKind, SiteMap, SummitMap, Terrain},
     ui_stack::UiStack,
@@ -120,18 +121,16 @@ impl Plugin for ShopsPlugin {
             .add_systems(
                 Update,
                 (
-                    repair_at_station.in_set(GameplaySet::Input).run_if(not_zen),
-                    (find_place, buy_wares.run_if(not_zen))
+                    repair_at_station
+                        .in_set(GameplaySet::Input)
+                        .run_if(with_trade),
+                    (find_place, buy_wares.run_if(with_trade))
                         .chain()
                         .in_set(GameplaySet::Simulation),
                 )
                     .run_if(in_state(AppState::InGame)),
             );
     }
-}
-
-fn not_zen(mode: Res<GameMode>) -> bool {
-    !mode.is_zen()
 }
 
 /// A well-mixed hash of the seed, a place's region, and a salt.
@@ -214,11 +213,15 @@ fn find_place(
         return;
     };
     let at = car.translation.xz();
-    // Zen drives only have the weather to ask about.
+    if mode.is_race() {
+        nearby.set_if_neq(NearbyPlace(None));
+        return;
+    }
+    // Without trade there is only the weather to ask about.
     let site = terrain
         .height
         .site_near(at)
-        .filter(|_| !mode.is_zen())
+        .filter(|_| mode.has_trade())
         .into_iter()
         .chain(terrain.height.station_in_cell(SummitMap::cell_of(at)))
         .find(|site| inside(site, at));

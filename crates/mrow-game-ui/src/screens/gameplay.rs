@@ -1,5 +1,6 @@
 //! BSN scene for in-game UI: HUD, game menu, pause, settings, keybinds,
-//! save and load windows, gun building, the shop, the developer console, and toasts.
+//! save and load windows, gun building, the shop, the developer console, the
+//! end of the game, and toasts.
 
 use bevy::{
     camera::Hdr, core_pipeline::tonemapping::Tonemapping, prelude::*, ui_widgets::Activate,
@@ -8,14 +9,35 @@ use mrow_ui::{CarbonButtonTone, WindowSize, WindowSpec, action_button, muted_tex
 
 use mrow_core::state::AppState;
 use mrow_gameplay::{
-    ExitRequest, ExitTarget, GameStartMode, SaveAction, SaveRequest, SaveSlot, SaveSlots,
+    ExitRequest, ExitTarget, GameMode, GameStartMode, SaveAction, SaveRequest, SaveSlot, SaveSlots,
     ui_stack::{UiLayer, UiStack},
 };
 
-use super::window::game_window;
+use super::window::{game_window, when};
 
 /// All in-game UI is declared as BSN scenes. Gameplay setup must not spawn UI.
-pub(crate) fn scene() -> impl SceneList {
+pub(crate) fn spawn(world: &mut World) -> Result {
+    let mode = *world.resource::<GameMode>();
+    world.spawn_scene_list(scene(mode))?;
+    Ok(())
+}
+
+/// The windows and the HUD `mode` has use for.
+fn scene(mode: GameMode) -> impl SceneList {
+    let saves = when(
+        mode.saves(),
+        bsn_list! { @super::saves::save_panel() -- @super::saves::load_panel() },
+    );
+    let refit = when(
+        mode.refits(),
+        bsn_list! { @super::gun_building::gun_building_panel(mode.has_weapons()) },
+    );
+    let shop = when(mode.has_trade(), bsn_list! { @super::shop::shop_panel() });
+    let over = if mode.is_race() {
+        when(true, bsn_list! { @super::races::result_screen() })
+    } else {
+        when(mode.takes_damage(), bsn_list! { @wreck_screen() })
+    };
     bsn_list! {
         Camera2d
         // Draws over the 3D view without clearing it. Cameras sharing a
@@ -33,35 +55,50 @@ pub(crate) fn scene() -> impl SceneList {
         IsDefaultUiCamera
         DespawnOnExit::<AppState>(AppState::InGame)
         --
-        @super::hud::hud()
+        @super::hud::hud(mode)
         --
         @super::settings::settings_panel()
         --
         @super::keybinds::keybinds_panel()
         --
-        @super::saves::save_panel()
+        {saves}
         --
-        @super::saves::load_panel()
+        {refit}
         --
-        @super::gun_building::gun_building_panel()
-        --
-        @super::shop::shop_panel()
+        {shop}
         --
         @super::forecast::forecast_panel()
         --
         @super::console::console_panel()
         --
-        @game_menu_modal()
+        @game_menu_modal(mode)
         --
         @pause_overlay()
         --
-        @wreck_screen()
+        {over}
         --
         @super::notifications::notifications()
     }
 }
 
-fn game_menu_modal() -> impl Scene {
+fn game_menu_modal(mode: GameMode) -> impl Scene {
+    let saves = when(
+        mode.saves(),
+        bsn_list! {
+            @open_button("game_menu.save", UiLayer::SaveGame)
+            --
+            @open_button("game_menu.load", UiLayer::LoadGame)
+        },
+    );
+    let race = when(
+        mode.is_race(),
+        bsn_list! {
+            @action_button("race.restart", CarbonButtonTone::Secondary)
+            on(super::races::race_again)
+            --
+            @game_menu_action("race.choose", GameMenuAction::ExitToRaces, CarbonButtonTone::Secondary)
+        },
+    );
     let spec = WindowSpec::new("game_menu.title", WindowSize::Compact)
         .with_help("game_menu.title", "game_menu.help")
         .closable();
@@ -69,15 +106,11 @@ fn game_menu_modal() -> impl Scene {
         @game_window(30, UiLayer::GameMenu, spec, bsn_list! {
             @game_menu_action("game_menu.continue", GameMenuAction::Continue, CarbonButtonTone::Primary)
             --
-            @action_button("game_menu.save", CarbonButtonTone::Secondary)
-            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::SaveGame); })
+            {race}
             --
-            @action_button("game_menu.load", CarbonButtonTone::Secondary)
-            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::LoadGame); })
-
+            {saves}
             --
-            @action_button("game_menu.settings", CarbonButtonTone::Secondary)
-            on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(UiLayer::Settings); })
+            @open_button("game_menu.settings", UiLayer::Settings)
             --
             @game_menu_action("game_menu.exit_main", GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
             --
@@ -86,9 +119,18 @@ fn game_menu_modal() -> impl Scene {
     }
 }
 
+/// Opens another window over the menu.
+fn open_button(label: &'static str, layer: UiLayer) -> impl Scene {
+    bsn! {
+        @action_button(label, CarbonButtonTone::Secondary)
+        on(move |_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(layer); })
+    }
+}
+
 #[derive(Clone, Copy)]
 enum GameMenuAction {
     Continue,
+    ExitToRaces,
     ExitToMain,
     ExitToDesktop,
 }
@@ -104,9 +146,11 @@ fn game_menu_action(
             mut ui: ResMut<UiStack>,
             mut exit: ResMut<ExitRequest>| {
             ui.remove(UiLayer::GameMenu);
-            // Leaving saves first; gameplay carries the exit out.
+            // Gameplay carries the exit out, and saves first if the mode has
+            // saves.
             exit.0 = match action {
                 GameMenuAction::Continue => None,
+                GameMenuAction::ExitToRaces => Some(ExitTarget::Races),
                 GameMenuAction::ExitToMain => Some(ExitTarget::MainMenu),
                 GameMenuAction::ExitToDesktop => Some(ExitTarget::Desktop),
             };

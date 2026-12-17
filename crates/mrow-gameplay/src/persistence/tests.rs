@@ -37,6 +37,10 @@ fn sample() -> SaveData {
             heard: 1200.5,
         },
         mode: GameMode::Zen,
+        rules: DriveRules {
+            threat: Threat::Calm,
+            weather: Some(WeatherKind::Fog),
+        },
         name: Some("Coast road".into()),
     }
 }

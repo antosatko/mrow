@@ -5,7 +5,7 @@
 use bevy::{prelude::*, ui_widgets::Activate};
 use mrow_ui::{CarbonButtonTone, WindowSize, WindowSpec, action_button, muted_text};
 
-use super::{settings::pronouns_label, window::app_window};
+use super::{setting_controls::pronouns_label, window::app_window};
 use mrow_core::state::AppState;
 use mrow_gameplay::settings::{PlayerSettings, Pronouns};
 

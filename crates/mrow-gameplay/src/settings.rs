@@ -5,12 +5,12 @@ use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
 
+use crate::graphics::GraphicsSettings;
+
 pub const UI_SCALE_RANGE: RangeInclusive<f32> = 0.75..=1.5;
 /// Chase camera distance behind the car, in metres.
 pub const CAMERA_DISTANCE_RANGE: RangeInclusive<f32> = 4.0..=14.0;
 pub const MOUSE_SENSITIVITY_RANGE: RangeInclusive<f32> = 0.1..=3.0;
-/// How many terrain chunks are kept around the car in each direction.
-pub const VIEW_DISTANCE_RANGE: RangeInclusive<u32> = 3..=12;
 /// Master volume, in percent.
 pub const VOLUME_RANGE: RangeInclusive<f32> = 0.0..=100.0;
 
@@ -80,7 +80,7 @@ pub struct PlayerSettings {
     /// The chase camera turns with the car and swings back behind it when
     /// the mouse rests. Off: only the mouse turns it.
     pub camera_follow: bool,
-    pub view_distance: u32,
+    pub graphics: GraphicsSettings,
     /// Master volume of every sound, in percent.
     pub volume: f32,
     pub speed_unit: SpeedUnit,
@@ -95,7 +95,7 @@ impl Default for PlayerSettings {
             camera_distance: 7.0,
             mouse_sensitivity: 1.0,
             camera_follow: false,
-            view_distance: 7,
+            graphics: GraphicsSettings::default(),
             volume: 80.0,
             speed_unit: SpeedUnit::default(),
             pronouns: None,

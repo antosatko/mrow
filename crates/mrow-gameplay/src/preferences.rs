@@ -3,91 +3,121 @@
 //! unknown, or invalid lines keep the default, and values are clamped to
 //! their allowed ranges, so a hand-edited or older file still loads.
 
+use std::ops::RangeInclusive;
+
 use bevy::prelude::*;
 
 use mrow_core::storage::{DataFile, Storage};
 
-use crate::settings::{
-    CAMERA_DISTANCE_RANGE, MOUSE_SENSITIVITY_RANGE, PlayerSettings, Pronouns, SpeedUnit,
-    UI_SCALE_RANGE, VIEW_DISTANCE_RANGE, VOLUME_RANGE,
+use crate::{
+    graphics::{
+        AntiAliasing, BRIGHTNESS_RANGE, CONTRAST_RANGE, FIELD_OF_VIEW_RANGE, GAMMA_RANGE,
+        GRASS_DENSITY_RANGE, GRASS_DISTANCE_RANGE, MOTION_BLUR_RANGE, Quality, SATURATION_RANGE,
+        SHARPENING_RANGE, VIEW_DISTANCE_RANGE,
+    },
+    settings::{
+        CAMERA_DISTANCE_RANGE, MOUSE_SENSITIVITY_RANGE, PlayerSettings, Pronouns, SpeedUnit,
+        UI_SCALE_RANGE, VOLUME_RANGE,
+    },
 };
 
 const VERSION: u32 = 1;
 
 fn to_text(settings: &PlayerSettings) -> String {
-    format!(
-        "version={VERSION}\n\
-         ui-scale={}\n\
-         camera-distance={}\n\
-         mouse-sensitivity={}\n\
-         camera-follow={}\n\
-         view-distance={}\n\
-         volume={}\n\
-         speed-unit={}\n\
-         pronouns={}\n",
-        settings.ui_scale,
-        settings.camera_distance,
-        settings.mouse_sensitivity,
-        settings.camera_follow,
-        settings.view_distance,
-        settings.volume,
-        settings.speed_unit.key(),
-        settings.pronouns.map_or("", Pronouns::key),
-    )
+    let graphics = &settings.graphics;
+    let lines = [
+        ("version", VERSION.to_string()),
+        ("ui-scale", settings.ui_scale.to_string()),
+        ("camera-distance", settings.camera_distance.to_string()),
+        ("mouse-sensitivity", settings.mouse_sensitivity.to_string()),
+        ("camera-follow", settings.camera_follow.to_string()),
+        ("volume", settings.volume.to_string()),
+        ("speed-unit", settings.speed_unit.key().into()),
+        (
+            "pronouns",
+            settings.pronouns.map_or("", Pronouns::key).into(),
+        ),
+        ("antialiasing", graphics.antialiasing.key().into()),
+        ("ambient-occlusion", graphics.ambient_occlusion.key().into()),
+        ("shadows", graphics.shadows.key().into()),
+        ("bloom", graphics.bloom.to_string()),
+        ("view-distance", graphics.view_distance.to_string()),
+        ("grass-distance", graphics.grass_distance.to_string()),
+        ("grass-density", graphics.grass_density.to_string()),
+        ("grass-shadows", graphics.grass_shadows.to_string()),
+        ("raindrops", graphics.raindrops.to_string()),
+        ("sharpening", graphics.sharpening.to_string()),
+        ("motion-blur", graphics.motion_blur.to_string()),
+        ("field-of-view", graphics.field_of_view.to_string()),
+        ("brightness", graphics.brightness.to_string()),
+        ("gamma", graphics.gamma.to_string()),
+        ("contrast", graphics.contrast.to_string()),
+        ("saturation", graphics.saturation.to_string()),
+        ("fullscreen", graphics.fullscreen.to_string()),
+        ("vsync", graphics.vsync.to_string()),
+    ];
+    lines
+        .iter()
+        .map(|(name, value)| format!("{name}={value}\n"))
+        .collect()
 }
 
 fn from_text(text: &str) -> PlayerSettings {
+    fn set<T>(setting: &mut T, value: Option<T>) {
+        if let Some(value) = value {
+            *setting = value;
+        }
+    }
     let mut settings = PlayerSettings::default();
-    let number = |value: &str, range: &std::ops::RangeInclusive<f32>| {
-        value
-            .parse::<f32>()
-            .ok()
-            .filter(|value| value.is_finite())
-            .map(|value| value.clamp(*range.start(), *range.end()))
-    };
+    let graphics = &mut settings.graphics;
     for line in text.lines() {
         let Some((name, value)) = line.split_once('=') else {
             continue;
         };
         let value = value.trim();
+        let number = |range: RangeInclusive<f32>| {
+            let number = value.parse::<f32>().ok().filter(|n| n.is_finite())?;
+            Some(number.clamp(*range.start(), *range.end()))
+        };
+        let flag = value.parse::<bool>().ok();
+        let quality = Quality::ALL.into_iter().find(|q| q.key() == value);
         match name.trim() {
-            "ui-scale" => {
-                if let Some(value) = number(value, &UI_SCALE_RANGE) {
-                    settings.ui_scale = value;
-                }
-            }
+            "ui-scale" => set(&mut settings.ui_scale, number(UI_SCALE_RANGE)),
             "camera-distance" => {
-                if let Some(value) = number(value, &CAMERA_DISTANCE_RANGE) {
-                    settings.camera_distance = value;
-                }
-            }
-            "volume" => {
-                if let Some(value) = number(value, &VOLUME_RANGE) {
-                    settings.volume = value;
-                }
+                set(&mut settings.camera_distance, number(CAMERA_DISTANCE_RANGE));
             }
             "mouse-sensitivity" => {
-                if let Some(value) = number(value, &MOUSE_SENSITIVITY_RANGE) {
-                    settings.mouse_sensitivity = value;
-                }
+                let sensitivity = number(MOUSE_SENSITIVITY_RANGE);
+                set(&mut settings.mouse_sensitivity, sensitivity);
             }
-            "view-distance" => {
-                if let Ok(value) = value.parse::<u32>() {
-                    settings.view_distance =
-                        value.clamp(*VIEW_DISTANCE_RANGE.start(), *VIEW_DISTANCE_RANGE.end());
-                }
-            }
-            "camera-follow" => {
-                if let Ok(value) = value.parse::<bool>() {
-                    settings.camera_follow = value;
-                }
-            }
+            "camera-follow" => set(&mut settings.camera_follow, flag),
+            "volume" => set(&mut settings.volume, number(VOLUME_RANGE)),
+            "speed-unit" => set(&mut settings.speed_unit, SpeedUnit::from_key(value)),
             "pronouns" => settings.pronouns = Pronouns::from_key(value),
-            "speed-unit" => {
-                if let Some(unit) = SpeedUnit::from_key(value) {
-                    settings.speed_unit = unit;
-                }
+            "antialiasing" => {
+                let kind = AntiAliasing::ALL.into_iter().find(|k| k.key() == value);
+                set(&mut graphics.antialiasing, kind);
             }
+            "ambient-occlusion" => set(&mut graphics.ambient_occlusion, quality),
+            "shadows" => set(&mut graphics.shadows, quality),
+            "bloom" => set(&mut graphics.bloom, flag),
+            "view-distance" => {
+                let chunks = number(VIEW_DISTANCE_RANGE).map(f32::round);
+                set(&mut graphics.view_distance, chunks);
+            }
+            "grass-distance" => set(&mut graphics.grass_distance, number(GRASS_DISTANCE_RANGE)),
+            "grass-density" => set(&mut graphics.grass_density, number(GRASS_DENSITY_RANGE)),
+            "grass-shadows" => set(&mut graphics.grass_shadows, flag),
+            "raindrops" => set(&mut graphics.raindrops, flag),
+            "sharpening" => set(&mut graphics.sharpening, number(SHARPENING_RANGE)),
+            "motion-blur" => set(&mut graphics.motion_blur, number(MOTION_BLUR_RANGE)),
+            "field-of-view" => set(&mut graphics.field_of_view, number(FIELD_OF_VIEW_RANGE)),
+            "brightness" => set(&mut graphics.brightness, number(BRIGHTNESS_RANGE)),
+            "gamma" => set(&mut graphics.gamma, number(GAMMA_RANGE)),
+            "contrast" => set(&mut graphics.contrast, number(CONTRAST_RANGE)),
+            "saturation" => set(&mut graphics.saturation, number(SATURATION_RANGE)),
+            "fullscreen" => set(&mut graphics.fullscreen, flag),
+            "vsync" => set(&mut graphics.vsync, flag),
             _ => {}
         }
     }

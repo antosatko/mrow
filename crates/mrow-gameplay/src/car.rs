@@ -25,6 +25,7 @@ pub use physics::{TireForces, tire_forces};
 use crate::{
     GameMode, GameplaySet,
     layers::GameLayer,
+    mode::racing,
     terrain::{Terrain, TerrainFocus, TerrainHeading},
     vehicle::VehicleBuild,
 };
@@ -213,7 +214,11 @@ impl Plugin for CarPlugin {
             .add_systems(OnEnter(AppState::InGame), spawn_car)
             .add_systems(
                 Update,
-                (input::read_controls, input::reset_car_key)
+                (
+                    input::read_controls,
+                    // A race puts the car back on its course.
+                    input::reset_car_key.run_if(not(racing)),
+                )
                     .in_set(GameplaySet::Input)
                     .run_if(in_state(AppState::InGame)),
             )

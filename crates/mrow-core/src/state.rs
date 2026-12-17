@@ -13,8 +13,12 @@ pub enum AppState {
     /// Keybinds menu reached from the main menu's Settings.
     Keybinds,
     Credits,
-    /// Picking and upgrading the vehicle before a new drive.
+    /// Choosing a game mode, the first step of starting a game.
+    ModeSelect,
+    /// Setting up a game: the vehicle and the mode's own choices.
     Garage,
+    /// Choosing a race, or setting up one's own.
+    RaceSelect,
     /// The world around the start point is generated before play begins.
     Loading,
     InGame,

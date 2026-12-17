@@ -41,6 +41,7 @@ use crate::{
     camera::GameplayCamera,
     controls::{ActionInput, InputAction},
     layers::GameLayer,
+    mode::with_weapons,
     notifications::GameNotice,
     ui_stack::UiStack,
     utilities::{Utility, UtilitySlots},
@@ -118,6 +119,15 @@ impl Armory {
                 Upgrade::Incendiary,
             ],
         }
+    }
+
+    /// `count` of every upgrade.
+    pub(crate) fn copies(count: usize) -> Self {
+        let stash = Upgrade::ALL
+            .into_iter()
+            .flat_map(|upgrade| std::iter::repeat_n(upgrade, count))
+            .collect();
+        Self { stash }
     }
 
     /// How many of `upgrade` are in the stash.
@@ -289,12 +299,13 @@ impl Plugin for WeaponsPlugin {
                 Update,
                 read_weapon_controls
                     .in_set(GameplaySet::Input)
+                    .run_if(with_weapons)
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
                 (
-                    model::spawn_turrets,
+                    model::spawn_turrets.run_if(with_weapons),
                     model::spawn_enemy_turrets,
                     apply_build_requests,
                     refit_turrets,

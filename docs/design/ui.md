@@ -3,9 +3,16 @@
 Ported from the Carbon UI of delta-slayers; `crates/mrow-ui/README.md`
 documents the widget library.
 
-- **Main menu**: Continue (when an autosave exists), New drive, Zen drive,
-  Load game, Settings, Credits, Exit. New drive and Zen drive pick a random
-  seed; Zen drive is free exploration (see [vehicles.md](vehicles.md)).
+- **Main menu**: Continue (when an autosave exists), Play, Load game,
+  Settings, Credits, Exit.
+- **Starting a game**: Play opens the mode screen (`screens/modes.rs`), one
+  card per `GameMode`, and each mode its own setup. Survival and Zen go to
+  the garage (`screens/garage.rs`), which shows only what the mode has, and
+  start in a world with a random seed. Race goes to the race screen
+  (`screens/races.rs`): the list of challenges, the chosen one's details and
+  the custom race's options; races with the player's own car go on to the
+  garage ([racing.md](racing.md)). A new mode needs its rules in
+  `gameplay/mode.rs`, its strings and where its card leads.
 - **Loading**: the step under way, a bar with the share done, and a tip that
   changes every few seconds. `gameplay/loading.rs` reports both in
   `LoadingProgress`; the steps' shares of the bar follow how long they take.
@@ -17,9 +24,14 @@ documents the widget library.
 - **Welcome** (first launch only, while pronouns are unset): asks for the
   player's pronouns, then opens the main menu.
 - **Settings** (screen and in-game window), in tabs (`SettingsTab`): General
-  (language, pronouns, mph), Graphics (UI scale, view distance), Audio
-  (volume), Camera (chase distance, follow), Controls (mouse sensitivity,
-  keybinds). Saved to `settings.txt`. The tab shown is kept until the game
+  (language, pronouns, mph, UI scale), Display (window, brightness and colour,
+  lens effects), Graphics (presets and what they set, see
+  [environment.md](environment.md#graphics-settings)), Audio (volume), Camera
+  (chase distance, follow, field of view), Controls (mouse sensitivity,
+  keybinds). Most rows are a `NumberSetting`, `ToggleSetting` or
+  `ChoiceSetting` (`screens/setting_controls.rs`); a new setting is one more
+  variant there, its row and its strings. Saved to `settings.txt`, one named
+  value per line. The tab shown is kept until the game
   closes. Pages not shown are hidden as well as out of the layout, so the
   keyboard skips them.
 - **Keybinds**: two bindings per `InputAction`, saved to `keybinds.txt`.
@@ -45,7 +57,7 @@ documents the widget library.
   - `god`, `time` and `enemies` last until the drive ends and are not saved.
     `spawn` and `kill` go through `EnemyOrders`, carried out once the console
     closes, as the drive is paused until then.
-- **Saves**: autosave on leaving the game, five manual slots with rename and
+- **Saves** (not in races): autosave on leaving the game, five manual slots with rename and
   delete.
 - **Toasts**: `GameNotice` messages worded from `notice.*` strings.
 

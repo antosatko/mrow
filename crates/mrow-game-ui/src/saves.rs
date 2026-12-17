@@ -16,7 +16,7 @@ use bevy::{
 };
 use mrow_ui::{CarbonInline, CarbonStrings};
 
-use crate::strings::number;
+use crate::{races::mode_name, strings::number};
 use mrow_gameplay::{SaveSlot, SaveSlots, SaveSummary, ui_stack::UiStack};
 
 /// What one save slot row says.
@@ -76,10 +76,12 @@ fn slot_title(slot: SaveSlot, strings: &CarbonStrings) -> String {
 }
 
 fn slot_details(summary: &SaveSummary, strings: &CarbonStrings, now: SystemTime) -> String {
+    let mode = strings.text(mode_name(summary.mode));
     let km = format!("{:.1}", summary.odometer / 1000.0);
     strings.plain(
         "saves.details",
         &[
+            ("mode", CarbonInline::text(mode)),
             ("distance", CarbonInline::text(km)),
             (
                 "when",

@@ -10,16 +10,17 @@ use bevy::{
 };
 
 use crate::{
-    GameMode, GameStartMode,
+    DriveRules, GameMode, GameSetup, GameStartMode,
     assets::asset_exists,
     car::{CarDamage, CarTelemetry, StartPose},
     persistence::{SaveData, load_game},
     pickups::FoundPickups,
+    race::{RaceCar, RaceStart},
     shops::{Scrap, SoldWares},
     terrain::{READY_RADIUS, Terrain, TerrainChunks, TerrainFocus},
     utilities::{StarterUtility, Utilities},
     vehicle::VehicleBuild,
-    weapons::{Armory, Upgrade},
+    weapons::Armory,
     weather::Weather,
 };
 use mrow_core::{state::AppState, storage::Storage};
@@ -34,9 +35,6 @@ pub const START_AREA_PATH: &str = "worlds/start.glb";
 #[reflect(Component, Default)]
 #[type_path = "mrow::gameplay::world"]
 pub struct CarSpawn;
-
-/// How many of every upgrade a new zen drive starts with.
-const ZEN_UPGRADES: usize = 20;
 
 /// The seed the next new game uses instead of a random one, then forgets.
 #[derive(Resource, Debug, Default)]
@@ -59,38 +57,50 @@ pub(crate) struct Belongings<'w> {
     weather: ResMut<'w, Weather>,
 }
 
+/// The kind of game being started.
+struct Setup {
+    mode: GameMode,
+    rules: DriveRules,
+    /// In a race, the car it is driven with.
+    race_car: Option<RaceCar>,
+}
+
 impl Belongings<'_> {
     /// Sets everything for a drive: as `saved`, or a new run's.
-    fn start(&mut self, saved: Option<&SaveData>, mode: GameMode, seed: u32) {
+    fn start(&mut self, saved: Option<&SaveData>, game: &Setup, seed: u32) {
+        let mode = game.mode;
         // For trying builds out: `MROW_ALL_UPGRADES=1` starts a new run with
         // three of every upgrade.
         let all = std::env::var_os("MROW_ALL_UPGRADES").is_some_and(|value| value == "1");
-        let copies = |count: usize| Armory {
-            stash: Upgrade::ALL
-                .into_iter()
-                .flat_map(|upgrade| std::iter::repeat_n(upgrade, count))
-                .collect(),
-        };
         *self.armory = match saved {
             Some(save) => save.armory.clone(),
-            None if mode.is_zen() => copies(ZEN_UPGRADES),
-            None if all => copies(3),
+            None if all => Armory::copies(3),
             None => Armory::starter(),
         };
-        let starter = self.starter.0;
+        let starter = self.starter.for_mode(mode);
         *self.utilities = match saved {
             Some(save) => save.utilities.clone(),
-            None => Utilities::starting(starter),
+            None => match game.race_car {
+                Some(RaceCar::Given { utilities, .. }) => {
+                    let mut given = Utilities::default();
+                    for utility in utilities {
+                        given.add(*utility);
+                    }
+                    given
+                }
+                Some(RaceCar::Own { utility: false }) => Utilities::default(),
+                _ => Utilities::starting(starter),
+            },
         };
         if mode.is_zen() {
             // Zen saves from before utilities get them too.
-            self.utilities.own_everything();
+            self.utilities.own_everything_peaceful();
         }
         *self.found = saved.map(|save| save.found.clone()).unwrap_or_default();
         *self.scrap = saved.map(|save| save.scrap).unwrap_or_default();
         *self.sold = saved.map(|save| save.sold.clone()).unwrap_or_default();
         let clock = saved.map(|save| save.weather).unwrap_or_default();
-        *self.weather = Weather::start(clock, seed);
+        *self.weather = Weather::start(clock, seed, game.rules.weather);
     }
 }
 
@@ -106,22 +116,40 @@ pub(crate) fn begin_loading(
     mut damage: ResMut<CarDamage>,
     mut loadout: ResMut<crate::weapons::Loadout>,
     mut belongings: Belongings,
+    setup: Res<GameSetup>,
+    mut race: RaceStart,
     mut mode: ResMut<GameMode>,
+    mut rules: ResMut<DriveRules>,
     mut chosen_seed: ResMut<ChosenSeed>,
 ) {
-    let chosen_seed = chosen_seed.0.take();
     let saved = match *start_mode {
         GameStartMode::Load(slot) => load_game(&storage, slot),
         GameStartMode::NewGame => None,
     };
     // A new game drives the garage's build and loadout; a save brings its
-    // own.
+    // own, and some races theirs.
     let mut durability = 1.0;
     if let Some(save) = &saved {
         *build = save.build;
         durability = save.durability;
         loadout.clone_from(&save.loadout);
         *mode = save.mode;
+        *rules = save.rules;
+    } else {
+        *build = *setup.build(*mode);
+        *rules = setup.rules;
+    }
+    let entry = mode.is_race().then_some(race.entry.0);
+    let race_car = entry.map(|entry| entry.car);
+    if let Some(RaceCar::Given { build: given, .. }) = race_car {
+        *build = given;
+    }
+    if let Some(entry) = entry {
+        chosen_seed.0 = Some(entry.seed);
+        *rules = DriveRules {
+            weather: Some(entry.weather),
+            ..default()
+        };
     }
     // Zen drives with everything at the top, whatever was spent in the
     // garage (saves keep the budgeted build, so this applies on load too).
@@ -130,7 +158,7 @@ pub(crate) fn begin_loading(
     }
     *damage = CarDamage::new(build.tuning().durability);
     damage.current = damage.max * durability.max(0.05);
-    let (seed, pose, odometer) = match &saved {
+    let (seed, mut pose, odometer) = match &saved {
         Some(save) => (
             save.seed,
             StartPose {
@@ -141,14 +169,26 @@ pub(crate) fn begin_loading(
             save.odometer,
         ),
         None => (
-            chosen_seed.unwrap_or_else(new_seed),
+            chosen_seed.0.unwrap_or_else(new_seed),
             StartPose::default(),
             0.0,
         ),
     };
-    belongings.start(saved.as_ref(), *mode, seed);
+    chosen_seed.0 = None;
+    let game = Setup {
+        mode: *mode,
+        rules: *rules,
+        race_car,
+    };
+    belongings.start(saved.as_ref(), &game, seed);
+    let terrain = Terrain::new(seed);
+    if mode.is_race() {
+        pose = race.begin(&terrain.height).unwrap_or(pose);
+    } else {
+        race.skip();
+    }
     info!("Starting world {seed} at {:?}", pose.position);
-    commands.insert_resource(Terrain::new(seed));
+    commands.insert_resource(terrain);
     commands.insert_resource(pose);
     *telemetry = CarTelemetry {
         odometer,
@@ -176,11 +216,12 @@ fn start_area_ready(
     _event: On<WorldInstanceReady>,
     mut ready: ResMut<StartAreaReady>,
     start_mode: Res<GameStartMode>,
+    mode: Res<GameMode>,
     spawns: Query<&GlobalTransform, With<CarSpawn>>,
     mut pose: ResMut<StartPose>,
 ) {
     ready.0 = true;
-    if *start_mode != GameStartMode::NewGame {
+    if *start_mode != GameStartMode::NewGame || mode.is_race() {
         return;
     }
     if let Some(spawn) = spawns.iter().next() {
@@ -209,7 +250,7 @@ pub(crate) fn finish_loading(
     }
 }
 
-fn new_seed() -> u32 {
+pub(crate) fn new_seed() -> u32 {
     use std::time::{SystemTime, UNIX_EPOCH};
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

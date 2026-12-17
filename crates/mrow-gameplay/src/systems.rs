@@ -11,12 +11,15 @@ use crate::{
 };
 use mrow_core::state::AppState;
 
-/// Where leaving the current game goes. Leaving always saves first.
+/// Where leaving the current game goes. Leaving saves first
+/// if the mode has saves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExitTarget {
     MainMenu,
     /// The garage, to start a new drive.
     Garage,
+    /// The list of races, to pick another.
+    Races,
     Desktop,
 }
 
@@ -74,7 +77,9 @@ pub(super) fn exit_game(
     let Some(target) = request.0.take() else {
         return;
     };
-    if let Err(error) = snapshot.save(SaveSlot::Autosave) {
+    if snapshot.can_save()
+        && let Err(error) = snapshot.save(SaveSlot::Autosave)
+    {
         warn!("Could not save the current game: {error}");
     }
     match target {
@@ -85,6 +90,10 @@ pub(super) fn exit_game(
         ExitTarget::Garage => {
             ui_state.reset();
             next_state.set(AppState::Garage);
+        }
+        ExitTarget::Races => {
+            ui_state.reset();
+            next_state.set(AppState::RaceSelect);
         }
         ExitTarget::Desktop => {
             app_exit.write(AppExit::Success);

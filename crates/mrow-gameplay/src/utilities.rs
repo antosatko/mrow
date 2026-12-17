@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use mrow_core::state::AppState;
 
 use crate::{
-    GameplaySet,
+    GameMode, GameplaySet,
     audio::{Sfx, SoundCue},
     car::{Car, CarTelemetry, DrivePhysics},
     controls::{ActionInput, InputAction},
@@ -145,6 +145,21 @@ impl Utility {
         Self::ALL.into_iter().find(|utility| utility.key() == key)
     }
 
+    /// Whether it only matters in a fight, so modes without one leave it
+    /// out.
+    pub const fn fights(self) -> bool {
+        matches!(
+            self,
+            Self::Shield
+                | Self::Battery
+                | Self::PointDefense
+                | Self::RamPlate
+                | Self::Pulse
+                | Self::LuckyCat
+                | Self::Mines
+        )
+    }
+
     pub const fn slot(self) -> UtilitySlot {
         match self {
             Self::Propeller
@@ -209,12 +224,24 @@ impl Utilities {
         utilities
     }
 
-    /// Adds every utility, for zen mode, with a free slot getting the float
-    /// ring or the rocket boost.
+    /// Adds every utility, with a free slot getting the float ring or the
+    /// rocket boost.
     pub fn own_everything(&mut self) {
         self.add(Utility::FloatRing);
         self.add(Utility::RocketBoost);
         self.owned.extend(Utility::ALL);
+    }
+
+    /// Zen mode's set: everything but what is for fighting.
+    pub fn own_everything_peaceful(&mut self) {
+        self.owned.retain(|utility| !utility.fights());
+        for slot in &mut self.fitted {
+            *slot = slot.filter(|utility| !utility.fights());
+        }
+        self.add(Utility::FloatRing);
+        self.add(Utility::RocketBoost);
+        self.owned
+            .extend(Utility::ALL.into_iter().filter(|utility| !utility.fights()));
     }
 
     pub fn owns(&self, utility: Utility) -> bool {
@@ -250,6 +277,18 @@ impl Utilities {
 /// The utility a new run starts with, picked in the garage.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StarterUtility(pub Utility);
+
+impl StarterUtility {
+    /// The pick for `mode`. Modes without fighting replace a utility that
+    /// is for it, and the garage keeps the player's own for the others.
+    pub fn for_mode(self, mode: GameMode) -> Utility {
+        if !mode.has_weapons() && self.0.fights() {
+            Utility::RocketBoost
+        } else {
+            self.0
+        }
+    }
+}
 
 /// A utility the gun-building window asks to fit.
 #[derive(Resource, Debug, Default)]

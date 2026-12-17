@@ -13,17 +13,22 @@ into the running `CarTuning` resource; `weapon_tuning()` turns Energy and
 Gunnery into `WeaponTuning`. Engine, brakes, and suspension scale
 with mass. To add a model, add a variant, its `spec`, and its strings.
 
-The garage (`AppState::Garage`, between New drive and Loading) edits the
-build: one slider per stat whose range is the model's range, plus −/+
+The garage (`AppState::Garage`, before Loading) edits the build in
+`GameSetup` for the mode about to start, showing only the stats that matter
+in it: one slider per stat whose range is the model's range, plus −/+
 buttons for single levels, and rows of tabs pick the gun and the first utility. A drag past the budget stops at what is
 affordable and the slider snaps back. Loading a save replaces the build with the saved one.
 
-## Zen mode (`GameMode`, `gameplay/lib.rs`)
+## Game modes (`gameplay/mode.rs`)
 
-The main menu's Zen drive starts a drive for free exploration, through the
-garage as usual. When the drive loads, the build is `maxed()` (every stat at
-level 10, past the model's ranges and budget), the stash holds 20 of every
-upgrade, the player owns every utility, and `CarTuning::zen` adds downforce, grip, and climbable slopes.
+`GameMode` says what each mode has (weapons, enemies, trade, damage, saving);
+systems ask it instead of testing for a mode. Survival has everything, and
+`DriveRules` (saved) set its threat and weather. Races are in
+[racing.md](racing.md).
+
+Zen is for free exploration. When it loads, the build is `maxed()` (every stat
+at level 10, past the model's ranges and budget), the car has no gun, the
+player owns every peaceful utility, and `CarTuning::zen` adds downforce, grip, and climbable slopes.
 No enemies spawn, no hit damages the car, knocked props do not slow it, and
 it passes through places' `Structure` colliders: the contact hook drops
 those contacts and the wheel rays skip them. The mode is saved with the
@@ -47,7 +52,7 @@ divided by a toughness that grows with Armor. Damage
 lowers engine force, down to `WORN_ENGINE` of full. At zero the engine
 stops and `CarWrecked` is sent; the UI opens the `UiLayer::Wrecked`
 game-over window, which only its buttons close: try again from the most
-recent save (or restart with the same car), new drive (garage), or main
+recent save (or restart with the same car), new game (garage), or main
 menu. A wrecked car is never saved, and a new drive is autosaved as soon as play
 begins, so "try again" never lands in an older world.
 

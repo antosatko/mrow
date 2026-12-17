@@ -16,22 +16,19 @@ use bevy_grass::prelude::*;
 
 use mrow_core::state::AppState;
 
+use crate::{graphics::GraphicsSettings, settings::PlayerSettings};
+
 use super::{CHUNK_SIZE, ChunkCoord, TerrainChunk, TerrainFocus, mesh::ChunkData};
 
-/// How far from the camera grass is drawn, in metres. bevy_grass thins it
-/// and lowers its detail toward the edge, so the far part is cheap.
+/// How far from the camera grass is drawn as designed, in metres. bevy_grass
+/// thins it and lowers its detail toward the edge, so the far part is cheap.
 const GRASS_RADIUS: f32 = 250.0;
-/// Chunks (squared chunk distance from the focus chunk) that get a grass
-/// field: every chunk reaching within `GRASS_RADIUS` of the car, as
-/// bevy_grass draws at most 256 fields, so far chunks keep only their maps.
-const GRASS_NEAR: i32 = 12;
-/// Squared chunk distance past which a field is removed again; the gap
+/// Share of the grass's distance crops are drawn out to: every kind of plant
+/// in every field counts towards the 256 fields bevy_grass draws.
+const CROPS_SHARE: f32 = 0.82;
+/// Squared chunk distance a field is kept past where it is added, which
 /// keeps a car on a chunk border from adding and removing the same row.
-const GRASS_FAR: i32 = 14;
-/// The same for crops, drawn less far out: every kind of plant in every
-/// field counts towards those 256, and the ground keeps a crop's colour.
-const CROPS_NEAR: i32 = 8;
-const CROPS_FAR: i32 = 10;
+const KEEP: f32 = 2.0;
 
 /// Grass map texels per chunk side: half a metre each.
 const TEXELS: usize = 128;
@@ -53,23 +50,7 @@ pub(super) struct ChunkGrass {
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins(GrassPlugins)
-        .insert_resource(GrassSettings {
-            radius: GRASS_RADIUS,
-            // Room for the blades of a dense meadow out to that radius.
-            instance_capacity: 2_000_000,
-            // Detail falls off at the same distances as it did with a 180 m
-            // radius (the preset gives them as shares of the radius), so
-            // the longer reach adds only thin far blades.
-            mid_range_start: 18.0 / GRASS_RADIUS,
-            lod1_start: 36.0 / GRASS_RADIUS,
-            lod2_start: 90.0 / GRASS_RADIUS,
-            fade_density: 0.1,
-            // Far blades widen less than the preset's 2.5x as they thin
-            // out, so flower heads among them stay small in the distance;
-            // the grass-coloured ground fills what the thinner blades leave.
-            max_widening: 1.6,
-            ..GrassSettings::HIGH
-        })
+        .insert_resource(grass_settings(&GraphicsSettings::default()))
         .add_systems(Startup, setup_grass_look)
         .add_systems(
             Update,
@@ -77,6 +58,41 @@ pub(super) fn plugin(app: &mut App) {
                 matches!(state.get(), AppState::Loading | AppState::InGame)
             }),
         );
+}
+
+fn grass_settings(graphics: &GraphicsSettings) -> GrassSettings {
+    let radius = graphics.grass_distance;
+    let density = graphics.grass_density / 100.0;
+    // Room for the blades of a dense meadow out to the radius.
+    let room = 2_000_000.0 * (radius / GRASS_RADIUS).max(0.5) * density.max(0.5);
+    GrassSettings {
+        radius,
+        density_scale: density,
+        shadows: if graphics.grass_shadows {
+            GrassShadows::Near
+        } else {
+            GrassShadows::Off
+        },
+        instance_capacity: (room as u32).min(GrassSettings::MAX_INSTANCE_CAPACITY),
+        // Detail falls off at the same distances whatever the radius (these
+        // are shares of it), so a longer reach adds only thin far blades.
+        mid_range_start: (18.0 / radius).min(0.3),
+        lod1_start: (36.0 / radius).min(0.5),
+        lod2_start: (90.0 / radius).min(0.8),
+        fade_density: 0.1,
+        // Far blades widen less than the preset's 2.5x as they thin
+        // out, so flower heads among them stay small in the distance;
+        // the grass-coloured ground fills what the thinner blades leave.
+        max_widening: 1.6,
+        ..GrassSettings::HIGH
+    }
+}
+
+/// Follows the graphics settings.
+pub(crate) fn set_grass(settings: Res<PlayerSettings>, mut grass: ResMut<GrassSettings>) {
+    if settings.is_changed() {
+        grass.set_if_neq(grass_settings(&settings.graphics));
+    }
 }
 
 fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle>>) {
@@ -267,11 +283,16 @@ fn stream_grass(
     mut commands: Commands,
     focus: Res<TerrainFocus>,
     look: Res<GrassLook>,
+    settings: Res<PlayerSettings>,
     mut chunks: Query<(Entity, &TerrainChunk, &mut GrassMaps)>,
 ) {
     let center = ChunkCoord::containing(focus.0).0;
+    // Every chunk the grass reaches into with the car anywhere on its own,
+    // save the corners, where it has thinned out.
+    let reach = settings.graphics.grass_distance / CHUNK_SIZE - 0.44;
+    let (grass_near, crops_near) = (reach * reach, (reach * CROPS_SHARE).powi(2));
     for (chunk, coord, mut maps) in &mut chunks {
-        let distance = (coord.0.0 - center).length_squared();
+        let distance = (coord.0.0 - center).length_squared() as f32;
         let GrassMaps {
             heights,
             grass,
@@ -279,16 +300,16 @@ fn stream_grass(
         } = &mut *maps;
         let grass = grass
             .iter_mut()
-            .map(|layer| (layer, &look.grass, GRASS_NEAR, GRASS_FAR));
+            .map(|layer| (layer, &look.grass, grass_near));
         let crops = crops
             .iter_mut()
             .zip(&look.crops)
-            .filter_map(|(layer, style)| Some((layer.as_mut()?, style, CROPS_NEAR, CROPS_FAR)));
-        for (layer, style, near, far) in grass.chain(crops) {
+            .filter_map(|(layer, style)| Some((layer.as_mut()?, style, crops_near)));
+        for (layer, style, near) in grass.chain(crops) {
             if layer.field.is_none() && distance <= near {
                 let density = layer.density.clone();
                 layer.field = Some(spawn_field(&mut commands, chunk, heights, style, density));
-            } else if distance > far
+            } else if distance > near + KEEP
                 && let Some(field) = layer.field.take()
             {
                 commands.entity(field).try_despawn();

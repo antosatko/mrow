@@ -163,7 +163,7 @@ impl TerrainHeight {
 
     /// The terrain rivers are traced on: everything but erosion (which
     /// fades out along water) and the water itself.
-    pub(super) fn river_base(&self, point: Vec2) -> f32 {
+    pub(crate) fn river_base(&self, point: Vec2) -> f32 {
         let broad = self.broad(point.x, point.y);
         self.shaped(point.x, point.y, &broad, broad.height)
     }

@@ -124,8 +124,10 @@ pub enum ConsoleOutcome {
     Spawning(usize),
     /// So many enemies are about to be wrecked.
     Killed(usize),
-    /// Zen drives have no enemies.
+    /// This mode has no enemies.
     NoEnemies,
+    /// The command would decide the race.
+    NotInRace,
     /// The weather that will stay, or that it changes by itself again.
     Weather(Option<WeatherKind>),
 }
@@ -184,7 +186,7 @@ fn reset_time_scale(mut time: ResMut<Time<Virtual>>) {
 struct Game<'w, 's> {
     terrain: Res<'w, Terrain>,
     storage: Res<'w, Storage>,
-    mode: Res<'w, GameMode>,
+    mode: ResMut<'w, GameMode>,
     hold: ResMut<'w, TeleportHold>,
     export: ResMut<'w, MapExport>,
     cheats: ResMut<'w, Cheats>,
@@ -227,6 +229,18 @@ fn run_console_command(
 
 impl Game<'_, '_> {
     fn run(&mut self, command: Command) -> ConsoleOutcome {
+        let cheats = matches!(
+            command,
+            Command::Teleport(_)
+                | Command::TeleportTo(_)
+                | Command::Speed(_)
+                | Command::Time(_)
+                | Command::Util(_)
+                | Command::Weather(_)
+        );
+        if cheats && self.mode.is_race() {
+            return ConsoleOutcome::NotInRace;
+        }
         match command {
             Command::Help(name) => ConsoleOutcome::Help(name),
             // Handled by the caller, which owns the log.
@@ -262,6 +276,10 @@ impl Game<'_, '_> {
             Command::Seed(None) => ConsoleOutcome::Seed(self.terrain.seed),
             Command::Seed(Some(seed)) => {
                 self.chosen_seed.0 = Some(seed);
+                // A race is run in its own world.
+                if self.mode.is_race() {
+                    *self.mode = GameMode::default();
+                }
                 *self.start_mode = GameStartMode::NewGame;
                 self.next_state.set(AppState::Loading);
                 ConsoleOutcome::NewWorld(seed)
@@ -308,7 +326,7 @@ impl Game<'_, '_> {
                 self.scrap.0 = self.scrap.0.saturating_add(amount);
                 ConsoleOutcome::Scrap(self.scrap.0)
             }
-            Command::Enemies(_) | Command::Spawn(_) | Command::Kill if self.mode.is_zen() => {
+            Command::Enemies(_) | Command::Spawn(_) | Command::Kill if !self.mode.has_enemies() => {
                 ConsoleOutcome::NoEnemies
             }
             Command::Enemies(on) => {

@@ -1,22 +1,17 @@
 //! Visibility, cursor, and settings projection.
 
 use bevy::{
-    feathers::controls::{FeathersCheckbox, FeathersNumberInput, NumberInputValue},
     prelude::*,
-    ui::Checked,
     ui_widgets::SliderValue,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
 use crate::{
-    components::{OverlayRoot, PlayerSettingControl, PlayerSettingToggle, UiScaleSlider},
+    components::{OverlayRoot, UiScaleSlider},
     screens::settings,
 };
 use mrow_core::state::AppState;
-use mrow_gameplay::{
-    settings::{PlayerSettings, SpeedUnit},
-    ui_stack::UiStack,
-};
+use mrow_gameplay::{settings::PlayerSettings, ui_stack::UiStack};
 
 /// Projection systems run every frame; writing only on change keeps Bevy from
 /// re-propagating visibility and re-running layout for unchanged UI.
@@ -58,52 +53,19 @@ pub fn apply_ui_scale(
     }
 }
 
-pub fn player_settings_projection(
+pub fn ui_scale_slider_projection(
     settings: Res<PlayerSettings>,
-    controls: Query<(Entity, &PlayerSettingControl, &NumberInputValue), With<FeathersNumberInput>>,
-    toggles: Query<(Entity, &PlayerSettingToggle, Has<Checked>), With<FeathersCheckbox>>,
     sliders: Query<(Entity, &SliderValue), With<UiScaleSlider>>,
-    added: Query<(), Or<(Added<PlayerSettingControl>, Added<UiScaleSlider>)>>,
-    added_toggles: Query<(), Added<PlayerSettingToggle>>,
+    added: Query<(), Added<UiScaleSlider>>,
     mut commands: Commands,
 ) {
-    if !settings.is_changed() && added.is_empty() && added_toggles.is_empty() {
+    if !settings.is_changed() && added.is_empty() {
         return;
     }
     let percent = settings::displayed_ui_scale_percent(settings.ui_scale);
     for (entity, value) in &sliders {
         if value.0 != percent {
             commands.entity(entity).insert(SliderValue(percent));
-        }
-    }
-    for (entity, control, current) in &controls {
-        let value = match control {
-            PlayerSettingControl::CameraDistance => {
-                settings::displayed_camera_distance(settings.camera_distance)
-            }
-            PlayerSettingControl::MouseSensitivity => {
-                settings::displayed_camera_distance(settings.mouse_sensitivity)
-            }
-            PlayerSettingControl::ViewDistance => settings.view_distance as f32,
-            PlayerSettingControl::Volume => settings.volume.round(),
-        };
-        let next = NumberInputValue::F32(value);
-        if *current != next {
-            commands.entity(entity).insert(next);
-        }
-    }
-
-    for (entity, control, is_checked) in &toggles {
-        let should_be_checked = match control {
-            PlayerSettingToggle::MilesPerHour => settings.speed_unit == SpeedUnit::MilesPerHour,
-            PlayerSettingToggle::CameraFollow => settings.camera_follow,
-        };
-        if is_checked != should_be_checked {
-            if should_be_checked {
-                commands.entity(entity).insert(Checked);
-            } else {
-                commands.entity(entity).remove::<Checked>();
-            }
         }
     }
 }

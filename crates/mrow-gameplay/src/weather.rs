@@ -57,6 +57,10 @@ impl WeatherKind {
         }
     }
 
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.key() == key)
+    }
+
     const fn look(self) -> Look {
         let [cloud, gloom, haze, rain, storm] = match self {
             Self::Clear => [0.0, 0.0, 0.0, 0.0, 0.0],
@@ -173,7 +177,7 @@ pub struct WeatherClock {
 #[derive(Resource, Debug, Default)]
 pub struct Weather {
     pub clock: WeatherClock,
-    /// Set by the console in place of the spell due now.
+    /// Set by the drive's rules or the console in place of the spell due now.
     pub(crate) forced: Option<WeatherKind>,
     look: Look,
     /// How wet the ground is, from 0 to 1.
@@ -181,12 +185,22 @@ pub struct Weather {
 }
 
 impl Weather {
-    /// The weather at `clock`, already settled in.
-    pub(crate) fn start(clock: WeatherClock, seed: u32) -> Self {
-        let mut weather = Self { clock, ..default() };
+    /// The weather at `clock`, or the one that always stays, already settled
+    /// in.
+    pub(crate) fn start(clock: WeatherClock, seed: u32, always: Option<WeatherKind>) -> Self {
+        let mut weather = Self {
+            clock,
+            forced: always,
+            ..default()
+        };
         weather.look = weather.kind(seed).look();
         weather.wet = weather.soaking();
         weather
+    }
+
+    /// Dries the ground again, for a race run anew.
+    pub(crate) fn restart(&mut self) {
+        self.wet = self.soaking();
     }
 
     pub fn look(&self) -> Look {

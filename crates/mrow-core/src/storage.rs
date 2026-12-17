@@ -44,6 +44,8 @@ pub enum DataFile {
     Language,
     /// Player settings (`PlayerSettings`), such as camera and UI scale.
     Settings,
+    /// Best times in races.
+    Records,
     /// The last run's performance report (`benchmark`).
     Benchmark,
     /// The last run's per-system heatmap page (`benchmark`).
@@ -123,6 +125,7 @@ impl Storage {
             }
             DataFile::Keybinds => self.config.join("keybinds.txt"),
             DataFile::Language => self.config.join("language.txt"),
+            DataFile::Records => self.data.join("records.txt"),
             DataFile::Settings => self.config.join("settings.txt"),
             DataFile::Benchmark => self.data.join("benchmark.txt"),
             DataFile::BenchmarkHeatmap => self.data.join("benchmark-heatmap.html"),

@@ -1,7 +1,7 @@
 //! The garage's ViewModel: the chosen vehicle's stat levels, ranges, points
-//! and characteristics derived from `VehicleBuild`, the first turret from
-//! the `Loadout`, and their projection. Observers change the build and the
-//! turret; projection syncs every label and slider.
+//! and characteristics derived from the `GameSetup`, the first turret from
+//! the `Loadout`, the rules of the drive, and their projection. Observers
+//! change the setup; projection syncs every label and slider.
 
 use bevy::{
     prelude::*,
@@ -12,11 +12,12 @@ use mrow_ui::{CarbonInline, CarbonStrings, CarbonTab, CarbonText};
 use crate::shop::utility_kind;
 use mrow_core::state::AppState;
 use mrow_gameplay::{
-    GameMode, GameStartMode,
+    GameMode, GameSetup, GameStartMode, Threat,
     settings::PlayerSettings,
     utilities::{StarterUtility, Utility},
     vehicle::{MAX_LEVEL, Stat, VehicleBuild, VehicleModel},
     weapons::{Loadout, TurretKind},
+    weather::WeatherKind,
 };
 
 /// A tab choosing a vehicle model.
@@ -44,6 +45,14 @@ pub(crate) struct TurretDescription;
 /// A tab choosing the utility the drive starts with.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(crate) struct UtilityTab(pub Utility);
+
+/// A tab choosing how hard enemies press.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct ThreatTab(pub Threat);
+
+/// A tab choosing the weather, or that it changes.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct WeatherTab(pub Option<WeatherKind>);
 
 /// A stat's level slider. Its range is the selected model's range.
 #[derive(Component, Clone, Copy, Debug)]
@@ -92,6 +101,8 @@ pub(crate) struct GarageViewModel {
     model: VehicleModel,
     turret: TurretKind,
     utility: Utility,
+    threat: Threat,
+    weather: Option<WeatherKind>,
     /// Each stat's level and the model's range for it.
     levels: Vec<(Stat, u8, (u8, u8))>,
     texts: Vec<(GarageText, String)>,
@@ -167,7 +178,7 @@ const fn turret_description(kind: TurretKind) -> &'static str {
 }
 
 pub(crate) fn sync_garage_view_model(
-    build: Res<VehicleBuild>,
+    setup: Res<GameSetup>,
     loadout: Res<Loadout>,
     starter: Res<StarterUtility>,
     settings: Res<PlayerSettings>,
@@ -175,7 +186,7 @@ pub(crate) fn sync_garage_view_model(
     mode: Res<GameMode>,
     mut view_model: ResMut<GarageViewModel>,
 ) {
-    if !build.is_changed()
+    if !setup.is_changed()
         && !mode.is_changed()
         && !loadout.is_changed()
         && !starter.is_changed()
@@ -184,23 +195,30 @@ pub(crate) fn sync_garage_view_model(
     {
         return;
     }
+    let build = setup.build(*mode);
+    let starter = starter.for_mode(*mode);
     let turret = loadout.gun.kind;
     let spec = build.model.spec();
-    let tuning = build.tuning();
+    let tuning = if mode.is_zen() {
+        build.maxed().tuning()
+    } else {
+        build.tuning()
+    };
     let number = |value: f32| CarbonInline::text(format!("{value:.0}"));
     let mut levels = Vec::new();
-    // Zen maxes every stat when the drive starts, so points do not matter.
-    let points = if mode.is_zen() {
-        strings.plain("garage.zen", &[])
-    } else {
-        strings.plain(
-            "garage.points",
-            &[
-                ("left", number(f32::from(build.remaining()))),
-                ("budget", number(f32::from(spec.budget))),
-            ],
-        )
-    };
+    // In a race only the points in the stats that matter there count.
+    let tied_up: u8 = Stat::ALL
+        .into_iter()
+        .filter(|stat| mode.is_race() && !stat.drives())
+        .map(|stat| build.level(stat) - spec.ranges[stat.index()].0)
+        .sum();
+    let points = strings.plain(
+        "garage.points",
+        &[
+            ("left", number(f32::from(build.remaining()))),
+            ("budget", number(f32::from(spec.budget - tied_up))),
+        ],
+    );
     let mut texts = vec![(GarageText::Points, points)];
     for stat in Stat::ALL {
         let (low, high) = spec.ranges[stat.index()];
@@ -264,19 +282,21 @@ pub(crate) fn sync_garage_view_model(
             ],
         ),
     ));
-    let description = format!("utility.{}.description", starter.0.key());
+    let description = format!("utility.{}.description", starter.key());
     texts.push((
         GarageText::Utility,
         format!(
             "{}. {}",
-            utility_kind(&strings, starter.0),
+            utility_kind(&strings, starter),
             strings.text(&description)
         ),
     ));
     view_model.set_if_neq(GarageViewModel {
         model: build.model,
         turret,
-        utility: starter.0,
+        utility: starter,
+        threat: setup.rules.threat,
+        weather: setup.rules.weather,
         levels,
         texts,
     });
@@ -293,6 +313,7 @@ pub(crate) fn garage_projection(
             Added<ModelTab>,
             Added<TurretTab>,
             Added<UtilityTab>,
+            Added<WeatherTab>,
         )>,
     >,
     mut tabs: Query<(
@@ -300,6 +321,8 @@ pub(crate) fn garage_projection(
         Option<&ModelTab>,
         Option<&TurretTab>,
         Option<&UtilityTab>,
+        Option<&ThreatTab>,
+        Option<&WeatherTab>,
     )>,
     mut descriptions: Query<&mut CarbonText, (With<ModelDescription>, Without<TurretDescription>)>,
     mut turret_descriptions: Query<
@@ -332,14 +355,12 @@ pub(crate) fn garage_projection(
     if !view_model.is_changed() && added.is_empty() {
         return;
     }
-    for (mut carbon_tab, model, turret, utility) in &mut tabs {
-        // Other windows have tabs of their own.
-        if model.is_none() && turret.is_none() && utility.is_none() {
-            continue;
-        }
+    for (mut carbon_tab, model, turret, utility, threat, weather) in &mut tabs {
         let selected = model.is_some_and(|tab| tab.0 == view_model.model)
             || turret.is_some_and(|tab| tab.0 == view_model.turret)
-            || utility.is_some_and(|tab| tab.0 == view_model.utility);
+            || utility.is_some_and(|tab| tab.0 == view_model.utility)
+            || threat.is_some_and(|tab| tab.0 == view_model.threat)
+            || weather.is_some_and(|tab| tab.0 == view_model.weather);
         if carbon_tab.selected != selected {
             carbon_tab.selected = selected;
         }
@@ -368,12 +389,33 @@ pub(crate) fn garage_projection(
 pub(crate) fn choose_model(
     activate: On<Activate>,
     tabs: Query<&ModelTab>,
-    mut build: ResMut<VehicleBuild>,
+    mode: Res<GameMode>,
+    mut setup: ResMut<GameSetup>,
 ) {
     if let Ok(tab) = tabs.get(activate.entity)
-        && build.model != tab.0
+        && setup.build(*mode).model != tab.0
     {
-        *build = VehicleBuild::stock(tab.0);
+        *setup.build_mut(*mode) = VehicleBuild::stock(tab.0);
+    }
+}
+
+pub(crate) fn choose_threat(
+    activate: On<Activate>,
+    tabs: Query<&ThreatTab>,
+    mut setup: ResMut<GameSetup>,
+) {
+    if let Ok(tab) = tabs.get(activate.entity) {
+        setup.rules.threat = tab.0;
+    }
+}
+
+pub(crate) fn choose_weather(
+    activate: On<Activate>,
+    tabs: Query<&WeatherTab>,
+    mut setup: ResMut<GameSetup>,
+) {
+    if let Ok(tab) = tabs.get(activate.entity) {
+        setup.rules.weather = tab.0;
     }
 }
 
@@ -402,12 +444,13 @@ pub(crate) fn choose_utility(
 pub(crate) fn change_stat(
     activate: On<Activate>,
     buttons: Query<&StatButton>,
-    mut build: ResMut<VehicleBuild>,
+    mode: Res<GameMode>,
+    mut setup: ResMut<GameSetup>,
 ) {
     if let Ok(button) = buttons.get(activate.entity) {
-        let mut next = *build;
+        let mut next = *setup.build(*mode);
         if next.adjust(button.stat, button.delta) {
-            *build = next;
+            *setup.build_mut(*mode) = next;
         }
     }
 }
@@ -417,7 +460,8 @@ pub(crate) fn change_stat(
 pub(crate) fn slide_stat(
     change: On<ValueChange<f32>>,
     sliders: Query<&StatSlider>,
-    mut build: ResMut<VehicleBuild>,
+    mode: Res<GameMode>,
+    mut setup: ResMut<GameSetup>,
 ) {
     let Ok(slider) = sliders.get(change.source) else {
         return;
@@ -426,7 +470,7 @@ pub(crate) fn slide_stat(
         return;
     }
     let target = change.value.round().clamp(1.0, f32::from(MAX_LEVEL)) as u8;
-    let mut next = *build;
+    let mut next = *setup.build(*mode);
     loop {
         let level = next.level(slider.0);
         let delta = match target.cmp(&level) {
@@ -438,8 +482,8 @@ pub(crate) fn slide_stat(
             break;
         }
     }
-    if next != *build {
-        *build = next;
+    if next != *setup.build(*mode) {
+        *setup.build_mut(*mode) = next;
     }
 }
 

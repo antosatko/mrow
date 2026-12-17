@@ -124,7 +124,7 @@ pub(super) fn drive(
     mut hits: MessageWriter<CarHit>,
     spatial: SpatialQuery,
     mut cars: Query<
-        (Entity, &Position, &Rotation, Forces, Option<&AiCar>),
+        (Entity, Ref<Position>, &Rotation, Forces, Option<&AiCar>),
         Or<(With<Car>, With<AiCar>)>,
     >,
     mut wheels: Query<&mut Wheel>,
@@ -151,6 +151,12 @@ pub(super) fn drive(
         1.0
     };
     for (car, position, rotation, mut forces, ai) in &mut cars {
+        // Its mass is only worked out in its first physics step, which
+        // comes after this: until then it weighs next to nothing, and its
+        // suspension would launch it.
+        if position.is_added() {
+            continue;
+        }
         // Computer-driven cars use their own controls, grip harder, and
         // neither shake the camera nor take damage.
         let (controls, tuning, engine_share) = match ai {

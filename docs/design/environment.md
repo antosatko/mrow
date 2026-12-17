@@ -51,3 +51,15 @@ tile), which moves clouds and shadows together. The sun's scale sets the
 tile size; shadow cascades use only its rotation. Light textures need the
 `pbr_light_textures` and `pbr_clustered_decals` Bevy features. Without the
 noise texture there are no clouds.
+
+## Graphics settings (`gameplay/graphics.rs`)
+
+`GraphicsSettings` (in `PlayerSettings`) holds what the player can change. A
+`Preset` sets everything that costs speed: anti-aliasing (none, FXAA, SMAA,
+TAA), ambient occlusion, shadows, bloom, view distance, and the grass's
+distance, density and shadows. High is the look described here and the
+default. Matters of taste (sharpening, motion blur, raindrops on the lens,
+field of view, brightness, gamma, contrast, saturation) and the window are
+left alone by presets, and the colour controls multiply the designed values.
+Systems there write them to the camera, the sun and the window when they
+change; the terrain reads its own.

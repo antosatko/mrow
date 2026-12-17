@@ -17,6 +17,8 @@ pub enum UiLayer {
     /// The game-over screen after the car is wrecked. Only its buttons
     /// close it.
     Wrecked,
+    /// How a race ended. Only its buttons close it.
+    RaceResult,
     /// Fitting upgrades into the turrets.
     GunBuilding,
     /// The stock of the farm or town the car is in.
@@ -40,6 +42,12 @@ impl UiStack {
 
     pub fn wrecked(&self) -> bool {
         self.contains(UiLayer::Wrecked)
+    }
+
+    /// The game is over, and only the buttons of the window that says so
+    /// lead on.
+    pub fn over(&self) -> bool {
+        self.wrecked() || self.contains(UiLayer::RaceResult)
     }
 
     pub fn is_empty(&self) -> bool {

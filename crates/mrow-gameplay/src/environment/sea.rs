@@ -114,7 +114,7 @@ pub(crate) fn spawn_sea(
     mut materials: ResMut<Assets<SeaMaterial>>,
     settings: Res<PlayerSettings>,
 ) {
-    let range = visible_range(settings.view_distance);
+    let range = visible_range(settings.graphics.view_chunks());
     commands.spawn((
         Name::new("Sea"),
         Sea,
@@ -178,7 +178,7 @@ pub(crate) fn follow_sea(
     let Ok(car) = cars.single() else {
         return;
     };
-    let radius = visible_range(settings.view_distance).y;
+    let radius = visible_range(settings.graphics.view_chunks()).y;
     for mut sea in &mut seas {
         // Snap to whole metres so the surface does not visibly swim.
         let next = Transform::from_xyz(

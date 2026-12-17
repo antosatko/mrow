@@ -157,14 +157,14 @@ pub(super) fn right_enemies(
     }
 }
 
-/// Topples standing props an enemy drives into, costing it some speed.
-pub(super) fn knock_props(
+/// Topples standing props a computer-driven car runs into, costing it some speed.
+pub(crate) fn knock_props(
     mut commands: Commands,
     tuning: Res<CarTuning>,
     spatial: SpatialQuery,
     colliders: Query<&ColliderOf>,
     props: Query<(&StandingProp, &GlobalTransform)>,
-    mut enemies: Query<(&Transform, &mut LinearVelocity), With<Enemy>>,
+    mut enemies: Query<(&Transform, &mut LinearVelocity), With<AiCar>>,
 ) {
     let size = tuning.body_half_size * 2.0 + Vec3::new(0.2, 0.0, 0.4);
     let shape = Collider::cuboid(size.x, size.y, size.z);

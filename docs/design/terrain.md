@@ -163,7 +163,7 @@ get static colliders; roofs, fences, and trim do not.
 ## Chunks (`gameplay/terrain.rs`)
 
 The world is 64 m chunks of 64×64 cells (1 m) around `TerrainFocus` (the start
-point while loading, then the car), within `PlayerSettings::view_distance`
+point while loading, then the car), within `GraphicsSettings::view_distance`
 chunks. Chunks outside the radius plus one are despawned. Generation (mesh,
 collider, prop placement) runs on the async task pool, at most
 `MAX_TASKS` at once, nearest first, and also around where the car will be in

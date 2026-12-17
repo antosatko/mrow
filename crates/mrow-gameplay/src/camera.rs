@@ -8,9 +8,7 @@
 
 use avian3d::prelude::*;
 use bevy::{
-    anti_alias::taa::TemporalAntiAliasing,
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
-    pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     prelude::*,
     transform::TransformSystems,
 };
@@ -41,9 +39,8 @@ const PITCH_RANGE: (f32, f32) = (-1.1, 1.2);
 const EYE_LOWEST: f32 = -0.3;
 /// The camera never goes below the sea surface plus this, in metres.
 const ABOVE_WATER: f32 = 0.5;
-/// Field of view at rest and at `FOV_FULL_SPEED` m/s, in degrees.
-const FOV_REST: f32 = 62.0;
-const FOV_FAST: f32 = 80.0;
+/// Degrees the field of view widens by from rest to `FOV_FULL_SPEED` m/s.
+const FOV_WIDENING: f32 = 18.0;
 const FOV_FULL_SPEED: f32 = 45.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -135,7 +132,7 @@ impl Plugin for CameraPlugin {
     }
 }
 
-fn spawn_camera(mut commands: Commands) {
+fn spawn_camera(mut commands: Commands, settings: Res<PlayerSettings>) {
     commands.spawn((
         Name::new("Gameplay camera"),
         Camera3d::default(),
@@ -144,20 +141,13 @@ fn spawn_camera(mut commands: Commands) {
             ..default()
         },
         Projection::Perspective(PerspectiveProjection {
-            fov: FOV_REST.to_radians(),
+            fov: settings.graphics.field_of_view.to_radians(),
             // The cloud layer reaches far past the land.
             far: 20_000.0,
             ..default()
         }),
-        // SSAO grounds the car and props with contact shadows; TAA removes
-        // its noise. Both need MSAA off.
+        // Ambient occlusion and TAA (`graphics`) need MSAA off.
         Msaa::Off,
-        ScreenSpaceAmbientOcclusion {
-            quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High,
-            radius: 1.2,
-            ..default()
-        },
-        TemporalAntiAliasing::default(),
         Transform::from_xyz(0.0, 10.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
         GameplayCamera::default(),
         DespawnOnExit::<AppState>(AppState::InGame),
@@ -267,7 +257,8 @@ fn follow_car(
     camera.acceleration += (raw_acceleration - camera.acceleration) * smoothing(3.0, dt);
     let speed_share = (velocity.0.length() / FOV_FULL_SPEED).clamp(0.0, 1.0);
     if let Projection::Perspective(perspective) = projection.as_mut() {
-        let fov = (FOV_REST + (FOV_FAST - FOV_REST) * speed_share * speed_share).to_radians();
+        let rest = settings.graphics.field_of_view;
+        let fov = (rest + FOV_WIDENING * speed_share * speed_share).to_radians();
         perspective.fov += (fov - perspective.fov) * smoothing(4.0, dt);
     }
 

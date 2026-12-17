@@ -9,8 +9,10 @@ pub mod console;
 pub mod controls;
 mod enemies;
 mod environment;
+pub mod graphics;
 pub mod layers;
 pub mod loading;
+mod mode;
 pub mod navigation;
 pub mod notifications;
 mod persistence;
@@ -18,6 +20,7 @@ pub mod pickups;
 mod places;
 mod praise;
 mod preferences;
+pub mod race;
 mod railings;
 mod ramp_trucks;
 pub mod settings;
@@ -37,6 +40,7 @@ use bevy::prelude::*;
 
 use mrow_core::{UiSet, state::AppState};
 
+pub use mode::{DriveRules, GameMode, GameSetup, Threat};
 pub use persistence::{
     MAX_SAVE_NAME_CHARS, SaveAction, SaveRequest, SaveSlot, SaveSlots, SaveSummary, has_saved_game,
 };
@@ -48,25 +52,6 @@ pub use systems::{ExitRequest, ExitTarget};
 pub enum GameStartMode {
     Load(SaveSlot),
     NewGame,
-}
-
-/// How a drive plays. Picked from the main menu for a new game and saved
-/// with it.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum GameMode {
-    /// Enemies, damage, collisions, and a build within the vehicle's budget.
-    #[default]
-    Standard,
-    /// Free exploration: every stat at the top level, a stash of every
-    /// upgrade, no enemies, no damage, and the car passes through trees,
-    /// rocks, and buildings without being slowed or knocked.
-    Zen,
-}
-
-impl GameMode {
-    pub fn is_zen(self) -> bool {
-        self == Self::Zen
-    }
 }
 
 /// Gameplay work in `Update`: reading driver input, then simulation-side
@@ -99,17 +84,19 @@ impl Plugin for GameplayPlugin {
             ),
             places::PlacesPlugin,
             (
+                graphics::plugin,
                 bridges::BridgesPlugin,
                 railings::RailingsPlugin,
                 ramp_trucks::RampTrucksPlugin,
             ),
             console::ConsolePlugin,
-            enemies::EnemiesPlugin,
+            (enemies::EnemiesPlugin, race::RacePlugin),
             audio::AudioPlugin,
         ))
         .register_type::<world::CarSpawn>()
         .insert_resource(GameStartMode::NewGame)
         .init_resource::<GameMode>()
+        .init_resource::<DriveRules>()
         .init_resource::<world::ChosenSeed>()
         .init_resource::<ui_stack::UiStack>()
         .init_resource::<settings::PlayerSettings>()
@@ -119,6 +106,7 @@ impl Plugin for GameplayPlugin {
         .init_resource::<SaveSlots>()
         .init_resource::<car::CarControls>()
         .init_resource::<vehicle::VehicleBuild>()
+        .init_resource::<GameSetup>()
         .add_message::<notifications::GameNotice>()
         .configure_sets(
             Update,

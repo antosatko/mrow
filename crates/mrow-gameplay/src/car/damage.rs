@@ -78,9 +78,8 @@ pub(super) fn apply_hits(
     cheats: Res<Cheats>,
     slots: Res<UtilitySlots>,
 ) {
-    // Nothing hurts the car in zen mode, behind a shield, or with the
-    // console's `god` on.
-    if mode.is_zen() || cheats.god || slots.working(Utility::Shield) {
+    // Nothing hurts the car behind a shield, or with the console's `god` on.
+    if !mode.takes_damage() || cheats.god || slots.working(Utility::Shield) {
         hits.clear();
         return;
     }

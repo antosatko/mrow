@@ -14,6 +14,7 @@ use bevy::{
 
 use crate::{
     camera::GameplayCamera,
+    settings::PlayerSettings,
     terrain::{SNOW_LINE, smoothstep},
     weather::Weather,
 };
@@ -44,12 +45,17 @@ pub(super) fn wet_the_lens(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
     weather: Res<Weather>,
+    settings: Res<PlayerSettings>,
     mut cameras: Query<(Entity, &GlobalTransform, Option<&mut WetLens>), With<GameplayCamera>>,
 ) {
     for (entity, camera, lens) in &mut cameras {
         // Snow does not stick.
         let rain = 1.0 - smoothstep(SNOW_LINE - 18.0, SNOW_LINE - 6.0, camera.translation().y);
-        let wet = weather.look().rain * rain;
+        let wet = if settings.graphics.raindrops {
+            weather.look().rain * rain
+        } else {
+            0.0
+        };
         match lens {
             None if wet > 0.0 => {
                 commands.entity(entity).insert(WetLens {

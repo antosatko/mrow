@@ -28,6 +28,16 @@ pub(crate) fn game_window(
     }
 }
 
+/// `contents` if they are wanted, else nothing, for parts of a screen only
+/// some game modes have.
+pub(crate) fn when(wanted: bool, contents: impl SceneList) -> Box<dyn SceneList> {
+    if wanted {
+        Box::new(contents)
+    } else {
+        Box::new(Vec::<Box<dyn Scene>>::new())
+    }
+}
+
 /// Carbon window for an application screen outside gameplay (main menu,
 /// settings, credits). It sits on the page background, lives while `state` is
 /// active, and answers Close by returning to `back`.

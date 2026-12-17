@@ -7,7 +7,7 @@ use std::{collections::HashMap, time::SystemTime};
 use bevy::prelude::*;
 
 use crate::{
-    GameStartMode,
+    GameMode, GameStartMode,
     notifications::{GameNotice, SaveOutcome},
 };
 use mrow_core::{
@@ -59,6 +59,7 @@ pub struct SaveSummary {
     /// When the slot was last written; unknown if the file system does not
     /// say.
     pub saved_at: Option<SystemTime>,
+    pub mode: GameMode,
 }
 
 /// The filled save slots, read from disk when the load screen or the game
@@ -78,6 +79,7 @@ impl SaveSlots {
                             name: save.name,
                             odometer: save.odometer,
                             saved_at: storage.modified(slot.file()),
+                            mode: save.mode,
                         },
                     ))
                 })
@@ -144,7 +146,10 @@ pub fn apply_save_request(
             if load_game(&storage, slot).is_none() {
                 warn!("{slot:?} has no game to load");
             } else {
-                if in_game && let Err(error) = snapshot.save(SaveSlot::Autosave) {
+                if in_game
+                    && snapshot.can_save()
+                    && let Err(error) = snapshot.save(SaveSlot::Autosave)
+                {
                     warn!("Could not save the current game: {error}");
                 }
                 info!("Loading the saved game in {slot:?}");

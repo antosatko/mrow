@@ -58,7 +58,7 @@ struct Card {
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct UtilityHudViewModel {
     cards: [Option<Card>; 2],
-    /// Empty in zen drives, which have no money.
+    /// Empty in modes without trade.
     scrap: String,
     prompt: Option<String>,
     guide: Option<String>,
@@ -126,7 +126,7 @@ pub(crate) fn sync_utility_hud_view_model(
             ready: state.charge >= needed,
         })
     });
-    let scrap = if mode.is_zen() {
+    let scrap = if !mode.has_trade() {
         String::new()
     } else if earnings.left > 0.0 {
         strings.plain(

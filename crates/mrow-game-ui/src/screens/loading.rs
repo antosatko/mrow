@@ -50,6 +50,7 @@ pub(crate) enum LoadingPart {
 
 const fn step_label(step: LoadingStep) -> &'static str {
     match step {
+        LoadingStep::Course => "loading.course",
         LoadingStep::Rivers => "loading.rivers",
         LoadingStep::Places => "loading.places",
         LoadingStep::Roads => "loading.roads",
