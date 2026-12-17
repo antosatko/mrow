@@ -24,7 +24,7 @@ jobs:
       - name: The tag is the version in Cargo.toml
         if: github.ref_type == 'tag'
         shell: bash
-        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+        run: tr -d '\r' < Cargo.toml | grep -x "version = \"${GITHUB_REF_NAME#v}\""
       - run: cargo fmt --check
       - run: cargo test --workspace --locked
 
