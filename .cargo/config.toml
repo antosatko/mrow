@@ -2,7 +2,11 @@
 # The fully optimised build, for playing.
 play = "run --release --no-default-features --features tools"
 # The build players get: no development tools, fat link-time optimisation.
-dist = "build --profile dist --no-default-features"
+# The C runtime is built in, so nothing needs installing first.
+dist = [
+    "build", "--profile", "dist", "--no-default-features",
+    "--config", "target.x86_64-pc-windows-msvc.rustflags=['-Ctarget-feature=+crt-static']",
+]
 
 [build]
 # Leave most of the machine free: cargo otherwise uses every core. The limit

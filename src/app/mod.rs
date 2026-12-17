@@ -1,5 +1,8 @@
 //! Application startup and plugin composition.
 
+#[cfg(not(feature = "tools"))]
+mod player_build;
+
 use bevy::{
     feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
     log::LogPlugin,
@@ -34,6 +37,8 @@ pub fn run() {
                     // Times systems for the benchmark when built with `profile`.
                     #[cfg(feature = "tools")]
                     custom_layer: system_timing_layer,
+                    #[cfg(not(feature = "tools"))]
+                    custom_layer: player_build::log_file,
                     ..default()
                 }),
         )
@@ -51,6 +56,8 @@ pub fn run() {
     // Writes `benchmark.txt` in the data folder when the game closes.
     #[cfg(feature = "tools")]
     app.add_plugins(BenchmarkPlugin);
+    #[cfg(all(windows, not(feature = "tools")))]
+    app.add_systems(PostStartup, player_build::set_window_icon);
     app.run();
 }
 

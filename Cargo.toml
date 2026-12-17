@@ -23,6 +23,10 @@ noise = "0.9.0"
 # Blender-authored components in glTF (optional props and landmarks).
 # The server Blender talks to is left to the `tools` feature.
 bevy_skein = { version = "0.7.0", default-features = false }
+# Setting the window's icon. Same version as Bevy's, so it is already built.
+winit = { version = "0.30.13", default-features = false }
+# The icon and version of the Windows executable.
+winresource = { version = "0.1", default-features = false }
 # Process CPU and memory use for the benchmark report. Same version and
 # features as Bevy's own diagnostics, so it is already built.
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
@@ -45,6 +49,12 @@ mrow-gameplay = { workspace = true }
 mrow-ui = { workspace = true }
 bevy = { workspace = true }
 bevy_skein = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+winit = { workspace = true }
+
+[build-dependencies]
+winresource = { workspace = true }
 
 [features]
 # Dev builds link Bevy dynamically, so they relink in seconds. `cargo play`

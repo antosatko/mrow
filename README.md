@@ -10,26 +10,44 @@ EZ-Tree, rocks are Poly Haven scans, and the sounds are CC0 recordings
 (Freesound, the Free Firearm Sound Library, Kenney). See the `CREDITS.md`
 files under `assets/` and the build scripts in `tools/`.
 
-## Running
+## Playing
 
-```sh
-cargo run
-```
+Get the zip from the [releases](https://github.com/antosatko/mrow/releases),
+unpack it and run `Mrow.exe`. It needs 64-bit Windows 10 or 11 and a graphics
+card with Vulkan or DirectX 12. On a weaker one, pick a lower preset under
+Settings → Graphics. Windows warns about the game because it is not signed:
+choose "More info", then "Run anyway".
 
 ## Controls
 
-Defaults; everything except `Esc` and left click can be rebound in
-Settings → Keybinds.
+Defaults; everything except `Esc` can be rebound in Settings → Controls.
 
 - `W` / `Up` — accelerate
 - `S` / `Down` — brake, then reverse
 - `A` `D` / `Left` `Right` — steer
 - `Space` — handbrake
-- `R` — reset the car onto its wheels
+- `Left mouse` / `F` — fire
+- `Left Shift` / `Q` and `Right mouse` / `G` — front and back utility
+- `Tab` / `B` — gun and utilities
+- `E` — shop or repair at the place you are in
+- `N` — find the way to a place
+- `R` — reset the car onto its wheels, or back to the course in a race
 - `C` — change camera (chase, far chase, hood)
 - Hold middle mouse — look around
 - `P` — pause
 - `Esc` — game menu (save, load, settings), or close a window
+
+## Building
+
+```sh
+cargo run    # for development
+cargo play   # fully optimised
+```
+
+To release, set the version in `Cargo.toml`, commit, and push a tag for it
+(`v0.1.0`). `.github/workflows/release.yml` then builds the game and leaves a
+draft release to try and publish. `cargo dist` and `tools/package.py` make the
+same zip here.
 
 ## Source layout
 
