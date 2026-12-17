@@ -1,5 +1,8 @@
 # Performance benchmark
 
+Part of the `tools` feature, which `cargo run` and `cargo play` have and the
+build for players (`cargo dist`) does not.
+
 `BenchmarkPlugin` (`crates/mrow-core/src/benchmark/`) records every run and
 writes two files to the data folder when the game closes (on `AppExit`, or
 when the app is dropped): `benchmark.txt` and `benchmark-heatmap.html`. The

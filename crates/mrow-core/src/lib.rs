@@ -1,5 +1,6 @@
-//! Shared foundation of the game crates: top-level app state, data storage, UI system sets, and the performance benchmark.
+//! Shared foundation of the game crates: top-level app state, data storage, UI system sets, and the performance benchmark (feature `benchmark`).
 
+#[cfg(feature = "benchmark")]
 pub mod benchmark;
 pub mod state;
 pub mod storage;

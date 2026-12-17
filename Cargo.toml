@@ -21,7 +21,8 @@ bevy_grass = "0.20.6"
 # Seeded gradient noise for the endless terrain height field.
 noise = "0.9.0"
 # Blender-authored components in glTF (optional props and landmarks).
-bevy_skein = "0.7.0"
+# The server Blender talks to is left to the `tools` feature.
+bevy_skein = { version = "0.7.0", default-features = false }
 # Process CPU and memory use for the benchmark report. Same version and
 # features as Bevy's own diagnostics, so it is already built.
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
@@ -50,10 +51,13 @@ bevy_skein = { workspace = true }
 # (see .cargo/config.toml) turns this off for the fully optimised build,
 # since link-time optimisation needs Bevy linked in statically.
 default = ["dev"]
-dev = ["bevy/dynamic_linking"]
+dev = ["bevy/dynamic_linking", "tools"]
+# What only development needs: the benchmark report written on exit, and the
+# server Blender exchanges components with. Builds for players leave it out.
+tools = ["mrow-core/benchmark", "bevy_skein/presets"]
 # Times every system for the benchmark report and heatmap (Bevy's `trace`).
 # Adds a little overhead per system, so leave it off for normal play.
-profile = ["bevy/trace"]
+profile = ["tools", "bevy/trace"]
 
 # Enable a small amount of optimization in the dev profile.
 [profile.dev]
@@ -69,3 +73,10 @@ opt-level = 3
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# Builds for players (`cargo dist`): slow to make, so only for a release.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true

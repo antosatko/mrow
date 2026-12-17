@@ -7,18 +7,17 @@ use bevy::{
     window::PrimaryWindow,
 };
 use bevy_skein::SkeinPlugin;
-use mrow_core::{
-    benchmark::{BenchmarkPlugin, system_timing_layer},
-    state::AppState,
-    storage,
-};
+#[cfg(feature = "tools")]
+use mrow_core::benchmark::{BenchmarkPlugin, system_timing_layer};
+use mrow_core::{state::AppState, storage};
 use mrow_game_ui::UiPlugin;
 use mrow_gameplay::{GameplayPlugin, camera::SKY_COLOR};
 use mrow_ui::CarbonPlugin;
 
 /// Builds and runs the Bevy application.
 pub fn run() {
-    App::new()
+    let mut app = App::new();
+    app
         // Closing the window during play saves first
         // (`mrow_gameplay::systems::exit_on_window_close`).
         .add_plugins(
@@ -33,6 +32,7 @@ pub fn run() {
                 })
                 .set(LogPlugin {
                     // Times systems for the benchmark when built with `profile`.
+                    #[cfg(feature = "tools")]
                     custom_layer: system_timing_layer,
                     ..default()
                 }),
@@ -41,16 +41,17 @@ pub fn run() {
         // that reads saved files.
         .insert_resource(storage::setup())
         .add_systems(Startup, maximize_primary_window)
-        // Writes `benchmark.txt` in the data folder when the game closes.
-        .add_plugins(BenchmarkPlugin)
         .add_plugins(SkeinPlugin::default())
         .insert_resource(ClearColor(SKY_COLOR))
         // In-game ambient light comes from the sky (`environment`).
         .insert_resource(GlobalAmbientLight::NONE)
         .init_state::<AppState>()
         .insert_resource(UiTheme(create_dark_theme()))
-        .add_plugins((FeathersPlugins, CarbonPlugin, UiPlugin, GameplayPlugin))
-        .run();
+        .add_plugins((FeathersPlugins, CarbonPlugin, UiPlugin, GameplayPlugin));
+    // Writes `benchmark.txt` in the data folder when the game closes.
+    #[cfg(feature = "tools")]
+    app.add_plugins(BenchmarkPlugin);
+    app.run();
 }
 
 fn maximize_primary_window(mut window: Single<&mut Window, With<PrimaryWindow>>) {
