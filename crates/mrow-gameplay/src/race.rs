@@ -1,41 +1,44 @@
 //! Races (`GameMode::Race`): laying out the chosen challenge's course while
 //! the world loads, setting out the field, the countdown, the gates and the
 //! clock, and the outcome. Challenges are in `race/challenges.rs`, courses in
-//! `race/course.rs`, rivals in `race/rivals.rs`, the look of gates in
-//! `race/gates.rs`, and best results in `race/records.rs`.
+//! `race/course.rs` laid out by `race/planning.rs`, rivals in `race/rivals.rs`, the look of gates in
+//! `race/gates.rs`, where players are pointed in `race/way.rs`, the reset key in
+//! `race/trail.rs`, the minimap's picture in `race/map.rs`, best results in
+//! `race/records.rs`, and worlds raced in `race/worlds.rs`.
 
 mod challenges;
 mod course;
 mod gates;
+mod map;
+mod planning;
 mod records;
 mod rivals;
+mod trail;
+mod way;
+mod worlds;
 
 use std::sync::Arc;
 
 use avian3d::prelude::*;
-use bevy::{
-    ecs::system::SystemParam,
-    prelude::*,
-    tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
-};
+use bevy::prelude::*;
 use mrow_core::{state::AppState, storage::Storage};
 
 pub use challenges::{
     CHALLENGES, CUSTOM, Challenge, Land, MAX_RIVALS, RaceCar, RaceKind, custom, race_seed,
 };
 pub use course::{Course, Gate};
+pub use map::RaceMap;
+pub(crate) use planning::{Planning, RaceStart};
 pub use records::{RaceRecord, RaceRecords};
+pub use worlds::RaceWorlds;
 
 use crate::{
     GameplaySet,
     audio::{Sfx, SoundCue},
-    car::{Car, CarControls, CarTuning, StartPose, reset_car, upright},
-    controls::{ActionInput, InputAction},
+    car::{Car, CarControls, StartPose, upright},
     mode::racing,
     navigation::Guide,
-    notifications::GameNotice,
-    terrain::{Survey, Terrain, TerrainChunks, TerrainFocus, TerrainHeight},
-    ui_stack::UiStack,
+    terrain::TerrainChunks,
     utilities::UtilitySlots,
     weather::Weather,
 };
@@ -176,6 +179,20 @@ impl Race {
         &self.course.gates
     }
 
+    pub fn course(&self) -> &Course {
+        &self.course
+    }
+
+    /// How far along the course the player is.
+    pub fn along(&self) -> f32 {
+        self.along
+    }
+
+    /// Cars are held on the grid, and their utilities with them.
+    pub fn waiting(&self) -> bool {
+        matches!(self.phase, RacePhase::Grid(_))
+    }
+
     /// The gate to head for, while there is one.
     pub fn next_gate(&self) -> Option<&Gate> {
         self.course.gates.get(self.next)
@@ -254,50 +271,6 @@ pub struct RaceEnded;
 #[derive(Component)]
 struct RacePart;
 
-/// The course being laid out, and the last one, for racing it again.
-#[derive(Resource, Default)]
-struct Planning {
-    task: Option<Task<Option<Course>>>,
-    planned: Option<(Challenge, Arc<Course>)>,
-}
-
-/// What starting a game does about races (`world::begin_loading`).
-#[derive(SystemParam)]
-pub(crate) struct RaceStart<'w> {
-    pub entry: Res<'w, RaceEntry>,
-    planning: ResMut<'w, Planning>,
-    race: ResMut<'w, Race>,
-    no_course: ResMut<'w, NoCourse>,
-    survey: ResMut<'w, Survey>,
-}
-
-impl RaceStart<'_> {
-    /// Gives the player's pose on the grid if the course is already known.
-    /// Otherwise starts laying it out, and loading waits (`await_course`).
-    pub(crate) fn begin(&mut self, height: &Arc<TerrainHeight>) -> Option<StartPose> {
-        let challenge = self.entry.0;
-        self.no_course.0 = false;
-        self.planning.task = None;
-        if let Some((known, course)) = &self.planning.planned
-            && *known == challenge
-        {
-            *self.race = Race::new(&challenge, course.clone());
-            return Some(self.race.player_pose());
-        }
-        self.survey.hold();
-        let height = height.clone();
-        self.planning.task = Some(
-            AsyncComputeTaskPool::get().spawn(async move { course::plan(&height, &challenge) }),
-        );
-        None
-    }
-
-    /// No race: forgets one still being laid out.
-    pub(crate) fn skip(&mut self) {
-        self.planning.task = None;
-    }
-}
-
 pub struct RacePlugin;
 
 impl Plugin for RacePlugin {
@@ -310,22 +283,44 @@ impl Plugin for RacePlugin {
             .init_resource::<Race>()
             .init_resource::<Planning>()
             .init_resource::<RaceRecords>()
+            .init_resource::<RaceMap>()
+            .init_resource::<RaceWorlds>()
+            .init_resource::<trail::Trail>()
             .add_message::<RaceEnded>()
-            .add_systems(Startup, (gates::setup_gate_assets, records::load_records))
+            .add_systems(
+                Startup,
+                (
+                    gates::setup_gate_assets,
+                    records::load_records,
+                    worlds::load_worlds,
+                ),
+            )
             .add_systems(
                 Update,
-                await_course
+                map::draw_map
+                    .after(GameplaySet::Simulation)
+                    .run_if(racing)
+                    .run_if(|state: Res<State<AppState>>| {
+                        matches!(state.get(), AppState::Loading | AppState::InGame)
+                    }),
+            )
+            .add_systems(
+                Update,
+                planning::await_course
                     .run_if(racing)
                     .run_if(in_state(AppState::Loading)),
             )
             .add_systems(
                 Update,
                 (
-                    (restart, back_to_course).chain().in_set(GameplaySet::Input),
+                    (restart, trail::back_to_course)
+                        .chain()
+                        .in_set(GameplaySet::Input),
                     (
                         stage_race,
                         (
                             run_race,
+                            trail::mark_trail,
                             rivals::drive_rivals,
                             rivals::rank,
                             crate::enemies::knock_props,
@@ -341,54 +336,6 @@ impl Plugin for RacePlugin {
                     .run_if(in_state(AppState::InGame)),
             );
     }
-}
-
-/// Puts the car on the grid once the course is laid out. Without one, goes
-/// back to the list of races, which says so.
-#[allow(clippy::too_many_arguments)]
-fn await_course(
-    mut commands: Commands,
-    entry: Res<RaceEntry>,
-    mut planning: ResMut<Planning>,
-    mut race: ResMut<Race>,
-    mut no_course: ResMut<NoCourse>,
-    mut survey: ResMut<Survey>,
-    mut pose: ResMut<StartPose>,
-    mut focus: ResMut<TerrainFocus>,
-    mut next_state: ResMut<NextState<AppState>>,
-    world: Query<(Entity, &DespawnOnExit<AppState>)>,
-) {
-    let Some(task) = &mut planning.task else {
-        return;
-    };
-    let Some(course) = block_on(poll_once(task)) else {
-        return;
-    };
-    planning.task = None;
-    let Some(course) = course else {
-        warn!("No course for {:?} in world {}", entry.0.id, entry.0.seed);
-        no_course.0 = true;
-        // What loading set up for play would otherwise stay behind.
-        for (entity, despawn) in &world {
-            if despawn.0 == AppState::InGame {
-                commands.entity(entity).try_despawn();
-            }
-        }
-        next_state.set(AppState::RaceSelect);
-        return;
-    };
-    info!(
-        "Laid out {:?}: {:.0} m with {} gates",
-        entry.0.id,
-        course.length(),
-        course.gates.len()
-    );
-    let course = Arc::new(course);
-    planning.planned = Some((entry.0, course.clone()));
-    *race = Race::new(&entry.0, course);
-    *pose = race.player_pose();
-    focus.0 = pose.position;
-    survey.release();
 }
 
 /// Takes the race away, to be set out anew with everyone on the grid.
@@ -544,9 +491,9 @@ fn run_race(
     let place = if passed { finished + 1 } else { race.field };
     let time = passed.then_some(race.clock);
     let medal = time.and_then(|time| medal(time, place, race.targets));
-    let best = records.get(entry.0.id).map(|record| record.time);
+    let best = records.get(&entry.0).map(|record| record.time);
     let record = match time {
-        Some(time) if !entry.0.is_custom() => records.enter(&storage, entry.0.id, time, medal),
+        Some(time) if !entry.0.is_custom() => records.enter(&storage, &entry.0, time, medal),
         _ => false,
     };
     race.place = place;
@@ -569,50 +516,4 @@ fn medal(time: f32, place: usize, targets: Option<[f32; 3]>) -> Option<Medal> {
         None => place - 1,
     };
     MEDALS.get(index).copied()
-}
-
-/// The reset key puts the car back on the road where it left it. Across
-/// country it only puts it back on its wheels.
-fn back_to_course(
-    input: ActionInput,
-    ui: Res<UiStack>,
-    terrain: Res<Terrain>,
-    race: Res<Race>,
-    tuning: Res<CarTuning>,
-    mut cars: Query<
-        (
-            &mut Position,
-            &mut Rotation,
-            &mut LinearVelocity,
-            &mut AngularVelocity,
-        ),
-        With<Car>,
-    >,
-    mut notices: MessageWriter<GameNotice>,
-) {
-    if !ui.is_empty()
-        || !input.just_pressed(InputAction::ResetCar)
-        || race.phase != RacePhase::Running
-    {
-        return;
-    }
-    let Ok((mut position, mut rotation, mut linear, mut angular)) = cars.single_mut() else {
-        return;
-    };
-    if race.course.on_road {
-        let pose = race.pose(race.along, 0.0);
-        position.0 = pose.position + Vec3::Y * (tuning.wheel_radius + 0.8);
-        rotation.0 = upright(pose.yaw);
-        linear.0 = Vec3::ZERO;
-        angular.0 = Vec3::ZERO;
-    } else {
-        reset_car(
-            &mut position,
-            &mut rotation,
-            &mut linear,
-            &mut angular,
-            &terrain,
-        );
-    }
-    notices.write(GameNotice::CarReset);
 }

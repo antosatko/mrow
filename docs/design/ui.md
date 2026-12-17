@@ -15,7 +15,8 @@ documents the widget library.
   `gameplay/mode.rs`, its strings and where its card leads.
 - **Loading**: the step under way, a bar with the share done, and a tip that
   changes every few seconds. `gameplay/loading.rs` reports both in
-  `LoadingProgress`; the steps' shares of the bar follow how long they take.
+  `LoadingProgress`; the steps' shares of the bar follow how long they take,
+  and the bar creeps on within a step that has nothing to count.
 - **In game**: Escape opens the game menu (Continue, Save, Load, Settings,
   exit to menu or desktop); Pause opens the pause window; Back closes the
   topmost window. The gun-building key opens and closes the gun-building

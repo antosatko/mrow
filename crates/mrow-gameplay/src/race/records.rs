@@ -1,12 +1,13 @@
 //! The player's best time and medal in each race, kept in `records.txt`:
-//! one `<race> <seconds> <medal>` line per race.
+//! one `<race>@<world> <seconds> <medal>` line per race, so a race moved to
+//! another world starts afresh.
 
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use mrow_core::storage::{DataFile, Storage};
 
-use super::Medal;
+use super::{Challenge, Medal};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RaceRecord {
@@ -20,8 +21,8 @@ pub struct RaceRecord {
 pub struct RaceRecords(BTreeMap<String, RaceRecord>);
 
 impl RaceRecords {
-    pub fn get(&self, id: &str) -> Option<RaceRecord> {
-        self.0.get(id).copied()
+    pub fn get(&self, race: &Challenge) -> Option<RaceRecord> {
+        self.0.get(&key(race)).copied()
     }
 
     /// Takes in a finished race and saves what it improved. Returns whether
@@ -29,17 +30,17 @@ impl RaceRecords {
     pub(super) fn enter(
         &mut self,
         storage: &Storage,
-        id: &str,
+        race: &Challenge,
         time: f32,
         medal: Option<Medal>,
     ) -> bool {
-        let before = self.get(id);
+        let before = self.get(race);
         let next = RaceRecord {
             time: before.map_or(time, |record| record.time.min(time)),
             medal: before.and_then(|record| record.medal).max(medal),
         };
         if before != Some(next) {
-            self.0.insert(id.to_owned(), next);
+            self.0.insert(key(race), next);
             if let Err(error) = storage.write(DataFile::Records, &self.to_text()) {
                 warn!("Could not save the race records: {error}");
             }
@@ -71,6 +72,10 @@ impl RaceRecords {
         };
         Self(text.lines().filter_map(line).collect())
     }
+}
+
+fn key(race: &Challenge) -> String {
+    format!("{}@{}", race.id, race.seed)
 }
 
 pub(super) fn load_records(storage: Res<Storage>, mut records: ResMut<RaceRecords>) {

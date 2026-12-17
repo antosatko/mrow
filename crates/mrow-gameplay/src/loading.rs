@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use mrow_core::state::AppState;
 
 use crate::{
+    race::Planning,
     settings::PlayerSettings,
     terrain::{
         ChunkCoord, READY_RADIUS, Survey, SurveyStage, TerrainChunks, TerrainFocus, wanted_chunks,
@@ -26,11 +27,18 @@ pub enum LoadingStep {
     View,
 }
 
+/// Share of the bar laying out a course takes, where there is one; the rest
+/// moves up to make room.
+const COURSE: f32 = 0.7;
+/// Seconds in which the bar goes most of the way to the end of a step that
+/// has nothing to count, so it never seems stuck.
+const CREEP: f32 = 14.0;
+
 impl LoadingStep {
     /// Where the step starts and ends on the bar, by how long it takes.
     const fn span(self) -> (f32, f32) {
         match self {
-            Self::Course => (0.0, 0.0),
+            Self::Course => (0.0, 1.0),
             Self::Rivers => (0.0, 0.32),
             Self::Places => (0.32, 0.36),
             Self::Roads => (0.36, 0.42),
@@ -71,11 +79,16 @@ fn track_loading(
     focus: Res<TerrainFocus>,
     settings: Res<PlayerSettings>,
     warmth: Res<Warmth>,
+    (time, planning): (Res<Time>, Res<Planning>),
+    mut raced: Local<bool>,
     mut progress: ResMut<LoadingProgress>,
 ) {
+    if progress.fraction == 0.0 {
+        *raced = survey.held();
+    }
     let (stage, surveyed) = survey.progress();
     let (step, share) = match stage {
-        _ if survey.held() => (LoadingStep::Course, 0.0),
+        _ if survey.held() => (LoadingStep::Course, planning.progress()),
         SurveyStage::Rivers => (LoadingStep::Rivers, surveyed),
         SurveyStage::Sites => (LoadingStep::Places, surveyed),
         SurveyStage::Roads => (LoadingStep::Roads, surveyed),
@@ -93,10 +106,24 @@ fn track_loading(
             }
         }
     };
-    let (start, end) = step.span();
+    let (start, end) = match (step, *raced) {
+        (LoadingStep::Course, _) => (0.0, COURSE),
+        (_, true) => {
+            let (start, end) = step.span();
+            let place = |at: f32| COURSE + (1.0 - COURSE) * at;
+            (place(start), place(end))
+        }
+        (_, false) => step.span(),
+    };
+    let crept = if step == LoadingStep::View {
+        progress.fraction
+    } else {
+        let share = 1.0 - (-time.delta_secs().min(0.1) / CREEP).exp();
+        progress.fraction + (end - progress.fraction).max(0.0) * share
+    };
     let next = LoadingProgress {
         step,
-        fraction: (start + (end - start) * share).max(progress.fraction),
+        fraction: (start + (end - start) * share).max(crept),
     };
     progress.set_if_neq(next);
 }

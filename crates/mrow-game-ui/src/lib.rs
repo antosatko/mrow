@@ -8,6 +8,7 @@ mod garage;
 mod gun_building;
 mod hud;
 mod keybinds;
+mod minimap;
 mod notifications;
 mod race_hud;
 mod races;
@@ -19,6 +20,7 @@ mod strings;
 mod systems;
 mod update_mode;
 mod utility_hud;
+mod way_arrow;
 mod weapon_hud;
 
 use bevy::prelude::*;
@@ -30,7 +32,8 @@ pub struct UiPlugin;
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_observer(sounds::click)
+        app.add_plugins((minimap::plugin, way_arrow::plugin))
+            .add_observer(sounds::click)
             .init_resource::<bevy::winit::WinitSettings>()
             .add_systems(
                 Update,
@@ -238,6 +241,10 @@ impl Plugin for UiPlugin {
                         hud::hud_projection,
                         race_hud::sync_race_hud_view_model,
                         race_hud::race_hud_projection,
+                        minimap::sync_minimap_view_model,
+                        minimap::minimap_projection,
+                        way_arrow::sync_way_arrow_view_model,
+                        way_arrow::way_arrow_projection,
                     )
                         .chain(),
                     (
@@ -306,6 +313,8 @@ mod tests {
         assert_parameters_are_valid(garage::garage_projection);
         assert_parameters_are_valid(races::races_projection);
         assert_parameters_are_valid(race_hud::race_hud_projection);
+        assert_parameters_are_valid(minimap::minimap_projection);
+        assert_parameters_are_valid(way_arrow::way_arrow_projection);
         assert_parameters_are_valid(systems::ui_scale_slider_projection);
         assert_parameters_are_valid(notifications::notification_projection);
         assert_parameters_are_valid(screens::loading::loading_projection);

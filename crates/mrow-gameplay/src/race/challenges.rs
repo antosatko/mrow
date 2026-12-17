@@ -38,8 +38,11 @@ pub enum Land {
     Any,
     /// From high up down into the lowland.
     Downhill,
-    /// With a stretch of sea in the way.
-    Water,
+    /// Where no straight line gets there: hills, bays and cliffs lie
+    /// between.
+    Broken,
+    /// Across the arms of a fjord.
+    Fjord,
 }
 
 /// The car a race is driven with.
@@ -116,25 +119,26 @@ const BASE: Challenge = Challenge {
     weather: WeatherKind::Clear,
 };
 
-/// The premade races, in the order the list shows them.
+/// The premade races, in the order the list shows them. Each has a world of
+/// its own, picked for a course that suits it.
 pub const CHALLENGES: [Challenge; 10] = [
     Challenge {
         id: "first-lap",
-        seed: 1_757_320_593,
+        seed: 7823,
         length: 2500.0,
         car: given(VehicleModel::Hatchback, [6, 6, 7, 9], &[]),
         ..BASE
     },
     Challenge {
         id: "afterburner",
-        seed: 1_757_320_594,
+        seed: 9467,
         length: 4000.0,
         car: given(VehicleModel::Rally, [8, 9, 9, 8], &[Utility::RocketBoost]),
         ..BASE
     },
     Challenge {
         id: "wet-delivery",
-        seed: 1_757_320_595,
+        seed: 8919,
         length: 3000.0,
         car: given(VehicleModel::Truck, [9, 5, 8, 5], &[]),
         weather: WeatherKind::Rain,
@@ -143,8 +147,9 @@ pub const CHALLENGES: [Challenge; 10] = [
     Challenge {
         id: "crow-flies",
         kind: RaceKind::CrossCountry,
-        seed: 1_757_320_593,
-        length: 1800.0,
+        seed: 10_152,
+        length: 2200.0,
+        land: Land::Broken,
         car: given(VehicleModel::Rally, [9, 7, 9, 8], &[]),
         rivals: 3,
         ..BASE
@@ -152,7 +157,7 @@ pub const CHALLENGES: [Challenge; 10] = [
     Challenge {
         id: "summit-drop",
         kind: RaceKind::CrossCountry,
-        seed: 1_757_320_596,
+        seed: 10_426,
         length: 2000.0,
         land: Land::Downhill,
         car: given(
@@ -165,9 +170,9 @@ pub const CHALLENGES: [Challenge; 10] = [
     Challenge {
         id: "strait-crossing",
         kind: RaceKind::CrossCountry,
-        seed: 1_757_320_595,
-        length: 1600.0,
-        land: Land::Water,
+        seed: 10_563,
+        length: 2000.0,
+        land: Land::Fjord,
         car: given(
             VehicleModel::Rally,
             [9, 9, 9, 6],
@@ -178,15 +183,16 @@ pub const CHALLENGES: [Challenge; 10] = [
     Challenge {
         id: "open-country",
         kind: RaceKind::CrossCountry,
-        seed: 1_757_320_595,
+        seed: 8097,
         length: 2400.0,
+        land: Land::Broken,
         rivals: 5,
         ..BASE
     },
     Challenge {
         id: "country-road",
         kind: RaceKind::RoadRace,
-        seed: 1_757_320_595,
+        seed: 10_700,
         length: 3000.0,
         car: given(VehicleModel::Hatchback, [6, 6, 7, 9], &[]),
         rivals: 3,
@@ -195,9 +201,9 @@ pub const CHALLENGES: [Challenge; 10] = [
     Challenge {
         id: "heavy-haulage",
         kind: RaceKind::RoadRace,
-        seed: 1_757_320_594,
-        length: 2500.0,
-        car: given(VehicleModel::Truck, [9, 5, 8, 5], &[Utility::RocketBurst]),
+        seed: 7138,
+        length: 3000.0,
+        car: given(VehicleModel::Truck, [9, 5, 8, 5], &[]),
         rivals: 5,
         weather: WeatherKind::Cloudy,
         ..BASE
@@ -205,8 +211,8 @@ pub const CHALLENGES: [Challenge; 10] = [
     Challenge {
         id: "grand-tour",
         kind: RaceKind::RoadRace,
-        seed: 1_757_320_593,
-        length: 6000.0,
+        seed: 7001,
+        length: 10000.0,
         car: RaceCar::Own { utility: false },
         rivals: 5,
         ..BASE

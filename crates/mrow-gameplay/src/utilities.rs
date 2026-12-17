@@ -19,6 +19,7 @@ use crate::{
     audio::{Sfx, SoundCue},
     car::{Car, CarTelemetry, DrivePhysics},
     controls::{ActionInput, InputAction},
+    race::Race,
     ui_stack::UiStack,
 };
 
@@ -440,12 +441,17 @@ impl Plugin for UtilitiesPlugin {
 fn read_utility_controls(
     input: ActionInput,
     ui: Res<UiStack>,
+    (mode, race): (Res<GameMode>, Res<Race>),
     mut controls: ResMut<UtilityControls>,
     // The click that closed a window does nothing until it is let go.
     mut held_over: Local<[bool; 2]>,
 ) {
     if !ui.is_empty() || input.typing() {
         *held_over = [true; 2];
+        *controls = UtilityControls::default();
+        return;
+    }
+    if mode.is_race() && race.waiting() {
         *controls = UtilityControls::default();
         return;
     }

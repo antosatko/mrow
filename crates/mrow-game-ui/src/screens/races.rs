@@ -4,7 +4,9 @@
 
 use bevy::{
     feathers::{
-        controls::{ButtonVariant, FeathersButton},
+        controls::{
+            ButtonVariant, FeathersButton, FeathersNumberInput, HardLimit, NumberInputValue,
+        },
         display::caption,
     },
     prelude::*,
@@ -18,14 +20,14 @@ use mrow_ui::{
 use crate::{
     race_hud::ResultText,
     races::{
-        LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceSection, RaceText, activate_race_button,
-        start_race,
+        LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceSection, RaceText, SeedInput,
+        activate_race_button, start_race, type_seed,
     },
 };
 use mrow_core::state::AppState;
 use mrow_gameplay::{
     ExitRequest, ExitTarget,
-    race::{RaceKind, RaceRestart},
+    race::{RaceKind, RaceRestart, RaceWorlds},
     ui_stack::{UiLayer, UiStack},
     weather::WeatherKind,
 };
@@ -147,6 +149,7 @@ fn custom_race() -> impl Scene {
         choice("race.utility_allowed", RaceButton::Utility(true)),
         choice("race.utility_banned", RaceButton::Utility(false)),
     ];
+    let recent: Vec<_> = (0..RaceWorlds::KEPT).map(recent_world).collect();
     bsn! {
         @window_section(bsn_list! {
             @choices("race.kind_title", kinds)
@@ -159,11 +162,50 @@ fn custom_race() -> impl Scene {
             --
             @choices("garage.weather", skies)
             --
-            @choices("race.world_title", vec![choice("race.new_world", RaceButton::NewWorld)])
+            @world_choice()
             --
-            @race_text(RaceText::World, 13.0, true)
+            @choices("race.recent_title", recent)
+            RaceSection::Recents
         })
         RaceSection::Custom
+    }
+}
+
+/// The world's seed, to be typed or passed on, and a button for any other.
+fn world_choice() -> impl Scene {
+    bsn! {
+        Node {
+            width: percent(100),
+            align_items: AlignItems::Center,
+            column_gap: px(12),
+        }
+        Children [
+            @muted_text("race.world_title", 14.0)
+            Node { width: px(110), flex_shrink: 0.0 }
+            --
+            @FeathersNumberInput
+            SeedInput
+            NumberInputValue::I64(1)
+            HardLimit::i64(1..=i64::from(u32::MAX))
+            Node { width: px(170), flex_shrink: 0.0 }
+            on(type_seed)
+            --
+            @choice("race.new_world", RaceButton::NewWorld)
+        ]
+    }
+}
+
+/// A world raced in before, by its seed.
+fn recent_world(index: usize) -> impl Scene {
+    bsn! {
+        @FeathersButton {
+            @variant: ButtonVariant::Normal,
+            @caption: bsn! { @caption("") template(move |_| Ok(RaceText::Recent(index))) }
+        }
+        CarbonTab { selected: false }
+        template(move |_| Ok(RaceButton::Recent(index)))
+        template(move |_| Ok(RaceSection::Recent(index)))
+        on(activate_race_button)
     }
 }
 

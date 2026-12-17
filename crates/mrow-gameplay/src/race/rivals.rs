@@ -7,7 +7,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{Race, RacePhase, course::START_LINE};
+use super::{Race, RaceMap, RacePhase, course::START_LINE};
 use crate::{
     car::{AiCar, Car, CarControls, CarTuning, spawn_ai_car, steer_limit},
     layers::GameLayer,
@@ -44,6 +44,8 @@ pub(super) struct Rival {
     pub finished: bool,
     /// Metres left to the finish.
     remaining: f32,
+    /// Where it is, seen from above.
+    at: Vec2,
 }
 
 impl Rival {
@@ -60,6 +62,7 @@ impl Rival {
             stuck: 0.0,
             finished: false,
             remaining: f32::INFINITY,
+            at: Vec2::ZERO,
         }
     }
 }
@@ -110,7 +113,8 @@ pub(super) fn drive_rivals(
             rival.along += rival.speed * dt;
             rival.finished |= rival.along >= finish.along;
             let pose = race.pose(rival.along, rival.lane);
-            rival.remaining = race.remaining(pose.position.xz(), rival.along);
+            rival.at = pose.position.xz();
+            rival.remaining = race.remaining(rival.at, rival.along);
             let clear = waiting || player.translation.distance(pose.position) > ROOM;
             let over = rival.along >= course.length() - 16.0;
             if clear && !over && chunks.ready_around(pose.position, 0) {
@@ -135,7 +139,8 @@ pub(super) fn drive_rivals(
         rival.speed = speed.max(0.0);
         let (along, off) = course.nearest(position.xz(), rival.along, 20.0, 60.0);
         rival.along = along;
-        rival.remaining = race.remaining(position.xz(), along);
+        rival.at = position.xz();
+        rival.remaining = race.remaining(rival.at, along);
         rival.finished |= along >= finish.along
             || (!course.on_road && finish.at.xz().distance(position.xz()) < finish.radius);
 
@@ -184,12 +189,15 @@ pub(super) fn drive_rivals(
     }
 }
 
-/// The player's place among the rivals.
+/// The player's place among the rivals, and the rivals' on the map.
 pub(super) fn rank(
     mut race: ResMut<Race>,
+    mut map: ResMut<RaceMap>,
     players: Query<&Transform, With<Car>>,
     rivals: Query<&Rival>,
 ) {
+    map.rivals.clear();
+    map.rivals.extend(rivals.iter().map(|rival| rival.at));
     let Ok(player) = players.single() else {
         return;
     };

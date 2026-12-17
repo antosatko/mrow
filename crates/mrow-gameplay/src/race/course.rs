@@ -11,14 +11,16 @@ use std::{
 use bevy::prelude::*;
 
 use super::challenges::{Challenge, Land, RaceKind};
-use crate::terrain::{SplitMix, TerrainHeight, WATER_LEVEL};
+use crate::terrain::{Biome, SplitMix, TerrainHeight, WATER_LEVEL};
 
 /// Spacing of a course's points, in metres.
 const STEP: f32 = 4.0;
 /// Where the start line is along the course; the grid stands behind it.
 pub(super) const START_LINE: f32 = 45.0;
-/// About how far apart gates on a road stand.
+/// About how far apart gates on a road stand, and the most of them, so they
+/// stand further apart on a long one.
 const GATE_SPACING: f32 = 400.0;
+const MOST_GATES: f32 = 14.0;
 /// How near a car must come to pass a gate on a road, and the finish of a
 /// cross-country race.
 const ROAD_GATE: f32 = 11.0;
@@ -35,17 +37,28 @@ const BRAKING: f32 = 7.0;
 /// Acceleration target times assume.
 const PULLING: f32 = 4.5;
 /// Fastest anyone should go across country, in m/s.
-const ROUGH_SPEED: f32 = 30.0;
+const ROUGH_SPEED: f32 = 36.0;
+/// And over water.
+const AFLOAT: f32 = 20.0;
 /// Cells of the search for a way across country, in metres, and the
 /// steepest slope it takes.
 const CELL: f32 = 24.0;
 const STEEPEST: f32 = 0.55;
 /// How much further than driving on land crossing a river counts as.
 const WADING: f32 = 5.0;
-/// How far down a race from high up goes at least, in metres, and the share
-/// of sea in the way of one over water.
+/// How far down a race from high up goes at least, in metres, and how high
+/// over the sea it ends, so the finish is plainly on land.
 const DOWNHILL: f32 = 45.0;
-const SEA: std::ops::Range<f32> = 0.15..0.6;
+const INLAND: f32 = 6.0;
+/// Share of the straight line to the finish that cannot be driven, at least,
+/// where a race is to be a search for a way, and the slope that stops a car.
+const BLOCKED: f32 = 0.06;
+const WALL: f32 = 0.45;
+/// Share of a fjord race's line that is fjord, the share of it that is
+/// water, and how many arms of it there are to cross at least.
+const FJORD: f32 = 0.6;
+const SEA: std::ops::Range<f32> = 0.2..0.75;
+const ARMS: usize = 2;
 /// Clearance over the sea for a place to count as dry.
 const DRY: f32 = 1.0;
 
@@ -82,7 +95,9 @@ impl Course {
         };
         let end = course.length();
         let count = if on_road {
-            ((end - START_LINE) / GATE_SPACING).round().max(1.0) as usize
+            ((end - START_LINE) / GATE_SPACING)
+                .round()
+                .clamp(1.0, MOST_GATES) as usize
         } else {
             1
         };
@@ -181,7 +196,12 @@ fn pace(points: &[Vec3], on_road: bool) -> Vec<f32> {
             } else {
                 // Slow enough to stay on the ground over crests.
                 let bump = (here.y - (before.y + after.y) * 0.5).max(0.05);
-                (9.81 * run * run / (2.0 * bump)).sqrt().min(ROUGH_SPEED)
+                let most = if here.y <= WATER_LEVEL {
+                    AFLOAT
+                } else {
+                    ROUGH_SPEED
+                };
+                (9.81 * run * run / (2.0 * bump)).sqrt().min(most)
             };
             corner.min(cap).max(7.0)
         })
@@ -194,8 +214,13 @@ fn pace(points: &[Vec3], on_road: bool) -> Vec<f32> {
 }
 
 /// Lays out `challenge` in its world, or `None` if no place near the world's
-/// start suits it. Slow: it routes roads that are not known yet.
-pub(super) fn plan(height: &TerrainHeight, challenge: &Challenge) -> Option<Course> {
+/// start suits it. Slow: it routes roads that are not known yet. Tells
+/// `progress` the share of the search done.
+pub(super) fn plan(
+    height: &TerrainHeight,
+    challenge: &Challenge,
+    progress: &dyn Fn(f32),
+) -> Option<Course> {
     let wanted = challenge.length + START_LINE;
     let mut rng = SplitMix::new(challenge.seed ^ 0x52AC_E000, IVec2::ZERO);
     let starts: Vec<Vec2> = (0..TRIES)
@@ -210,18 +235,27 @@ pub(super) fn plan(height: &TerrainHeight, challenge: &Challenge) -> Option<Cour
     match challenge.kind {
         RaceKind::TimedRun | RaceKind::RoadRace => starts
             .into_iter()
-            .find_map(|from| along_road(height, from, wanted)),
+            .find_map(|from| along_road(height, from, wanted, progress)),
         RaceKind::CrossCountry => across_country(height, &starts, wanted, challenge.land),
     }
 }
 
-fn along_road(height: &TerrainHeight, from: Vec2, wanted: f32) -> Option<Course> {
+fn along_road(
+    height: &TerrainHeight,
+    from: Vec2,
+    wanted: f32,
+    progress: &dyn Fn(f32),
+) -> Option<Course> {
     // Roads wind, so a place this far off in a straight line is long enough.
     let far = wanted * 0.85;
     let way = height.roads.way(
         from,
         false,
-        |_, site| site.center.distance(from) > far,
+        |_, site| {
+            let reached = site.center.distance(from);
+            progress(reached / far);
+            reached > far
+        },
         height,
     )?;
     let points = resample(&way, wanted);
@@ -263,15 +297,21 @@ fn across_country(
             .filter_map(|bearing| {
                 let angle = bearing as f32 / BEARINGS as f32 * std::f32::consts::TAU;
                 let end = settle(start + Vec2::from_angle(angle) * wanted)?;
-                let sea = (1..40)
-                    .filter(|step| ground(start.lerp(end, *step as f32 / 40.0)) < WATER_LEVEL)
-                    .count() as f32
-                    / 39.0;
+                let look = Look::along(height, start, end);
                 let drop = ground(start) - ground(end);
                 let (fits, score) = match land {
-                    Land::Any => (sea < 0.05, -drop.abs()),
-                    Land::Downhill => (sea < 0.05 && drop > DOWNHILL, drop),
-                    Land::Water => (SEA.contains(&sea), -(sea - 0.35).abs()),
+                    // The harder the straight line, the more there is to
+                    // find.
+                    Land::Any => (look.sea < 0.2, look.blocked),
+                    Land::Broken => (look.sea < 0.25 && look.blocked > BLOCKED, look.blocked),
+                    Land::Downhill => (
+                        look.sea < 0.05 && drop > DOWNHILL && ground(end) > WATER_LEVEL + INLAND,
+                        drop,
+                    ),
+                    Land::Fjord => (
+                        look.fjord > FJORD && SEA.contains(&look.sea) && look.arms >= ARMS,
+                        look.arms as f32 - look.blocked * 10.0,
+                    ),
                 };
                 fits.then_some((score, end))
             })
@@ -282,7 +322,7 @@ fn across_country(
                 return None;
             }
             // With sea in the way there is no driving round it to look for.
-            let way = if land == Land::Water {
+            let way = if land == Land::Fjord {
                 vec![start, end]
             } else {
                 drivable_way(height, start, end)?
@@ -295,6 +335,43 @@ fn across_country(
             Some(Course::new(points, false))
         })
     })
+}
+
+/// What lies on the straight line between two places, as shares of it.
+struct Look {
+    sea: f32,
+    fjord: f32,
+    /// Too steep to drive, or under water.
+    blocked: f32,
+    /// Stretches of water.
+    arms: usize,
+}
+
+impl Look {
+    fn along(height: &TerrainHeight, start: Vec2, end: Vec2) -> Self {
+        const STEP: f32 = 16.0;
+        let steps = (start.distance(end) / STEP).ceil().max(1.0);
+        let (mut sea, mut fjord, mut blocked, mut arms) = (0, 0, 0, 0);
+        let mut low = height.river_base(start);
+        let mut wet = false;
+        for step in 1..=steps as usize {
+            let at = start.lerp(end, step as f32 / steps);
+            let high = height.river_base(at);
+            let under = high < WATER_LEVEL;
+            arms += usize::from(under && !wet);
+            sea += usize::from(under);
+            blocked += usize::from(under || (high - low).abs() > WALL * STEP);
+            fjord += usize::from(height.biomes.dominant(at.x, at.y) == Biome::Fjord);
+            (low, wet) = (high, under);
+        }
+        let share = |count: usize| count as f32 / steps;
+        Self {
+            sea: share(sea),
+            fjord: share(fjord),
+            blocked: share(blocked),
+            arms,
+        }
+    }
 }
 
 /// A way over dry land that is not too steep, rounded off.

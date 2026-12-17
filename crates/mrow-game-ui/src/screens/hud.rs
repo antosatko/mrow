@@ -1,6 +1,6 @@
 //! BSN scene for the driving HUD, with the parts the game mode uses: speedometer, odometer, scrap, and the
 //! durability and weapon energy bars in the bottom right, the control hint in
-//! the bottom left, the utility cards beside the speedometer, a place's prompt
+//! the bottom left with a race's minimap above it, the utility cards beside the speedometer, a place's prompt
 //! above the car, and the crosshair in the centre with its hit marker and the gun's gauge, and how a
 //! race stands at the top.
 
@@ -9,8 +9,10 @@ use mrow_ui::{CarbonText, CarbonTheme};
 
 use crate::{
     hud::{DurabilityFill, EnergyFill, OdometerText, SpeedText, SpeedUnitText},
+    minimap::MinimapFace,
     race_hud::RacePart,
     utility_hud::UtilityPart,
+    way_arrow::WayArrowFace,
     weapon_hud::{GaugeFill, GaugeTrack, HitMarkerTick},
 };
 use mrow_core::state::AppState;
@@ -28,7 +30,10 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
     let bars = when(mode.has_weapons(), bsn_list! { @bars() });
     let crosshair = when(mode.has_weapons(), bsn_list! { @crosshair() });
     let guide = when(!mode.is_race(), bsn_list! { @guide() -- @place_prompt() });
-    let race = when(mode.is_race(), bsn_list! { @race_status() -- @race_call() });
+    let race = when(
+        mode.is_race(),
+        bsn_list! { @race_status() -- @race_call() -- @minimap() },
+    );
     bsn! {
         Node {
             position_type: PositionType::Absolute,
@@ -147,7 +152,8 @@ fn bars() -> impl Scene {
     }
 }
 
-/// How the race stands: the next gate, the place, and the clock.
+/// How the race stands: the next gate, the place, and the clock, with the
+/// arrow that shows the way.
 fn race_status() -> impl Scene {
     bsn! {
         Node {
@@ -184,7 +190,25 @@ fn race_status() -> impl Scene {
                 border_radius: BorderRadius::all(px(8)),
             }
             template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.7))))
+            --
+            Node { width: px(150), height: px(150) }
+            WayArrowFace
         ]
+    }
+}
+
+/// The land around the car, above the control hint.
+fn minimap() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(20),
+            bottom: px(68),
+            width: px(210),
+            height: px(210),
+        }
+        Pickable::IGNORE
+        MinimapFace
     }
 }
 
@@ -195,7 +219,7 @@ fn race_call() -> impl Scene {
             position_type: PositionType::Absolute,
             left: px(0),
             right: px(0),
-            top: percent(22),
+            top: percent(27),
             justify_content: JustifyContent::Center,
         }
         Pickable::IGNORE

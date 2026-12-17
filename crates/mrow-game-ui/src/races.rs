@@ -3,7 +3,11 @@
 //! up; its button observers and projection. The scene is in
 //! `screens/races.rs`.
 
-use bevy::{prelude::*, ui_widgets::Activate};
+use bevy::{
+    feathers::controls::NumberInputValue,
+    prelude::*,
+    ui_widgets::{Activate, ValueChange},
+};
 use mrow_ui::{CarbonInline, CarbonStrings, CarbonTab};
 
 use crate::{forecast::weather_name, gun_building::utility_name, strings::number};
@@ -12,7 +16,7 @@ use mrow_gameplay::{
     GameMode, GameStartMode,
     race::{
         CHALLENGES, Challenge, CustomRace, Medal, NoCourse, RaceCar, RaceEntry, RaceKind,
-        RaceRecords, race_seed,
+        RaceRecords, RaceWorlds, race_seed,
     },
     weather::WeatherKind,
 };
@@ -35,6 +39,8 @@ pub(crate) enum RaceButton {
     Weather(WeatherKind),
     Utility(bool),
     NewWorld,
+    /// One of the worlds raced in before.
+    Recent(usize),
 }
 
 impl Default for RaceButton {
@@ -57,8 +63,13 @@ pub(crate) enum RaceText {
     Rivals,
     Weather,
     Best,
-    World,
+    /// The seed of a world raced in before.
+    Recent(usize),
 }
+
+/// The number input with the world's seed.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct SeedInput;
 
 /// Parts shown only for some races.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,6 +77,9 @@ pub(crate) enum RaceSection {
     /// Setting up the player's own race.
     #[default]
     Custom,
+    /// The worlds raced in before, and one of them.
+    Recents,
+    Recent(usize),
     /// The way on: to the start, or to the garage first.
     Start,
     SetUpCar,
@@ -79,6 +93,8 @@ pub(crate) struct RacesViewModel {
     no_course: bool,
     rows: Vec<String>,
     texts: Vec<(RaceText, String)>,
+    /// Seeds of worlds raced in before, the latest first.
+    recent: Vec<u32>,
 }
 
 pub(crate) const fn mode_name(mode: GameMode) -> &'static str {
@@ -104,7 +120,7 @@ pub(crate) fn race_name(strings: &CarbonStrings, race: &Challenge) -> String {
 }
 
 fn best(strings: &CarbonStrings, records: &RaceRecords, race: &Challenge) -> Option<String> {
-    let record = records.get(race.id)?;
+    let record = records.get(race)?;
     let time = CarbonInline::text(race_time(record.time));
     Some(match record.medal {
         Some(medal) => strings.plain(
@@ -122,6 +138,7 @@ pub(crate) fn sync_races_view_model(
     entry: Res<RaceEntry>,
     custom: Res<CustomRace>,
     records: Res<RaceRecords>,
+    worlds: Res<RaceWorlds>,
     no_course: Res<NoCourse>,
     strings: Res<CarbonStrings>,
     mut view_model: ResMut<RacesViewModel>,
@@ -172,7 +189,7 @@ pub(crate) fn sync_races_view_model(
         strings.plain("race.rivals", &[("count", number(race.rivals))])
     };
     let sky = weather_name(&strings, race.weather);
-    let texts = vec![
+    let mut texts = vec![
         (RaceText::Title, race_name(&strings, &race)),
         (
             RaceText::Description,
@@ -201,16 +218,19 @@ pub(crate) fn sync_races_view_model(
                 strings.text(key)
             }),
         ),
-        (
-            RaceText::World,
-            strings.plain("race.world", &[("seed", number(race.seed))]),
-        ),
     ];
+    let recent: Vec<u32> = (0..RaceWorlds::KEPT)
+        .filter_map(|index| worlds.get(index))
+        .collect();
+    for (index, seed) in recent.iter().enumerate() {
+        texts.push((RaceText::Recent(index), seed.to_string()));
+    }
     view_model.set_if_neq(RacesViewModel {
         chosen: Some(race),
         no_course: no_course.0,
         rows,
         texts,
+        recent,
     });
 }
 
@@ -220,6 +240,8 @@ pub(crate) fn races_projection(
     mut texts: Query<(&RaceText, &mut Text)>,
     mut tabs: Query<(&RaceButton, &mut CarbonTab)>,
     mut sections: Query<(&RaceSection, &mut Node, &mut Visibility)>,
+    seeds: Query<(Entity, &NumberInputValue), With<SeedInput>>,
+    mut commands: Commands,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;
@@ -227,6 +249,12 @@ pub(crate) fn races_projection(
     let Some(race) = view_model.chosen else {
         return;
     };
+    let seed = NumberInputValue::I64(race.seed.into());
+    for (entity, shown) in &seeds {
+        if *shown != seed {
+            commands.entity(entity).insert(seed);
+        }
+    }
     for (kind, mut text) in &mut texts {
         let next = match kind {
             RaceText::Row(row) => view_model.rows.get(*row),
@@ -254,6 +282,7 @@ pub(crate) fn races_projection(
             RaceButton::Weather(kind) => race.weather == kind,
             RaceButton::Utility(utility) => race.car == RaceCar::Own { utility },
             RaceButton::NewWorld => false,
+            RaceButton::Recent(index) => view_model.recent.get(index) == Some(&race.seed),
         };
         tab.set_if_neq(CarbonTab { selected });
     }
@@ -261,6 +290,8 @@ pub(crate) fn races_projection(
     for (section, mut node, mut visibility) in &mut sections {
         let shown = match section {
             RaceSection::Custom => race.is_custom(),
+            RaceSection::Recents => !view_model.recent.is_empty(),
+            RaceSection::Recent(index) => *index < view_model.recent.len(),
             RaceSection::Start => !own,
             RaceSection::SetUpCar => own,
             RaceSection::NoCourse => view_model.no_course,
@@ -283,6 +314,7 @@ pub(crate) fn activate_race_button(
     buttons: Query<&RaceButton>,
     mut entry: ResMut<RaceEntry>,
     mut custom: ResMut<CustomRace>,
+    worlds: Res<RaceWorlds>,
     mut no_course: ResMut<NoCourse>,
 ) {
     let Ok(button) = buttons.get(activate.entity) else {
@@ -303,11 +335,30 @@ pub(crate) fn activate_race_button(
         RaceButton::Weather(kind) => race.weather = kind,
         RaceButton::Utility(utility) => race.car = RaceCar::Own { utility },
         RaceButton::NewWorld => race.seed = race_seed(),
+        RaceButton::Recent(index) => race.seed = worlds.get(index).unwrap_or(race.seed),
     }
     if race.seed == 0 {
         race.seed = race_seed();
     }
     entry.0 = *race;
+}
+
+/// The world the player types in.
+pub(crate) fn type_seed(
+    change: On<ValueChange<i64>>,
+    mut entry: ResMut<RaceEntry>,
+    mut custom: ResMut<CustomRace>,
+    mut no_course: ResMut<NoCourse>,
+) {
+    let Ok(seed) = u32::try_from(change.value) else {
+        return;
+    };
+    if seed == 0 || !entry.0.is_custom() {
+        return;
+    }
+    no_course.0 = false;
+    custom.0.seed = seed;
+    entry.0 = custom.0;
 }
 
 /// To the start, for a race that brings its car.
