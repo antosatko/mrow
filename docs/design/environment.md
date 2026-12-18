@@ -57,10 +57,19 @@ noise texture there are no clouds.
 `GraphicsSettings` (in `PlayerSettings`) holds what the player can change. A
 `Preset` sets everything that costs speed: anti-aliasing (none, FXAA, SMAA,
 TAA), ambient occlusion, shadows, bloom, view distance, and the grass's
-distance, density and shadows. High is the look described here. The
-defaults match no preset: they look further with lighter effects. Matters of taste (sharpening, motion blur, raindrops on the lens,
+distance, density and shadows, and the size of the sky's reflection map
+(64 to 1024 px; Bevy redraws it every frame, so it is a large cost on
+integrated GPUs). High is the look described here. The
+defaults match no preset: they look further with lighter effects. On an
+integrated GPU the defaults take the Low preset instead (`preferences`), so
+graphics settings missing from `settings.txt` load as Low there. Matters of taste (sharpening, motion blur, raindrops on the lens,
 field of view, brightness, gamma, contrast, saturation) and the window are
 left alone by presets, as is whether there is grass at all, and the colour controls multiply the designed values.
 Systems there write them to the camera, the sun and the window when they
 change; the terrain reads its own. Rain in the air and on the
 lens is fainter without TAA (`rain_strength`), which otherwise blends it.
+Render scale (`render_scale.rs`, also left alone by presets) draws the 3D
+view below 100 % into an image at that share of the window's pixels, which a
+sprite stretches over the window under the interface; the interface camera
+still draws at full resolution. It cuts the cost that grows with pixels: the
+ground's shader and the overdraw of leaves.

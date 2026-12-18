@@ -7,7 +7,7 @@
 
 use avian3d::prelude::*;
 use bevy::{
-    asset::AssetPath,
+    asset::{AssetPath, RecursiveDependencyLoadState},
     gltf::{Gltf, GltfMesh},
     prelude::*,
 };
@@ -18,6 +18,7 @@ use super::{
     debris::StandingProp,
     furnishings,
     height::{TerrainHeight, in_tree_band},
+    imposters::{Detail, Imposters},
     treelines,
 };
 use crate::layers::GameLayer;
@@ -265,16 +266,15 @@ fn roadside_trees(
     trees.collect()
 }
 
+/// One mesh of a prop's look, placed from the prop's origin.
+pub(super) type Part = (Handle<Mesh>, Handle<StandardMaterial>, Transform);
+
 /// Meshes and materials shared by every primitive prop, and the model
 /// variants of each kind.
 #[derive(Resource)]
 pub struct PropAssets {
-    trunk: Handle<Mesh>,
-    foliage: Handle<Mesh>,
-    rock: Handle<Mesh>,
-    bark: Handle<StandardMaterial>,
-    leaves: Handle<StandardMaterial>,
-    stone: Handle<StandardMaterial>,
+    tree_primitive: Vec<Part>,
+    rock_primitive: Vec<Part>,
     tree_models: PropModels,
     rock_models: PropModels,
     pub(super) breakables: Breakables,
@@ -285,7 +285,7 @@ pub struct PropAssets {
 #[derive(Default)]
 struct PropModels {
     files: Vec<Handle<Gltf>>,
-    variants: Vec<Vec<(Handle<Mesh>, Handle<StandardMaterial>)>>,
+    variants: Vec<Vec<Part>>,
 }
 
 impl PropModels {
@@ -308,14 +308,25 @@ impl PropModels {
         self.variants.len() == self.files.len()
     }
 
-    /// Fills `variants` once every file has loaded. Every primitive of every
-    /// mesh is drawn at the prop's origin, so models are authored with
-    /// their transforms applied.
+    /// Fills `variants` once every file has loaded with its textures. Every
+    /// primitive of every mesh is drawn at the prop's origin, so models are
+    /// authored with their transforms applied.
     fn resolve(&mut self, gltfs: &Assets<Gltf>, meshes: &Assets<GltfMesh>, server: &AssetServer) {
         // A file that fails to load is dropped instead of holding the
         // loading screen.
         self.files
             .retain(|file| !matches!(server.load_state(file), bevy::asset::LoadState::Failed(_)));
+        // Textures must be in too, since imposters are baked from them; one
+        // that fails leaves its parts untextured rather than waiting.
+        let settled = |file: &Handle<Gltf>| {
+            matches!(
+                server.recursive_dependency_load_state(file),
+                RecursiveDependencyLoadState::Loaded | RecursiveDependencyLoadState::Failed(_)
+            )
+        };
+        if self.ready() || !self.files.iter().all(settled) {
+            return;
+        }
         let Some(files) = self
             .files
             .iter()
@@ -324,9 +335,6 @@ impl PropModels {
         else {
             return;
         };
-        if self.ready() {
-            return;
-        }
         self.variants = files
             .into_iter()
             .map(|gltf| {
@@ -342,20 +350,11 @@ impl PropModels {
                             .map(standard_material_path)
                             .map(|path| server.load(path))
                             .unwrap_or_default();
-                        (primitive.mesh.clone(), material)
+                        (primitive.mesh.clone(), material, Transform::IDENTITY)
                     })
                     .collect()
             })
             .collect();
-    }
-
-    /// The model for a prop's `variant`.
-    fn pick(&self, variant: u32) -> Option<&[(Handle<Mesh>, Handle<StandardMaterial>)]> {
-        if self.variants.is_empty() {
-            return None;
-        }
-        let index = variant as usize % self.variants.len();
-        Some(&self.variants[index])
     }
 }
 
@@ -372,6 +371,21 @@ impl PropAssets {
     pub fn ready(&self) -> bool {
         self.tree_models.ready() && self.rock_models.ready()
     }
+
+    /// Every look a tree or rock can take, one list of parts per variant: the
+    /// models when there are any, else the primitive. Empty for other kinds.
+    pub(super) fn looks(&self, kind: PropKind) -> &[Vec<Part>] {
+        let (models, primitive) = match kind {
+            PropKind::Tree => (&self.tree_models, &self.tree_primitive),
+            PropKind::Rock => (&self.rock_models, &self.rock_primitive),
+            _ => return &[],
+        };
+        if models.variants.is_empty() {
+            std::slice::from_ref(primitive)
+        } else {
+            &models.variants
+        }
+    }
 }
 
 pub fn setup_prop_assets(
@@ -381,34 +395,49 @@ pub fn setup_prop_assets(
     asset_server: Res<AssetServer>,
 ) {
     let breakables = Breakables::new(&mut meshes, &mut materials);
+    let bark = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.36, 0.25, 0.16),
+        perceptual_roughness: 0.95,
+        ..default()
+    });
+    let leaves = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.13, 0.33, 0.15),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+    let stone = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.47, 0.45, 0.42),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+    let rock = meshes.add(
+        Sphere::new(1.0)
+            .mesh()
+            .ico(1)
+            .expect("one subdivision is within the icosphere limit"),
+    );
     commands.insert_resource(PropAssets {
         breakables,
-        trunk: meshes.add(Cylinder::new(0.22, 3.0)),
-        foliage: meshes.add(Cone {
-            radius: 1.7,
-            height: 4.8,
-        }),
-        rock: meshes.add(
-            Sphere::new(1.0)
-                .mesh()
-                .ico(1)
-                .expect("one subdivision is within the icosphere limit"),
-        ),
-        bark: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.36, 0.25, 0.16),
-            perceptual_roughness: 0.95,
-            ..default()
-        }),
-        leaves: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.13, 0.33, 0.15),
-            perceptual_roughness: 0.9,
-            ..default()
-        }),
-        stone: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.47, 0.45, 0.42),
-            perceptual_roughness: 0.9,
-            ..default()
-        }),
+        tree_primitive: vec![
+            (
+                meshes.add(Cylinder::new(0.22, 3.0)),
+                bark,
+                Transform::from_xyz(0.0, 1.5, 0.0),
+            ),
+            (
+                meshes.add(Cone {
+                    radius: 1.7,
+                    height: 4.8,
+                }),
+                leaves,
+                Transform::from_xyz(0.0, 4.6, 0.0),
+            ),
+        ],
+        rock_primitive: vec![(
+            rock,
+            stone,
+            Transform::from_xyz(0.0, 0.1, 0.0).with_scale(Vec3::new(1.1, 0.75, 0.95)),
+        )],
         tree_models: PropModels::load(PropKind::Tree, &asset_server),
         rock_models: PropModels::load(PropKind::Rock, &asset_server),
     });
@@ -433,6 +462,7 @@ pub fn resolve_prop_models(
 pub fn spawn_prop(
     commands: &mut Commands,
     assets: &PropAssets,
+    imposters: &Imposters,
     chunk: Entity,
     prop: PropPlacement,
 ) {
@@ -442,11 +472,6 @@ pub fn spawn_prop(
             PropKind::Fence => Vec3::new(prop.scale, 1.0, 1.0),
             _ => Vec3::splat(prop.scale),
         });
-    let model = match prop.kind {
-        PropKind::Tree => assets.tree_models.pick(prop.variant),
-        PropKind::Rock => assets.rock_models.pick(prop.variant),
-        _ => None,
-    };
     let made = assets.breakables.look(prop.kind);
     let root = commands
         .spawn((
@@ -489,43 +514,25 @@ pub fn spawn_prop(
         ));
         return;
     }
-    if let Some(parts) = model {
-        for (mesh, material) in parts {
-            commands.spawn((
-                Mesh3d(mesh.clone()),
-                super::DistanceFade,
-                MeshMaterial3d(material.clone()),
-                ChildOf(root),
-            ));
-        }
+    let looks = assets.looks(prop.kind);
+    if looks.is_empty() {
         return;
     }
-    match prop.kind {
-        PropKind::Tree => {
-            commands.spawn((
-                Mesh3d(assets.trunk.clone()),
-                super::DistanceFade,
-                MeshMaterial3d(assets.bark.clone()),
-                Transform::from_xyz(0.0, 1.5, 0.0),
-                ChildOf(root),
-            ));
-            commands.spawn((
-                Mesh3d(assets.foliage.clone()),
-                super::DistanceFade,
-                MeshMaterial3d(assets.leaves.clone()),
-                Transform::from_xyz(0.0, 4.6, 0.0),
-                ChildOf(root),
-            ));
+    let variant = prop.variant as usize % looks.len();
+    let imposter = imposters.get(prop.kind, variant);
+    for (mesh, material, place) in &looks[variant] {
+        let mut part = commands.spawn((
+            Mesh3d(mesh.clone()),
+            super::DistanceFade,
+            MeshMaterial3d(material.clone()),
+            *place,
+            ChildOf(root),
+        ));
+        if let Some(imposter) = imposter {
+            part.insert(Detail::Model(imposter.handoff));
         }
-        PropKind::Rock => {
-            commands.spawn((
-                Mesh3d(assets.rock.clone()),
-                super::DistanceFade,
-                MeshMaterial3d(assets.stone.clone()),
-                Transform::from_xyz(0.0, 0.1, 0.0).with_scale(Vec3::new(1.1, 0.75, 0.95)),
-                ChildOf(root),
-            ));
-        }
-        _ => {}
+    }
+    if let Some(imposter) = imposter {
+        imposter.spawn(commands, root);
     }
 }

@@ -156,6 +156,7 @@ pub(crate) fn topple(
         commands.queue(move |world: &mut World| crumble(world, root, velocity));
         return;
     }
+    commands.queue(move |world: &mut World| super::imposters::drop_imposter(world, root));
     let direction = Vec3::new(velocity.x, 0.0, velocity.z).normalize_or_zero();
     let speed = velocity.length() / 0.6;
     let tip_axis = Vec3::Y.cross(direction);

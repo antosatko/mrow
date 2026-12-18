@@ -34,7 +34,8 @@ The console's `weather <kind>` holds one kind (`Weather::forced`) and
 - `rain.rs` is one mesh of quads that `rain.wesl` wraps around the camera and
   stretches along their motion past it. Near `SNOW_LINE` drops become flakes.
 - `lens.rs` adds drops on the lens as a full-screen pass, present only while
-  it rains. The idea is from bevy-vfx-bag; the drops are procedural.
+  it rains. The idea is from bevy-vfx-bag; the drops are procedural. It
+  runs after motion blur and bloom, so they never smear the drops.
 - `lightning.rs` strikes around the player in storms, for show only, with
   thunder delayed by distance.
 

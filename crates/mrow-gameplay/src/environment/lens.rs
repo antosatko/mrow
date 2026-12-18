@@ -6,7 +6,13 @@
 use avian3d::prelude::{Physics, PhysicsTime};
 use bevy::{
     asset::embedded_asset,
-    core_pipeline::fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin},
+    core_pipeline::{
+        Core3dSystems,
+        fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin},
+        tonemapping::tonemapping,
+    },
+    ecs::{schedule::ScheduleConfigs, system::BoxedSystem},
+    post_process::bloom::bloom,
     prelude::*,
     render::{RenderApp, extract_component::ExtractComponent, render_resource::ShaderType},
     shader::ShaderRef,
@@ -37,6 +43,15 @@ pub(crate) struct WetLens {
 impl FullscreenMaterial for WetLens {
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
+    }
+
+    /// After motion blur and bloom, which otherwise may run after it and
+    /// smear the drops, which sit on the lens, along the world's motion.
+    fn schedule_configs(system: ScheduleConfigs<BoxedSystem>) -> ScheduleConfigs<BoxedSystem> {
+        system
+            .in_set(Core3dSystems::PostProcess)
+            .after(bloom)
+            .before(tonemapping)
     }
 }
 

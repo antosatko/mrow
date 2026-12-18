@@ -8,11 +8,7 @@ use avian3d::{
     },
     prelude::Collider,
 };
-use bevy::{
-    asset::RenderAssetUsages,
-    mesh::{Indices, PrimitiveTopology},
-    prelude::*,
-};
+use bevy::prelude::*;
 
 use super::{
     CHUNK_CELLS, CHUNK_SIZE, ChunkCoord,
@@ -24,21 +20,20 @@ use super::{
 
 /// Generated data for one chunk, in coordinates local to its centre.
 pub struct ChunkData {
-    positions: Vec<[f32; 3]>,
-    normals: Vec<[f32; 3]>,
+    pub(super) positions: Vec<[f32; 3]>,
+    pub(super) normals: Vec<[f32; 3]>,
     /// Grass tint per vertex (`ground.wesl`).
-    colors: Vec<[f32; 4]>,
+    pub(super) colors: Vec<[f32; 4]>,
     /// Ground-kind weights per vertex: grass and dirt, then rock and sand.
-    weights_a: Vec<[f32; 2]>,
-    weights_b: Vec<[f32; 2]>,
+    pub(super) weights_a: Vec<[f32; 2]>,
+    pub(super) weights_b: Vec<[f32; 2]>,
     /// The field at each vertex: the direction of its rows in x and z, its
     /// crop in y, and the soil's weight in w (`ground.wesl`).
-    fields: Vec<[f32; 4]>,
+    pub(super) fields: Vec<[f32; 4]>,
     /// How much grass grows at each vertex, 0 to 1.
     grass: Vec<f32>,
     /// The same for wheat and for greens.
     crops: [Vec<f32>; 2],
-    indices: Vec<u32>,
     /// Collider heights, by x and then z as the heightfield shape stores them.
     heights: Vec<f32>,
 }
@@ -113,18 +108,6 @@ impl ChunkData {
             }
         }
 
-        let mut indices = Vec::with_capacity(CHUNK_CELLS * CHUNK_CELLS * 6);
-        for iz in 0..CHUNK_CELLS {
-            for ix in 0..CHUNK_CELLS {
-                let a = (iz * verts + ix) as u32;
-                let b = a + 1;
-                let c = a + verts as u32;
-                let d = c + 1;
-                // Counter-clockwise seen from above.
-                indices.extend_from_slice(&[a, c, b, b, c, d]);
-            }
-        }
-
         Self {
             positions,
             normals,
@@ -134,26 +117,14 @@ impl ChunkData {
             fields,
             grass,
             crops,
-            indices,
             heights,
         }
     }
 
-    /// The chunk's render mesh and collider.
-    pub fn build(self) -> (Mesh, Collider) {
-        let collider = ground_collider(self.heights);
-        let mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, self.fields)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.weights_a)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.weights_b)
-        .with_inserted_indices(Indices::U32(self.indices));
-        (mesh, collider)
+    /// The chunk's render meshes, finest first (`lod.rs`), and collider.
+    pub fn build(self) -> (Vec<Mesh>, Collider) {
+        let meshes = self.level_meshes();
+        (meshes, ground_collider(self.heights))
     }
 
     /// A per-vertex value sampled bilinearly at the centre of each of

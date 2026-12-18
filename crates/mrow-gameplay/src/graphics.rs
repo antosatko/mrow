@@ -11,7 +11,10 @@ use bevy::{
         taa::TemporalAntiAliasing,
     },
     camera::Exposure,
-    light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap},
+    light::{
+        AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
+        DirectionalLightShadowMap,
+    },
     pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     post_process::{bloom::Bloom, motion_blur::MotionBlur},
     prelude::*,
@@ -29,6 +32,8 @@ pub const GRASS_DISTANCE_RANGE: RangeInclusive<f32> = 50.0..=350.0;
 pub const GRASS_DENSITY_RANGE: RangeInclusive<f32> = 10.0..=150.0;
 pub const SHARPENING_RANGE: RangeInclusive<f32> = 0.0..=100.0;
 pub const MOTION_BLUR_RANGE: RangeInclusive<f32> = 0.0..=100.0;
+/// Percent of the window's pixels the 3D view is drawn at (`render_scale.rs`).
+pub const RENDER_SCALE_RANGE: RangeInclusive<f32> = 50.0..=100.0;
 /// Field of view at rest, in degrees; speed widens it.
 pub const FIELD_OF_VIEW_RANGE: RangeInclusive<f32> = 45.0..=95.0;
 // Percent, 100 being as designed.
@@ -80,6 +85,8 @@ pub enum Quality {
 
 impl Quality {
     pub const ALL: [Self; 5] = [Self::Off, Self::Low, Self::Medium, Self::High, Self::Ultra];
+    /// For what cannot be turned off.
+    pub const ON: [Self; 4] = [Self::Low, Self::Medium, Self::High, Self::Ultra];
 
     pub const fn key(self) -> &'static str {
         match self {
@@ -127,10 +134,16 @@ pub struct GraphicsSettings {
     pub grass_distance: f32,
     pub grass_density: f32,
     pub grass_shadows: bool,
+    /// How fine the sky's reflection map is, which also lights the scene.
+    /// It is drawn again every frame. Never `Off`.
+    pub reflections: Quality,
     // What is a matter of taste or of the screen.
     pub raindrops: bool,
     pub sharpening: f32,
     pub motion_blur: f32,
+    /// Percent of the window's resolution the 3D view is drawn at; the
+    /// interface stays sharp.
+    pub render_scale: f32,
     pub field_of_view: f32,
     pub brightness: f32,
     pub gamma: f32,
@@ -152,9 +165,11 @@ impl Default for GraphicsSettings {
             grass_distance: 150.0,
             grass_density: 70.0,
             grass_shadows: true,
+            reflections: Quality::High,
             raindrops: true,
             sharpening: 20.0,
             motion_blur: 10.0,
+            render_scale: 100.0,
             field_of_view: 62.0,
             brightness: 100.0,
             gamma: 100.0,
@@ -179,6 +194,7 @@ impl GraphicsSettings {
             grass_distance: 250.0,
             grass_density: 100.0,
             grass_shadows: true,
+            reflections: Quality::High,
             ..self
         };
         match preset {
@@ -191,6 +207,7 @@ impl GraphicsSettings {
                 grass_distance: 75.0,
                 grass_density: 40.0,
                 grass_shadows: false,
+                reflections: Quality::Low,
                 ..high
             },
             Preset::Medium => Self {
@@ -200,6 +217,7 @@ impl GraphicsSettings {
                 grass_distance: 150.0,
                 grass_density: 70.0,
                 grass_shadows: false,
+                reflections: Quality::Medium,
                 ..high
             },
             Preset::High => high,
@@ -208,6 +226,7 @@ impl GraphicsSettings {
                 shadows: Quality::Ultra,
                 view_distance: 10.0,
                 grass_distance: 325.0,
+                reflections: Quality::Ultra,
                 ..high
             },
         }
@@ -247,6 +266,7 @@ pub(super) fn plugin(app: &mut App) {
         (
             draw_camera,
             draw_shadows,
+            draw_reflections,
             show_window,
             crate::terrain::set_grass,
         ),
@@ -386,6 +406,36 @@ fn draw_shadows(
             ..default()
         }
         .build();
+    }
+}
+
+/// The sky's reflection map, in pixels a side. The sky's own setup
+/// (`environment::sky`) gives it the High size; this keeps it as set.
+fn draw_reflections(
+    settings: Res<PlayerSettings>,
+    added: Query<(), Added<GameplayCamera>>,
+    cameras: Query<(Entity, &AtmosphereEnvironmentMapLight), With<GameplayCamera>>,
+    mut commands: Commands,
+) {
+    if !settings.is_changed() && added.is_empty() {
+        return;
+    }
+    let side = match settings.graphics.reflections {
+        Quality::Off | Quality::Low => 64,
+        Quality::Medium => 256,
+        Quality::High => 512,
+        Quality::Ultra => 1024,
+    };
+    for (camera, light) in &cameras {
+        // Inserting it again rebuilds the map, so only when it changes.
+        if light.size.x != side {
+            commands
+                .entity(camera)
+                .insert(AtmosphereEnvironmentMapLight {
+                    size: UVec2::splat(side),
+                    ..*light
+                });
+        }
     }
 }
 

@@ -25,7 +25,7 @@ use mrow_gameplay::{
     graphics::{
         AntiAliasing, BRIGHTNESS_RANGE, CONTRAST_RANGE, FIELD_OF_VIEW_RANGE, GAMMA_RANGE,
         GRASS_DENSITY_RANGE, GRASS_DISTANCE_RANGE, MOTION_BLUR_RANGE, Preset, Quality,
-        SATURATION_RANGE, SHARPENING_RANGE, VIEW_DISTANCE_RANGE,
+        RENDER_SCALE_RANGE, SATURATION_RANGE, SHARPENING_RANGE, VIEW_DISTANCE_RANGE,
     },
     settings::{
         CAMERA_DISTANCE_RANGE, MOUSE_SENSITIVITY_RANGE, PlayerSettings, Pronouns, SpeedUnit,
@@ -43,6 +43,7 @@ pub(crate) enum NumberSetting {
     ViewDistance,
     GrassDistance,
     GrassDensity,
+    RenderScale,
     Sharpening,
     MotionBlur,
     FieldOfView,
@@ -65,6 +66,7 @@ impl NumberSetting {
             Self::ViewDistance => ("settings.view_distance", "settings.view_distance_tip"),
             Self::GrassDistance => ("settings.grass_distance", "settings.grass_distance_tip"),
             Self::GrassDensity => ("settings.grass_density", "settings.grass_density_tip"),
+            Self::RenderScale => ("settings.render_scale", "settings.render_scale_tip"),
             Self::Sharpening => ("settings.sharpening", "settings.sharpening_tip"),
             Self::MotionBlur => ("settings.motion_blur", "settings.motion_blur_tip"),
             Self::FieldOfView => ("settings.field_of_view", "settings.field_of_view_tip"),
@@ -84,6 +86,7 @@ impl NumberSetting {
             Self::ViewDistance => (VIEW_DISTANCE_RANGE, 1.0, 0),
             Self::GrassDistance => (GRASS_DISTANCE_RANGE, 25.0, 0),
             Self::GrassDensity => (GRASS_DENSITY_RANGE, 10.0, 0),
+            Self::RenderScale => (RENDER_SCALE_RANGE, 5.0, 0),
             Self::Sharpening => (SHARPENING_RANGE, 10.0, 0),
             Self::MotionBlur => (MOTION_BLUR_RANGE, 10.0, 0),
             Self::FieldOfView => (FIELD_OF_VIEW_RANGE, 1.0, 0),
@@ -103,6 +106,7 @@ impl NumberSetting {
             Self::ViewDistance => &mut graphics.view_distance,
             Self::GrassDistance => &mut graphics.grass_distance,
             Self::GrassDensity => &mut graphics.grass_density,
+            Self::RenderScale => &mut graphics.render_scale,
             Self::Sharpening => &mut graphics.sharpening,
             Self::MotionBlur => &mut graphics.motion_blur,
             Self::FieldOfView => &mut graphics.field_of_view,
@@ -187,6 +191,7 @@ pub(crate) enum ChoiceSetting {
     AntiAliasing,
     AmbientOcclusion,
     Shadows,
+    Reflections,
 }
 
 impl ChoiceSetting {
@@ -200,6 +205,7 @@ impl ChoiceSetting {
                 "settings.ambient_occlusion_tip",
             ),
             Self::Shadows => ("settings.shadows", "settings.shadows_tip"),
+            Self::Reflections => ("settings.reflections", "settings.reflections_tip"),
         }
     }
 
@@ -214,6 +220,7 @@ impl ChoiceSetting {
             }
             Self::AntiAliasing => AntiAliasing::ALL.map(antialiasing_label).to_vec(),
             Self::AmbientOcclusion | Self::Shadows => Quality::ALL.map(quality_label).to_vec(),
+            Self::Reflections => Quality::ON.map(quality_label).to_vec(),
         }
     }
 
@@ -231,6 +238,7 @@ impl ChoiceSetting {
             Self::AntiAliasing => at(&AntiAliasing::ALL, &graphics.antialiasing),
             Self::AmbientOcclusion => at(&Quality::ALL, &graphics.ambient_occlusion),
             Self::Shadows => at(&Quality::ALL, &graphics.shadows),
+            Self::Reflections => at(&Quality::ON, &graphics.reflections),
         }
     }
 
@@ -256,6 +264,7 @@ impl ChoiceSetting {
                 set(&mut graphics.ambient_occlusion, &Quality::ALL, index);
             }
             Self::Shadows => set(&mut graphics.shadows, &Quality::ALL, index),
+            Self::Reflections => set(&mut graphics.reflections, &Quality::ON, index),
         }
     }
 }

@@ -136,6 +136,8 @@ fn settings_contents() -> impl SceneList {
                 --
                 @number_setting(NumberSetting::Saturation)
                 --
+                @number_setting(NumberSetting::RenderScale)
+                --
                 @number_setting(NumberSetting::Sharpening)
                 --
                 @number_setting(NumberSetting::MotionBlur)
@@ -151,6 +153,8 @@ fn settings_contents() -> impl SceneList {
                 @choice_setting(ChoiceSetting::AmbientOcclusion)
                 --
                 @choice_setting(ChoiceSetting::Shadows)
+                --
+                @choice_setting(ChoiceSetting::Reflections)
                 --
                 @number_setting(NumberSetting::ViewDistance)
                 --

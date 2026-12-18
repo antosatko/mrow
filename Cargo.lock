@@ -4194,6 +4194,7 @@ dependencies = [
  "mrow-core",
  "noise",
  "serde",
+ "wgpu-types",
 ]
 
 [[package]]

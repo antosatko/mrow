@@ -1,0 +1,224 @@
+//! Levels of detail for the ground: each chunk's mesh at a vertex every 1,
+//! 2, 4 and 8 cells, the distances each level draws at, and the skirts that
+//! hide the cracks between neighbouring chunks drawn at different levels.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::visibility::VisibilityRange,
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+};
+
+use super::{CHUNK_CELLS, mesh::ChunkData};
+
+/// Levels, finest first: level `k` has a vertex every `2^k` cells.
+pub(super) const LEVELS: usize = 4;
+/// Distance from the camera to a chunk's centre where each level hands
+/// over to the next. The car's own chunk and its neighbours stay at full
+/// detail, where the collider matches what is drawn.
+const HANDOFF: [f32; LEVELS - 1] = [96.0, 192.0, 384.0];
+/// Metres over which neighbouring levels crossfade.
+const BAND: f32 = 16.0;
+/// Extra depth of a skirt beyond the widest crack it must cover.
+const SKIRT_MARGIN: f32 = 0.5;
+
+const VERTS: usize = CHUNK_CELLS + 1;
+
+/// Marks one level's ground mesh under its chunk.
+#[derive(Component, Clone, Copy)]
+pub(super) struct GroundLevel(pub usize);
+
+impl GroundLevel {
+    /// The range this level draws in, given the distance past which the
+    /// chunk has no pixel left inside the ground's own fade.
+    pub fn range(self, far: f32) -> VisibilityRange {
+        let level = self.0;
+        // A level whose handoff is past the end never draws; the one
+        // before it then runs to the end.
+        let reaches_end = |level: usize| level == LEVELS - 1 || HANDOFF[level] + BAND >= far;
+        if level > 0 && reaches_end(level - 1) {
+            return VisibilityRange {
+                start_margin: 0.0..0.0,
+                end_margin: 0.0..0.0,
+                use_aabb: true,
+            };
+        }
+        VisibilityRange {
+            start_margin: if level == 0 {
+                0.0..0.0
+            } else {
+                HANDOFF[level - 1]..HANDOFF[level - 1] + BAND
+            },
+            end_margin: if reaches_end(level) {
+                far..far + 1.0
+            } else {
+                HANDOFF[level]..HANDOFF[level] + BAND
+            },
+            use_aabb: true,
+        }
+    }
+}
+
+impl ChunkData {
+    /// The chunk's render meshes, finest first.
+    pub fn level_meshes(&self) -> Vec<Mesh> {
+        let skirt = self.skirt_depth();
+        (0..LEVELS)
+            .map(|level| self.level_mesh(level, skirt))
+            .collect()
+    }
+
+    /// How far skirts hang: twice the furthest any edge vertex lies from
+    /// the coarsest level's edge, which bounds the crack between any two
+    /// levels. Neighbours see the same vertices along the edge they share.
+    fn skirt_depth(&self) -> f32 {
+        let step = 1 << (LEVELS - 1);
+        let mut worst = 0.0_f32;
+        for edge in 0..4 {
+            let at = |i: usize| {
+                let (x, z) = match edge {
+                    0 => (i, 0),
+                    1 => (i, CHUNK_CELLS),
+                    2 => (0, i),
+                    _ => (CHUNK_CELLS, i),
+                };
+                self.positions[z * VERTS + x][1]
+            };
+            for i in 0..=CHUNK_CELLS {
+                let low = i / step * step;
+                let high = (low + step).min(CHUNK_CELLS);
+                let t = (i - low) as f32 / step as f32;
+                let line = at(low) + (at(high) - at(low)) * t;
+                worst = worst.max((at(i) - line).abs());
+            }
+        }
+        2.0 * worst + SKIRT_MARGIN
+    }
+
+    fn level_mesh(&self, level: usize, skirt: f32) -> Mesh {
+        let step = 1 << level;
+        let side = CHUNK_CELLS / step + 1;
+        let mut out = Attributes::default();
+        for z in 0..side {
+            for x in 0..side {
+                out.push_averaged(self, x * step, z * step, step);
+            }
+        }
+        let mut indices = Vec::with_capacity((side - 1) * (side - 1) * 6 + 4 * side * 12);
+        for z in 0..side - 1 {
+            for x in 0..side - 1 {
+                let a = (z * side + x) as u32;
+                let b = a + 1;
+                let c = a + side as u32;
+                let d = c + 1;
+                // Counter-clockwise seen from above.
+                indices.extend_from_slice(&[a, c, b, b, c, d]);
+            }
+        }
+        // Skirts: each edge copied `skirt` metres lower, joined by faces
+        // wound both ways, so a crack shows ground from either side.
+        let edges: [Vec<usize>; 4] = [
+            (0..side).collect(),
+            (0..side).map(|x| (side - 1) * side + x).collect(),
+            (0..side).map(|z| z * side).collect(),
+            (0..side).map(|z| z * side + side - 1).collect(),
+        ];
+        for edge in edges {
+            let base = out.positions.len() as u32;
+            for &vertex in &edge {
+                out.push_lowered(vertex, skirt);
+            }
+            for i in 0..edge.len() - 1 {
+                let (a, b) = (edge[i] as u32, edge[i + 1] as u32);
+                let (c, d) = (base + i as u32, base + i as u32 + 1);
+                indices.extend_from_slice(&[a, c, b, b, c, d, a, b, c, b, d, c]);
+            }
+        }
+        out.into_mesh(indices)
+    }
+}
+
+/// One level's vertex attributes, as `ChunkData` keeps them.
+#[derive(Default)]
+struct Attributes {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    colors: Vec<[f32; 4]>,
+    weights_a: Vec<[f32; 2]>,
+    weights_b: Vec<[f32; 2]>,
+    fields: Vec<[f32; 4]>,
+}
+
+impl Attributes {
+    /// The vertex at fine grid point `x`, `z`: its own height, and the
+    /// normal and ground weights averaged over the cells it stands for, so
+    /// far ground keeps the same overall look. Along a chunk's edge it
+    /// averages only along the edge, which its neighbour shares, so the two
+    /// agree there.
+    fn push_averaged(&mut self, data: &ChunkData, x: usize, z: usize, step: usize) {
+        let span = |i: usize| {
+            if i == 0 || i == CHUNK_CELLS {
+                i..=i
+            } else {
+                i - step / 2..=i + step / 2
+            }
+        };
+        let (mut normal, mut tint) = (Vec3::ZERO, Vec3::ZERO);
+        let (mut asphalt, mut flowers, mut soil) = (0.0, 0.0, 0.0);
+        let (mut a, mut b) = (Vec2::ZERO, Vec2::ZERO);
+        let mut count = 0.0;
+        for fz in span(z) {
+            for fx in span(x) {
+                let index = fz * VERTS + fx;
+                normal += Vec3::from(data.normals[index]);
+                let color = data.colors[index];
+                tint += Vec3::new(color[0], color[1], color[2]);
+                asphalt += color[3].max(0.0);
+                flowers += (-color[3]).max(0.0);
+                soil += data.fields[index][3];
+                a += Vec2::from(data.weights_a[index]);
+                b += Vec2::from(data.weights_b[index]);
+                count += 1.0;
+            }
+        }
+        let index = z * VERTS + x;
+        let (asphalt, flowers) = (asphalt / count, flowers / count);
+        // Asphalt and flowers share the colour's alpha (`ground.wesl`).
+        let alpha = if asphalt > 0.0 { asphalt } else { -flowers };
+        let field = data.fields[index];
+        self.positions.push(data.positions[index]);
+        self.normals.push(normal.normalize_or(Vec3::Y).to_array());
+        self.colors.push((tint / count).extend(alpha).to_array());
+        self.weights_a.push((a / count).to_array());
+        self.weights_b.push((b / count).to_array());
+        // The crop and its rows do not average; the soil's weight does,
+        // with the other weights, so they still sum as before.
+        self.fields
+            .push([field[0], field[1], field[2], soil / count]);
+    }
+
+    /// A copy of vertex `index` lowered by `depth`, for a skirt.
+    fn push_lowered(&mut self, index: usize, depth: f32) {
+        let [x, y, z] = self.positions[index];
+        self.positions.push([x, y - depth, z]);
+        self.normals.push(self.normals[index]);
+        self.colors.push(self.colors[index]);
+        self.weights_a.push(self.weights_a[index]);
+        self.weights_b.push(self.weights_b[index]);
+        self.fields.push(self.fields[index]);
+    }
+
+    fn into_mesh(self, indices: Vec<u32>) -> Mesh {
+        Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, self.fields)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.weights_a)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.weights_b)
+        .with_inserted_indices(Indices::U32(indices))
+    }
+}

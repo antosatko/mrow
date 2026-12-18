@@ -23,6 +23,7 @@ mod preferences;
 pub mod race;
 mod railings;
 mod ramp_trucks;
+mod render_scale;
 pub mod settings;
 pub mod shops;
 mod systems;
@@ -84,7 +85,7 @@ impl Plugin for GameplayPlugin {
             ),
             places::PlacesPlugin,
             (
-                graphics::plugin,
+                (graphics::plugin, render_scale::plugin),
                 bridges::BridgesPlugin,
                 railings::RailingsPlugin,
                 ramp_trucks::RampTrucksPlugin,

@@ -173,7 +173,15 @@ ground cover); its heights must stay exactly those of
 `TerrainHeight::height`. Each chunk gets a render mesh and an
 Avian heightfield collider with the same triangulation (with parry's
 internal-edge fix, so nothing catches on cell edges), so the car drives on
-exactly what is drawn. Chunk and prop meshes carry `DistanceFade`: Bevy's
+exactly what is drawn. The ground is drawn at four levels of detail
+(`lod.rs`), one child mesh each, with a vertex every 1, 2, 4 and 8 cells;
+they hand over at 96, 192 and 384 m from the chunk's centre, crossfading
+over 16 m with Bevy's visibility-range dither (in `ground.wesl` and
+`ground_prepass.wesl`), so the car's chunk and its neighbours stay at full
+detail. Coarse vertices keep their own height and average the normal and
+ground weights over the cells they stand for (along an edge only along it,
+so neighbours agree). Every level hangs a skirt below its edges, deep
+enough for the widest crack between any two levels. Chunk and prop meshes carry `DistanceFade`: Bevy's
 `VisibilityRange` dithers them out between the two `visible_range`
 distances, inside the loaded area, so the land ends in the sky instead of at
 a visible edge. Props dither as a whole; the ground shader dithers each
@@ -188,7 +196,8 @@ sky and water could not draw where the land has faded. An observer adds the
 The mesh carries the ground-kind weights (grass and dirt in UV0, rock and
 sand in UV1, asphalt in the vertex colour's alpha, field soil in the
 tangent, snow the remainder) and
-the grass tint (vertex colour). The shader blends seven texture-array layers per pixel, sharpened by each
+the grass tint (vertex colour). The shader blends seven texture-array layers per pixel, sampling only
+those with weight there, sharpened by each
 layer's height map, projects flat kinds from above and dirt and rock from
 three sides, samples top-down projections without a visible grid (two randomly offset
 samples cross-faded by noise, after Inigo Quilez), adds broad brightness
@@ -241,6 +250,27 @@ Standing props are sensors. When the car touches one, `terrain/debris.rs`
 turns it into a dynamic body knocked along the car's path (trees tip over),
 takes a share of the car's speed by the prop's size, and stops it touching
 the car again. Debris fades out over its last 4 s and despawns after 10 s.
+
+## Imposters (`gameplay/terrain/imposters.rs`)
+
+Far trees and rocks are one quad each that turns about the prop's upright
+axis to face the camera and samples a sprite sheet of its variant seen from
+16 sides, cross-fading the two nearest. Its mesh dithers over into the quad
+across 10 m at the kind's handoff (trees 40 m, rocks 30 m) through
+overlapping `VisibilityRange`s (`Detail`); with a view too short for that,
+the mesh draws the whole way. In shadow cascades the quad faces the light.
+A knocked-over prop drops its imposter.
+
+The sheets are baked once at startup from whatever each kind looks like
+(models or primitives), so they follow the `.glb` files with nothing to
+regenerate. `imposters/bake.rs` sets each variant up 16 times, turned a step
+apart, far below the world on its own render layers, and two orthographic
+cameras draw them at twice the final size: unlit colour, and normals in the
+model's own space so the sun lights imposters as it lights meshes. Once no
+pipeline is waiting the sheets are read back, and `imposters/sheet.rs`
+shrinks them, bleeds colour past the silhouette and builds mips that keep
+the silhouette's coverage; each kind becomes one texture array, a layer per
+variant. Chunks and the loading screen wait for the bake.
 
 ## Models (optional)
 

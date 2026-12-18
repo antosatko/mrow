@@ -54,7 +54,7 @@ This file holds the rules every change follows. Feature designs live in
 | [weather.md](docs/design/weather.md) | Weather schedule, rain, fog, lightning, forecast stations |
 | [roads.md](docs/design/roads.md) | Road network, routing, trunks and forks, bridges, railings, ramp trucks |
 | [farmland.md](docs/design/farmland.md) | Farmland biome: fields, hills, crops, canals, tree lines, dirt tracks |
-| [terrain.md](docs/design/terrain.md) | Height field, erosion, rivers and lakes, biomes and fjords, map export, places of interest, chunk streaming, ground material, grass, props, Blender content |
+| [terrain.md](docs/design/terrain.md) | Height field, erosion, rivers and lakes, biomes and fjords, map export, places of interest, chunk streaming, ground material, grass, props and their imposters, Blender content |
 | [towns.md](docs/design/towns.md) | Hill towns: where they stand, how streets and houses are laid out, how they fit the world |
 | [ui.md](docs/design/ui.md) | Menus, settings, keybinds, saves, toasts, windows |
 | [audio.md](docs/design/audio.md) | Sounds: cues, loops, volume, sound files |

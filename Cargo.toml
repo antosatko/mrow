@@ -25,6 +25,9 @@ noise = "0.9.0"
 bevy_skein = { version = "0.7.0", default-features = false }
 # Setting the window's icon. Same version as Bevy's, so it is already built.
 winit = { version = "0.30.13", default-features = false }
+# Telling integrated GPUs apart, to start them on lighter graphics. Same
+# version as Bevy's, so it is already built.
+wgpu-types = { version = "30.0.2", default-features = false }
 # The icon and version of the Windows executable.
 winresource = { version = "0.1", default-features = false }
 # Process CPU and memory use for the benchmark report. Same version and

@@ -5,15 +5,16 @@
 
 use std::ops::RangeInclusive;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, render::renderer::RenderAdapterInfo};
+use wgpu_types::DeviceType;
 
 use mrow_core::storage::{DataFile, Storage};
 
 use crate::{
     graphics::{
         AntiAliasing, BRIGHTNESS_RANGE, CONTRAST_RANGE, FIELD_OF_VIEW_RANGE, GAMMA_RANGE,
-        GRASS_DENSITY_RANGE, GRASS_DISTANCE_RANGE, MOTION_BLUR_RANGE, Quality, SATURATION_RANGE,
-        SHARPENING_RANGE, VIEW_DISTANCE_RANGE,
+        GRASS_DENSITY_RANGE, GRASS_DISTANCE_RANGE, MOTION_BLUR_RANGE, Preset, Quality,
+        RENDER_SCALE_RANGE, SATURATION_RANGE, SHARPENING_RANGE, VIEW_DISTANCE_RANGE,
     },
     settings::{
         CAMERA_DISTANCE_RANGE, MOUSE_SENSITIVITY_RANGE, PlayerSettings, Pronouns, SpeedUnit,
@@ -46,9 +47,11 @@ fn to_text(settings: &PlayerSettings) -> String {
         ("grass-distance", graphics.grass_distance.to_string()),
         ("grass-density", graphics.grass_density.to_string()),
         ("grass-shadows", graphics.grass_shadows.to_string()),
+        ("reflections", graphics.reflections.key().into()),
         ("raindrops", graphics.raindrops.to_string()),
         ("sharpening", graphics.sharpening.to_string()),
         ("motion-blur", graphics.motion_blur.to_string()),
+        ("render-scale", graphics.render_scale.to_string()),
         ("field-of-view", graphics.field_of_view.to_string()),
         ("brightness", graphics.brightness.to_string()),
         ("gamma", graphics.gamma.to_string()),
@@ -63,13 +66,14 @@ fn to_text(settings: &PlayerSettings) -> String {
         .collect()
 }
 
-fn from_text(text: &str) -> PlayerSettings {
+/// Settings from `text`, starting from `defaults` for what it leaves out.
+fn from_text(text: &str, defaults: PlayerSettings) -> PlayerSettings {
     fn set<T>(setting: &mut T, value: Option<T>) {
         if let Some(value) = value {
             *setting = value;
         }
     }
-    let mut settings = PlayerSettings::default();
+    let mut settings = defaults;
     let graphics = &mut settings.graphics;
     for line in text.lines() {
         let Some((name, value)) = line.split_once('=') else {
@@ -110,9 +114,14 @@ fn from_text(text: &str) -> PlayerSettings {
             "grass-distance" => set(&mut graphics.grass_distance, number(GRASS_DISTANCE_RANGE)),
             "grass-density" => set(&mut graphics.grass_density, number(GRASS_DENSITY_RANGE)),
             "grass-shadows" => set(&mut graphics.grass_shadows, flag),
+            "reflections" => set(
+                &mut graphics.reflections,
+                quality.filter(|quality| *quality != Quality::Off),
+            ),
             "raindrops" => set(&mut graphics.raindrops, flag),
             "sharpening" => set(&mut graphics.sharpening, number(SHARPENING_RANGE)),
             "motion-blur" => set(&mut graphics.motion_blur, number(MOTION_BLUR_RANGE)),
+            "render-scale" => set(&mut graphics.render_scale, number(RENDER_SCALE_RANGE)),
             "field-of-view" => set(&mut graphics.field_of_view, number(FIELD_OF_VIEW_RANGE)),
             "brightness" => set(&mut graphics.brightness, number(BRIGHTNESS_RANGE)),
             "gamma" => set(&mut graphics.gamma, number(GAMMA_RANGE)),
@@ -128,10 +137,20 @@ fn from_text(text: &str) -> PlayerSettings {
 
 /// Loads saved settings at startup; a missing or unreadable file keeps the
 /// defaults.
-pub(super) fn load_settings(mut settings: ResMut<PlayerSettings>, storage: Res<Storage>) {
+pub(super) fn load_settings(
+    mut settings: ResMut<PlayerSettings>,
+    storage: Res<Storage>,
+    gpu: Option<Res<RenderAdapterInfo>>,
+) {
+    let mut defaults = PlayerSettings::default();
+    // Integrated GPUs share memory and power with the CPU; the usual
+    // defaults leave them in single-digit frame rates.
+    if gpu.is_some_and(|gpu| gpu.device_type == DeviceType::IntegratedGpu) {
+        defaults.graphics = defaults.graphics.with_preset(Preset::Low);
+    }
     match storage.read(DataFile::Settings) {
-        Ok(Some(text)) => *settings = from_text(&text),
-        Ok(None) => {}
+        Ok(Some(text)) => *settings = from_text(&text, defaults),
+        Ok(None) => *settings = defaults,
         Err(error) => warn!(
             "Could not read {}: {error}",
             storage.path(DataFile::Settings).display()

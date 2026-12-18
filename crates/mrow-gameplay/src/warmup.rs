@@ -2,7 +2,8 @@
 //! camera, sky, and nearby land exist behind the loading screen from the
 //! start of loading, so the GPU compiles their shaders and pipelines there;
 //! loading ends once nothing has been waiting to compile for a run of
-//! frames and the ground and cloud textures and prop models are ready.
+//! frames and the ground and cloud textures, prop models and imposters are
+//! ready.
 //!
 //! The loading screen itself needs `prepare_overlay_blit`: Bevy stops a
 //! frame until a camera's copy to the window has its pipeline, and one
@@ -21,7 +22,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     environment::CloudsReady,
-    terrain::{PropAssets, TerrainMaterial},
+    terrain::{Imposters, PropAssets, TerrainMaterial},
 };
 
 /// Frames in a row everything must be ready before play begins: pipelines
@@ -32,7 +33,13 @@ const STEADY_FRAMES: u32 = 20;
 /// Whether the render world has no pipelines waiting to compile, mirrored
 /// from the render world each frame.
 #[derive(Resource, Default)]
-struct PipelinesIdle(bool);
+pub(crate) struct PipelinesIdle(bool);
+
+impl PipelinesIdle {
+    pub(crate) fn idle(&self) -> bool {
+        self.0
+    }
+}
 
 /// Frames in a row the world has been ready to draw.
 #[derive(Resource, Default)]
@@ -105,9 +112,10 @@ fn track_warmth(
     terrain: Res<TerrainMaterial>,
     clouds: CloudsReady,
     props: Res<PropAssets>,
+    imposters: Res<Imposters>,
     mut warmth: ResMut<Warmth>,
 ) {
-    if idle.0 && terrain.textures_ready() && clouds.ready() && props.ready() {
+    if idle.0 && terrain.textures_ready() && clouds.ready() && props.ready() && imposters.ready() {
         warmth.0 += 1;
     } else {
         warmth.0 = 0;

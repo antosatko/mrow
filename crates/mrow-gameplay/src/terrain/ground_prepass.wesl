@@ -8,6 +8,8 @@ import bevy_pbr::{
     render::pbr_prepass_functions::calculate_motion_vector,
     render::mesh_view_bindings::view,
 };
+@if(VISIBILITY_RANGE_DITHER)
+import bevy_pbr::render::pbr_functions::visibility_range_dither;
 
 // The uniform, dither matrix, and test below match `ground.wesl`.
 struct Ground {
@@ -21,6 +23,8 @@ const DITHER: vec4<u32> = vec4(0x0a020800u, 0x060e040cu, 0x09010b03u, 0x050d070f
 @if(PREPASS_FRAGMENT)
 @fragment
 fn fragment(in: VertexOutput) -> FragmentOutput {
+@if(VISIBILITY_RANGE_DITHER)
+    visibility_range_dither(in.position, in.visibility_range_dither);
     if ground.tile.w > ground.tile.z {
         let distance = length(in.world_position.xz - view.world_position.xz);
         let fade = (distance - ground.tile.z) / (ground.tile.w - ground.tile.z);

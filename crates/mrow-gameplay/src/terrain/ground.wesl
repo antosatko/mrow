@@ -19,6 +19,8 @@ import bevy_pbr::render::{
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     mesh_view_bindings::view,
 };
+@if(VISIBILITY_RANGE_DITHER)
+import bevy_pbr::render::pbr_functions::visibility_range_dither;
 
 struct Ground {
     // x: metres per tile of flat kinds, y: of cliff kinds; z, w: distance
@@ -61,8 +63,8 @@ const CROPS: array<vec4<f32>, 4> = array(
 
 // The soil of a field, ridged along its rows, with its crop's colour over it.
 // `rows` is the interpolated tangent, `footprint` the pixel's size in metres.
-fn field_soil(p: vec3<f32>, n: vec3<f32>, rows: vec3<f32>, footprint: f32) -> Surface {
-    var soil = from_above(6, p, n);
+fn field_soil(p: vec3<f32>, n: vec3<f32>, d: Derivatives, rows: vec3<f32>, footprint: f32) -> Surface {
+    var soil = from_above(6, p, n, d);
     let direction = normalize(rows.xz + vec2(1e-5, 0.0));
     let across = vec2(-direction.y, direction.x);
     // A little wander keeps the rows from looking ruled.
@@ -89,15 +91,21 @@ fn tangent_normal(texel: vec4<f32>) -> vec3<f32> {
     return vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
 }
 
+// Screen-space derivatives of the world position, taken once at the top of
+// the fragment, where every pixel of a quad still runs, so kinds can be
+// sampled only where they show.
+struct Derivatives {
+    dx: vec3<f32>,
+    dy: vec3<f32>,
+}
+
 struct Texels {
     albedo: vec4<f32>,
     normal: vec4<f32>,
 }
 
 // Both textures of a layer at `uv`, without the grid of repeats.
-fn sample_untiled(layer: i32, uv: vec2<f32>) -> Texels {
-    let dx = dpdx(uv);
-    let dy = dpdy(uv);
+fn sample_untiled(layer: i32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Texels {
     let pick = value_noise(uv * 0.11) * 8.0;
     let first = floor(pick);
     let offset_a = sin(vec2(3.0, 7.0) * first);
@@ -114,8 +122,9 @@ fn sample_untiled(layer: i32, uv: vec2<f32>) -> Texels {
 }
 
 // One kind projected from above. Texture up is world -Z.
-fn from_above(layer: i32, p: vec3<f32>, n: vec3<f32>) -> Surface {
-    let texels = sample_untiled(layer, p.xz / ground.tile.x);
+fn from_above(layer: i32, p: vec3<f32>, n: vec3<f32>, d: Derivatives) -> Surface {
+    let scale = 1.0 / ground.tile.x;
+    let texels = sample_untiled(layer, p.xz * scale, d.dx.xz * scale, d.dy.xz * scale);
     let a = texels.albedo;
     let t = texels.normal;
     let tn = tangent_normal(t);
@@ -125,20 +134,25 @@ fn from_above(layer: i32, p: vec3<f32>, n: vec3<f32>) -> Surface {
 }
 
 // One kind projected along X, Y and Z, blended by the surface's facing.
-fn from_three_sides(layer: i32, p: vec3<f32>, n: vec3<f32>) -> Surface {
+fn from_three_sides(layer: i32, p: vec3<f32>, n: vec3<f32>, d: Derivatives) -> Surface {
     var facing = pow(abs(n), vec3(4.0));
     facing /= facing.x + facing.y + facing.z;
-    let q = p / ground.tile.y;
+    let scale = 1.0 / ground.tile.y;
+    let q = p * scale;
+    let qx = d.dx * scale;
+    let qy = d.dy * scale;
     let uv_x = vec2(q.z, -q.y);
     let uv_y = q.xz;
     let uv_z = vec2(q.x, -q.y);
-    let ax = textureSample(albedo_texture, albedo_sampler, uv_x, layer);
-    let above = sample_untiled(layer, uv_y);
+    let gx = array(vec2(qx.z, -qx.y), vec2(qy.z, -qy.y));
+    let gz = array(vec2(qx.x, -qx.y), vec2(qy.x, -qy.y));
+    let ax = textureSampleGrad(albedo_texture, albedo_sampler, uv_x, layer, gx[0], gx[1]);
+    let above = sample_untiled(layer, uv_y, qx.xz, qy.xz);
     let ay = above.albedo;
-    let az = textureSample(albedo_texture, albedo_sampler, uv_z, layer);
-    let tx = textureSample(normal_texture, normal_sampler, uv_x, layer);
+    let az = textureSampleGrad(albedo_texture, albedo_sampler, uv_z, layer, gz[0], gz[1]);
+    let tx = textureSampleGrad(normal_texture, normal_sampler, uv_x, layer, gx[0], gx[1]);
     let ty = above.normal;
-    let tz = textureSample(normal_texture, normal_sampler, uv_z, layer);
+    let tz = textureSampleGrad(normal_texture, normal_sampler, uv_z, layer, gz[0], gz[1]);
     let nx = tangent_normal(tx);
     let ny = tangent_normal(ty);
     let nz = tangent_normal(tz);
@@ -210,6 +224,9 @@ fn value_noise(p: vec2<f32>) -> f32 {
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    // Crossfades between a chunk's levels of detail (`lod.rs`).
+@if(VISIBILITY_RANGE_DITHER)
+    visibility_range_dither(in.position, in.visibility_range_dither);
     let p = in.world_position.xyz;
     // Fade into the sky by each pixel's own distance, with a 4x4 ordered
     // dither, so the far edge is a circle, not chunks.
@@ -227,21 +244,23 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // The pixel's footprint on the ground, taken here where every pixel of
     // a quad still runs (derivatives need that).
-    let footprint = max(length(dpdx(p.xz)), length(dpdy(p.xz)));
-    var layers = array<Surface, 7>(
-        from_above(0, p, n),
-        from_three_sides(1, p, n),
-        from_three_sides(2, p, n),
-        from_above(3, p, n),
-        from_above(4, p, n),
-        from_above(5, p, n),
-        field_soil(p, n, in.world_tangent.xyz, footprint),
-    );
+    let d = Derivatives(dpdx(p), dpdy(p));
+    let footprint = max(length(d.dx.xz), length(d.dy.xz));
     let asphalt = max(in.color.a, 0.0);
     let flowers = max(-in.color.a, 0.0);
     let soil = clamp(in.world_tangent.w, 0.0, 1.0);
     let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - asphalt - soil, 0.0);
     let weights = array<f32, 7>(in.uv.x, in.uv.y, in.uv_b.x, in.uv_b.y, snow, asphalt, soil);
+    // Only kinds with weight are sampled; most pixels show one to three of
+    // the seven, and the blend below ignores the rest.
+    var layers: array<Surface, 7>;
+    if weights[0] > 0.001 { layers[0] = from_above(0, p, n, d); }
+    if weights[1] > 0.001 { layers[1] = from_three_sides(1, p, n, d); }
+    if weights[2] > 0.001 { layers[2] = from_three_sides(2, p, n, d); }
+    if weights[3] > 0.001 { layers[3] = from_above(3, p, n, d); }
+    if weights[4] > 0.001 { layers[4] = from_above(4, p, n, d); }
+    if weights[5] > 0.001 { layers[5] = from_above(5, p, n, d); }
+    if weights[6] > 0.001 { layers[6] = field_soil(p, n, d, in.world_tangent.xyz, footprint); }
 
     // Height blend: the kinds whose weight plus height is near the top win.
     var top = 0.0;

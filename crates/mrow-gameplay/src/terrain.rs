@@ -14,6 +14,8 @@ mod furnishings;
 mod grass;
 mod ground;
 mod height;
+mod imposters;
+mod lod;
 mod mesh;
 mod patch;
 mod rivers;
@@ -42,6 +44,7 @@ pub use export::{MapRequest, SPAN as MAP_SPAN, export as export_map};
 pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
 pub use height::{TerrainHeight, WATER_LEVEL, smoothstep};
+pub use imposters::Imposters;
 pub use rivers::{Feature, Lake, RiverMap, RiverPath, RiverPoint, TILE as RIVER_TILE};
 pub use roads::{
     Bridge, HALF_WIDTH as ROAD_HALF_WIDTH, Rail, Ramp, Road, RoadPoint, RoadSample, TRUCK_WIDTH,
@@ -56,6 +59,8 @@ use towns::{TownChunk, TownMaterial, town_chunk};
 
 pub(crate) use grass::set_grass;
 use grass::{ChunkGrass, chunk_grass, store_grass};
+use imposters::Detail;
+use lod::GroundLevel;
 use mesh::ChunkData;
 use mrow_core::state::AppState;
 pub(crate) use scatter::PropAssets;
@@ -139,7 +144,8 @@ pub struct TerrainChunk(pub ChunkCoord);
 
 /// A chunk built by its task, ready to spawn.
 struct ChunkResult {
-    mesh: Mesh,
+    /// The ground's levels of detail, finest first.
+    meshes: Vec<Mesh>,
     collider: Collider,
     water: Option<Mesh>,
     grass: Option<ChunkGrass>,
@@ -191,43 +197,49 @@ pub struct TerrainPlugin;
 
 impl Plugin for TerrainPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((ground::plugin, grass::plugin, survey::plugin, towns::plugin))
-            .init_resource::<TerrainChunks>()
-            .init_resource::<TerrainFocus>()
-            .init_resource::<TerrainHeading>()
-            .insert_resource(Terrain::new(0))
-            .add_systems(Startup, scatter::setup_prop_assets)
-            .add_systems(OnEnter(AppState::Loading), reset_chunks)
-            .add_systems(
-                Update,
-                (debris::knock_props, debris::expire_debris)
-                    .in_set(crate::GameplaySet::Simulation)
-                    .run_if(in_state(AppState::InGame)),
-            )
-            .add_systems(OnExit(AppState::InGame), reset_chunks)
-            .add_observer(fade_new_mesh)
-            .add_systems(
-                Update,
-                (
-                    update_fades.run_if(resource_changed::<PlayerSettings>),
-                    scatter::resolve_prop_models,
-                ),
-            )
-            .add_systems(
-                Update,
-                (request_chunks, finish_chunks).chain().run_if(
-                    |state: Res<State<AppState>>, survey: Res<Survey>| match state.get() {
-                        AppState::Loading => survey.done(),
-                        state => *state == AppState::InGame,
-                    },
-                ),
-            )
-            .add_systems(
-                Update,
-                survey::run_survey
-                    .before(request_chunks)
-                    .run_if(in_state(AppState::Loading)),
-            );
+        app.add_plugins((
+            ground::plugin,
+            grass::plugin,
+            imposters::plugin,
+            survey::plugin,
+            towns::plugin,
+        ))
+        .init_resource::<TerrainChunks>()
+        .init_resource::<TerrainFocus>()
+        .init_resource::<TerrainHeading>()
+        .insert_resource(Terrain::new(0))
+        .add_systems(Startup, scatter::setup_prop_assets)
+        .add_systems(OnEnter(AppState::Loading), reset_chunks)
+        .add_systems(
+            Update,
+            (debris::knock_props, debris::expire_debris)
+                .in_set(crate::GameplaySet::Simulation)
+                .run_if(in_state(AppState::InGame)),
+        )
+        .add_systems(OnExit(AppState::InGame), reset_chunks)
+        .add_observer(fade_new_mesh)
+        .add_systems(
+            Update,
+            (
+                update_fades.run_if(resource_changed::<PlayerSettings>),
+                scatter::resolve_prop_models,
+            ),
+        )
+        .add_systems(
+            Update,
+            (request_chunks, finish_chunks).chain().run_if(
+                |state: Res<State<AppState>>, survey: Res<Survey>| match state.get() {
+                    AppState::Loading => survey.done(),
+                    state => *state == AppState::InGame,
+                },
+            ),
+        )
+        .add_systems(
+            Update,
+            survey::run_survey
+                .before(request_chunks)
+                .run_if(in_state(AppState::Loading)),
+        );
     }
 }
 
@@ -308,9 +320,9 @@ fn request_chunks(
         let task = pool.spawn(async move {
             let data = ChunkData::generate(&height, coord);
             let grass = chunk_grass(&data);
-            let (mesh, collider) = data.build();
+            let (meshes, collider) = data.build();
             ChunkResult {
-                mesh,
+                meshes,
                 collider,
                 water: rivers::water::WaterData::build(
                     &height.water_features(coord.0),
@@ -336,13 +348,14 @@ fn finish_chunks(
     mut meshes: ResMut<Assets<Mesh>>,
     material: Res<TerrainMaterial>,
     props: Res<PropAssets>,
+    imposters: Res<Imposters>,
     mut images: ResMut<Assets<Image>>,
     water: Option<Res<crate::environment::RiverWater>>,
     town_material: Res<TownMaterial>,
 ) {
-    // Hold finished chunks until the prop models load, so none falls back
-    // to primitive props.
-    if chunks.pending.is_empty() || !props.ready() {
+    // Hold finished chunks until the prop models load and their imposters
+    // are baked, so none falls back to primitive props or goes without.
+    if chunks.pending.is_empty() || !props.ready() || !imposters.ready() {
         return;
     }
     let mut done = Vec::new();
@@ -358,15 +371,24 @@ fn finish_chunks(
             .spawn((
                 Name::new(format!("Chunk {} {}", coord.0.x, coord.0.y)),
                 TerrainChunk(coord),
-                Mesh3d(meshes.add(result.mesh)),
-                MeshMaterial3d(material.material.clone()),
-                DistanceFade,
                 Transform::from_xyz(center.x, 0.0, center.y),
+                Visibility::default(),
                 RigidBody::Static,
                 result.collider,
                 DespawnOnExit::<AppState>(AppState::InGame),
             ))
             .id();
+        for (level, mesh) in result.meshes.into_iter().enumerate() {
+            commands.spawn((
+                Name::new(format!("Ground level {level}")),
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material.material.clone()),
+                GroundLevel(level),
+                DistanceFade,
+                Transform::default(),
+                ChildOf(entity),
+            ));
+        }
         if let (Some(surface), Some(water)) = (result.water, &water) {
             commands.spawn((
                 Name::new("River water"),
@@ -393,25 +415,32 @@ fn finish_chunks(
             ));
         }
         for prop in result.props {
-            spawn_prop(&mut commands, &props, entity, prop);
+            spawn_prop(&mut commands, &props, &imposters, entity, prop);
         }
         chunks.loaded.insert(coord, entity);
     }
 }
 
-/// The range a `DistanceFade` mesh is drawn in at `view_distance`.
-fn fade_range(view_distance: u32, is_chunk: bool) -> VisibilityRange {
+/// The range a `DistanceFade` mesh is drawn in at `view_distance`; a prop
+/// mesh with a `Detail` draws only its side of the imposter handoff, and a
+/// ground mesh only its level's distances.
+fn fade_range(
+    view_distance: u32,
+    level: Option<&GroundLevel>,
+    detail: Option<&Detail>,
+) -> VisibilityRange {
     let range = visible_range(view_distance);
-    // A chunk's centre is at most half a diagonal (~45 m) from its nearest
-    // point, so past this it has no pixel left inside the fade.
-    let far = range.y + CHUNK_SIZE * 0.75;
+    if let Some(range) = detail.and_then(|detail| detail.range(range)) {
+        return range;
+    }
+    if let Some(level) = level {
+        // A chunk's centre is at most half a diagonal (~45 m) from its
+        // nearest point, so past this it has no pixel left inside the fade.
+        return level.range(range.y + CHUNK_SIZE * 0.75);
+    }
     VisibilityRange {
         start_margin: 0.0..0.0,
-        end_margin: if is_chunk {
-            far..far + 1.0
-        } else {
-            range.x..range.y
-        },
+        end_margin: range.x..range.y,
         use_aabb: true,
     }
 }
@@ -422,12 +451,14 @@ fn fade_range(view_distance: u32, is_chunk: bool) -> VisibilityRange {
 fn fade_new_mesh(
     added: On<Add<DistanceFade>>,
     settings: Res<PlayerSettings>,
-    chunks: Query<(), With<TerrainChunk>>,
+    levels: Query<&GroundLevel>,
+    details: Query<&Detail>,
     mut commands: Commands,
 ) {
     let range = fade_range(
         settings.graphics.view_chunks(),
-        chunks.contains(added.entity),
+        levels.get(added.entity).ok(),
+        details.get(added.entity).ok(),
     );
     commands.entity(added.entity).try_insert(range);
 }
@@ -441,7 +472,7 @@ fn update_fades(
     mut grounds: ResMut<Assets<GroundMaterial>>,
     water: Option<Res<crate::environment::RiverWater>>,
     mut waters: ResMut<Assets<crate::environment::SeaMaterial>>,
-    all: Query<(Entity, Has<TerrainChunk>), With<DistanceFade>>,
+    all: Query<(Entity, Option<&GroundLevel>, Option<&Detail>), With<DistanceFade>>,
 ) {
     let range = visible_range(settings.graphics.view_chunks());
     if let Some(ground) = &ground {
@@ -450,12 +481,14 @@ fn update_fades(
     if let Some(water) = &water {
         water.set_fade(&mut waters, range);
     }
-    for (entity, is_chunk) in &all {
+    for (entity, level, detail) in &all {
         // A shorter view distance unloads chunks in this same frame, so some
         // may be gone by the time this is carried out.
-        commands
-            .entity(entity)
-            .try_insert(fade_range(settings.graphics.view_chunks(), is_chunk));
+        commands.entity(entity).try_insert(fade_range(
+            settings.graphics.view_chunks(),
+            level,
+            detail,
+        ));
     }
 }
 
