@@ -1,8 +1,23 @@
 # Towns (`gameplay/terrain/towns/`)
 
-Whole towns of crooked streets over a hill, 500 to 800 houses each, apart
-from the single places of the site map. `tools/city-demo/` is
-the interactive sketch the layout comes from (its **Old river city** and **Market town** presets).
+Whole towns of crooked streets, 400 to 900 buildings each, apart from the
+single places of the site map. `tools/city-demo/` is the interactive sketch
+the layout comes from (its **Old river city** and **Market town** presets).
+
+## Kinds
+
+The place decides the kind (`TownKind::for_outline`): where water stops at
+least 30% of the outline the town is an **old river city**, otherwise a
+**market town**.
+
+- River city: low ground (an 8 m rise), tighter old-town blocks, houses a
+  fifth taller, and a **quay** street (`EdgeKind::Quay`) on the rim wherever
+  water bounds it, with a stone parapet on its water side and tall rows of
+  houses facing it (`districts.rs` builds up to the quays).
+- Market town: a gentle 18 m rise, a smaller radius, looser blocks, lower
+  houses, and a market place up to 9000 m² filled with stalls.
+- Both have shops with striped awnings on many old-town and inner ground
+  floors.
 
 ## Where
 
@@ -11,8 +26,11 @@ town. A cell's answer is worked out once, in a chunk or survey task, and depends
 only on the seed and the natural land, never on roads or other sites.
 `outline.rs` measures how far dry, moderate land reaches in each direction
 (up to 460 m), so a town's outline bends around rivers, lakes, coasts, and
-mountains. `land.rs` smooths the land inside it until it is drivable and
-raises a hill under the old town; `Town::shape` blends that ground back into
+mountains. Where water stops it the rim comes within about 20 m of the bank
+and the town's ground drops to the bank over 8 to 18 m past the rim
+(`Outline::blend`), not the usual `PAD_BLEND`. `land.rs` smooths the land inside it until it is drivable and
+raises a rise under the old town, keeping quays at least as high as the
+dry bank; `Town::shape` blends that ground back into
 the country outside the rim.
 
 ## Layout, in order
@@ -26,7 +44,8 @@ the country outside the rim.
 3. `streets.rs`: blocks are cut in two along the field until they suit their
    district; then some streets are closed and the rim is opened to the fields.
 4. `houses.rs`: houses line each block's streets. The block nearest the
-   middle is the market place, with a church beside it.
+   middle is the market place, with a fountain, stalls, and a church beside
+it. `houses::parapets` walls the quays.
 
 `graph.rs` keeps the streets as a planar graph whose faces are the blocks.
 

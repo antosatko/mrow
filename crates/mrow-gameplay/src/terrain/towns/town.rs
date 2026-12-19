@@ -37,6 +37,17 @@ struct Square {
     trees: Vec<u32>,
 }
 
+/// What a town grew as, which its place decides (`TownKind::for_outline`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TownKind {
+    /// Beside a river or lake: low, dense and tall, with a quay along the
+    /// water.
+    RiverCity,
+    /// In open country: lower houses on a gentle rise around a broad
+    /// market place.
+    MarketTown,
+}
+
 /// How much of the ground at a point is street and pavement, each 0 to 1.
 pub(in crate::terrain) struct TownCover {
     pub street: f32,
@@ -47,6 +58,7 @@ pub(in crate::terrain) struct TownCover {
 /// give world points.
 pub struct Town {
     pub(in crate::terrain) site: Site,
+    pub kind: TownKind,
     land: Land,
     outline: Outline,
     entrances: Vec<Entrance>,
@@ -64,6 +76,7 @@ pub struct Town {
 impl Town {
     pub(super) fn new(
         site: Site,
+        kind: TownKind,
         land: Land,
         outline: Outline,
         entrances: Vec<Entrance>,
@@ -74,6 +87,7 @@ impl Town {
         let side = 2 * (reach / CELL).ceil() as i32;
         let mut town = Self {
             site,
+            kind,
             land,
             outline,
             entrances,
@@ -175,7 +189,9 @@ impl Town {
     /// `natural`, the height of the land at a point the town reaches, with
     /// the town's own ground laid over it.
     pub fn shape(&self, world: Vec2, natural: f32) -> f32 {
-        let blend = smoothstep(0.0, PAD_BLEND, self.beyond(world - self.site.center));
+        let local = world - self.site.center;
+        let (flat, natural_at) = self.outline.blend(local);
+        let blend = smoothstep(flat, natural_at, self.beyond(local));
         let ground = self.ground(world);
         ground + (natural - ground) * blend
     }

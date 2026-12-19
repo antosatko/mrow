@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use bevy::prelude::*;
 
 use super::{
-    Layout,
+    Layout, TownKind,
     districts::{District, Districts, survey},
     geometry::{OrientedBox, area, centroid, crossing, inside, perimeter, simplify},
     graph::{EdgeKind, Graph},
@@ -27,13 +27,21 @@ const OPEN_RIM: f32 = 0.75;
 const TRIES: usize = 10;
 const FIELD_TRIES: usize = 7;
 
-/// Side of a block, in metres, and its length as a multiple of its width.
-fn block_size(district: District) -> (f32, f32) {
-    match district {
+/// Side of a block, in metres, and its length as a multiple of its width:
+/// a river city packs its old town tighter, a market town spreads out.
+fn block_size(kind: TownKind, district: District) -> (f32, f32) {
+    let (side, aspect) = match district {
         District::OldTown => (46.0, 1.3),
         District::Inner => (78.0, 1.5),
         District::Suburb => (76.0, 2.0),
-    }
+    };
+    let scale = match (kind, district) {
+        (TownKind::RiverCity, District::Suburb) => 1.0,
+        (TownKind::RiverCity, _) => 0.88,
+        (TownKind::MarketTown, District::Suburb) => 1.15,
+        (TownKind::MarketTown, _) => 1.1,
+    };
+    (side * scale, aspect)
 }
 
 /// Cuts every face that is too big, and gives whether each is built on.
@@ -63,7 +71,7 @@ pub(super) fn cut_streets(layout: &Layout, graph: &mut Graph, districts: &Distri
         built[face] = share >= 0.5;
         // Seeded by place, so a block does not depend on its neighbours.
         let mut rng = stream(layout.seed, 31, middle);
-        let (side, aspect) = block_size(district);
+        let (side, aspect) = block_size(layout.kind, district);
         let varied = (gauss(&mut rng).clamp(-2.0, 2.0) * 0.275).exp();
         let target = side * side * varied * if built[face] { 1.0 } else { 1.5 };
         if size < 1.5 * target {
@@ -380,7 +388,10 @@ pub(super) fn finish_streets(layout: &Layout, graph: &mut Graph, built: &[bool])
     let is_built = |graph: &Graph, a, b| graph.face_beside(a, b).is_some_and(|f| built[f]);
     let edges: Vec<(usize, usize)> = graph.edges.keys().copied().collect();
     for &(a, b) in &edges {
-        let lesser = !matches!(graph.kind(a, b), EdgeKind::Main | EdgeKind::Rim);
+        let lesser = !matches!(
+            graph.kind(a, b),
+            EdgeKind::Main | EdgeKind::Quay | EdgeKind::Rim
+        );
         if lesser && !is_built(graph, a, b) && !is_built(graph, b, a) {
             graph.drop_edge(a, b);
         }
@@ -390,7 +401,7 @@ pub(super) fn finish_streets(layout: &Layout, graph: &mut Graph, built: &[bool])
     let main: Vec<usize> = graph
         .edges
         .iter()
-        .filter(|(_, kind)| matches!(kind, EdgeKind::Main | EdgeKind::Rim))
+        .filter(|(_, kind)| matches!(kind, EdgeKind::Main | EdgeKind::Quay | EdgeKind::Rim))
         .map(|((a, _), _)| *a)
         .collect();
     graph.keep_joined(main);
@@ -492,7 +503,7 @@ fn open_rim(layout: &Layout, graph: &mut Graph, built: &[bool]) {
         let (rim, rest): (Vec<_>, Vec<_>) = sides.into_iter().partition(|&(a, b)| {
             let kind = graph.kind(a, b);
             kind.is_street()
-                && kind != EdgeKind::Main
+                && !matches!(kind, EdgeKind::Main | EdgeKind::Quay)
                 && graph.face_beside(b, a).is_none_or(|beyond| !built[beyond])
         });
         if area(&outline) < LARGEST

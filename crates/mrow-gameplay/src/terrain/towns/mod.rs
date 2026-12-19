@@ -1,7 +1,8 @@
-//! Towns: whole towns of crooked streets over a hill, far bigger than
-//! the villages in `sites.rs`. Each square cell of the world may hold one,
-//! laid out from the seed and the land under it. This file picks where and
-//! runs the steps of the layout; `town.rs` answers what is at a point.
+//! Towns: whole towns of crooked streets, far bigger than the villages in
+//! `sites.rs`. Each square cell of the world may hold one, laid out from the
+//! seed and the land under it: an old river city where water bounds it, a
+//! market town in open country. This file picks where and runs the steps of
+//! the layout; `town.rs` answers what is at a point.
 
 mod buildings;
 mod districts;
@@ -31,7 +32,7 @@ use land::Land;
 use outline::Outline;
 
 pub(super) use buildings::{TownChunk, town_chunk};
-pub use town::Town;
+pub use town::{Town, TownKind};
 
 /// What every town's buildings are drawn with; their colours are in
 /// the mesh.
@@ -72,6 +73,7 @@ const START_CLEAR: f32 = REACH + 260.0;
 /// What a town's layout starts from.
 struct Layout {
     seed: u64,
+    kind: TownKind,
     /// Roughly how far from the centre the houses reach.
     radius: f32,
     outline: Outline,
@@ -158,9 +160,11 @@ impl TownMap {
 }
 
 fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> Option<Town> {
+    let kind = TownKind::for_outline(&outline);
     let layout = Layout {
         seed,
-        radius: 340.0 + 60.0 * stream(seed, 1, Vec2::ZERO).unit(),
+        kind,
+        radius: kind.radius() * (1.0 + 0.16 * stream(seed, 1, Vec2::ZERO).unit()),
         outline,
     };
     let land = Land::new(&layout, |at| (around.raw)(center + at))?;
@@ -173,6 +177,7 @@ fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> 
     lines.push((layout.outline.line(), EdgeKind::Rim));
     let mut graph = Graph::arrange(&lines);
     graph.prune();
+    quays(&layout, &mut graph);
     graph.find_faces();
     let districts = Districts::new(&layout, &land, &main.villages, &graph);
     let built = streets::cut_streets(&layout, &mut graph, &districts);
@@ -183,7 +188,8 @@ fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> 
     }
     graph.keep_reachable();
     graph.find_faces();
-    let (blocks, market) = houses::build(&layout, &graph, &districts);
+    let (mut blocks, market) = houses::build(&layout, &graph, &districts);
+    blocks.push(houses::parapets(&graph));
     for entrance in &mut entrances {
         entrance.inner += center;
     }
@@ -197,12 +203,59 @@ fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> 
     };
     Some(Town::new(
         site,
+        kind,
         land,
         layout.outline,
         entrances,
         &graph,
         blocks,
     ))
+}
+
+impl TownKind {
+    /// Share of the rim that water must bound for a river city.
+    const WATERFRONT: f32 = 0.3;
+
+    fn for_outline(outline: &Outline) -> Self {
+        if outline.wet_share() >= Self::WATERFRONT {
+            Self::RiverCity
+        } else {
+            Self::MarketTown
+        }
+    }
+
+    /// Roughly how far from the centre its houses reach, at least.
+    fn radius(self) -> f32 {
+        match self {
+            Self::RiverCity => 350.0,
+            Self::MarketTown => 300.0,
+        }
+    }
+
+    /// Height of the rise under the old town, in metres.
+    fn hill(self) -> f32 {
+        match self {
+            Self::RiverCity => 8.0,
+            Self::MarketTown => 18.0,
+        }
+    }
+}
+
+/// Turns the rim into a quay where water stops the land, in a river city.
+fn quays(layout: &Layout, graph: &mut Graph) {
+    if layout.kind != TownKind::RiverCity {
+        return;
+    }
+    let rim: Vec<(usize, usize)> = (graph.edges.iter())
+        .filter(|(_, kind)| **kind == EdgeKind::Rim)
+        .map(|(pair, _)| *pair)
+        .collect();
+    for (a, b) in rim {
+        let middle = (graph.nodes[a].at + graph.nodes[b].at) / 2.0;
+        if layout.outline.quay(middle) > 0.99 {
+            graph.set_kind(a, b, EdgeKind::Quay);
+        }
+    }
 }
 
 /// Where roads may come in: at the last junction on each straight way out.

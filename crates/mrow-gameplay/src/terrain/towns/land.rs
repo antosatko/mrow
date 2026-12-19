@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 
-use super::{Layout, REACH};
-use crate::terrain::{SNOW_LINE, WATER_LEVEL, sites::PAD_BLEND};
+use super::{Layout, REACH, outline::QUAY_FLAT};
+use crate::terrain::{SNOW_LINE, WATER_LEVEL, sites::PAD_BLEND, smoothstep};
 
 /// Spacing of the stored heights, in metres.
 const CELL: f32 = 12.0;
@@ -14,9 +14,8 @@ const WINDOW: usize = 4;
 const PASSES: (usize, usize) = (3, 12);
 /// Most smoothing may move the rim off the natural land, in metres.
 const MAX_STEP: f32 = 9.0;
-/// Height of the hill, in metres, where the land leaves room under the snow.
-const HILL: f32 = 34.0;
-const LOWEST_HILL: f32 = 12.0;
+/// Least height of the hill (`TownKind::hill`) where the land leaves room under the snow.
+const LOWEST_HILL: f32 = 6.0;
 /// Width of the hill, as a share of the town's radius.
 const HILL_WIDTH: f32 = 0.3;
 /// Steepest the smoothed land may be before the hill is raised on it.
@@ -40,6 +39,7 @@ impl Land {
             heights: Vec::new(),
         };
         land.heights = (0..side * side).map(|i| natural(land.at(i))).collect();
+        let natural_heights = land.heights.clone();
         let within: Vec<usize> = (0..side * side)
             .filter(|&i| {
                 let at = land.at(i);
@@ -60,6 +60,20 @@ impl Land {
             land.smooth();
             passes += 1;
         }
+        // Smoothing pulls a quay down toward the riverbed beside it; it
+        // stays at least as high as the dry bank it stands on.
+        for i in 0..side * side {
+            let at = land.at(i);
+            let beyond = at.length() - layout.outline.reach(at);
+            let quay = layout.outline.quay(at)
+                * smoothstep(-60.0, -30.0, beyond)
+                * smoothstep(QUAY_FLAT + 6.0, QUAY_FLAT, beyond);
+            if quay > 0.0 {
+                let floor = natural_heights[i];
+                let raised = land.heights[i].max(floor);
+                land.heights[i] += (raised - land.heights[i]) * quay;
+            }
+        }
         let low = (within.iter())
             .map(|&i| land.heights[i])
             .fold(f32::INFINITY, f32::min);
@@ -70,7 +84,7 @@ impl Land {
         let width = layout.radius * HILL_WIDTH;
         for i in 0..side * side {
             let far = land.at(i).length() / width;
-            land.heights[i] += HILL.min(room) * (-far * far / 2.0).exp();
+            land.heights[i] += layout.kind.hill().min(room) * (-far * far / 2.0).exp();
         }
         Some(land)
     }

@@ -18,6 +18,9 @@ pub(super) enum EdgeKind {
     Alley,
     Street,
     Collector,
+    /// A river city's street along the water, on the rim where water
+    /// stops the land.
+    Quay,
     /// A main street's way on from the last houses to the rim: built only
     /// where a road between places comes in along it.
     Tail,
@@ -32,6 +35,7 @@ impl EdgeKind {
             Self::Alley => 5.5,
             Self::Street => 7.5,
             Self::Collector => 9.0,
+            Self::Quay => 10.0,
             Self::Tail | Self::Main => 11.0,
         }
     }

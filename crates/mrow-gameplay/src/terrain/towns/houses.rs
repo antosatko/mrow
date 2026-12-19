@@ -1,11 +1,12 @@
 //! Blocks and the houses on them: each block's streets are walked and lined
-//! with houses whose width, depth, gaps and height follow the district. The
-//! block nearest the centre stays open as the market, with a church by it.
+//! with houses whose width, depth, gaps and height follow the district and
+//! the kind of town. The block nearest the centre stays open as the market,
+//! with a fountain, stalls, and a church by it.
 
 use bevy::prelude::*;
 
 use super::{
-    Layout,
+    Layout, TownKind,
     districts::{District, Districts, survey},
     geometry::{Corner, OrientedBox, area, centroid, crossing, inset, inside},
     graph::{EdgeKind, Graph},
@@ -26,6 +27,10 @@ pub(crate) enum Style {
     Church,
     Tower,
     Fountain,
+    /// A market stall: a counter under a striped canopy.
+    Stall,
+    /// The low stone wall along a quay's water side.
+    Parapet,
 }
 
 /// A box with an optional gable roof.
@@ -39,6 +44,8 @@ pub(crate) struct Building {
     /// Rise of the roof per metre of half its span; 0 for a flat one.
     pub pitch: f32,
     pub style: Style,
+    /// Whether its ground floor is a shop with an awning over the street.
+    pub shop: bool,
 }
 
 impl Building {
@@ -54,6 +61,7 @@ impl Building {
             height,
             pitch,
             style,
+            shop: false,
         }
     }
 
@@ -122,9 +130,26 @@ struct Habit {
     style: Style,
     /// Chance of a pitched roof.
     pitched: f32,
+    /// Chance of a shop on the ground floor.
+    shops: f32,
 }
 
-fn habit(district: District) -> Habit {
+fn habit(kind: TownKind, district: District) -> Habit {
+    let mut habit = base_habit(district);
+    let (lift, shops) = match (kind, district) {
+        (_, District::Suburb) => (1.0, 0.0),
+        (TownKind::RiverCity, _) => (1.2, 0.5),
+        (TownKind::MarketTown, _) => (0.8, 0.6),
+    };
+    habit.height = (habit.height.0 * lift, habit.height.1 * lift);
+    habit.shops = shops;
+    if kind == TownKind::MarketTown && district == District::Suburb {
+        habit.gap *= 1.3;
+    }
+    habit
+}
+
+fn base_habit(district: District) -> Habit {
     match district {
         District::OldTown => Habit {
             width: (7.0, 13.0),
@@ -134,6 +159,7 @@ fn habit(district: District) -> Habit {
             height: (6.5, 12.0),
             style: Style::OldTown,
             pitched: 1.0,
+            shops: 0.0,
         },
         District::Inner => Habit {
             width: (13.0, 22.0),
@@ -143,6 +169,7 @@ fn habit(district: District) -> Habit {
             height: (12.0, 16.5),
             style: Style::Inner,
             pitched: 0.6,
+            shops: 0.0,
         },
         District::Suburb => Habit {
             width: (9.0, 14.0),
@@ -152,6 +179,7 @@ fn habit(district: District) -> Habit {
             height: (4.0, 6.5),
             style: Style::Suburb,
             pitched: 1.0,
+            shops: 0.0,
         },
     }
 }
@@ -235,7 +263,15 @@ pub(super) fn build(layout: &Layout, graph: &Graph, districts: &Districts) -> (V
     let fitting = |plans: &[Plan], i: usize, low: f32, high: f32| {
         (low..high).contains(&area(&plans[i].block.plot))
     };
-    if let Some(&square) = (central.iter()).find(|&&i| fitting(&plans, i, 700.0, 5000.0)) {
+    // A market town's whole life is its market place.
+    let (smallest, largest, stalls) = match layout.kind {
+        TownKind::RiverCity => (700.0, 5000.0, 8),
+        TownKind::MarketTown => (1400.0, 9000.0, 28),
+    };
+    let square = (central.iter())
+        .find(|&&i| fitting(&plans, i, smallest, largest))
+        .or_else(|| (central.iter()).find(|&&i| fitting(&plans, i, 700.0, 5000.0)));
+    if let Some(&square) = square {
         let plan = &mut plans[square];
         plan.free = false;
         market = plan.middle;
@@ -248,6 +284,8 @@ pub(super) fn build(layout: &Layout, graph: &Graph, districts: &Districts) -> (V
             0.0,
             Style::Fountain,
         ));
+        let mut rng = stream(layout.seed, 54, market);
+        market_stalls(&mut plan.block, market, stalls, &mut rng);
         let beside =
             (central.iter()).find(|&&i| plans[i].free && fitting(&plans, i, 750.0, f32::INFINITY));
         if let Some(&beside) = beside {
@@ -263,7 +301,7 @@ pub(super) fn build(layout: &Layout, graph: &Graph, districts: &Districts) -> (V
                 line(
                     &mut plan.block,
                     &plan.corners,
-                    &habit(plan.district),
+                    &habit(layout.kind, plan.district),
                     &mut rng,
                 );
             }
@@ -305,6 +343,79 @@ fn church(block: &mut Block) {
     block
         .buildings
         .extend(buildings.into_iter().filter(|b| b.within(&block.plot)));
+}
+
+/// Rows of stalls over the market place, clear of its fountain and edges.
+fn market_stalls(block: &mut Block, fountain: Vec2, most: usize, rng: &mut SplitMix) {
+    const STALL: Vec2 = Vec2::new(3.4, 2.2);
+    const SPACING: Vec2 = Vec2::new(5.0, 8.0);
+    let Some(bounds) = OrientedBox::around(&block.plot) else {
+        return;
+    };
+    let (columns, rows) = ((bounds.size / SPACING).floor().as_uvec2()).into();
+    let mut placed = 0;
+    for row in 1..rows {
+        for column in 1..columns {
+            let share = Vec2::new(column as f32, row as f32) * SPACING / bounds.size;
+            let at = bounds.at(share.x, share.y);
+            if placed == most || at.distance(fountain) < 9.0 || rng.unit() > 0.75 {
+                continue;
+            }
+            // Facing one way or the other down the row.
+            let along = if rng.unit() < 0.5 {
+                bounds.along
+            } else {
+                -bounds.along
+            };
+            let stall = Building::new(at, along, STALL, 2.3, 0.35, Style::Stall);
+            let room = block.plot.iter().all(|corner| corner.distance(at) > 4.0);
+            if room && inset_within(&stall, &block.plot, 3.0) {
+                block.buildings.push(stall);
+                placed += 1;
+            }
+        }
+    }
+}
+
+/// Whether `building` stands at least `margin` inside `outline`.
+fn inset_within(building: &Building, outline: &[Vec2], margin: f32) -> bool {
+    let center = building.center();
+    building.corners.iter().all(|corner| {
+        let out = (*corner - center).normalize_or_zero() * margin;
+        inside(outline, *corner + out)
+    })
+}
+
+/// The low walls along a quay, on its water side, in short lengths that
+/// follow the ground.
+pub(super) fn parapets(graph: &Graph) -> Block {
+    const LENGTH: f32 = 8.0;
+    let mut buildings = Vec::new();
+    for (&(a, b), kind) in &graph.edges {
+        if *kind != EdgeKind::Quay {
+            continue;
+        }
+        let (from, to) = (graph.nodes[a].at, graph.nodes[b].at);
+        let along = (to - from).normalize_or(Vec2::X);
+        let mut out = along.perp();
+        if out.dot(from + to) < 0.0 {
+            out = -out;
+        }
+        let offset = out * (kind.width() / 2.0 + PAVEMENT * 0.6);
+        let pieces = (from.distance(to) / LENGTH).ceil().max(1.0) as usize;
+        let piece = from.distance(to) / pieces as f32;
+        for i in 0..pieces {
+            let middle = from.lerp(to, (i as f32 + 0.5) / pieces as f32) + offset;
+            let size = Vec2::new(piece + 0.3, 0.5);
+            buildings.push(Building::new(middle, along, size, 0.9, 0.0, Style::Parapet));
+        }
+    }
+    Block {
+        plot: Vec::new(),
+        paved: false,
+        buildings,
+        trees: Vec::new(),
+    }
 }
 
 fn plant(block: &mut Block, per_tree: f32, rng: &mut SplitMix) {
@@ -421,7 +532,7 @@ fn line(block: &mut Block, corners: &[Corner], habit: &Habit, rng: &mut SplitMix
                 } else {
                     0.0
                 };
-                let house = Building::new(
+                let mut house = Building::new(
                     middle + inward * (front + depth / 2.0),
                     street,
                     Vec2::new(length, depth),
@@ -429,6 +540,7 @@ fn line(block: &mut Block, corners: &[Corner], habit: &Habit, rng: &mut SplitMix
                     pitch,
                     habit.style,
                 );
+                house.shop = rng.unit() < habit.shops;
                 let slack = if habit.gap > 0.0 { -2.0 } else { 0.8 };
                 stands = house.within(plot)
                     && !block

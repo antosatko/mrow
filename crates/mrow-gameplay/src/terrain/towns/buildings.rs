@@ -51,6 +51,16 @@ const DOORS: [[f32; 3]; 4] = [
 ];
 const SHUTTERS: [[f32; 3]; 3] = [[0.25, 0.38, 0.32], [0.33, 0.42, 0.50], [0.42, 0.27, 0.17]];
 const WATER: [f32; 3] = [0.20, 0.36, 0.42];
+const WOOD: [f32; 3] = [0.45, 0.33, 0.22];
+/// Canopies of stalls and awnings over shops, striped with `CANVAS`.
+const AWNINGS: [[f32; 3]; 5] = [
+    [0.62, 0.16, 0.14],
+    [0.18, 0.36, 0.26],
+    [0.20, 0.30, 0.52],
+    [0.78, 0.55, 0.16],
+    [0.42, 0.22, 0.36],
+];
+const CANVAS: [f32; 3] = [0.90, 0.87, 0.78];
 
 /// The buildings on one chunk, relative to its centre.
 pub(in crate::terrain) struct TownChunk {
@@ -153,6 +163,17 @@ impl Form {
     }
 }
 
+/// What dresses one wall of a house.
+#[derive(Clone, Copy)]
+struct Look {
+    shutters: Option<[f32; 3]>,
+    door: Option<[f32; 3]>,
+    /// The awning's colour, where the ground floor is a shop.
+    shop: Option<[f32; 3]>,
+    /// The colour of the bands along each floor, if it has them.
+    band: Option<[f32; 3]>,
+}
+
 #[derive(Default)]
 struct Painter {
     positions: Vec<[f32; 3]>,
@@ -185,9 +206,11 @@ impl Painter {
 
     fn building(&mut self, building: &Building, form: &Form, rng: &mut SplitMix) {
         let style = building.style;
-        if style == Style::Fountain {
-            self.fountain(form);
-            return;
+        match style {
+            Style::Fountain => return self.fountain(form),
+            Style::Stall => return self.stall(form, rng),
+            Style::Parapet => return self.parapet(form),
+            _ => {}
         }
         let wall = match style {
             Style::Church | Style::Tower => STONE,
@@ -215,7 +238,7 @@ impl Painter {
                 wall,
             );
         }
-        self.roof(form, style, wall, roof);
+        self.roof(form, style, wall, roof, None);
         match style {
             Style::Church | Style::Tower => {
                 for i in 0..4 {
@@ -226,12 +249,23 @@ impl Painter {
                 let shutters =
                     (style != Style::Inner && rng.unit() < 0.55).then(|| pick(&SHUTTERS, rng));
                 let door = pick(&DOORS, rng);
+                let shop = building.shop.then(|| pick(&AWNINGS, rng));
+                // A band of darker plaster along each floor of taller houses.
+                let banded = style == Style::Inner || form.eaves - form.ground > 3.5 * STOREY;
+                let band = banded.then(|| wall.map(|channel| channel * 0.82));
                 for i in 0..4 {
                     // A row's houses stand wall to wall.
                     if i % 2 == 1 && style != Style::Suburb {
                         continue;
                     }
-                    self.windows(form, i, shutters, (i == 0).then_some(door));
+                    let front = i == 0;
+                    let look = Look {
+                        shutters,
+                        door: front.then_some(door),
+                        shop: shop.filter(|_| front),
+                        band,
+                    };
+                    self.windows(form, i, &look);
                 }
                 if let Some(ridge) = form.ridge {
                     self.chimney(ridge, rng);
@@ -270,7 +304,16 @@ impl Painter {
         self.face(&water, WATER);
     }
 
-    fn roof(&mut self, form: &Form, style: Style, wall: [f32; 3], roof: [f32; 3]) {
+    /// The roof; with `stripes` its slopes alternate between `roof` and
+    /// that colour, as a canopy's do.
+    fn roof(
+        &mut self,
+        form: &Form,
+        style: Style,
+        wall: [f32; 3],
+        roof: [f32; 3],
+        stripes: Option<[f32; 3]>,
+    ) {
         let Some([a, b]) = form.ridge else {
             let top = [form.top(3), form.top(2), form.top(1), form.top(0)];
             self.face(&top, [0.42, 0.41, 0.40]);
@@ -295,7 +338,23 @@ impl Painter {
                 left + eave - along * overhang,
                 right + eave + along * overhang,
             );
-            self.face(&[right, left, near, far], roof);
+            match stripes {
+                None => self.face(&[right, left, near, far], roof),
+                Some(other) => {
+                    const STRIPES: usize = 6;
+                    for k in 0..STRIPES {
+                        let (t0, t1) = (k as f32 / STRIPES as f32, (k + 1) as f32 / STRIPES as f32);
+                        let color = if k % 2 == 0 { roof } else { other };
+                        let corners = [
+                            right.lerp(left, t0),
+                            right.lerp(left, t1),
+                            far.lerp(near, t1),
+                            far.lerp(near, t0),
+                        ];
+                        self.face(&corners, color);
+                    }
+                }
+            }
         }
         if a == b {
             // A spire: four slopes rather than two and their gables.
@@ -324,19 +383,29 @@ impl Painter {
         );
     }
 
-    fn windows(
-        &mut self,
-        form: &Form,
-        i: usize,
-        shutters: Option<[f32; 3]>,
-        door: Option<[f32; 3]>,
-    ) {
+    fn windows(&mut self, form: &Form, i: usize, look: &Look) {
+        let Look {
+            shutters,
+            door,
+            shop,
+            band,
+        } = *look;
         let length = form.feet[i].distance(form.feet[(i + 1) % 4]);
         let columns = ((length - 1.2) / 2.7).floor().max(1.0) as usize;
         let storeys = ((form.eaves - form.ground) / STOREY).round().max(1.0) as usize;
         let storey = (form.eaves - form.ground) / storeys as f32;
         let window = Vec2::new(1.0, 1.35);
+        if let Some(band) = band {
+            for floor in 1..storeys {
+                let at = Vec2::new(length / 2.0, form.ground + storey * floor as f32 - 0.12);
+                self.panel(form, i, at, Vec2::new(length, 0.22), PROUD * 0.6, band);
+            }
+        }
         for floor in 0..storeys {
+            if let Some(awning) = shop.filter(|_| floor == 0 && storeys > 1) {
+                self.shopfront(form, i, length, storey, door.unwrap_or(DOORS[0]), awning);
+                continue;
+            }
             for column in 0..columns {
                 let along = length * (column as f32 + 0.5) / columns as f32;
                 let foot = form.ground + storey * floor as f32;
@@ -360,6 +429,104 @@ impl Painter {
                 }
             }
         }
+    }
+
+    /// A ground floor given over to a shop: a wide window either side of
+    /// its door, under a striped awning that leans out over the pavement.
+    fn shopfront(
+        &mut self,
+        form: &Form,
+        i: usize,
+        length: f32,
+        storey: f32,
+        door: [f32; 3],
+        awning: [f32; 3],
+    ) {
+        let foot = form.ground;
+        let middle = length / 2.0;
+        let door_size = Vec2::new(1.2, 2.3);
+        self.panel(
+            form,
+            i,
+            Vec2::new(middle, foot - 0.3),
+            door_size + Vec2::new(0.3, 0.45),
+            PROUD,
+            FRAME,
+        );
+        self.panel(
+            form,
+            i,
+            Vec2::new(middle, foot - 0.3),
+            door_size + Vec2::Y * 0.3,
+            PROUD * 2.0,
+            door,
+        );
+        let pane = (middle - 1.4).min(4.2);
+        if pane > 0.8 {
+            for side in [-1.0, 1.0] {
+                let at = Vec2::new(middle + side * (0.95 + pane / 2.0), foot + 0.45);
+                self.panel(
+                    form,
+                    i,
+                    at - Vec2::Y * 0.1,
+                    Vec2::new(pane + 0.24, 2.05),
+                    PROUD,
+                    door,
+                );
+                self.panel(form, i, at, Vec2::new(pane, 1.85), PROUD * 2.0, GLASS);
+            }
+        }
+        // The awning, from just under the first floor out and down.
+        let (a, b) = (form.feet[i], form.feet[(i + 1) % 4]);
+        let along = (b - a).with_y(0.0).normalize_or(Vec3::X);
+        let outward = along.cross(Vec3::NEG_Y);
+        let width = (pane * 2.0 + 2.4).min(length - 0.4);
+        let top = foot + storey * 0.93;
+        let start = a.with_y(top) + along * (middle - width / 2.0) + outward * PROUD;
+        let (high, low) = (start, start + outward * 1.5 - Vec3::Y * 0.55);
+        const STRIPES: usize = 8;
+        for k in 0..STRIPES {
+            let (t0, t1) = (k as f32 / STRIPES as f32, (k + 1) as f32 / STRIPES as f32);
+            let color = if k % 2 == 0 { awning } else { CANVAS };
+            let (s0, s1) = (along * width * t0, along * width * t1);
+            self.face(&[low + s0, low + s1, high + s1, high + s0], color);
+            // Seen from below too.
+            self.face(&[high + s0, high + s1, low + s1, low + s0], color);
+        }
+    }
+
+    /// A stall: a wooden counter, four posts, and a striped canopy.
+    fn stall(&mut self, form: &Form, rng: &mut SplitMix) {
+        let counter = form.ground + 0.95;
+        for i in 0..4 {
+            let (a, b) = (form.feet[i], form.feet[(i + 1) % 4]);
+            self.face(&[b, a, a.with_y(counter), b.with_y(counter)], WOOD);
+        }
+        let top = [3, 2, 1, 0].map(|i| form.feet[i].with_y(counter));
+        self.face(&top, [0.55, 0.42, 0.28]);
+        let middle = (form.feet[0] + form.feet[2]) / 2.0;
+        for corner in form.feet {
+            let inward = (middle - corner).with_y(0.0).normalize_or_zero() * 0.12;
+            let foot = corner + inward;
+            let (u, v) = (Vec3::X * 0.05, Vec3::Z * 0.05);
+            let ring = [foot - u - v, foot + u - v, foot + u + v, foot - u + v];
+            for k in 0..4 {
+                let (p, q) = (ring[k], ring[(k + 1) % 4]);
+                self.face(&[p, q, q.with_y(form.eaves), p.with_y(form.eaves)], WOOD);
+            }
+        }
+        let canopy = pick(&AWNINGS, rng);
+        self.roof(form, Style::Stall, canopy, canopy, Some(CANVAS));
+    }
+
+    /// A plain stone wall with a flat coping.
+    fn parapet(&mut self, form: &Form) {
+        for i in 0..4 {
+            let (a, b) = (form.feet[i], form.feet[(i + 1) % 4]);
+            self.face(&[b, a, form.top(i), form.top(i + 1)], STONE);
+        }
+        let top = [form.top(3), form.top(2), form.top(1), form.top(0)];
+        self.face(&top, [0.58, 0.56, 0.52]);
     }
 
     /// A church's windows, and the openings of its belfry.

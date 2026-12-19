@@ -1,7 +1,7 @@
 # City generator demo
 
 A standalone draft for choosing how cities should look. The game has its own
-version of the hill town (`docs/design/towns.md`) and does not use this one. Open `index.html` in a browser; there is nothing to install or build.
+version of the towns (`docs/design/towns.md`) and does not use this one. Open `index.html` in a browser; there is nothing to install or build.
 
 Move the sliders, then press **Copy settings** to share a look. The address bar
 also holds the settings. Double-click a slider to reset it.

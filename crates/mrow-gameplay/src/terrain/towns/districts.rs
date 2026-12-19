@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use noise::{NoiseFn, Perlin};
 
 use super::{
-    Layout, REACH,
+    Layout, REACH, TownKind,
     geometry::segment_distance,
     graph::{EdgeKind, Graph},
     land::Land,
@@ -47,6 +47,8 @@ const INNER: f32 = 0.1;
 
 pub(super) struct Districts {
     radius: f32,
+    /// Whether rows of tall houses line the water, as in a river city.
+    waterfront: bool,
     outline: Outline,
     side: usize,
     /// Cosine and sine of four times the streets' angle: the field repeats
@@ -64,6 +66,7 @@ impl Districts {
         let side = 2 * (REACH / CELL).ceil() as usize + 3;
         let mut districts = Self {
             radius: layout.radius,
+            waterfront: layout.kind == TownKind::RiverCity,
             outline: layout.outline.clone(),
             side,
             field: Vec::new(),
@@ -164,6 +167,14 @@ impl Districts {
         // Houses string out along the roads.
         let main: f32 = self.around(at).iter().map(|(i, w)| self.main[*i] * w).sum();
         urban += 0.15 * (-main / 70.0).exp() * smoothstep(1.4, 0.8, far);
+        // And a river city builds right up to its quays.
+        let beyond = distance - self.outline.reach(at);
+        let riverside = if self.waterfront {
+            self.outline.quay(at) * smoothstep(-110.0, -50.0, beyond)
+        } else {
+            0.0
+        };
+        urban = urban.max(0.6 * riverside);
         if urban <= 0.04 {
             return None;
         }
@@ -172,7 +183,7 @@ impl Districts {
             (self.villages.iter()).any(|(village, radius)| at.distance(*village) < radius * 0.3);
         Some(if far < OLD_TOWN || village {
             District::OldTown
-        } else if far < OLD_TOWN + INNER {
+        } else if far < OLD_TOWN + INNER || riverside > 0.5 {
             District::Inner
         } else {
             District::Suburb
