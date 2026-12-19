@@ -61,17 +61,21 @@ struct GroundUniform {
     tile: Vec4,
     /// How wet the ground is, 0 to 1, in `x`.
     wet: Vec4,
+    /// Where this level of detail fades in and out (`lod::band`).
+    lod: Vec4,
 }
 
 /// Fades the ground out between `range.x` and `range.y` metres from the
 /// camera (`super::visible_range`).
 pub(super) fn set_fade(
     materials: &mut Assets<GroundMaterial>,
-    material: &Handle<GroundMaterial>,
+    levels: &[Handle<GroundMaterial>],
     range: Vec2,
 ) {
-    if let Some(mut material) = materials.get_mut(material) {
-        material.extension.ground.tile = TILE.extend(range.x).extend(range.y);
+    for level in levels {
+        if let Some(mut material) = materials.get_mut(level) {
+            material.extension.ground.tile = TILE.extend(range.x).extend(range.y);
+        }
     }
 }
 
@@ -85,11 +89,11 @@ impl MaterialExtension for GroundExtension {
     }
 }
 
-/// The shared ground material, and the textures still waiting to be turned
-/// into mipmapped arrays.
+/// The ground material, one per level of detail (alike but for where each
+/// draws), and the textures still waiting to be turned into mipmapped arrays.
 #[derive(Resource)]
 pub struct TerrainMaterial {
-    pub(super) material: Handle<GroundMaterial>,
+    pub(super) levels: Vec<Handle<GroundMaterial>>,
     pending: Vec<Handle<Image>>,
 }
 
@@ -101,8 +105,10 @@ impl TerrainMaterial {
 
     /// Darkens and polishes the ground by how wet it is, from 0 to 1.
     pub(crate) fn set_wet(&self, materials: &mut Assets<GroundMaterial>, wet: f32) {
-        if let Some(mut material) = materials.get_mut(&self.material) {
-            material.extension.ground.wet.x = wet;
+        for level in &self.levels {
+            if let Some(mut material) = materials.get_mut(level) {
+                material.extension.ground.wet.x = wet;
+            }
         }
     }
 }
@@ -139,7 +145,7 @@ fn setup_ground_material(
             images.add(flat_layers(normal, TextureFormat::Rgba8Unorm)),
         )
     };
-    let material = materials.add(GroundMaterial {
+    let material = GroundMaterial {
         base: StandardMaterial {
             perceptual_roughness: 0.9,
             // Soil and rock reflect little: about 1% at normal incidence.
@@ -150,13 +156,21 @@ fn setup_ground_material(
             ground: GroundUniform {
                 tile: TILE.extend(0.0).extend(0.0),
                 wet: Vec4::ZERO,
+                lod: Vec4::ZERO,
             },
             albedo: albedo.clone(),
             normal: normal.clone(),
         },
-    });
+    };
+    let levels = (0..super::lod::LEVELS)
+        .map(|level| {
+            let mut material = material.clone();
+            material.extension.ground.lod = super::lod::band(level);
+            materials.add(material)
+        })
+        .collect();
     commands.insert_resource(TerrainMaterial {
-        material,
+        levels,
         pending: if textured {
             vec![albedo, normal]
         } else {

@@ -148,7 +148,7 @@ pub struct TerrainChunk(pub ChunkCoord);
 /// A chunk built by its task, ready to spawn.
 struct ChunkResult {
     /// The ground's levels of detail, finest first.
-    meshes: Vec<Mesh>,
+    meshes: Vec<(Mesh, GroundLevel)>,
     collider: Collider,
     footing: ChunkFooting,
     water: Option<Mesh>,
@@ -385,12 +385,12 @@ fn finish_chunks(
                 DespawnOnExit::<AppState>(AppState::InGame),
             ))
             .id();
-        for (level, mesh) in result.meshes.into_iter().enumerate() {
+        for (mesh, level) in result.meshes {
             commands.spawn((
-                Name::new(format!("Ground level {level}")),
+                Name::new(format!("Ground level {}", level.level)),
                 Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(material.material.clone()),
-                GroundLevel(level),
+                MeshMaterial3d(material.levels[level.level].clone()),
+                level,
                 DistanceFade,
                 Transform::default(),
                 ChildOf(entity),
@@ -483,7 +483,7 @@ fn update_fades(
 ) {
     let range = visible_range(settings.graphics.view_chunks());
     if let Some(ground) = &ground {
-        ground::set_fade(&mut grounds, &ground.material, range);
+        ground::set_fade(&mut grounds, &ground.levels, range);
     }
     if let Some(water) = &water {
         water.set_fade(&mut waters, range);

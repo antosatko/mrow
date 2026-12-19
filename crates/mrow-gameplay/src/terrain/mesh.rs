@@ -130,7 +130,7 @@ impl ChunkData {
     }
 
     /// The chunk's render meshes, finest first (`lod.rs`), and collider.
-    pub fn build(self) -> (Vec<Mesh>, Collider) {
+    pub fn build(self) -> (Vec<(Mesh, super::lod::GroundLevel)>, Collider) {
         let meshes = self.level_meshes();
         (meshes, ground_collider(self.heights))
     }

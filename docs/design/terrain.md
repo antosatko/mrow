@@ -179,10 +179,12 @@ Avian heightfield collider with the same triangulation (with parry's
 internal-edge fix, so nothing catches on cell edges), so the car drives on
 exactly what is drawn. The ground is drawn at four levels of detail
 (`lod.rs`), one child mesh each, with a vertex every 1, 2, 4 and 8 cells;
-they hand over at 96, 192 and 384 m from the chunk's centre, crossfading
-over 16 m with Bevy's visibility-range dither (in `ground.wesl` and
-`ground_prepass.wesl`), so the car's chunk and its neighbours stay at full
-detail. Coarse vertices keep their own height and average the normal and
+they hand over at 96, 192 and 384 m from the camera, crossfading over 16 m
+per pixel by its distance (each level has its own material carrying its
+band, which `ground.wesl` and `ground_prepass.wesl` dither by), so a handoff
+is a ring around the camera, not chunks fading. A level's mesh is drawn,
+abruptly cut by `VisibilityRange`, wherever any of its pixels can fall in
+its band. Coarse vertices keep their own height and average the normal and
 ground weights over the cells they stand for (along an edge only along it,
 so neighbours agree). Every level hangs a skirt below its edges, deep
 enough for the widest crack between any two levels. Chunk and prop meshes carry `DistanceFade`: Bevy's

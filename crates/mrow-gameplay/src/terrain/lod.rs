@@ -1,6 +1,9 @@
 //! Levels of detail for the ground: each chunk's mesh at a vertex every 1,
 //! 2, 4 and 8 cells, the distances each level draws at, and the skirts that
 //! hide the cracks between neighbouring chunks drawn at different levels.
+//! Levels crossfade per pixel, by each pixel's distance from the camera
+//! (`band`, in `ground.wesl`), so a handoff is a thin dithered ring around
+//! the camera rather than whole chunks fading.
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -13,9 +16,9 @@ use super::{CHUNK_CELLS, mesh::ChunkData};
 
 /// Levels, finest first: level `k` has a vertex every `2^k` cells.
 pub(super) const LEVELS: usize = 4;
-/// Distance from the camera to a chunk's centre where each level hands
-/// over to the next. The car's own chunk and its neighbours stay at full
-/// detail, where the collider matches what is drawn.
+/// Distance from the camera where each level starts handing over to the
+/// next. Ground near the car stays at full detail, where the collider
+/// matches what is drawn.
 const HANDOFF: [f32; LEVELS - 1] = [96.0, 192.0, 384.0];
 /// Metres over which neighbouring levels crossfade.
 const BAND: f32 = 16.0;
@@ -26,45 +29,55 @@ const VERTS: usize = CHUNK_CELLS + 1;
 
 /// Marks one level's ground mesh under its chunk.
 #[derive(Component, Clone, Copy)]
-pub(super) struct GroundLevel(pub usize);
+pub(super) struct GroundLevel {
+    pub level: usize,
+    /// From the mesh's bounding-box centre to its furthest corner: how far
+    /// any of its pixels can be from where the range is measured.
+    reach: f32,
+}
+
+/// Distances from the camera where a level fades in (`x` to `y`) and out
+/// (`z` to `w`), for the ground shaders' per-pixel crossfade.
+pub(super) fn band(level: usize) -> Vec4 {
+    let (fade_in, fade_out) = (
+        // The finest level's fade-in ends before the camera.
+        level
+            .checked_sub(1)
+            .map_or(-2.0 * BAND, |inner| HANDOFF[inner]),
+        HANDOFF.get(level).copied().unwrap_or(1e9),
+    );
+    Vec4::new(fade_in, fade_in + BAND, fade_out, fade_out + BAND)
+}
 
 impl GroundLevel {
-    /// The range this level draws in, given the distance past which the
-    /// chunk has no pixel left inside the ground's own fade.
+    /// The range a chunk's mesh at this level is drawn in: wherever any
+    /// of its pixels can fall in the level's `band`, and not past `far`,
+    /// where the chunk has no pixel left inside the ground's own fade.
+    /// The shaders pick the pixels, so the cut itself is abrupt.
     pub fn range(self, far: f32) -> VisibilityRange {
-        let level = self.0;
-        // A level whose handoff is past the end never draws; the one
-        // before it then runs to the end.
-        let reaches_end = |level: usize| level == LEVELS - 1 || HANDOFF[level] + BAND >= far;
-        if level > 0 && reaches_end(level - 1) {
-            return VisibilityRange {
-                start_margin: 0.0..0.0,
-                end_margin: 0.0..0.0,
-                use_aabb: true,
-            };
+        let band = band(self.level);
+        let start = (band.x - self.reach).max(0.0);
+        let end = (band.w + self.reach).min(far);
+        if start >= end {
+            return VisibilityRange::abrupt(0.0, 0.0);
         }
         VisibilityRange {
-            start_margin: if level == 0 {
-                0.0..0.0
-            } else {
-                HANDOFF[level - 1]..HANDOFF[level - 1] + BAND
-            },
-            end_margin: if reaches_end(level) {
-                far..far + 1.0
-            } else {
-                HANDOFF[level]..HANDOFF[level] + BAND
-            },
+            start_margin: start..start,
+            end_margin: end..end,
             use_aabb: true,
         }
     }
 }
 
 impl ChunkData {
-    /// The chunk's render meshes, finest first.
-    pub fn level_meshes(&self) -> Vec<Mesh> {
+    /// The chunk's render meshes, finest first, each with its level.
+    pub fn level_meshes(&self) -> Vec<(Mesh, GroundLevel)> {
         let skirt = self.skirt_depth();
         (0..LEVELS)
-            .map(|level| self.level_mesh(level, skirt))
+            .map(|level| {
+                let (mesh, reach) = self.level_mesh(level, skirt);
+                (mesh, GroundLevel { level, reach })
+            })
             .collect()
     }
 
@@ -95,7 +108,8 @@ impl ChunkData {
         2.0 * worst + SKIRT_MARGIN
     }
 
-    fn level_mesh(&self, level: usize, skirt: f32) -> Mesh {
+    /// One level's mesh, and its `GroundLevel::reach`.
+    fn level_mesh(&self, level: usize, skirt: f32) -> (Mesh, f32) {
         let step = 1 << level;
         let side = CHUNK_CELLS / step + 1;
         let mut out = Attributes::default();
@@ -134,7 +148,11 @@ impl ChunkData {
                 indices.extend_from_slice(&[a, c, b, b, c, d, a, b, c, b, d, c]);
             }
         }
-        out.into_mesh(indices)
+        let (low, high) = out.positions.iter().fold(
+            (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+            |(low, high), &point| (low.min(point.into()), high.max(point.into())),
+        );
+        (out.into_mesh(indices), ((high - low) * 0.5).length())
     }
 }
 
