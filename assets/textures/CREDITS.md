@@ -14,5 +14,8 @@ ambientCG (https://ambientcg.com):
 | Snow | Snow006 |
 | Asphalt | Asphalt031 |
 | Field soil | farm_soil |
+| Town street asphalt | Asphalt028A |
+| Town cobbles | PavingStones070 |
+| Town paving slabs | PavingStones126A |
 
 `clouds.png` is generated noise from the same script.

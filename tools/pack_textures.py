@@ -1,8 +1,9 @@
 """Builds the game's ground and cloud textures in assets/textures/.
 
-Ground: packs six ambientCG 1K-JPG sets and one Poly Haven set (all CC0)
+Ground: packs nine ambientCG 1K-JPG sets and one Poly Haven set (all CC0)
 into two layer strips that the game loads as texture arrays, one 1024 x 1024
-layer per ground kind, in texture-layer order (grass, dirt, rock, sand, snow, asphalt, field soil):
+layer per ground kind, in texture-layer order (grass, dirt, rock, sand, snow,
+asphalt, field soil, then the towns' street asphalt, cobbles, and paving slabs):
 
 - ground_albedo.webp: RGB colour, A height (the set's displacement map,
   stretched to 0..1 per layer, for height-based blending).
@@ -12,13 +13,14 @@ Clouds: clouds.png, a tileable 512 x 512 fractal noise generated here.
 
 Usage:
     python tools/pack_textures.py <folder with the unzipped sets>
-    python tools/pack_textures.py --append <folder> <set>
+    python tools/pack_textures.py --append <folder> <set> [<set> ...]
 
 The folder holds one subfolder per set, as the ambientCG zips unpack:
-Ground037/, Ground048/, Rock030/, Ground080/, Snow006/, Asphalt031/, and
-farm_soil/ with Poly Haven's 1K JPGs (diff, disp, nor_gl, rough).
-`--append` adds one set as a new last layer to the existing strips, for a
-new ground kind, without the other sets at hand.
+Ground037/, Ground048/, Rock030/, Ground080/, Snow006/, Asphalt031/,
+farm_soil/ with Poly Haven's 1K JPGs (diff, disp, nor_gl, rough),
+Asphalt028A/, PavingStones070/, and PavingStones126A/.
+`--append` adds sets as new last layers to the existing strips, for new
+ground kinds, without the other sets at hand.
 """
 
 import sys
@@ -27,7 +29,18 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-LAYERS = ["Ground037", "Ground048", "Rock030", "Ground080", "Snow006", "Asphalt031", "farm_soil"]
+LAYERS = [
+    "Ground037",
+    "Ground048",
+    "Rock030",
+    "Ground080",
+    "Snow006",
+    "Asphalt031",
+    "farm_soil",
+    "Asphalt028A",
+    "PavingStones070",
+    "PavingStones126A",
+]
 # Poly Haven's names for the maps; its sets are named in lower case.
 POLY_HAVEN = {"Color": "diff", "Displacement": "disp", "NormalGL": "nor_gl", "Roughness": "rough"}
 SIZE = 1024
@@ -72,11 +85,14 @@ def ground(folder: Path) -> None:
     save(np.vstack([a for a, _ in layers]), np.vstack([n for _, n in layers]))
 
 
-def append(folder: Path, name: str) -> None:
-    albedo = np.asarray(Image.open(OUT / "ground_albedo.webp").convert("RGBA"))
-    normal = np.asarray(Image.open(OUT / "ground_normal.webp").convert("RGBA"))
-    new_albedo, new_normal = layer(folder, name)
-    save(np.vstack([albedo, new_albedo]), np.vstack([normal, new_normal]))
+def append(folder: Path, names: list[str]) -> None:
+    albedo = [np.asarray(Image.open(OUT / "ground_albedo.webp").convert("RGBA"))]
+    normal = [np.asarray(Image.open(OUT / "ground_normal.webp").convert("RGBA"))]
+    for name in names:
+        new_albedo, new_normal = layer(folder, name)
+        albedo.append(new_albedo)
+        normal.append(new_normal)
+    save(np.vstack(albedo), np.vstack(normal))
 
 
 def clouds(size: int = 512, seed: int = 7) -> None:
@@ -96,8 +112,8 @@ def clouds(size: int = 512, seed: int = 7) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) == 4 and sys.argv[1] == "--append":
-        append(Path(sys.argv[2]), sys.argv[3])
+    if len(sys.argv) >= 4 and sys.argv[1] == "--append":
+        append(Path(sys.argv[2]), sys.argv[3:])
         return
     if len(sys.argv) != 2:
         sys.exit(__doc__)
