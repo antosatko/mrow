@@ -2,11 +2,12 @@
 //! weight per kind (grass and dirt in `uv`, rock and sand in `uv_b`, asphalt
 //! in a positive `color.a`, field soil in a positive tangent `w` and mud in
 //! a negative one, snow is the rest) and a grass tint in `color.rgb`. The tangent's other parts are the
-//! field's: the direction of its rows in `x` and `z`, its crop in `y`. Off
-//! fields its direction turns below x by up to a quarter turn to say what
-//! the asphalt kind is paved with (`paving` in `height/cover.rs`): road
-//! asphalt, a town's street asphalt, cobbles, or slabs, along a scale whose
-//! neighbours cross-fade. A negative `color.a` is wild flowers on the grass: small
+//! field's: the direction of its rows in `x` and `z`, its crop in `y`. In a
+//! town it says how the asphalt kind is paved (`Paving` in
+//! `height/cover.rs`) instead: its turn below x, 30 degrees for street
+//! asphalt and 70 for cobbles (less where a road between places runs in),
+//! and `z` over the length of `xy` the pavement, laid with slabs, with a
+//! kerb where it is one half. A negative `color.a` is wild flowers on the grass: small
 //! muted dots up close, where the blades mostly hide them, fading into a
 //! flowered tint with distance, so they read from afar without popping in. Each texture's height map
 //! sharpens the blend, so pebbles show through sand before it ends instead
@@ -171,11 +172,15 @@ fn paving_above(layer: i32, tile: f32, p: vec3<f32>, n: vec3<f32>, d: Derivative
     return Surface(a, normal, t.b);
 }
 
-// What the asphalt kind is paved with, 0 to 3, from the tangent's turn
-// below x. Field tangents point above it and read as road asphalt.
-fn paving_scale(tangent: vec3<f32>) -> f32 {
-    let t = normalize(tangent);
-    return clamp(atan2(-t.y, t.x) / 1.5707964, 0.0, 1.0) * 3.0;
+// Colour of the kerb stones between street and pavement, and their width
+// in metres.
+const KERB: vec3<f32> = vec3(0.56, 0.55, 0.52);
+const KERB_WIDTH: f32 = 0.22;
+
+// A step from 0 to 1 where `x` crosses 0, a pixel wide.
+fn sharp(x: f32) -> f32 {
+    let w = max(fwidth(x), 1e-4);
+    return clamp(x / w + 0.5, 0.0, 1.0);
 }
 
 // One kind projected from above. Texture up is world -Z.
@@ -297,13 +302,24 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let soil = clamp(in.world_tangent.w, 0.0, 1.0);
     let mud = clamp(-in.world_tangent.w, 0.0, 1.0);
     let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - asphalt - soil - mud, 0.0);
-    // The asphalt kind's weight split between its pavings: the two on the
-    // scale either side of this pixel's.
-    let paving = select(0.0, paving_scale(in.world_tangent.xyz), soil < 0.001);
-    let road = asphalt * max(1.0 - paving, 0.0);
-    let street = asphalt * max(1.0 - abs(paving - 1.0), 0.0);
-    let cobbles = asphalt * max(1.0 - abs(paving - 2.0), 0.0);
-    let slabs = asphalt * max(paving - 2.0, 0.0);
+    // A town's paving, read from the tangent (all of it here, where every
+    // pixel of a quad runs, as `sharp` takes derivatives).
+    let t = in.world_tangent.xyz;
+    let town = select(0.0, 1.0, t.y < -0.02 && soil < 0.001);
+    let turn = degrees(atan2(-t.y, t.x));
+    let pavement = t.z / max(length(t.xy), 1e-4) / 0.8;
+    let slab = sharp(pavement - 0.5) * town;
+    let cobbled = sharp(turn - 50.0);
+    let own = clamp(turn / 30.0, 0.0, 1.0) * town;
+    // The kerb: pavement within half its width of one half, measured in
+    // metres by how fast the pavement changes across the ground.
+    let per_metre = length(vec2(dpdx(pavement), dpdy(pavement))) / max(footprint, 1e-4);
+    let from_kerb = abs(pavement - 0.5) / max(per_metre, 0.05);
+    let kerb = (1.0 - sharp(from_kerb - KERB_WIDTH / 2.0)) * town * smoothstep(0.5, 0.8, asphalt);
+    let road = asphalt * (1.0 - slab) * (1.0 - own);
+    let street = asphalt * (1.0 - slab) * own * (1.0 - cobbled);
+    let cobbles = asphalt * (1.0 - slab) * own * cobbled;
+    let slabs = asphalt * slab;
     let weights = array<f32, 11>(in.uv.x, in.uv.y, in.uv_b.x, in.uv_b.y, snow, road, soil, mud, street, cobbles, slabs);
     // Only kinds with weight are sampled; most pixels show one to three of
     // the eleven, and the blend below ignores the rest.
@@ -317,7 +333,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if weights[6] > 0.001 { layers[6] = field_soil(p, n, d, in.world_tangent.xyz, footprint); }
     if weights[7] > 0.001 { layers[7] = wet_mud(p, n, d); }
     if weights[8] > 0.001 { layers[8] = paving_above(7, PAVING_TILE.x, p, n, d); }
-    if weights[9] > 0.001 { layers[9] = paving_above(8, PAVING_TILE.y, p, n, d); }
+    if weights[9] > 0.001 {
+        // Darker than the slabs beside them, as worn setts are.
+        layers[9] = paving_above(8, PAVING_TILE.y, p, n, d);
+        layers[9].albedo = vec4(layers[9].albedo.rgb * 0.72, layers[9].albedo.a);
+    }
     if weights[10] > 0.001 { layers[10] = paving_above(9, PAVING_TILE.z, p, n, d); }
 
     // Height blend: the kinds whose weight plus height is near the top win.
@@ -353,6 +373,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let near_flower = mix(albedo, flower.rgb, flower.a * (1.0 - far));
     let average = (FLOWER_WHITE + FLOWER_YELLOW + FLOWER_LILAC) / 3.0;
     albedo = mix(near_flower, average, flowers * 0.2 * far * grass_share);
+    albedo = mix(albedo, KERB * (0.9 + 0.2 * value_noise(p.xz * 3.0)), kerb);
     let patches = value_noise(p.xz / 23.0) * 0.6 + value_noise(p.xz / 7.0) * 0.4;
     albedo *= 0.86 + 0.28 * patches;
 

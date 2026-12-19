@@ -207,7 +207,7 @@ fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> 
         land,
         layout.outline,
         entrances,
-        (&graph, &districts),
+        &graph,
         blocks,
     ))
 }

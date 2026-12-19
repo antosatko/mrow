@@ -14,7 +14,7 @@ use super::{
     CHUNK_CELLS, CHUNK_SIZE, ChunkCoord,
     farmland::Crop,
     footing::Footing,
-    height::{ASPHALT, DIRT, GRASS, MUD, ROCK, SAND, SOIL, TerrainHeight, paving},
+    height::{ASPHALT, DIRT, GRASS, MUD, ROCK, SAND, SOIL, TerrainHeight},
     patch::{Patch, STEP},
     smoothstep,
 };
@@ -92,21 +92,25 @@ impl ChunkData {
                 let crop = ground.field.map(|field| field.crop);
                 // Mud and soil share w: mud never lies on a field's soil.
                 let soil = w[SOIL] - w[MUD];
-                // Off fields the tangent's direction carries the paving,
-                // as a turn of up to a quarter below x (`ground.wesl`).
-                let turn = ground.paving / paving::SLABS * std::f32::consts::FRAC_PI_2;
-                let (below, ahead) = turn.sin_cos();
-                fields.push(ground.field.map_or([ahead, -below, 0.0, soil], |field| {
-                    // The vertex shader normalizes these three.
-                    let kind = match field.crop {
-                        Crop::Ploughed => 0.0,
-                        Crop::Stubble => 0.25,
-                        Crop::Greens => 0.5,
-                        Crop::Wheat => 0.75,
-                    };
-                    let rows = field.rows * f32::sqrt(1.0 - kind * kind);
-                    [rows.x, kind, rows.y, soil]
-                }));
+                // In a town the tangent's direction carries its paving
+                // instead of a field's rows (`ground.wesl`).
+                if let Some(paving) = ground.paving {
+                    let turn = (30.0 + 40.0 * paving.cobbles).to_radians() * paving.town;
+                    let (below, ahead) = turn.sin_cos();
+                    fields.push([ahead, -below, paving.pavement * 0.8, soil]);
+                } else {
+                    fields.push(ground.field.map_or([1.0, 0.0, 0.0, soil], |field| {
+                        // The vertex shader normalizes these three.
+                        let kind = match field.crop {
+                            Crop::Ploughed => 0.0,
+                            Crop::Stubble => 0.25,
+                            Crop::Greens => 0.5,
+                            Crop::Wheat => 0.75,
+                        };
+                        let rows = field.rows * f32::sqrt(1.0 - kind * kind);
+                        [rows.x, kind, rows.y, soil]
+                    }));
+                }
                 for (densities, kind) in crops.iter_mut().zip([Crop::Wheat, Crop::Greens]) {
                     let grows = crop == Some(kind);
                     densities.push(if grows {

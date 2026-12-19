@@ -23,7 +23,7 @@ use super::{
     towns::{Town, TownMap},
 };
 
-pub use cover::{ASPHALT, DIRT, GRASS, KINDS, MUD, ROCK, SAND, SNOW, SOIL, paving};
+pub use cover::{ASPHALT, DIRT, GRASS, KINDS, MUD, ROCK, SAND, SNOW, SOIL};
 
 /// Height of the sea surface, in metres.
 pub const WATER_LEVEL: f32 = -6.0;

@@ -59,7 +59,7 @@ pub use scatter::{PropKind, PropPlacement, placements};
 pub use sites::{REGION, Site, SiteKind, SiteMap};
 pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
-pub use towns::{Town, TownMap};
+pub use towns::{Town, TownKind, TownMap};
 use towns::{TownChunk, TownMaterial, town_chunk};
 
 pub(crate) use grass::set_grass;

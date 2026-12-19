@@ -21,17 +21,18 @@ pub const MUD: usize = 7;
 /// How many ground kinds there are.
 pub const KINDS: usize = 8;
 
-/// What the asphalt kind is paved with (`Ground::paving`), as a scale the
-/// shader blends along: neighbours on it cross-fade, so slabs meet street
-/// asphalt with a strip of cobbles, as a gutter.
-pub mod paving {
-    /// The roads between places.
-    pub const ROAD_ASPHALT: f32 = 0.0;
-    /// A town's through streets.
-    pub const STREET_ASPHALT: f32 = 1.0;
-    pub const COBBLES: f32 = 2.0;
-    /// Pavements and squares.
-    pub const SLABS: f32 = 3.0;
+/// How a town paves the asphalt kind at a point (`ground.wesl` draws it).
+#[derive(Clone, Copy, Debug)]
+pub struct Paving {
+    /// How much the street here is the town's rather than a road between
+    /// places running into it, 0 to 1.
+    pub town: f32,
+    /// Its street's cobbles rather than smooth asphalt, 0 or 1.
+    pub cobbles: f32,
+    /// How much it is pavement or square, laid with slabs, rather than
+    /// street, 0 to 1: one half at the kerb, changing by one half a metre
+    /// across it, so it interpolates exactly and the kerb runs straight.
+    pub pavement: f32,
 }
 
 /// What the ground is made of at one point.
@@ -42,8 +43,8 @@ pub struct Ground {
     pub tint: Vec3,
     /// The field whose soil this is, or the nearest one, in farmland.
     pub field: Option<Field>,
-    /// What the asphalt kind is paved with here (`paving`).
-    pub paving: f32,
+    /// How a town paves the asphalt kind here, if one does.
+    pub paving: Option<Paving>,
 }
 
 fn srgb_to_linear(color: Vec3) -> Vec3 {
@@ -181,6 +182,8 @@ impl TerrainHeight {
             cover(DIRT, site.cover(point));
         }
         let mut cleared = 0.0;
+        // How much a road between places covers the ground here.
+        let mut road_surface = 0.0;
         if let Some(road) = built.road {
             let noise = |scale: f64| self.detail.get([p[0] / scale, p[1] / scale]) as f32;
             let (patch, speck) = (noise(9.0), noise(3.1));
@@ -188,6 +191,7 @@ impl TerrainHeight {
             // Snow lies in patches on a track, least in the ruts.
             let drift = (0.3 + patch * 0.5).clamp(0.0, 0.7) * (1.0 - 0.7 * road.rut());
             cleared = road.surface() * (1.0 - road.track * drift);
+            road_surface = road.surface() * (1.0 - road.track);
             cover(DIRT, road.shoulder() * (0.9 - 0.25 * road.track));
             cover(ASPHALT, road.surface() * (1.0 - road.track));
             // Stones all over a track, pale packed earth where wheels run,
@@ -210,13 +214,20 @@ impl TerrainHeight {
             cleared = paving.max(cleared);
         }
         // A town's streets and paving, over the end of any road into it.
-        let mut paving = paving::ROAD_ASPHALT;
+        let mut paving = None;
         if let Some(town) = &built.town {
             let town = town.cover(point);
             let paved = town.pavement.max(town.street);
             cover(ASPHALT, paved);
             if paved > 0.0 {
-                paving = town.surface;
+                // A road coming in keeps its own asphalt and has no
+                // pavement across it; it gives way to the street it joins.
+                let road = road_surface * (1.0 - town.street);
+                paving = Some(Paving {
+                    town: 1.0 - road,
+                    cobbles: town.cobbles,
+                    pavement: (0.5 + town.off / 2.0).clamp(0.0, 1.0) * (1.0 - road),
+                });
             }
             cleared = paved.max(cleared);
         }
