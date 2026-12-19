@@ -57,7 +57,12 @@ it. `houses::parapets` walls the quays.
   where a road comes in, and `roads/links.rs` sees that nearly all get one.
   Use `TerrainHeight::entrances`, not the `Site` itself, where a site may be
   a town.
-- Streets and paving are ground cover (`Town::cover`), with no meshes.
+- Streets and paving are ground cover (`Town::cover`), with no meshes: the
+  asphalt kind, with a paving value (`height/cover.rs` `paving`) carried in
+  the tangent's direction off fields. Through streets are dark street
+  asphalt, old-town lanes and quays cobbles, pavements and squares stone
+  slabs; neighbouring pavings cross-fade, so slabs meet asphalt across a
+  strip of cobbles. The shader samples these three tiled, at life size.
 - `buildings.rs` merges a chunk's buildings into one vertex-coloured mesh and
   one collider (marked `Structure`), built in the chunk's task.
 - `on_site` is true on streets, squares, and houses, so the biome's own trees

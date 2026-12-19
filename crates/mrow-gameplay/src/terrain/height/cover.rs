@@ -21,6 +21,19 @@ pub const MUD: usize = 7;
 /// How many ground kinds there are.
 pub const KINDS: usize = 8;
 
+/// What the asphalt kind is paved with (`Ground::paving`), as a scale the
+/// shader blends along: neighbours on it cross-fade, so slabs meet street
+/// asphalt with a strip of cobbles, as a gutter.
+pub mod paving {
+    /// The roads between places.
+    pub const ROAD_ASPHALT: f32 = 0.0;
+    /// A town's through streets.
+    pub const STREET_ASPHALT: f32 = 1.0;
+    pub const COBBLES: f32 = 2.0;
+    /// Pavements and squares.
+    pub const SLABS: f32 = 3.0;
+}
+
 /// What the ground is made of at one point.
 pub struct Ground {
     /// Share of each kind, summing to 1.
@@ -29,6 +42,8 @@ pub struct Ground {
     pub tint: Vec3,
     /// The field whose soil this is, or the nearest one, in farmland.
     pub field: Option<Field>,
+    /// What the asphalt kind is paved with here (`paving`).
+    pub paving: f32,
 }
 
 fn srgb_to_linear(color: Vec3) -> Vec3 {
@@ -195,12 +210,14 @@ impl TerrainHeight {
             cleared = paving.max(cleared);
         }
         // A town's streets and paving, over the end of any road into it.
+        let mut paving = paving::ROAD_ASPHALT;
         if let Some(town) = &built.town {
             let town = town.cover(point);
             let paved = town.pavement.max(town.street);
-            // Paving is a paler, sandier stone than the streets.
-            cover(SAND, paved);
-            cover(ASPHALT, (paved * 0.78).max(town.street));
+            cover(ASPHALT, paved);
+            if paved > 0.0 {
+                paving = town.surface;
+            }
             cleared = paved.max(cleared);
         }
         cover(
@@ -233,6 +250,7 @@ impl TerrainHeight {
             weights,
             tint,
             field,
+            paving,
         }
     }
 }

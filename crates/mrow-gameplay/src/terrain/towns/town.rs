@@ -6,6 +6,7 @@ use std::{cmp::Reverse, collections::BinaryHeap};
 use bevy::prelude::*;
 
 use super::{
+    districts::{District, Districts},
     geometry::{inside, segment_distance},
     graph::{EdgeKind, Graph},
     houses::{Block, Building, PAVEMENT},
@@ -13,6 +14,7 @@ use super::{
     outline::Outline,
 };
 use crate::terrain::{
+    height::paving,
     sites::{Entrance, PAD_BLEND, Site},
     smoothstep,
 };
@@ -26,6 +28,8 @@ struct Street {
     from: Vec2,
     to: Vec2,
     half_width: f32,
+    /// What it is paved with (`paving`).
+    surface: f32,
 }
 
 /// What lies in or near one square, as indices.
@@ -48,10 +52,12 @@ pub enum TownKind {
     MarketTown,
 }
 
-/// How much of the ground at a point is street and pavement, each 0 to 1.
+/// How much of the ground at a point is street and pavement, each 0 to 1,
+/// and what it is paved with (`paving`).
 pub(in crate::terrain) struct TownCover {
     pub street: f32,
     pub pavement: f32,
+    pub surface: f32,
 }
 
 /// Everything inside is relative to the town's centre; the methods take and
@@ -80,7 +86,7 @@ impl Town {
         land: Land,
         outline: Outline,
         entrances: Vec<Entrance>,
-        graph: &Graph,
+        (graph, districts): (&Graph, &Districts),
         blocks: Vec<Block>,
     ) -> Self {
         let reach = site.radius() + PAD_BLEND;
@@ -103,6 +109,14 @@ impl Town {
         for (&(a, b), kind) in graph.edges.iter().filter(|(_, kind)| drivable(**kind)) {
             let (from, to) = (graph.nodes[a].at, graph.nodes[b].at);
             let half_width = kind.width() / 2.0;
+            // Lanes of the old town and the quays are cobbled; through
+            // streets are smooth asphalt.
+            let old = districts.at_point((from + to) / 2.0) == Some(District::OldTown);
+            let surface = match kind {
+                EdgeKind::Quay => paving::COBBLES,
+                EdgeKind::Street | EdgeKind::Alley if old => paving::COBBLES,
+                _ => paving::STREET_ASPHALT,
+            };
             let id = town.streets.len() as u32;
             for square in town.squares_around(&[from, to], half_width + REACH) {
                 square.streets.push(id);
@@ -111,6 +125,7 @@ impl Town {
                 from,
                 to,
                 half_width,
+                surface,
             });
         }
         for block in blocks {
@@ -208,14 +223,18 @@ impl Town {
     /// Distance from the edge of the nearest street, negative on it; no
     /// more than `REACH` where none is near.
     fn from_street(&self, local: Vec2, square: &Square) -> f32 {
-        square
-            .streets
-            .iter()
+        self.nearest_street(local, square).0
+    }
+
+    /// `from_street`, and what that street is paved with.
+    fn nearest_street(&self, local: Vec2, square: &Square) -> (f32, f32) {
+        (square.streets.iter())
             .map(|&id| {
                 let street = &self.streets[id as usize];
-                segment_distance(local, street.from, street.to) - street.half_width
+                let off = segment_distance(local, street.from, street.to) - street.half_width;
+                (off, street.surface)
             })
-            .fold(REACH, f32::min)
+            .fold((REACH, paving::SLABS), |a, b| if b.0 < a.0 { b } else { a })
     }
 
     pub(in crate::terrain) fn cover(&self, world: Vec2) -> TownCover {
@@ -224,12 +243,16 @@ impl Town {
             return TownCover {
                 street: 0.0,
                 pavement: 0.0,
+                surface: paving::SLABS,
             };
         };
-        let off = self.from_street(local, square);
+        let (off, surface) = self.nearest_street(local, square);
         let paved = (square.plots.iter()).any(|&id| inside(&self.plots[id as usize], local));
+        let street = smoothstep(0.5, -0.5, off);
         TownCover {
-            street: smoothstep(0.5, -0.5, off),
+            street,
+            // Pavements and squares are slabs.
+            surface: paving::SLABS + (surface - paving::SLABS) * street,
             pavement: if paved {
                 1.0
             } else {

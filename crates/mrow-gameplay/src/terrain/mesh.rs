@@ -14,7 +14,7 @@ use super::{
     CHUNK_CELLS, CHUNK_SIZE, ChunkCoord,
     farmland::Crop,
     footing::Footing,
-    height::{ASPHALT, DIRT, GRASS, MUD, ROCK, SAND, SOIL, TerrainHeight},
+    height::{ASPHALT, DIRT, GRASS, MUD, ROCK, SAND, SOIL, TerrainHeight, paving},
     patch::{Patch, STEP},
     smoothstep,
 };
@@ -92,7 +92,11 @@ impl ChunkData {
                 let crop = ground.field.map(|field| field.crop);
                 // Mud and soil share w: mud never lies on a field's soil.
                 let soil = w[SOIL] - w[MUD];
-                fields.push(ground.field.map_or([1.0, 0.0, 0.0, soil], |field| {
+                // Off fields the tangent's direction carries the paving,
+                // as a turn of up to a quarter below x (`ground.wesl`).
+                let turn = ground.paving / paving::SLABS * std::f32::consts::FRAC_PI_2;
+                let (below, ahead) = turn.sin_cos();
+                fields.push(ground.field.map_or([ahead, -below, 0.0, soil], |field| {
                     // The vertex shader normalizes these three.
                     let kind = match field.crop {
                         Crop::Ploughed => 0.0,
