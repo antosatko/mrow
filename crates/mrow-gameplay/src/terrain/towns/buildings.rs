@@ -1,4 +1,4 @@
-//! The buildings of a hill town as geometry: those on one chunk become a
+//! The buildings of a town as geometry: those on one chunk become a
 //! single vertex-coloured mesh and a single collider, so a whole town costs
 //! little to draw and to stream.
 

@@ -76,7 +76,7 @@ impl RoadMap {
         }
         for (road, a, b) in starts {
             let (nearest, _) = nearest_point(&road, set_out)?;
-            // Out of a hill town along its streets.
+            // Out of a town along its streets.
             if let Some(town) = &town
                 && road[nearest].xz().distance(town.site.center) < town.site.radius()
             {
@@ -105,7 +105,7 @@ impl RoadMap {
             }
             if !stations && wanted(here.site.0, &here.site.1) {
                 let mut points = here.points;
-                if here.site.1.kind == SiteKind::HillTown
+                if here.site.1.kind == SiteKind::Town
                     && let Some(end) = points.last().map(|end| end.xz())
                     && let Some(town) = height.town_near(end)
                 {
@@ -274,7 +274,7 @@ fn join(before: &[Vec3], onward: &[Vec3], site: &Site, height: &TerrainHeight) -
     }
     let mut points = before.to_vec();
     if let (Some(&end), Some(&start)) = (before.last(), onward.first()) {
-        if site.kind != SiteKind::HillTown {
+        if site.kind != SiteKind::Town {
             // Down the village street, or across the forecourt or yard.
             let steps = (end.distance(start) / STEP) as usize;
             points.extend((1..steps).map(|i| end.lerp(start, i as f32 / steps as f32)));

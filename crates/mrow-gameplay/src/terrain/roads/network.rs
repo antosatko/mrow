@@ -46,7 +46,7 @@ pub(super) fn sites_near_tile(cell: IVec2, around: f32, height: &TerrainHeight) 
 
 /// How far a road between `a` and `b` may wander from the box around them.
 pub(super) fn margin(a: &Site, b: &Site) -> f32 {
-    if [a, b].iter().any(|site| site.kind == SiteKind::HillTown) {
+    if [a, b].iter().any(|site| site.kind == SiteKind::Town) {
         TOWN_MARGIN
     } else {
         ROUTE_MARGIN

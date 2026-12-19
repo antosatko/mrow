@@ -33,7 +33,7 @@ pub enum SiteKind {
     Warehouse,
     /// A whole town over a hill (`towns/` picks where, not this map). Its
     /// radius is that of its land; the ground in it is not flat.
-    HillTown,
+    Town,
     /// A forecourt with pumps under a canopy and a shop.
     GasStation,
     /// A barn, silo, and farmhouse beside ploughed fields.
@@ -48,7 +48,7 @@ impl SiteKind {
     pub const fn radius(self) -> f32 {
         match self {
             Self::Warehouse => 58.0,
-            Self::HillTown => 460.0,
+            Self::Town => 460.0,
             Self::GasStation => 24.0,
             Self::Farm => 46.0,
             Self::Station => 11.0,
@@ -58,13 +58,13 @@ impl SiteKind {
     /// The kind of place this is to shops and the guide.
     pub const fn trades_as(self) -> Self {
         match self {
-            Self::HillTown => Self::Warehouse,
+            Self::Town => Self::Warehouse,
             kind => kind,
         }
     }
 }
 
-/// How near a hill town's market place its shop is, in metres.
+/// How near a town's market place its shop is, in metres.
 const MARKET: f32 = 34.0;
 
 /// One place of interest. Its local frame has +X along the street or
@@ -78,7 +78,7 @@ pub struct Site {
     pub yaw: f32,
     /// Seeds the layout of the buildings.
     pub seed: u64,
-    /// Where it trades: its middle, or a hill town's market place.
+    /// Where it trades: its middle, or a town's market place.
     pub shop: Vec2,
 }
 
@@ -96,7 +96,7 @@ impl Site {
     /// How far around `shop` it trades.
     pub fn shop_radius(&self) -> f32 {
         match self.kind {
-            SiteKind::HillTown => MARKET,
+            SiteKind::Town => MARKET,
             kind => kind.radius(),
         }
     }
@@ -124,7 +124,7 @@ impl Site {
                     out,
                 }]
             }
-            SiteKind::HillTown => Vec::new(),
+            SiteKind::Town => Vec::new(),
         }
     }
 

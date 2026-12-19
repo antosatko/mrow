@@ -109,7 +109,7 @@ pub(super) fn place_entrance(
                 continue;
             }
             let r = site.radius();
-            if kind == SiteKind::HillTown {
+            if kind == SiteKind::Town {
                 // Where a road comes in, facing the town.
                 for entrance in height.entrances(&site) {
                     let distance = from.distance(entrance.inner);

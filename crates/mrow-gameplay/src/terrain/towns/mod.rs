@@ -1,4 +1,4 @@
-//! Hill towns: whole towns of crooked streets over a hill, far bigger than
+//! Towns: whole towns of crooked streets over a hill, far bigger than
 //! the villages in `sites.rs`. Each square cell of the world may hold one,
 //! laid out from the seed and the land under it. This file picks where and
 //! runs the steps of the layout; `town.rs` answers what is at a point.
@@ -33,7 +33,7 @@ use outline::Outline;
 pub(super) use buildings::{TownChunk, town_chunk};
 pub use town::Town;
 
-/// What every hill town's buildings are drawn with; their colours are in
+/// What every town's buildings are drawn with; their colours are in
 /// the mesh.
 #[derive(Resource)]
 pub(super) struct TownMaterial(pub Handle<StandardMaterial>);
@@ -62,7 +62,7 @@ const CHANCE: f32 = 0.9;
 /// Places looked at per cell before it is left without a town.
 const TRIES: usize = 80;
 /// Distance from the centre to the rim of a town's land.
-const REACH: f32 = SiteKind::HillTown.radius();
+const REACH: f32 = SiteKind::Town.radius();
 /// Towns keep this far inside their cell, so a point only ever looks at its
 /// own.
 const MARGIN: f32 = REACH + PAD_BLEND + 20.0;
@@ -96,7 +96,7 @@ pub(super) struct Surroundings<'a> {
 
 type Answer = Arc<OnceLock<Option<Arc<Town>>>>;
 
-/// The hill towns of one world seed. Each cell's answer is worked out once,
+/// The towns of one world seed. Each cell's answer is worked out once,
 /// by whichever task asks first.
 pub struct TownMap {
     seed: u32,
@@ -188,7 +188,7 @@ fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> 
         entrance.inner += center;
     }
     let site = Site {
-        kind: SiteKind::HillTown,
+        kind: SiteKind::Town,
         center,
         ground: land.height(Vec2::ZERO),
         yaw: 0.0,

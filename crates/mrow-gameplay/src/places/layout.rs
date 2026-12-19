@@ -215,7 +215,7 @@ pub fn layout(site: &Site) -> Vec<Piece> {
         SiteKind::Farm => farm(&mut builder),
         SiteKind::Station => station(&mut builder),
         // Built chunk by chunk with the terrain.
-        SiteKind::HillTown => {}
+        SiteKind::Town => {}
     }
     builder.pieces
 }

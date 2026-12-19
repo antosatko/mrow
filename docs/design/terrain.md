@@ -156,7 +156,7 @@ dirt for farmyards and ploughed rows and `Site::paving` the forecourt and the
 warehouse yard. A site is turned so its road runs through it, with the
 buildings on one side ([roads.md](roads.md)). Props,
 pickups, and enemy spawns keep off pads (`TerrainHeight::on_site`). Far
-bigger hill towns are placed apart from these: see [towns.md](towns.md).
+bigger towns are placed apart from these: see [towns.md](towns.md).
 
 `places.rs` builds a site when the chunk under its centre loads, as a child
 of that chunk: `places/layout.rs` lists primitive pieces (boxes, gable

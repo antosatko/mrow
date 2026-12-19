@@ -1,4 +1,4 @@
-//! The ground a hill town stands on: the natural land around it smoothed
+//! The ground a town stands on: the natural land around it smoothed
 //! until streets can run over it, with a hill raised under the old town.
 
 use bevy::prelude::*;

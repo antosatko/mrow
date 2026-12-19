@@ -1,8 +1,8 @@
-# Hill towns (`gameplay/terrain/towns/`)
+# Towns (`gameplay/terrain/towns/`)
 
 Whole towns of crooked streets over a hill, 500 to 800 houses each, apart
 from the single places of the site map. `tools/city-demo/` is
-the interactive sketch the layout comes from (its **Hill town** preset).
+the interactive sketch the layout comes from (its **Old river city** and **Market town** presets).
 
 ## Where
 
@@ -32,7 +32,7 @@ the country outside the rim.
 
 ## In the world
 
-- A town is a `Site` of kind `HillTown` in the region of its centre, so roads
+- A town is a `Site` of kind `Town` in the region of its centre, so roads
   join it like any place. Other sites keep clear of it. Its entrances are the
   last junctions on the straight ways out; past them a way out is only built
   where a road comes in, and `roads/links.rs` sees that nearly all get one.
@@ -43,6 +43,6 @@ the country outside the rim.
   one collider (marked `Structure`), built in the chunk's task.
 - `on_site` is true on streets, squares, and houses, so the biome's own trees
   grow in gardens beside the planted ones.
-- To the guide a hill town trades as a warehouse (`SiteKind::trades_as`): both
+- To the guide a town trades as a warehouse (`SiteKind::trades_as`): both
   sell guns and upgrades. Its shop is the market place. The guide follows its streets (`Town::way`).
-- The console's `tp hilltown` goes to the nearest one.
+- The console's `tp town` goes to the nearest one.

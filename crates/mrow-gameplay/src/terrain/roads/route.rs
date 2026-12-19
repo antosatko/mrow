@@ -8,7 +8,7 @@
 //! turning is dear outside forests, where the open view invites speed.
 //! Switchbacks are left to wooded hillsides. A road leaves and reaches a
 //! place along one of its driveways (`Site::entrances`), if it can by the
-//! one `assigned` to it. `links.rs` searches for roads out of hill towns
+//! one `assigned` to it. `links.rs` searches for roads out of towns
 //! here too.
 
 use std::{
@@ -185,9 +185,8 @@ pub(super) fn route(
     }
     let doors = |site: &Site, other: &Site| -> Vec<Door> {
         let entrances = height.entrances(site);
-        // `links.rs` sees to the ways out of a hill town that are left.
-        let best =
-            (site.kind != SiteKind::HillTown).then(|| assigned(height, site, other, &entrances));
+        // `links.rs` sees to the ways out of a town that are left.
+        let best = (site.kind != SiteKind::Town).then(|| assigned(height, site, other, &entrances));
         (entrances.iter().enumerate())
             .map(|(i, entrance)| {
                 let cost = if best.is_none_or(|best| best == i) {

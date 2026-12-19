@@ -1,4 +1,4 @@
-//! What is built where: the site, hill town, forecast station, and road
+//! What is built where: the site, town, forecast station, and road
 //! that reach a point.
 
 use std::sync::{Arc, PoisonError};
@@ -13,7 +13,7 @@ use crate::terrain::{
     towns::{Surroundings, Town, TownMap},
 };
 
-/// Open land between a hill town's rim and another site's pad, in metres:
+/// Open land between a town's rim and another site's pad, in metres:
 /// room for a driveway from each.
 const TOWN_CLEAR: f32 = 160.0;
 
@@ -60,10 +60,10 @@ impl TerrainHeight {
     }
 
     /// The site in a region (`SiteMap::region_of`), if one stands there.
-    /// A hill town is in the region of its centre.
+    /// A town is in the region of its centre.
     pub fn site_in_region(&self, region: IVec2) -> Option<Site> {
         self.standing(region).map(|site| match site.kind {
-            SiteKind::HillTown => site,
+            SiteKind::Town => site,
             _ => self.turned(site),
         })
     }
@@ -82,7 +82,7 @@ impl TerrainHeight {
             .filter(|site| clear_of(site, town.as_ref()))
     }
 
-    /// The hill town in a cell (`TownMap::cell_of`), if one stands there.
+    /// The town in a cell (`TownMap::cell_of`), if one stands there.
     pub fn town_in_cell(&self, cell: IVec2) -> Option<Arc<Town>> {
         let station_near = |point: Vec2, distance: f32| {
             let low = SummitMap::cell_of(point - distance);
@@ -103,7 +103,7 @@ impl TerrainHeight {
         )
     }
 
-    /// The hill town whose land or blend reaches `point`, if any.
+    /// The town whose land or blend reaches `point`, if any.
     pub fn town_near(&self, point: Vec2) -> Option<Arc<Town>> {
         self.town_in_cell(TownMap::cell_of(point))
             .filter(|town| town.reaches(point))
@@ -118,7 +118,7 @@ impl TerrainHeight {
     }
 
     /// Whether world `point` is on a site's pad, `margin` metres included,
-    /// where buildings may stand. In a hill town that is its streets,
+    /// where buildings may stand. In a town that is its streets,
     /// squares, and houses, but not its gardens.
     pub fn on_site(&self, point: Vec2, margin: f32) -> bool {
         if let Some(town) = self.town_near(point) {
@@ -146,7 +146,7 @@ impl TerrainHeight {
     /// Where roads may join `site`.
     pub(crate) fn entrances(&self, site: &Site) -> Vec<Entrance> {
         match site.kind {
-            SiteKind::HillTown => self
+            SiteKind::Town => self
                 .town_near(site.center)
                 .map_or_else(Vec::new, |town| town.entrances()),
             _ => site.entrances(),
@@ -165,7 +165,7 @@ impl TerrainHeight {
     }
 }
 
-/// Whether a hill town nearby leaves room for `site`.
+/// Whether a town nearby leaves room for `site`.
 fn clear_of(site: &Site, town: Option<&Arc<Town>>) -> bool {
     town.is_none_or(|town| {
         let apart = town.site.center.distance(site.center);

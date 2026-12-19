@@ -227,7 +227,7 @@ fn meadow_lines(
     trees
 }
 
-/// The trees in a hill town's gardens and parks.
+/// The trees in a town's gardens and parks.
 fn town_trees(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<PropPlacement> {
     let half = Vec2::splat(CHUNK_SIZE / 2.0);
     let (low, high) = (coord.center() - half, coord.center() + half);

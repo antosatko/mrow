@@ -1,4 +1,4 @@
-//! How far a hill town's land reaches in each direction: to its full reach
+//! How far a town's land reaches in each direction: to its full reach
 //! over open land, and short of rivers, lakes, the sea, and high ground.
 
 use bevy::prelude::*;

@@ -17,7 +17,7 @@ where the view does not invite speed.
 
 A road runs straight through a place along its local X axis, and the
 buildings stand beside it. Roads come in from either side
-(`TerrainHeight::entrances`) and meet in the middle; a hill town's
+(`TerrainHeight::entrances`) and meet in the middle; a town's
 come in along its main streets, and a station is the top of its climb. A
 road is straight until 40 m past the place's edge and keeps off the rest of
 the place. `scout.rs` first looks roughly for the way between two places, and
@@ -64,7 +64,7 @@ to the nearest road, and map exports draw roads and list them.
 
 ## Links (`terrain/roads/links.rs`)
 
-Every way out of a hill town that no road above uses gets a link, searched
+Every way out of a town that no road above uses gets a link, searched
 with the same A* (`route::search`) up to 1.3 km from the town's centre. It
 ends at a free side of a place nearby, best of all one that only one road
 reaches, or in a level junction on another road, which closes a loop. A place

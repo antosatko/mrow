@@ -42,7 +42,7 @@ pub struct MapRequest {
 
 /// One pixel's samples.
 struct Pixel {
-    /// What a hill town has here: a roof, a street, or paving.
+    /// What a town has here: a roof, a street, or paving.
     town: Option<[f32; 3]>,
     stages: Stages,
     biomes: [f32; Biome::ALL.len()],

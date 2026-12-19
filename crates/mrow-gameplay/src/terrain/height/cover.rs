@@ -194,7 +194,7 @@ impl TerrainHeight {
             cover(ASPHALT, paving);
             cleared = paving.max(cleared);
         }
-        // A hill town's streets and paving, over the end of any road into it.
+        // A town's streets and paving, over the end of any road into it.
         if let Some(town) = &built.town {
             let town = town.cover(point);
             let paved = town.pavement.max(town.street);

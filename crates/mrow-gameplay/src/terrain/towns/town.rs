@@ -1,4 +1,4 @@
-//! A laid-out hill town: its ground, what covers each point of it, its
+//! A laid-out town: its ground, what covers each point of it, its
 //! buildings and trees, and the way along its streets.
 
 use std::{cmp::Reverse, collections::BinaryHeap};

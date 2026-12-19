@@ -540,7 +540,7 @@ pub(super) struct Built {
     pub station: Option<Site>,
     /// The site whose pad or blend reaches here.
     pub site: Option<Site>,
-    /// The same site's streets and ground, if it is a hill town.
+    /// The same site's streets and ground, if it is a town.
     pub town: Option<Arc<Town>>,
 }
 

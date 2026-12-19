@@ -1,5 +1,5 @@
 //! Places of interest as stops: farms sell utilities, warehouses and
-//! hill towns sell gun upgrades and sometimes a gun, gas stations repair the car for free, and
+//! towns sell gun upgrades and sometimes a gun, gas stations repair the car for free, and
 //! forecast stations tell the weather (`weather.rs`).
 //! Each place's stock comes from the world's seed; `SoldWares` remembers
 //! what is gone and is saved with the game. Wares cost `Scrap`, which
@@ -169,7 +169,7 @@ fn stock(seed: u32, region: IVec2, kind: SiteKind) -> Vec<Ware> {
                 .take(FARM_STOCK)
                 .collect()
         }
-        SiteKind::Warehouse | SiteKind::HillTown => {
+        SiteKind::Warehouse | SiteKind::Town => {
             let mut wares: Vec<Ware> = (0..TOWN_UPGRADES)
                 .map(|salt| Ware::Upgrade(Upgrade::drawn(hash(seed, region, salt))))
                 .collect();

@@ -1,7 +1,7 @@
 //! Roads out of places by the ways out that no road between places uses
 //! (`RoadMap::road`), so no main street just ends and roads run through.
 //!
-//! A hill town's go to a place nearby, best of all one that only one road
+//! A town's go to a place nearby, best of all one that only one road
 //! reaches; failing that they meet another road in a junction and close a
 //! loop. Any other place whose roads all come in on one side gets a link out
 //! of the other, that loops around to a road nearby. A link never crosses a
@@ -45,7 +45,7 @@ const END_CLEAR: usize = 24;
 const AROUND: usize = 10;
 /// Steepest a road may be at a junction.
 const LEVEL: f32 = 0.05;
-/// Metres without a junction past a hill town's rim, and around a ramp truck.
+/// Metres without a junction past a town's rim, and around a ramp truck.
 const RIM_CLEAR: f32 = 170.0;
 const RAMP_CLEAR: f32 = 70.0;
 /// How often to look for a way with fewer than `BANKS` points on a high bank.
@@ -54,7 +54,7 @@ const BANKS: usize = 4;
 /// How near a driveway's inner end a road that uses it starts.
 const USES: f32 = 6.0;
 
-/// A road out of a hill town or another place, which it starts at.
+/// A road out of a town or another place, which it starts at.
 pub(super) struct Link {
     pub road: Arc<Road>,
     /// The place it leads to, and the way there, which goes on along another
@@ -95,7 +95,7 @@ impl RoadMap {
 
     fn lay_links(&self, home: &Placed, height: &TerrainHeight) -> Vec<Link> {
         let center = home.1.center;
-        let town = home.1.kind == SiteKind::HillTown;
+        let town = home.1.kind == SiteKind::Town;
         let reach = if town { REACH } else { PLACE_REACH };
         let (low, high) = (center - reach, center + reach);
         let met: Vec<Met> = pairs_near(low, high, height)
@@ -113,7 +113,7 @@ impl RoadMap {
             return Vec::new();
         }
         let places: Vec<Placed> = sites_within(height, center, reach * 2.0);
-        // Those of hill towns are laid first.
+        // Those of towns are laid first.
         let laid: Vec<Arc<Road>> = if town {
             Vec::new()
         } else {
@@ -274,7 +274,7 @@ impl RoadMap {
 }
 
 /// The links that may come within reach of the square from `low` to `high`,
-/// by the hill town or place they start at.
+/// by the town or place they start at.
 pub(super) fn links_near(
     roads: &RoadMap,
     low: Vec2,
@@ -290,7 +290,7 @@ pub(super) fn links_near(
     );
     let places = places.into_iter().filter(|(_, site)| {
         let at = site.center;
-        site.kind != SiteKind::HillTown && at.cmpge(near_low).all() && at.cmple(near_high).all()
+        site.kind != SiteKind::Town && at.cmpge(near_low).all() && at.cmple(near_high).all()
     });
     let reach = REACH + INFLUENCE;
     towns_near(low - reach, high + reach, height)
@@ -299,7 +299,7 @@ pub(super) fn links_near(
         .collect()
 }
 
-/// The hill towns centred in the square from `low` to `high`, in a fixed
+/// The towns centred in the square from `low` to `high`, in a fixed
 /// order.
 pub(super) fn towns_near(
     low: Vec2,

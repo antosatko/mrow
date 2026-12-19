@@ -4,7 +4,7 @@
 //! is routed over the terrain (`route.rs`), given a smooth height profile
 //! with bridges over rivers (`profile.rs`) and railings where a car might
 //! leave it (`railings.rs`), cached per pair of sites, and
-//! indexed per 64 m cell like the water. A hill town's other ways out get
+//! indexed per 64 m cell like the water. A town's other ways out get
 //! roads of their own (`links.rs`). From these, winding roads climb to
 //! the forecast stations (`climb.rs`), and through farmland dirt tracks
 //! branch off across country (`track.rs`) between canals and lines of trees
@@ -60,7 +60,7 @@ pub(super) const SHOULDER: f32 = 1.5;
 const MAX_LENGTH: f32 = 1500.0;
 /// How far a road may wander from the straight line between its sites.
 const ROUTE_MARGIN: f32 = 300.0;
-/// The same for a road to a hill town, which may have to round the town.
+/// The same for a road to a town, which may have to round the town.
 const TOWN_MARGIN: f32 = 640.0;
 /// How far from its centre line a road shapes the ground.
 const INFLUENCE: f32 = 70.0;
@@ -220,7 +220,7 @@ pub struct RoadMap {
     climbs: RwLock<HashMap<IVec2, Arc<OnceLock<Option<Arc<Road>>>>>>,
     /// Which way the ways between two places set out (`scout.rs`).
     scouted: RwLock<HashMap<(IVec2, IVec2), Option<[Vec2; 2]>>>,
-    /// The links out of each hill town and place, by its region.
+    /// The links out of each town and place, by its region.
     links: RwLock<HashMap<IVec2, Arc<OnceLock<Arc<[links::Link]>>>>>,
 }
 
@@ -491,7 +491,7 @@ impl RoadMap {
                 pairs.insert(key_of(&a, &b), (a, b));
             }
         }
-        // And those the links out of a hill town there keep clear of.
+        // And those the links out of a town there keep clear of.
         for (_, town) in links::towns_near(low - links::REACH, high + links::REACH, height) {
             let (low, high) = (town.center - links::REACH, town.center + links::REACH);
             for (a, b) in pairs_near(low, high, height) {

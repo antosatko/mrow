@@ -66,9 +66,9 @@ pub(super) fn profile(
         });
     }
 
-    // A hill town's ground is its own, however steep.
+    // A town's ground is its own, however steep.
     let meet_towns = |heights: &mut [f32]| {
-        if sites.iter().any(|site| site.kind == SiteKind::HillTown) {
+        if sites.iter().any(|site| site.kind == SiteKind::Town) {
             for (h, &point) in heights.iter_mut().zip(&line) {
                 if let Some(town) = height.town_near(point) {
                     *h = town.shape(point, *h);
@@ -81,7 +81,7 @@ pub(super) fn profile(
     let follow = |rises: &[f32]| {
         // Follow the ground, averaged twice, then meet the pads.
         let mut heights = average(&average(&ground));
-        for site in sites.iter().filter(|s| s.kind != SiteKind::HillTown) {
+        for site in sites.iter().filter(|s| s.kind != SiteKind::Town) {
             for (h, &point) in heights.iter_mut().zip(&line) {
                 let blend = smoothstep(
                     site.radius() + PAD_BLEND + 30.0,
@@ -101,7 +101,7 @@ pub(super) fn profile(
         limit_grade(&mut heights, rises);
         // Which shifts the ends too: each place's ground stays, and the road
         // comes up or down to it no steeper than the limit.
-        for site in sites.iter().filter(|s| s.kind != SiteKind::HillTown) {
+        for site in sites.iter().filter(|s| s.kind != SiteKind::Town) {
             let on_pad = |i: usize| site.center.distance(line[i]) < site.radius();
             let mut reach = site.ground;
             let mut settle = |i: usize| {
