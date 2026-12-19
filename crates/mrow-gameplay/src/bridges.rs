@@ -1,5 +1,5 @@
-//! Bridges where roads cross rivers: a deck with low rails, on piers down
-//! to the river bed. Where they stand comes from the terrain's roads
+//! Bridges where roads and town streets cross rivers: a deck with low
+//! rails, on piers down to the river bed; timber for roads, stone in towns. Where they stand comes from the terrain's roads
 //! (`terrain/roads/`); each is built when the chunk under its middle loads,
 //! as a child of that chunk, so it streams out with it.
 
@@ -7,7 +7,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 use mrow_core::state::AppState;
 
-use crate::terrain::{Bridge, ChunkCoord, DistanceFade, ROAD_HALF_WIDTH, Terrain, TerrainChunk};
+use crate::terrain::{Bridge, ChunkCoord, DistanceFade, Terrain, TerrainChunk};
 
 /// Thickness of a deck.
 const DECK: f32 = 0.7;
@@ -64,12 +64,10 @@ fn spawn_bridges(
     mut commands: Commands,
 ) {
     for (entity, chunk) in &chunks {
-        for bridge in terrain
-            .height
-            .roads
-            .bridges(chunk.0.0, &terrain.height)
-            .iter()
-        {
+        let cell = chunk.0.0;
+        let roads = terrain.height.roads.bridges(cell, &terrain.height);
+        let towns = terrain.height.town_bridges(cell);
+        for bridge in roads.iter().chain(&towns) {
             spawn_bridge(&mut commands, &assets, &terrain, entity, chunk.0, bridge);
         }
     }
@@ -102,7 +100,12 @@ fn spawn_bridge(
             ChildOf(chunk),
         ))
         .id();
-    let width = ROAD_HALF_WIDTH * 2.0 + 1.0;
+    let width = bridge.half_width * 2.0 + 1.0;
+    let deck = if bridge.stone {
+        &assets.stone
+    } else {
+        &assets.deck
+    };
     let mut solid = |size: Vec3, center: Vec3, material: &Handle<StandardMaterial>| {
         let body = commands
             .spawn((
@@ -125,13 +128,13 @@ fn spawn_bridge(
     solid(
         Vec3::new(width, DECK, length),
         Vec3::new(0.0, 0.05 - DECK / 2.0, 0.0),
-        &assets.deck,
+        deck,
     );
     for side in [-1.0, 1.0] {
         solid(
             Vec3::new(RAIL.1, RAIL.0, length),
             Vec3::new(side * (width - RAIL.1) / 2.0, RAIL.0 / 2.0, 0.0),
-            &assets.deck,
+            deck,
         );
     }
     // Stone abutments under each end, down into the bank.

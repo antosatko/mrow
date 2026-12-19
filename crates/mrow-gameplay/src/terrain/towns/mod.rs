@@ -12,6 +12,7 @@ mod houses;
 mod land;
 mod main_streets;
 mod outline;
+mod river;
 mod streets;
 mod town;
 
@@ -23,13 +24,14 @@ use std::{
 use bevy::prelude::*;
 
 use super::{
-    REGION, SplitMix,
+    REGION, RiverPoint, SplitMix,
     sites::{Entrance, PAD_BLEND, Site, SiteKind},
 };
 use districts::Districts;
 use graph::{EdgeKind, Graph};
 use land::Land;
 use outline::Outline;
+use river::River;
 
 pub(super) use buildings::{TownChunk, town_chunk};
 pub use town::{Town, TownKind};
@@ -60,7 +62,9 @@ const REGIONS: i32 = 5;
 const CELL: f32 = REGIONS as f32 * REGION;
 /// Chance that a cell whose land has room for a town gets one.
 const CHANCE: f32 = 0.9;
-/// Places looked at per cell before it is left without a town.
+/// Places looked at per cell before it is left without a town: beside its
+/// rivers for a river city, then anywhere for a market town.
+const RIVER_TRIES: usize = 40;
 const TRIES: usize = 80;
 /// Distance from the centre to the rim of a town's land.
 const REACH: f32 = SiteKind::Town.radius();
@@ -74,6 +78,8 @@ const START_CLEAR: f32 = REACH + 260.0;
 struct Layout {
     seed: u64,
     kind: TownKind,
+    /// The river a river city grows across.
+    river: Option<Arc<River>>,
     /// Roughly how far from the centre the houses reach.
     radius: f32,
     outline: Outline,
@@ -92,6 +98,11 @@ pub(super) struct Surroundings<'a> {
     pub broad: &'a dyn Fn(Vec2) -> f32,
     pub raw: &'a dyn Fn(Vec2) -> f32,
     pub near_water: &'a dyn Fn(Vec2, f32) -> bool,
+    /// The same for lakes, marsh pools and the sea, not rivers.
+    pub near_lake: &'a dyn Fn(Vec2, f32) -> bool,
+    /// The reaches of rivers in the square from one point to another, each
+    /// from a point to the next downstream.
+    pub reaches: &'a dyn Fn(Vec2, Vec2) -> Vec<(RiverPoint, RiverPoint)>,
     /// Whether a forecast station stands within a distance.
     pub station_near: &'a dyn Fn(Vec2, f32) -> bool,
 }
@@ -137,44 +148,90 @@ impl TownMap {
         answer.get_or_init(|| self.settle(cell, around)).clone()
     }
 
-    /// Looks for room in `cell` and lays a town out there.
+    /// Looks for room in `cell` and lays a town out there: a river city
+    /// beside a river through the cell, if one fits, otherwise a market
+    /// town in open country.
     fn settle(&self, cell: IVec2, around: &Surroundings) -> Option<Arc<Town>> {
         let mut rng = SplitMix::new(self.seed ^ 0x0070_3125, cell);
         if rng.unit() >= CHANCE {
             return None;
         }
-        (0..TRIES).find_map(|_| {
-            let span = CELL - 2.0 * MARGIN;
-            let center = cell.as_vec2() * CELL + MARGIN + Vec2::new(rng.unit(), rng.unit()) * span;
+        let low = cell.as_vec2() * CELL + MARGIN;
+        let high = low + CELL - 2.0 * MARGIN;
+        let usable = |center: Vec2| {
+            center.length() >= START_CLEAR && !(around.station_near)(center, REACH + 120.0)
+        };
+        let sites = River::sites(&(around.reaches)(low, high));
+        let river_city = (0..RIVER_TRIES).find_map(|_| {
+            let on = *sites.get((rng.unit() * sites.len() as f32) as usize)?;
+            let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            let off = on.width / 2.0 + 25.0 + 45.0 * rng.unit();
+            let center = on.position + on.side * side * off;
             let seed = rng.next();
-            if center.length() < START_CLEAR {
+            let inside = center.cmpge(low).all() && center.cmplt(high).all();
+            if !inside || !usable(center) {
                 return None;
             }
-            let outline = Outline::find(center, around)?;
-            if (around.station_near)(center, REACH + 120.0) {
+            let (near, far) = river::span(center);
+            let river = River::new(center, &(around.reaches)(near, far))?;
+            if !river.suits() {
                 return None;
             }
-            lay_out(center, seed, outline, around).map(Arc::new)
+            let outline = Outline::find(center, around, false)?;
+            lay_out(center, seed, outline, Some(Arc::new(river)), around).map(Arc::new)
+        });
+        if river_city.is_some() {
+            return river_city;
+        }
+        (0..TRIES).find_map(|_| {
+            let center = low + Vec2::new(rng.unit(), rng.unit()) * (high - low);
+            let seed = rng.next();
+            if !usable(center) {
+                return None;
+            }
+            let outline = Outline::find(center, around, true)?;
+            lay_out(center, seed, outline, None, around).map(Arc::new)
         })
     }
 }
 
-fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> Option<Town> {
-    let kind = TownKind::for_outline(&outline);
+fn lay_out(
+    center: Vec2,
+    seed: u64,
+    outline: Outline,
+    river: Option<Arc<River>>,
+    around: &Surroundings,
+) -> Option<Town> {
+    let kind = if river.is_some() {
+        TownKind::RiverCity
+    } else {
+        TownKind::MarketTown
+    };
     let layout = Layout {
         seed,
         kind,
+        river,
         radius: kind.radius() * (1.0 + 0.16 * stream(seed, 1, Vec2::ZERO).unit()),
         outline,
     };
-    let land = Land::new(&layout, |at| (around.raw)(center + at))?;
-    let main = main_streets::main_streets(&layout, &land)?;
+    let rc = layout.river.is_some();
+    let Some(land) = Land::new(&layout, |at| (around.raw)(center + at)) else {
+        if rc {}
+        return None;
+    };
+    let Some(main) = main_streets::main_streets(&layout, &land) else {
+        if rc {}
+        return None;
+    };
     let mut lines: Vec<(Vec<Vec2>, EdgeKind)> = main
         .lines
         .into_iter()
         .map(|line| (line, EdgeKind::Main))
         .collect();
     lines.push((layout.outline.line(), EdgeKind::Rim));
+    if let Some(river) = &layout.river {
+        lines.extend((river.quays(&layout.outline).into_iter()).map(|line| (line, EdgeKind::Quay)));
+    }
     let mut graph = Graph::arrange(&lines);
     graph.prune();
     quays(&layout, &mut graph);
@@ -184,12 +241,14 @@ fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> 
     streets::finish_streets(&layout, &mut graph, &built);
     let mut entrances = ways_out(&layout, &mut graph, &main.gates);
     if entrances.len() < 2 {
+        if rc {}
         return None;
     }
     graph.keep_reachable();
     graph.find_faces();
     let (mut blocks, market) = houses::build(&layout, &graph, &districts);
-    blocks.push(houses::parapets(&graph));
+    let bridges = bridges(&layout, &graph);
+    blocks.push(houses::parapets(&graph, layout.river.as_deref(), &bridges));
     for entrance in &mut entrances {
         entrance.inner += center;
     }
@@ -207,23 +266,13 @@ fn lay_out(center: Vec2, seed: u64, outline: Outline, around: &Surroundings) -> 
         land,
         layout.outline,
         entrances,
+        (layout.river.clone(), bridges),
         &graph,
         blocks,
     ))
 }
 
 impl TownKind {
-    /// Share of the rim that water must bound for a river city.
-    const WATERFRONT: f32 = 0.3;
-
-    fn for_outline(outline: &Outline) -> Self {
-        if outline.wet_share() >= Self::WATERFRONT {
-            Self::RiverCity
-        } else {
-            Self::MarketTown
-        }
-    }
-
     /// Roughly how far from the centre its houses reach, at least.
     fn radius(self) -> f32 {
         match self {
@@ -235,10 +284,24 @@ impl TownKind {
     /// Height of the rise under the old town, in metres.
     fn hill(self) -> f32 {
         match self {
-            Self::RiverCity => 8.0,
+            Self::RiverCity => 3.0,
             Self::MarketTown => 18.0,
         }
     }
+}
+
+/// Where the streets cross the river: each bridge's ends and half its width.
+fn bridges(layout: &Layout, graph: &Graph) -> Vec<(Vec2, Vec2, f32)> {
+    let Some(river) = &layout.river else {
+        return Vec::new();
+    };
+    (graph.edges.iter())
+        .filter(|(_, kind)| kind.is_street())
+        .filter_map(|(&(a, b), kind)| {
+            let (from, to) = river.bridge(graph.nodes[a].at, graph.nodes[b].at)?;
+            Some((from, to, kind.width() / 2.0))
+        })
+        .collect()
 }
 
 /// Turns the rim into a quay where water stops the land, in a river city.

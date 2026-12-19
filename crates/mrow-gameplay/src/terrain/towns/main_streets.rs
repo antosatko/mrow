@@ -12,7 +12,7 @@ use std::{
 use bevy::prelude::*;
 use noise::{NoiseFn, Perlin};
 
-use super::{Layout, REACH, geometry::simplify, land::Land, stream};
+use super::{Layout, REACH, geometry::simplify, land::Land, river, stream};
 
 /// Grid spacing of the search, in metres.
 const CELL: f32 = 10.0;
@@ -52,6 +52,10 @@ pub(super) fn main_streets(layout: &Layout, land: &Land) -> Option<MainStreets> 
             * radius
             * (0.42 + 0.26 * rng.unit());
         if at.length() > layout.outline.reach(at) * 0.75 {
+            continue;
+        }
+        let water = (layout.river.as_ref()).map_or(f32::INFINITY, |r| r.outside(at));
+        if water < 40.0 {
             continue;
         }
         let size = radius * (0.2 + 0.1 * rng.unit());
@@ -160,7 +164,12 @@ impl Router {
             let rough = 0.35 + wave(200.0) + 0.5 * wave(90.0);
             router.heights.push(land.height(at));
             let outside = at.length() > layout.outline.reach(at) - 25.0;
-            let cost = 1.0 + WANDER * rough.max(0.0);
+            let mut cost = 1.0 + WANDER * rough.max(0.0);
+            // Rivers are crossed, by few and short bridges, not followed.
+            let water = (layout.river.as_ref()).map_or(f32::INFINITY, |r| r.outside(at));
+            if water < river::WALL + 4.0 {
+                cost *= 25.0;
+            }
             router.cost.push(if outside { cost * 60.0 } else { cost });
         }
         router

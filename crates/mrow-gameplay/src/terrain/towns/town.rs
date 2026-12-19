@@ -1,7 +1,7 @@
 //! A laid-out town: its ground, what covers each point of it, its
 //! buildings and trees, and the way along its streets.
 
-use std::{cmp::Reverse, collections::BinaryHeap};
+use std::{cmp::Reverse, collections::BinaryHeap, sync::Arc};
 
 use bevy::prelude::*;
 
@@ -11,8 +11,10 @@ use super::{
     houses::{Block, Building, PAVEMENT},
     land::Land,
     outline::Outline,
+    river::{River, WALL},
 };
 use crate::terrain::{
+    Bridge,
     sites::{Entrance, PAD_BLEND, Site},
     smoothstep,
 };
@@ -68,6 +70,10 @@ pub struct Town {
     land: Land,
     outline: Outline,
     entrances: Vec<Entrance>,
+    /// A river city's river.
+    river: Option<Arc<River>>,
+    /// Where streets cross it: each bridge's ends and half its width.
+    bridges: Vec<(Vec2, Vec2, f32)>,
     streets: Vec<Street>,
     /// Paved grounds between streets.
     plots: Vec<Vec<Vec2>>,
@@ -86,6 +92,7 @@ impl Town {
         land: Land,
         outline: Outline,
         entrances: Vec<Entrance>,
+        (river, bridges): (Option<Arc<River>>, Vec<(Vec2, Vec2, f32)>),
         graph: &Graph,
         blocks: Vec<Block>,
     ) -> Self {
@@ -97,6 +104,8 @@ impl Town {
             land,
             outline,
             entrances,
+            river,
+            bridges,
             streets: Vec::new(),
             plots: Vec::new(),
             buildings: Vec::new(),
@@ -108,6 +117,11 @@ impl Town {
         let drivable = |kind: EdgeKind| kind.is_street();
         for (&(a, b), kind) in graph.edges.iter().filter(|(_, kind)| drivable(**kind)) {
             let (from, to) = (graph.nodes[a].at, graph.nodes[b].at);
+            // A bridge is its own paving; the river and its banks show
+            // under it.
+            if (town.river.as_ref()).is_some_and(|river| river.bridge(from, to).is_some()) {
+                continue;
+            }
             let half_width = kind.width() / 2.0;
             // Side streets and quays are cobbled; through streets are
             // smooth asphalt.
@@ -204,7 +218,11 @@ impl Town {
     pub fn shape(&self, world: Vec2, natural: f32) -> f32 {
         let local = world - self.site.center;
         let (flat, natural_at) = self.outline.blend(local);
-        let blend = smoothstep(flat, natural_at, self.beyond(local));
+        let mut blend = smoothstep(flat, natural_at, self.beyond(local));
+        // The river runs in its own channel, walled by the embankments.
+        if let Some(river) = &self.river {
+            blend = blend.max(smoothstep(WALL, 0.3, river.outside(local)));
+        }
         let ground = self.ground(world);
         ground + (natural - ground) * blend
     }
@@ -273,6 +291,27 @@ impl Town {
         } else {
             (cover.pavement > 0.5).then_some([0.66, 0.63, 0.57])
         }
+    }
+
+    /// The bridges whose middle is in the square world area from `low` to
+    /// `high`.
+    pub(in crate::terrain) fn bridges_in(&self, low: Vec2, high: Vec2) -> Vec<Bridge> {
+        let center = self.site.center;
+        (self.bridges.iter())
+            .filter(|(a, b, _)| {
+                let middle = (*a + *b) / 2.0 + center;
+                middle.cmpge(low).all() && middle.cmplt(high).all()
+            })
+            .map(|&(a, b, half_width)| {
+                let end = |at: Vec2| (at + center).extend(self.ground(at + center)).xzy();
+                Bridge {
+                    start: end(a),
+                    end: end(b),
+                    half_width,
+                    stone: true,
+                }
+            })
+            .collect()
     }
 
     /// Whether streets, squares, or buildings come within `margin` of a

@@ -3,7 +3,10 @@
 
 use bevy::prelude::*;
 
-use super::{Layout, REACH, outline::QUAY_FLAT};
+use super::{
+    Layout, REACH,
+    outline::{QUAY_FLAT, SHORE},
+};
 use crate::terrain::{SNOW_LINE, WATER_LEVEL, sites::PAD_BLEND, smoothstep};
 
 /// Spacing of the stored heights, in metres.
@@ -14,6 +17,7 @@ const WINDOW: usize = 4;
 const PASSES: (usize, usize) = (3, 12);
 /// Most smoothing may move the rim off the natural land, in metres.
 const MAX_STEP: f32 = 9.0;
+const MAX_STEP_RIVER: f32 = 14.0;
 /// Least height of the hill (`TownKind::hill`) where the land leaves room under the snow.
 const LOWEST_HILL: f32 = 6.0;
 /// Width of the hill, as a share of the town's radius.
@@ -38,7 +42,13 @@ impl Land {
             side,
             heights: Vec::new(),
         };
-        land.heights = (0..side * side).map(|i| natural(land.at(i))).collect();
+        // A river city's ground stands at quay height beside its river,
+        // over the channel too, so smoothing does not sink it; the town
+        // cuts the channel back in (`Town::shape`).
+        let floor = |at: Vec2| (layout.river.as_ref()).map_or(f32::NEG_INFINITY, |r| r.floor(at));
+        land.heights = (0..side * side)
+            .map(|i| natural(land.at(i)).max(floor(land.at(i))))
+            .collect();
         let natural_heights = land.heights.clone();
         let within: Vec<usize> = (0..side * side)
             .filter(|&i| {
@@ -46,14 +56,23 @@ impl Land {
                 at.length() < layout.outline.reach(at)
             })
             .collect();
+        // Where the rim crosses a river the ground is the river's again.
+        let dry = |at: &Vec2| (layout.river.as_ref()).is_none_or(|r| r.outside(*at) > 40.0);
         let rim: Vec<(Vec2, f32)> = (layout.outline.line().into_iter())
+            .filter(dry)
             .map(|at| (at, land.height(at)))
             .collect();
         // Rough land takes more smoothing, as long as its rim stays near
         // the land around it.
+        // River cities lie in valleys, whose sides smoothing moves further.
+        let max_step = if layout.river.is_some() {
+            MAX_STEP_RIVER
+        } else {
+            MAX_STEP
+        };
         let mut passes = 0;
         while passes < PASSES.0 || land.steepest(&within) > MAX_SLOPE {
-            let off = |(at, natural): &(Vec2, f32)| (land.height(*at) - natural).abs() > MAX_STEP;
+            let off = |(at, natural): &(Vec2, f32)| (land.height(*at) - natural).abs() > max_step;
             if passes == PASSES.1 || rim.iter().any(off) {
                 return None;
             }
@@ -74,11 +93,15 @@ impl Land {
                 land.heights[i] += (raised - land.heights[i]) * quay;
             }
         }
+        for i in 0..side * side {
+            land.heights[i] = land.heights[i].max(floor(land.at(i)));
+        }
         let low = (within.iter())
             .map(|&i| land.heights[i])
             .fold(f32::INFINITY, f32::min);
         let room = SNOW_LINE - 22.0 - land.height(Vec2::ZERO);
-        if low < WATER_LEVEL + 3.0 || room < LOWEST_HILL {
+        let shore = if layout.river.is_some() { SHORE } else { 3.0 };
+        if low < WATER_LEVEL + shore || room < LOWEST_HILL {
             return None;
         }
         let width = layout.radius * HILL_WIDTH;

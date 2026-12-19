@@ -8,8 +8,9 @@ use bevy::prelude::*;
 use super::{
     Layout, TownKind,
     districts::{District, Districts, survey},
-    geometry::{Corner, OrientedBox, area, centroid, crossing, inset, inside},
+    geometry::{Corner, OrientedBox, area, centroid, crossing, inset, inside, segment_distance},
     graph::{EdgeKind, Graph},
+    river::River,
     stream,
 };
 use crate::terrain::SplitMix;
@@ -387,8 +388,12 @@ fn inset_within(building: &Building, outline: &[Vec2], margin: f32) -> bool {
 }
 
 /// The low walls along a quay, on its water side, in short lengths that
-/// follow the ground.
-pub(super) fn parapets(graph: &Graph) -> Block {
+/// follow the ground, open where a bridge leaves it.
+pub(super) fn parapets(
+    graph: &Graph,
+    river: Option<&River>,
+    bridges: &[(Vec2, Vec2, f32)],
+) -> Block {
     const LENGTH: f32 = 8.0;
     let mut buildings = Vec::new();
     for (&(a, b), kind) in &graph.edges {
@@ -398,7 +403,14 @@ pub(super) fn parapets(graph: &Graph) -> Block {
         let (from, to) = (graph.nodes[a].at, graph.nodes[b].at);
         let along = (to - from).normalize_or(Vec2::X);
         let mut out = along.perp();
-        if out.dot(from + to) < 0.0 {
+        let middle = (from + to) / 2.0;
+        let water = |at: Vec2| river.map_or(f32::INFINITY, |river| river.outside(at));
+        if water(middle) < 40.0 {
+            // Along a river: on the side its water is.
+            if water(middle + out * 8.0) > water(middle - out * 8.0) {
+                out = -out;
+            }
+        } else if out.dot(from + to) < 0.0 {
             out = -out;
         }
         let offset = out * (kind.width() / 2.0 + PAVEMENT * 0.6);
@@ -407,6 +419,11 @@ pub(super) fn parapets(graph: &Graph) -> Block {
         for i in 0..pieces {
             let middle = from.lerp(to, (i as f32 + 0.5) / pieces as f32) + offset;
             let size = Vec2::new(piece + 0.3, 0.5);
+            let onto_bridge = (bridges.iter())
+                .any(|&(a, b, half)| segment_distance(middle, a, b) < half + piece / 2.0 + 1.0);
+            if onto_bridge {
+                continue;
+            }
             buildings.push(Building::new(middle, along, size, 0.9, 0.0, Style::Parapet));
         }
     }

@@ -1,13 +1,16 @@
 //! What is built where: the site, town, forecast station, and road
 //! that reach a point.
 
-use std::sync::{Arc, PoisonError};
+use std::{
+    collections::HashSet,
+    sync::{Arc, PoisonError},
+};
 
 use bevy::prelude::*;
 
 use super::{Built, PAD_BLEND, TerrainHeight};
 use crate::terrain::{
-    Site, SiteKind, SiteMap, SummitMap,
+    Bridge, CHUNK_SIZE, Feature, RiverPoint, Site, SiteKind, SiteMap, SummitMap,
     roads::facing,
     sites::Entrance,
     towns::{Surroundings, Town, TownMap},
@@ -98,9 +101,46 @@ impl TerrainHeight {
                 broad: &|p| self.broad(p.x, p.y).height,
                 raw: &|p| self.raw(p.x, p.y),
                 near_water: &|p, margin| self.near_water(p, margin),
+                near_lake: &|p, margin| {
+                    let water = self.water(p);
+                    water.lake < margin || (water.marsh && water.outside < margin)
+                },
+                reaches: &|low, high| self.reaches_in(low, high),
                 station_near: &station_near,
             },
         )
+    }
+
+    /// The river reaches in the square from `low` to `high`, each once.
+    fn reaches_in(&self, low: Vec2, high: Vec2) -> Vec<(RiverPoint, RiverPoint)> {
+        let (first, last) = (
+            (low / CHUNK_SIZE).floor().as_ivec2(),
+            (high / CHUNK_SIZE).floor().as_ivec2(),
+        );
+        let mut seen = HashSet::new();
+        let mut reaches = Vec::new();
+        for z in first.y..=last.y {
+            for x in first.x..=last.x {
+                for feature in self.water_features(IVec2::new(x, z)).iter() {
+                    if let Feature::Reach(a, b, _) = feature {
+                        let key = |p: Vec2| (p.x.to_bits(), p.y.to_bits());
+                        if seen.insert((key(a.position), key(b.position))) {
+                            reaches.push((*a, *b));
+                        }
+                    }
+                }
+            }
+        }
+        reaches
+    }
+
+    /// The bridges a town carries its streets over its river on, whose
+    /// middle is on the 64 m cell `cell`.
+    pub fn town_bridges(&self, cell: IVec2) -> Vec<Bridge> {
+        let low = cell.as_vec2() * CHUNK_SIZE;
+        let middle = low + CHUNK_SIZE / 2.0;
+        self.town_in_cell(TownMap::cell_of(middle))
+            .map_or_else(Vec::new, |town| town.bridges_in(low, low + CHUNK_SIZE))
     }
 
     /// The town whose land or blend reaches `point`, if any.

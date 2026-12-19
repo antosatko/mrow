@@ -12,10 +12,15 @@ const DIRECTIONS: usize = 72;
 const STEP: f32 = 20.0;
 /// Least and average reach of a town worth laying out, in metres.
 const LEAST: f32 = 130.0;
+/// Least reach of a river city toward a lake or the sea.
+const LEAST_WET: f32 = 60.0;
 const AVERAGE: f32 = 320.0;
+const AVERAGE_RIVER: f32 = 260.0;
 /// Most the reach may change per radian, as a share of it, so the outline
 /// has no spikes.
 const TURN: f32 = 1.1;
+/// Least height above the sea of a river city's land, in metres.
+pub(super) const SHORE: f32 = 2.0;
 /// Open land kept between the rim's blend and the water, in metres.
 const BANK: f32 = 8.0;
 /// Past a quay's rim: how far the ground stays the town's, and where it
@@ -33,12 +38,23 @@ pub(super) struct Outline {
 impl Outline {
     /// The outline of the land around `center`; `None` where there is too
     /// little.
-    pub fn find(center: Vec2, around: &Surroundings) -> Option<Self> {
+    /// Rivers stop it only with `rivers` set; a river city grows over its
+    /// river.
+    pub fn find(center: Vec2, around: &Surroundings, rivers: bool) -> Option<Self> {
+        let near_water = |at: Vec2, margin: f32| {
+            if rivers {
+                (around.near_water)(at, margin)
+            } else {
+                (around.near_lake)(at, margin)
+            }
+        };
+        // A river city may stand lower, as the land along rivers does.
+        let shore = if rivers { 5.0 } else { SHORE };
         let open = |at: Vec2| {
             let height = (around.broad)(at);
-            height > WATER_LEVEL + 5.0
+            height > WATER_LEVEL + shore
                 && height < SNOW_LINE - 14.0
-                && !(around.near_water)(at, STEP / 2.0 + BANK)
+                && !near_water(at, STEP / 2.0 + BANK)
         };
         let mut rim = [0.0; DIRECTIONS];
         let mut wet = [false; DIRECTIONS];
@@ -55,14 +71,17 @@ impl Outline {
                     .count();
                 let end = center + out * clear as f32 * STEP;
                 wet[i] = clear <= steps
-                    && ((around.broad)(end) <= WATER_LEVEL + 5.0
-                        || (around.near_water)(end, STEP / 2.0 + BANK));
+                    && ((around.broad)(end) <= WATER_LEVEL + shore
+                        || near_water(end, STEP / 2.0 + BANK));
                 let blend = if wet[i] { QUAY_BLEND } else { PAD_BLEND };
                 rim[i] = (clear as f32 * STEP - STEP - blend).min(REACH);
                 if clear > steps {
                     rim[i] = REACH;
                 }
-                if rim[i] < LEAST {
+                // A river city may come close to a lake or the sea, and
+                // ends at a quay there.
+                let least = if rivers || !wet[i] { LEAST } else { LEAST_WET };
+                if rim[i] < least {
                     return None;
                 }
             }
@@ -79,12 +98,8 @@ impl Outline {
                 rim[next] = rim[next].min(rim[i] * (1.0 + TURN * gap));
             }
         }
-        (rim.iter().sum::<f32>() / DIRECTIONS as f32 > AVERAGE).then_some(Self { rim, wet })
-    }
-
-    /// Share of the directions in which water stops the land.
-    pub fn wet_share(&self) -> f32 {
-        self.wet.iter().filter(|wet| **wet).count() as f32 / DIRECTIONS as f32
+        let average = if rivers { AVERAGE } else { AVERAGE_RIVER };
+        (rim.iter().sum::<f32>() / DIRECTIONS as f32 > average).then_some(Self { rim, wet })
     }
 
     /// How much the rim in the direction of `at` is a quay, 0 to 1.

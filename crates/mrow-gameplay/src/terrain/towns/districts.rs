@@ -2,6 +2,8 @@
 //! district, and the cross field, the pair of directions streets naturally
 //! take there, led by the main streets and the slope.
 
+use std::sync::Arc;
+
 use bevy::prelude::*;
 use noise::{NoiseFn, Perlin};
 
@@ -12,6 +14,7 @@ use super::{
     land::Land,
     main_streets::Village,
     outline::Outline,
+    river::{self, River},
 };
 use crate::terrain::smoothstep;
 
@@ -49,6 +52,7 @@ pub(super) struct Districts {
     radius: f32,
     /// Whether rows of tall houses line the water, as in a river city.
     waterfront: bool,
+    river: Option<Arc<River>>,
     outline: Outline,
     side: usize,
     /// Cosine and sine of four times the streets' angle: the field repeats
@@ -67,6 +71,7 @@ impl Districts {
         let mut districts = Self {
             radius: layout.radius,
             waterfront: layout.kind == TownKind::RiverCity,
+            river: layout.river.clone(),
             outline: layout.outline.clone(),
             side,
             field: Vec::new(),
@@ -157,6 +162,11 @@ impl Districts {
         if distance > self.outline.reach(at) - 30.0 {
             return None;
         }
+        // Nothing is built on the river or its embankments.
+        let water = (self.river.as_ref()).map_or(f32::INFINITY, |r| r.outside(at));
+        if water < river::WALL + 5.0 {
+            return None;
+        }
         let far = distance / self.radius;
         let ragged = noise(&self.edge, at / (self.radius * 0.4))
             + 0.5 * noise(&self.edge, at / (self.radius * 0.2) + 7.7);
@@ -170,7 +180,8 @@ impl Districts {
         // And a river city builds right up to its quays.
         let beyond = distance - self.outline.reach(at);
         let riverside = if self.waterfront {
-            self.outline.quay(at) * smoothstep(-110.0, -50.0, beyond)
+            let shore = self.outline.quay(at) * smoothstep(-110.0, -50.0, beyond);
+            shore.max(smoothstep(70.0, 30.0, water))
         } else {
             0.0
         };
