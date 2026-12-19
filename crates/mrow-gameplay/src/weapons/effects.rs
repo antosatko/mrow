@@ -126,7 +126,9 @@ impl From<PropKind> for Surface {
         match kind {
             PropKind::Tree | PropKind::Fence | PropKind::Table => Self::Wood,
             PropKind::Rock | PropKind::Rail => Self::Stone,
-            PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => Self::Ground,
+            PropKind::Bale | PropKind::Haystack | PropKind::Potatoes | PropKind::Reeds => {
+                Self::Ground
+            }
         }
     }
 }

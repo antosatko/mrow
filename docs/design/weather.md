@@ -15,8 +15,8 @@ the time, and how far the player has heard the forecast.
 
 `Look` (cloud, gloom, haze, rain, storm, each 0 to 1) eases from one kind to
 the next; everything visible reads it rather than the kind. Rain soaks the
-ground in seconds and it dries in a minute (`wet`). Wet ground takes up to
-`SLIPPERY` of every car's tire grip, except in zen drives.
+ground in seconds and it dries in a minute (`wet`). Wet ground takes a share
+of every car's tire grip that depends on the ground kind (`Footing::wet_loss`), except in zen drives.
 
 The console's `weather <kind>` holds one kind (`Weather::forced`) and
 `weather auto` lets it change again. Forecasts ignore it.

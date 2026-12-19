@@ -9,6 +9,8 @@
 //!   water is clear and deep water dark blue-green. The thickness comes
 //!   from the depth prepass behind the surface;
 //! - foam where the water meets the land.
+//! Vertex green is murk: marsh pools absorb fast in brown, with calm water
+//! and no foam.
 //! Output is premultiplied alpha: what shows through is only the light the
 //! water lets pass.
 
@@ -32,6 +34,10 @@ struct Water {
 const ABSORPTION: vec3<f32> = vec3(0.45, 0.10, 0.06);
 // Colour of the light water scatters back.
 const SCATTER: vec3<f32> = vec3(0.015, 0.06, 0.07);
+// The same for murky marsh water, stained brown by peat and silt: opaque
+// within half a metre.
+const MURKY_ABSORPTION: vec3<f32> = vec3(4.0, 4.6, 6.5);
+const MURKY_SCATTER: vec3<f32> = vec3(0.05, 0.045, 0.018);
 const FOAM_DEPTH: f32 = 0.5;
 
 // Integer hash of a lattice point: exact at any distance from the origin,
@@ -101,6 +107,8 @@ fn chop(p: vec2<f32>, t: f32, detail: f32) -> vec2<f32> {
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
     let p = in.world_position.xz;
+    // Vertex green: how murky the water is (marsh pools), which also stills it.
+    let murk = in.color.g;
     let t = globals.time;
     let distance = length(in.world_position.xyz - view.world_position);
 
@@ -108,9 +116,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // surface gets rougher instead, which is what the eye sees of waves too
     // small to make out.
     let detail = 1.0 / (1.0 + distance / 40.0);
-    let slope = swell(p, t, vec2(1.0, 0.3), 23.0, 0.04)
+    let waves = swell(p, t, vec2(1.0, 0.3), 23.0, 0.04)
         + swell(p, t, vec2(-0.5, 1.0), 14.0, 0.03)
         + chop(p, t, detail);
+    let slope = waves * (1.0 - 0.75 * murk);
     let normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     // Water between the surface and what is behind it, along the view.
@@ -120,18 +129,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         depth_ndc_to_view_z(in.position.z) - depth_ndc_to_view_z(prepass_depth(in.position, 0u)),
         0.0,
     );
-    let through = exp(-ABSORPTION * thickness);
+    let through = exp(-mix(ABSORPTION, MURKY_ABSORPTION, murk) * thickness);
     let passes = (through.r + through.g + through.b) / 3.0;
 
     // Foam along the shore, broken up and drifting.
     let froth = value_noise(p * 1.7 + vec2(t * 0.3, t * 0.2)) * 0.6 + value_noise(p * 4.1 - t * 0.4) * 0.4;
-    let foam = (1.0 - smoothstep(0.0, FOAM_DEPTH, thickness)) * smoothstep(0.35, 0.65, froth);
+    let foam = (1.0 - smoothstep(0.0, FOAM_DEPTH, thickness)) * smoothstep(0.35, 0.65, froth) * (1.0 - murk);
 
     let n_dot_v = clamp(dot(normal, normalize(view.world_position - in.world_position.xyz)), 0.0, 1.0);
     let fresnel = 0.02 + 0.98 * pow(1.0 - n_dot_v, 5.0);
 
     pbr_input.N = normal;
-    pbr_input.material.base_color = vec4(mix(SCATTER * (1.0 - passes), vec3(0.85), foam), 1.0);
+    pbr_input.material.base_color = vec4(mix(mix(SCATTER, MURKY_SCATTER, murk) * (1.0 - passes), vec3(0.85), foam), 1.0);
     let far_roughness = mix(pbr_input.material.perceptual_roughness, 0.22, 1.0 - detail);
     pbr_input.material.perceptual_roughness = mix(far_roughness, 0.8, foam);
     var lit = apply_pbr_lighting(pbr_input);

@@ -10,6 +10,7 @@ mod debris;
 mod erosion;
 mod export;
 mod farmland;
+mod footing;
 mod furnishings;
 mod grass;
 mod ground;
@@ -24,6 +25,7 @@ mod scatter;
 mod sites;
 mod summits;
 mod survey;
+mod swamp;
 mod towns;
 mod treelines;
 
@@ -41,9 +43,10 @@ pub(crate) use breakables::Fragment;
 pub(crate) use debris::Debris;
 pub(crate) use debris::{PropWear, StandingProp, prop_toughness, topple};
 pub use export::{MapRequest, SPAN as MAP_SPAN, export as export_map};
+pub use footing::{ChunkFooting, Footing};
 pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
-pub use height::{TerrainHeight, WATER_LEVEL, smoothstep};
+pub use height::{MUD, TerrainHeight, WATER_LEVEL, smoothstep};
 pub use imposters::Imposters;
 pub use rivers::{Feature, Lake, RiverMap, RiverPath, RiverPoint, TILE as RIVER_TILE};
 pub use roads::{
@@ -147,6 +150,7 @@ struct ChunkResult {
     /// The ground's levels of detail, finest first.
     meshes: Vec<Mesh>,
     collider: Collider,
+    footing: ChunkFooting,
     water: Option<Mesh>,
     grass: Option<ChunkGrass>,
     props: Vec<PropPlacement>,
@@ -320,10 +324,12 @@ fn request_chunks(
         let task = pool.spawn(async move {
             let data = ChunkData::generate(&height, coord);
             let grass = chunk_grass(&data);
+            let footing = ChunkFooting::new(coord.center(), &data.footing);
             let (meshes, collider) = data.build();
             ChunkResult {
                 meshes,
                 collider,
+                footing,
                 water: rivers::water::WaterData::build(
                     &height.water_features(coord.0),
                     &height.roads.channels(coord.0, &height),
@@ -375,6 +381,7 @@ fn finish_chunks(
                 Visibility::default(),
                 RigidBody::Static,
                 result.collider,
+                result.footing,
                 DespawnOnExit::<AppState>(AppState::InGame),
             ))
             .id();

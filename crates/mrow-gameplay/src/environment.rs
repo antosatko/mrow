@@ -27,6 +27,7 @@ impl Plugin for EnvironmentPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((clouds::CloudPlugin, sea::plugin, rain::plugin, lens::plugin))
             .init_resource::<lightning::Lightning>()
+            .init_resource::<air::SwampMist>()
             .add_observer(sky::dress_camera)
             .add_systems(Startup, lightning::setup_bolts)
             // During loading, so the loading screen covers their first
@@ -46,7 +47,7 @@ impl Plugin for EnvironmentPlugin {
                     lightning::strike,
                     (
                         clouds::drift_clouds,
-                        air::shade_the_day,
+                        (air::breathe_swamp, air::shade_the_day).chain(),
                         air::wet_the_ground,
                         rain::fall,
                         lens::wet_the_lens,

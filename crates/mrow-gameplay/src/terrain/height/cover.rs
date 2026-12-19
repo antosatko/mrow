@@ -16,11 +16,15 @@ pub const SNOW: usize = 4;
 pub const ASPHALT: usize = 5;
 /// The ploughed soil of fields, under their crops.
 pub const SOIL: usize = 6;
+/// Soft, wet earth: drawn as darkened, glossy dirt (`ground.wesl`).
+pub const MUD: usize = 7;
+/// How many ground kinds there are.
+pub const KINDS: usize = 8;
 
 /// What the ground is made of at one point.
 pub struct Ground {
     /// Share of each kind, summing to 1.
-    pub weights: [f32; 7],
+    pub weights: [f32; KINDS],
     /// Linear colour multiplier for the grass kind.
     pub tint: Vec3,
     /// The field whose soil this is, or the nearest one, in farmland.
@@ -55,6 +59,15 @@ impl TerrainHeight {
                 * (0.55 + 0.45 * smoothstep(-0.4, 0.2, patches))
         });
         meadow.max(verge)
+    }
+
+    /// What the ground is made of at a world point: each kind's share, in
+    /// ground-kind order. Samples everything afresh, so it is slow.
+    pub fn ground_kinds(&self, point: Vec2) -> [f32; KINDS] {
+        let height = self.height(point.x, point.y);
+        let normal = self.normal(point.x, point.y, 1.0);
+        let (land, built) = (self.land(point), self.built(point));
+        self.ground(point, height, normal, &land, &built).weights
     }
 
     /// The field at a world point, as `field` gives it.
@@ -103,7 +116,8 @@ impl TerrainHeight {
         let p = [f64::from(point.x), f64::from(point.y)];
         let tint = self.tint.get([p[0] / 40.0, p[1] / 40.0]) as f32 * 0.5 + 0.5;
         // Each rule takes its share from everything below it.
-        let mut weights = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let mut weights = [0.0; KINDS];
+        weights[GRASS] = 1.0;
         let mut cover = |kind: usize, amount: f32| {
             for weight in &mut weights {
                 *weight *= 1.0 - amount;
@@ -118,6 +132,33 @@ impl TerrainHeight {
         if let Some(field) = &field {
             cover(SOIL, field.cover * smoothstep(0.9, 0.96, normal.y));
         }
+        // Mud in flat hollows of damp land and on the soft ground just
+        // back from the water's edge, as much as the biome's share. It never
+        // lies on a field's soil, which shares its slot in the mesh.
+        let flat = smoothstep(0.9, 0.97, normal.y);
+        let hollows = smoothstep(
+            0.05,
+            0.4,
+            self.detail.get([p[0] / 31.0 + 57.0, p[1] / 31.0 - 113.0]) as f32,
+        );
+        let shore = smoothstep(0.5, 3.0, land.water.outside)
+            * smoothstep(14.0, 5.0, land.water.outside)
+            * (0.25 + 0.75 * biome.mud);
+        let unfarmed = field.as_ref().map_or(1.0, |field| 1.0 - field.cover);
+        // In and around a marsh, mud up to just above the water, and grass
+        // on the mounds that stand out of it.
+        let marsh = if land.water.marsh {
+            smoothstep(12.0, 3.0, land.water.outside)
+                * smoothstep(land.water.surface + 0.5, land.water.surface + 0.1, height)
+        } else {
+            0.0
+        };
+        cover(
+            MUD,
+            ((biome.mud * hollows).max(shore) * flat * unfarmed)
+                .max(marsh)
+                .min(0.9),
+        );
         // Gravel along river beds and lake shores.
         cover(SAND, land.water.gravel() * 0.85);
         // Farmyards and ploughed fields.

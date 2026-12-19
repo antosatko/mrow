@@ -1,5 +1,5 @@
 //! The ground material: the ground kinds (grass, dirt, rock, sand, snow,
-//! asphalt, field soil) blended per pixel from the weights each mesh vertex
+//! asphalt, field soil, mud) blended per pixel from the weights each mesh vertex
 //! carries, sharpened by each texture's height map, with world-space texturing (triplanar for dirt
 //! and rock, so cliffs do not stretch). The textures are optional: without
 //! them each kind is a flat colour, through the same shader.

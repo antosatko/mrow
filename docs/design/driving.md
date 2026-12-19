@@ -21,6 +21,13 @@ step, `car/physics.rs` casts a ray down from each wheel mount:
   (`front_grip`, `rear_grip`, `handbrake_grip`). The sum is limited to the
   friction circle `load * friction`, scaled down on slopes past about 30°
   to `slope_grip` (`slope_traction`).
+- **Footing** (`terrain/footing.rs`): each ground kind has a grip
+  multiplier on that friction limit, a share of it rain takes, and a
+  multiplier on rolling resistance. Grass is the reference, asphalt grips
+  hardest, and sand, field soil and mud drag hard. Every chunk keeps the
+  blended footing every 2 m (`ChunkFooting`, on the chunk's collider
+  entity). Each wheel reads it where its ray hits. Anything else the wheel
+  hits (bridges, towns, buildings) drives like asphalt.
 - **Anti-roll bars**: each wheel's load gains force in proportion to how
   much more it is compressed than its axle partner (`ANTI_ROLL`), which,
   with a low centre of mass and angular damping, keeps the body level.
@@ -29,9 +36,13 @@ step, `car/physics.rs` casts a ray down from each wheel mount:
   grows with the square of forward speed, pressing the wheels down for more
   grip in fast corners. Upside down in the air there is none, or the car
   would fly on it.
-- **Water**: once the body dips below `WATER_LEVEL`, water drag removes a
-  share of velocity per second and engine force drops, both in proportion to
-  how submerged the body is (`submersion`). The seabed is drivable.
+- **Water**: each fixed step, `find_water_line` stores the water's surface
+  under every car (`WaterLine`, from `TerrainHeight::water_surface`): a
+  river, lake, marsh pool or canal over the point, else the sea. Once the
+  body dips below it, water drag removes a share of velocity per second and
+  engine force drops, both in proportion to how submerged the body is
+  (`submersion`). Beds and the seabed are drivable. Wheels touching ground
+  under water (`Wheel::in_water`) leave no skid marks or dust.
 - **Skipping** (`car/skim.rs`): with a float ring fitted
   ([utilities.md](utilities.md)), the player's car meeting the sea at over
   55 km/h, where the sea is more than 1.2 m deep, bounces off the surface

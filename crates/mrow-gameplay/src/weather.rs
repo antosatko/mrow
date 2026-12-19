@@ -23,8 +23,6 @@ const CHANGE: f32 = 22.0;
 /// Seconds rain takes to wet the ground, and the ground to dry.
 const SOAK: f32 = 15.0;
 const DRY: f32 = 60.0;
-/// Share of tire grip soaked ground takes away.
-const SLIPPERY: f32 = 0.16;
 /// Spells a forecast covers, the current one included.
 pub const FORECAST: usize = 6;
 
@@ -209,11 +207,6 @@ impl Weather {
 
     pub fn wet(&self) -> f32 {
         self.wet
-    }
-
-    /// Share of tire grip left on the wet ground.
-    pub fn grip(&self) -> f32 {
-        1.0 - SLIPPERY * self.wet
     }
 
     /// The current spell and those after it.

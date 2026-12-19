@@ -4,9 +4,11 @@
 //! only looks at the water near it. Sampling a point gives the valley the
 //! water carves there, how much the erosion filter may act (it fades out
 //! near water, leaving valley floors smooth), and the gravel of the beds.
+//! Swamps add marsh pools (`marsh.rs`), shallow lakes of their own.
 //! `water.rs` builds the water surfaces each chunk draws.
 
 mod basin;
+mod marsh;
 mod meet;
 mod trace;
 pub(super) mod water;
@@ -18,7 +20,7 @@ use std::{
 
 use bevy::prelude::*;
 
-use super::{WATER_LEVEL, smoothstep};
+use super::{WATER_LEVEL, biome::BiomeMap, smoothstep};
 pub use trace::RiverPath;
 use trace::{MAX_STEPS, STEP, depth_for, tile_rivers};
 
@@ -62,6 +64,9 @@ pub struct Lake {
     pub radius: f32,
     /// Height of the water's surface.
     pub level: f32,
+    /// A swamp's shallow pool with mounds standing in it (`marsh.rs`),
+    /// rather than a deep lake.
+    pub marsh: bool,
 }
 
 impl Lake {
@@ -133,10 +138,12 @@ impl Feature {
                 let offset = point - lake.center;
                 let shore = lake.shore(offset);
                 let distance = offset.length();
-                let ground = if distance <= shore {
-                    lake.level - LAKE_DEPTH + (LAKE_DEPTH + 0.4) * (distance / shore).powi(2)
-                } else {
+                let ground = if distance > shore {
                     bank(lake.level + 0.4, distance - shore)
+                } else if lake.marsh {
+                    marsh::floor(&lake, point, distance, shore)
+                } else {
+                    lake.level - LAKE_DEPTH + (LAKE_DEPTH + 0.4) * (distance / shore).powi(2)
                 };
                 (ground, lake.level, distance - shore)
             }
@@ -204,10 +211,13 @@ pub struct WaterSample {
     /// How far the point is from the nearest water's edge within `REACH`
     /// (`INFINITY` if there is none that near).
     pub outside: f32,
-    /// The same, counting only lakes.
+    /// The same, counting only lakes, not marsh pools: roads keep clear of
+    /// lakes but cross pools on banks of their own.
     pub lake: f32,
     /// Surface height of that nearest water (`NEG_INFINITY` if none).
     pub surface: f32,
+    /// Whether that nearest water is a marsh pool.
+    pub marsh: bool,
 }
 
 impl WaterSample {
@@ -217,6 +227,7 @@ impl WaterSample {
         outside: f32::INFINITY,
         lake: f32::INFINITY,
         surface: f32::NEG_INFINITY,
+        marsh: false,
     };
 
     /// What `features`, those of the cell `point` is in, do there.
@@ -236,8 +247,9 @@ impl WaterSample {
                 if outside < sample.outside {
                     sample.outside = outside;
                     sample.surface = surface;
+                    sample.marsh = matches!(feature, Feature::Lake(lake) if lake.marsh);
                 }
-                if matches!(feature, Feature::Lake(_)) {
+                if matches!(feature, Feature::Lake(lake) if !lake.marsh) {
                     sample.lake = sample.lake.min(outside);
                 }
             }
@@ -265,9 +277,19 @@ impl WaterSample {
         smooth_min(held, self.carve, 2.0)
     }
 
-    /// How much of the ground here is the gravel of a bed or shore.
+    /// How much of the ground here is the gravel of a bed or shore; marsh
+    /// pools have none.
     pub fn gravel(&self) -> f32 {
-        smoothstep(2.0, -0.3, self.outside)
+        if self.marsh {
+            0.0
+        } else {
+            smoothstep(2.0, -0.3, self.outside)
+        }
+    }
+
+    /// The height of the water's surface at the point, if it is in water.
+    pub fn water_surface(&self) -> Option<f32> {
+        (self.outside < 0.0).then_some(self.surface)
     }
 }
 
@@ -285,6 +307,8 @@ fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
 /// The rivers and lakes of one world seed, traced and indexed on demand.
 pub struct RiverMap {
     seed: u32,
+    /// Where swamps hold marsh pools.
+    biomes: BiomeMap,
     traced: RwLock<HashMap<IVec2, Arc<Vec<RiverPath>>>>,
     cells: RwLock<HashMap<IVec2, Arc<[Feature]>>>,
 }
@@ -293,6 +317,7 @@ impl RiverMap {
     pub fn new(seed: u32) -> Self {
         Self {
             seed,
+            biomes: BiomeMap::new(seed),
             traced: RwLock::default(),
             cells: RwLock::default(),
         }
@@ -362,7 +387,15 @@ impl RiverMap {
                 }
             }
         }
+        // Pools whose shores can reach this tile: from it and those beside it.
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                let near = tile + IVec2::new(dx, dz);
+                lakes.extend(marsh::pools(self.seed, near, &self.biomes, base));
+            }
+        }
         let mut lakes = merge_lakes(lakes);
+        marsh::level_overlaps(&mut lakes);
         // Courses from kilometres around are here for where they meet others;
         // only the few that reach this tile need settling themselves.
         let tile_low = tile.as_vec2() * TILE;

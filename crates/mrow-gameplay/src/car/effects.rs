@@ -8,7 +8,6 @@ use avian3d::prelude::*;
 use bevy::{light::NotShadowCaster, prelude::*};
 
 use super::{AiWheel, Wheel};
-use crate::terrain::WATER_LEVEL;
 use mrow_core::state::AppState;
 
 /// Tire slide speed (m/s) above which a wheel leaves a skid mark.
@@ -103,7 +102,7 @@ pub(super) fn skid_marks(
     }
     for wheel in &wheels {
         let index = wheel.index;
-        let marking = wheel.grounded && wheel.slip > SKID_SLIP && wheel.contact.y > WATER_LEVEL;
+        let marking = wheel.grounded && wheel.slip > SKID_SLIP && !wheel.in_water;
         if !marking {
             state.last_mark[index] = None;
             continue;
@@ -163,7 +162,7 @@ pub(super) fn dust(
     let speed = cars.single().map_or(0.0, |velocity| velocity.0.length());
     for wheel in &wheels {
         let index = wheel.index;
-        let intensity = if wheel.grounded && wheel.contact.y > WATER_LEVEL + 0.2 {
+        let intensity = if wheel.grounded && !wheel.in_water {
             ((wheel.slip - DUST_SLIP) / 6.0).max(0.0) + ((speed - DUST_SPEED) / 30.0).max(0.0)
         } else {
             0.0

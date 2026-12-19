@@ -145,7 +145,8 @@ fn disc(fade_start: f32) -> Mesh {
         for i in 0..SEGMENTS {
             let angle = i as f32 / SEGMENTS as f32 * TAU;
             positions.push([angle.cos() * radius, 0.0, angle.sin() * radius]);
-            colors.push([1.0, 1.0, 1.0, alpha]);
+            // Green is murk (`sea.wesl`): the sea is clear.
+            colors.push([1.0, 0.0, 1.0, alpha]);
         }
     }
     let mut indices = Vec::new();

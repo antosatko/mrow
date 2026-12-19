@@ -1,6 +1,7 @@
 //! The props people put up: fences, bales, haystacks, potato piles, and
-//! picnic tables. How each looks, and how all but bales (which roll away
-//! whole) fly into pieces when something breaks them.
+//! picnic tables, and the swamp's reed clumps (`swamp.rs`), which break
+//! alike. How each looks, and how all but bales (which roll away whole) fly
+//! into pieces when something breaks them.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -21,6 +22,8 @@ pub(super) const PANEL: f32 = 3.0;
 const WOOD: [f32; 3] = [0.43, 0.31, 0.2];
 const HAY: [f32; 3] = [0.7, 0.6, 0.38];
 const POTATO: [f32; 3] = [0.58, 0.46, 0.31];
+const REED: [f32; 3] = [0.38, 0.46, 0.2];
+const CATTAIL: [f32; 3] = [0.3, 0.19, 0.1];
 
 /// Meshes, coloured by vertex, and the one material they share.
 pub(super) struct Breakables {
@@ -29,6 +32,7 @@ pub(super) struct Breakables {
     haystack: Handle<Mesh>,
     potatoes: Handle<Mesh>,
     table: Handle<Mesh>,
+    reeds: Handle<Mesh>,
     /// What the pieces are scaled from, each a metre across.
     plank: Handle<Mesh>,
     clump: Handle<Mesh>,
@@ -49,6 +53,7 @@ impl Breakables {
             haystack: meshes.add(haystack()),
             potatoes: meshes.add(potatoes()),
             table: meshes.add(table()),
+            reeds: meshes.add(reeds()),
             plank: meshes.add(tinted(Cuboid::from_length(1.0).into(), WOOD)),
             clump: meshes.add(clump()),
             potato: meshes.add(tinted(ball(0.5), POTATO)),
@@ -76,6 +81,7 @@ impl Breakables {
             PropKind::Haystack => (self.haystack.clone(), Collider::cylinder(1.2, 2.4), up(1.2)),
             PropKind::Potatoes => (self.potatoes.clone(), Collider::cylinder(1.1, 0.8), up(0.4)),
             PropKind::Table => (self.table.clone(), Collider::cuboid(1.9, 0.8, 1.7), up(0.4)),
+            PropKind::Reeds => (self.reeds.clone(), Collider::cylinder(0.6, 1.6), up(0.8)),
             PropKind::Tree | PropKind::Rock | PropKind::Rail => return None,
         })
     }
@@ -86,7 +92,7 @@ impl PropKind {
     pub(super) fn crumbles(self) -> bool {
         matches!(
             self,
-            Self::Fence | Self::Haystack | Self::Potatoes | Self::Table
+            Self::Fence | Self::Haystack | Self::Potatoes | Self::Table | Self::Reeds
         )
     }
 }
@@ -186,6 +192,14 @@ fn pieces(kind: PropKind, rng: &mut SplitMix) -> Vec<Transform> {
                 let out = Vec2::from_angle(rng.unit() * TAU) * rng.unit();
                 Transform::from_xyz(out.x, 0.25 + rng.unit() * 0.5, out.y)
                     .with_scale(Vec3::splat(0.16 + 0.1 * rng.unit()))
+            })
+            .collect(),
+        PropKind::Reeds => (0..5)
+            .map(|_| {
+                let out = Vec2::from_angle(rng.unit() * TAU) * 0.4 * rng.unit();
+                Transform::from_xyz(out.x, 0.6, out.y)
+                    .with_rotation(Quat::from_rotation_x(rng.unit() - 0.5))
+                    .with_scale(Vec3::new(0.05, 1.0 + 0.4 * rng.unit(), 0.05))
             })
             .collect(),
         _ => Vec::new(),
@@ -329,6 +343,36 @@ fn potatoes() -> Mesh {
     });
     let heart = tinted(heart, POTATO.map(|channel| channel * 0.5));
     join(std::iter::once(heart).chain(heap.collect::<Vec<_>>()))
+}
+
+/// A clump of reed blades leaning out from its middle, with a few cattails
+/// standing above them.
+fn reeds() -> Mesh {
+    const BLADES: usize = 22;
+    let mut rng = SplitMix::from_key(0x2EED);
+    let mut parts: Vec<Mesh> = (0..BLADES)
+        .map(|i| {
+            let turn = i as f32 * 2.4;
+            let out = Vec2::from_angle(turn) * 0.45 * rng.unit().sqrt();
+            let tall = 1.1 + 0.8 * rng.unit();
+            let lean =
+                Quat::from_rotation_y(-turn) * Quat::from_rotation_x(0.12 + 0.2 * rng.unit());
+            let place = Transform::from_xyz(out.x, 0.0, out.y).with_rotation(lean);
+            let blade = Cuboid::new(0.04, tall, 0.012);
+            tinted(Mesh::from(blade).translated_by(Vec3::Y * tall / 2.0), REED)
+                .transformed_by(place)
+        })
+        .collect();
+    for i in 0..5 {
+        let at = Vec2::from_angle(i as f32 * 1.3 + 0.4) * 0.3 * rng.unit();
+        let tall = 1.6 + 0.4 * rng.unit();
+        let stalk = Mesh::from(Cylinder::new(0.012, tall)).translated_by(Vec3::Y * tall / 2.0);
+        let head = Mesh::from(Cylinder::new(0.045, 0.26)).translated_by(Vec3::Y * (tall - 0.2));
+        let place = Transform::from_xyz(at.x, 0.0, at.y);
+        parts.push(tinted(stalk, REED).transformed_by(place));
+        parts.push(tinted(head, CATTAIL).transformed_by(place));
+    }
+    join(parts)
 }
 
 /// A picnic table with a bench on either side.

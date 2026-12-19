@@ -22,6 +22,8 @@ const LAKE_SEGMENTS: u32 = 48;
 #[derive(Default)]
 pub struct WaterData {
     positions: Vec<[f32; 3]>,
+    /// How murky the water is at each vertex: 1 in marsh pools.
+    murk: Vec<f32>,
     indices: Vec<u32>,
 }
 
@@ -102,6 +104,7 @@ impl WaterData {
             let local = middle - center;
             for edge in [local - half, local + half] {
                 self.positions.push([edge.x, height, edge.y]);
+                self.murk.push(0.0);
             }
         }
         // Counter-clockwise seen from above, whichever way it runs.
@@ -119,12 +122,15 @@ impl WaterData {
     /// A fan over `lake`, centred at `center` in chunk coordinates.
     fn lake(&mut self, lake: &Lake, center: Vec2, height: f32) {
         let middle = self.positions.len() as u32;
+        let murk = if lake.marsh { 1.0 } else { 0.0 };
         self.positions.push([center.x, height, center.y]);
+        self.murk.push(murk);
         for i in 0..LAKE_SEGMENTS {
             let angle = i as f32 / LAKE_SEGMENTS as f32 * std::f32::consts::TAU;
             let out = Vec2::from_angle(angle);
             let rim = center + out * (lake.shore(out) + OVERLAP);
             self.positions.push([rim.x, height, rim.y]);
+            self.murk.push(murk);
         }
         for i in 0..LAKE_SEGMENTS {
             let a = middle + 1 + i;
@@ -135,14 +141,20 @@ impl WaterData {
 
     pub fn mesh(self) -> Mesh {
         let count = self.positions.len();
+        let colors: Vec<[f32; 4]> = self
+            .murk
+            .iter()
+            .map(|&murk| [1.0, murk, 1.0, 1.0])
+            .collect();
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; count])
-        // The sea shader fades by vertex alpha; river water is fully shown.
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[1.0f32; 4]; count])
+        // The sea shader fades by vertex alpha (river water is fully shown)
+        // and reads murk from green.
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
         .with_inserted_indices(Indices::U32(self.indices))
     }
 }

@@ -1,7 +1,7 @@
-//! The ground: seven ground kinds blended per pixel. Each vertex carries a
+//! The ground: eight ground kinds blended per pixel. Each vertex carries a
 //! weight per kind (grass and dirt in `uv`, rock and sand in `uv_b`, asphalt
-//! in a positive `color.a`, field soil in the tangent's `w`, snow is the
-//! rest) and a grass tint in `color.rgb`. The tangent's other parts are the
+//! in a positive `color.a`, field soil in a positive tangent `w` and mud in
+//! a negative one, snow is the rest) and a grass tint in `color.rgb`. The tangent's other parts are the
 //! field's: the direction of its rows in `x` and `z`, its crop in `y`. A negative `color.a` is wild flowers on the grass: small
 //! muted dots up close, where the blades mostly hide them, fading into a
 //! flowered tint with distance, so they read from afar without popping in. Each texture's height map
@@ -84,6 +84,14 @@ fn field_soil(p: vec3<f32>, n: vec3<f32>, d: Derivatives, rows: vec3<f32>, footp
     let wheels = 1.0 - smoothstep(0.2, 0.45 + footprint, abs(lane - 0.9));
     albedo *= 1.0 - 0.35 * wheels * (1.0 - smoothstep(0.5, 2.5, footprint));
     return Surface(vec4(albedo, mix(soil.albedo.a, ridge, 0.5 * near)), soil.normal, soil.roughness);
+}
+
+// Mud: the dirt texture darkened, browner, smoothed, and glossy, as soaked
+// earth is.
+fn wet_mud(p: vec3<f32>, n: vec3<f32>, d: Derivatives) -> Surface {
+    let dirt = from_above(1, p, n, d);
+    let albedo = dirt.albedo.rgb * vec3(0.5, 0.46, 0.4);
+    return Surface(vec4(albedo, dirt.albedo.a * 0.6), normalize(mix(dirt.normal, n, 0.6)), 0.0);
 }
 
 fn tangent_normal(texel: vec4<f32>) -> vec3<f32> {
@@ -249,11 +257,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let asphalt = max(in.color.a, 0.0);
     let flowers = max(-in.color.a, 0.0);
     let soil = clamp(in.world_tangent.w, 0.0, 1.0);
-    let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - asphalt - soil, 0.0);
-    let weights = array<f32, 7>(in.uv.x, in.uv.y, in.uv_b.x, in.uv_b.y, snow, asphalt, soil);
+    let mud = clamp(-in.world_tangent.w, 0.0, 1.0);
+    let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - asphalt - soil - mud, 0.0);
+    let weights = array<f32, 8>(in.uv.x, in.uv.y, in.uv_b.x, in.uv_b.y, snow, asphalt, soil, mud);
     // Only kinds with weight are sampled; most pixels show one to three of
-    // the seven, and the blend below ignores the rest.
-    var layers: array<Surface, 7>;
+    // the eight, and the blend below ignores the rest.
+    var layers: array<Surface, 8>;
     if weights[0] > 0.001 { layers[0] = from_above(0, p, n, d); }
     if weights[1] > 0.001 { layers[1] = from_three_sides(1, p, n, d); }
     if weights[2] > 0.001 { layers[2] = from_three_sides(2, p, n, d); }
@@ -261,10 +270,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if weights[4] > 0.001 { layers[4] = from_above(4, p, n, d); }
     if weights[5] > 0.001 { layers[5] = from_above(5, p, n, d); }
     if weights[6] > 0.001 { layers[6] = field_soil(p, n, d, in.world_tangent.xyz, footprint); }
+    if weights[7] > 0.001 { layers[7] = wet_mud(p, n, d); }
 
     // Height blend: the kinds whose weight plus height is near the top win.
     var top = 0.0;
-    for (var i = 0; i < 7; i++) {
+    for (var i = 0; i < 8; i++) {
         if weights[i] > 0.001 {
             top = max(top, weights[i] + layers[i].albedo.a);
         }
@@ -273,7 +283,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var albedo = vec3(0.0);
     var normal = vec3(0.0);
     var roughness = 0.0;
-    for (var i = 0; i < 7; i++) {
+    for (var i = 0; i < 8; i++) {
         let w = select(0.0, max(weights[i] + layers[i].albedo.a - top + BLEND_DEPTH, 0.0), weights[i] > 0.001);
         total += w;
         albedo += layers[i].albedo.rgb * w;
@@ -303,7 +313,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let wet = ground.wet.x * (1.0 - snow) * smoothstep(0.5, 0.8, n.y);
     albedo *= 1.0 - 0.42 * wet;
     let puddles = smoothstep(0.35, 0.65, patches) * asphalt;
-    let sheen = wet * mix(0.25, 1.0, puddles);
+    // Mud shines a little even when it is not raining.
+    let mud_share = select(0.0, max(weights[7] + layers[7].albedo.a - top + BLEND_DEPTH, 0.0) / max(total, 1e-4), weights[7] > 0.001);
+    let sheen = max(wet * mix(0.25, 1.0, puddles), 0.4 * mud_share);
 
     pbr_input.material.base_color = vec4(albedo, 1.0);
     // The scanned roughness maps run glossy (grass averages 0.46), which

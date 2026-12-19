@@ -33,7 +33,9 @@ normal with two long swells and octaves of noise chop, each moving at
 deep-water speed (the finest fade with distance into roughness), reflects with water's
 Fresnel (F0 0.02), absorbs light by the water's thickness from the depth
 prepass (red first, so shallows are clear and depths blue-green), and adds
-foam near the shore. It blends with premultiplied alpha, so only light the
+foam near the shore. Vertex green marks murky marsh water
+([swamps.md](swamps.md)), which absorbs fast in brown, moves less, and has
+no foam. It blends with premultiplied alpha, so only light the
 water passes shows through.
 
 Water draws before every other transparent mesh (`SEA_ORDER`, `RIVER_ORDER`):

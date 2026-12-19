@@ -278,11 +278,12 @@ fn resample(course: &[Vec2], spacing: f32) -> Vec<Vec2> {
 /// A lake of about `radius` metres at `center`, its surface just below the
 /// lowest ground on and beyond its shore, so it lies in a hollow and the
 /// water never stands above the land around it.
-fn lake_at(center: Vec2, radius: f32, base: &impl Fn(Vec2) -> f32) -> Option<Lake> {
+pub(super) fn lake_at(center: Vec2, radius: f32, base: &impl Fn(Vec2) -> f32) -> Option<Lake> {
     let lake = Lake {
         center,
         radius,
         level: 0.0,
+        marsh: false,
     };
     let shore = (0..20)
         .flat_map(|i| {

@@ -23,7 +23,7 @@ use super::{
     towns::{Town, TownMap},
 };
 
-pub use cover::{ASPHALT, DIRT, GRASS, ROCK, SAND, SOIL};
+pub use cover::{ASPHALT, DIRT, GRASS, KINDS, MUD, ROCK, SAND, SNOW, SOIL};
 
 /// Height of the sea surface, in metres.
 pub const WATER_LEVEL: f32 = -6.0;
@@ -210,6 +210,15 @@ impl TerrainHeight {
     /// The water features that shape the chunk-sized cell `cell`.
     pub fn water_features(&self, cell: IVec2) -> std::sync::Arc<[Feature]> {
         self.rivers.features(cell, &|p| self.river_base(p))
+    }
+
+    /// Height of the water's surface at `point`: a river, lake, marsh pool or
+    /// canal over it, else the sea (which may lie under the ground).
+    pub fn water_surface(&self, point: Vec2) -> f32 {
+        match self.water(point).water_surface() {
+            Some(surface) => surface.max(WATER_LEVEL),
+            None => self.roads.canal_water(point, self).unwrap_or(WATER_LEVEL),
+        }
     }
 
     /// Whether world `point` is within `margin` metres of a river or lake.

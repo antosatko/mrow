@@ -10,7 +10,7 @@ use crate::{
     camera::{CameraShake, GameplayCamera},
     car::{Car, CarControls, CarTelemetry, CarTuning},
     layers::GameLayer,
-    terrain::{Terrain, WATER_LEVEL},
+    terrain::Terrain,
 };
 
 const GRAVITY: f32 = 9.81;
@@ -162,14 +162,7 @@ pub(super) fn push_car(
 fn water_surface(terrain: &Terrain, point: Vec3) -> Option<f32> {
     let height = &terrain.height;
     let ground = height.height(point.x, point.z);
-    let fresh = height.water(point.xz());
-    let surface = if fresh.outside <= 0.0 {
-        fresh.surface.max(WATER_LEVEL)
-    } else {
-        (height.roads)
-            .canal_water(point.xz(), height)
-            .unwrap_or(WATER_LEVEL)
-    };
+    let surface = height.water_surface(point.xz());
     (surface > ground).then_some(surface)
 }
 

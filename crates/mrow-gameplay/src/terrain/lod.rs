@@ -191,8 +191,8 @@ impl Attributes {
         self.colors.push((tint / count).extend(alpha).to_array());
         self.weights_a.push((a / count).to_array());
         self.weights_b.push((b / count).to_array());
-        // The crop and its rows do not average; the soil's weight does,
-        // with the other weights, so they still sum as before.
+        // The crop and its rows do not average; the soil's weight less the
+        // mud's does, with the other weights, so they still sum as before.
         self.fields
             .push([field[0], field[1], field[2], soil / count]);
     }

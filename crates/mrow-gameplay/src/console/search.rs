@@ -1,13 +1,13 @@
 //! Finding teleport destinations: the centre of the nearest stretch of a
-//! biome, the way into the nearest place of a kind, and the bank of the
-//! nearest river.
+//! biome, the way into the nearest place of a kind, the bank of the
+//! nearest river, and the nearest mud.
 
 use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
 
 use crate::terrain::{
-    Biome, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RiverMap, Site, SiteKind, SiteMap, SummitMap,
+    Biome, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RiverMap, Site, SiteKind, SiteMap, SummitMap,
     TRUCK_WIDTH, TerrainHeight, WATER_LEVEL,
 };
 
@@ -25,6 +25,11 @@ const PLACE_RINGS: i32 = 12;
 const STATION_RINGS: i32 = 8;
 /// Rings of river tiles searched for a river (about 4 km).
 const RIVER_RINGS: i32 = 4;
+/// Spacing of the grid mud is searched on, and its rings (1.5 km).
+const MUD_STEP: f32 = 16.0;
+const MUD_RINGS: i32 = 94;
+/// A point counts as mud above this share of it.
+const MUDDY: f32 = 0.35;
 
 /// The middle of the nearest stretch of `biome` from `from`: the dry spot
 /// nearest the cell farthest from the stretch's edge.
@@ -189,6 +194,19 @@ pub(super) fn river_bank(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f3
     }
     let (_, bank, yaw) = best?;
     Some((dry_spot(height, bank)?, yaw))
+}
+
+/// The nearest point whose ground is mostly mud.
+pub(super) fn mud(height: &TerrainHeight, from: Vec2) -> Option<Vec2> {
+    (0..=MUD_RINGS).find_map(|ring| {
+        ring_cells(ring)
+            .map(|cell| from + cell.as_vec2() * MUD_STEP)
+            .filter(|at| height.ground_kinds(*at)[MUD] > MUDDY)
+            .min_by(|a, b| {
+                from.distance_squared(*a)
+                    .total_cmp(&from.distance_squared(*b))
+            })
+    })
 }
 
 /// The nearest point on a road (off its bridges), facing along it.

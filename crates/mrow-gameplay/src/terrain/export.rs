@@ -360,7 +360,8 @@ fn info(
          erosion.png    erosion's change: red raised, blue cut, full at 4 m\n\
          water.png      red: depth water carved below broad (full 15 m), green: levee raise\n\
          \x20              (full 3 m), blue: closeness to water (full at the water, none at 90 m)\n\
-         biomes.png     meadow green, forest dark green, rocky grey, fjord purple\n\
+         biomes.png     meadow green, forest dark green, rocky grey, fjord purple,\n\
+         \x20              farmland gold, swamp olive\n\
          continents.png continent layer: red land, blue sea, full at +-0.5\n\
          fjord.png      fjord biome weight\n",
     );
@@ -499,6 +500,7 @@ fn biome_color(weights: [f32; Biome::ALL.len()]) -> [f32; 3] {
         [0.6, 0.58, 0.55],
         [0.55, 0.3, 0.7],
         [0.9, 0.75, 0.3],
+        [0.35, 0.4, 0.2],
     ];
     let mut color = [0.0; 3];
     for (weight, biome) in weights.iter().zip(COLORS) {

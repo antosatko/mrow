@@ -13,7 +13,8 @@ use bevy::prelude::*;
 use super::{
     CHUNK_CELLS, CHUNK_SIZE, ChunkCoord,
     farmland::Crop,
-    height::{ASPHALT, DIRT, GRASS, ROCK, SAND, SOIL, TerrainHeight},
+    footing::Footing,
+    height::{ASPHALT, DIRT, GRASS, MUD, ROCK, SAND, SOIL, TerrainHeight},
     patch::{Patch, STEP},
     smoothstep,
 };
@@ -28,8 +29,10 @@ pub struct ChunkData {
     pub(super) weights_a: Vec<[f32; 2]>,
     pub(super) weights_b: Vec<[f32; 2]>,
     /// The field at each vertex: the direction of its rows in x and z, its
-    /// crop in y, and the soil's weight in w (`ground.wesl`).
+    /// crop in y, and the soil's weight less the mud's in w (`ground.wesl`).
     pub(super) fields: Vec<[f32; 4]>,
+    /// How the ground drives at each vertex.
+    pub(super) footing: Vec<Footing>,
     /// How much grass grows at each vertex, 0 to 1.
     grass: Vec<f32>,
     /// The same for wheat and for greens.
@@ -48,6 +51,7 @@ impl ChunkData {
         let mut weights_a = Vec::with_capacity(verts * verts);
         let mut weights_b = Vec::with_capacity(verts * verts);
         let mut fields = Vec::with_capacity(verts * verts);
+        let mut footing = Vec::with_capacity(verts * verts);
         let mut grass = Vec::with_capacity(verts * verts);
         let mut crops = [const { Vec::new() }; 2];
         let mut heights = vec![0.0; verts * verts];
@@ -84,8 +88,11 @@ impl ChunkData {
                 weights_a.push([w[GRASS], w[DIRT]]);
                 weights_b.push([w[ROCK], w[SAND]]);
                 grass.push(grassy);
+                footing.push(Footing::blend(&w));
                 let crop = ground.field.map(|field| field.crop);
-                fields.push(ground.field.map_or([1.0, 0.0, 0.0, 0.0], |field| {
+                // Mud and soil share w: mud never lies on a field's soil.
+                let soil = w[SOIL] - w[MUD];
+                fields.push(ground.field.map_or([1.0, 0.0, 0.0, soil], |field| {
                     // The vertex shader normalizes these three.
                     let kind = match field.crop {
                         Crop::Ploughed => 0.0,
@@ -94,7 +101,7 @@ impl ChunkData {
                         Crop::Wheat => 0.75,
                     };
                     let rows = field.rows * f32::sqrt(1.0 - kind * kind);
-                    [rows.x, kind, rows.y, w[SOIL]]
+                    [rows.x, kind, rows.y, soil]
                 }));
                 for (densities, kind) in crops.iter_mut().zip([Crop::Wheat, Crop::Greens]) {
                     let grows = crop == Some(kind);
@@ -115,6 +122,7 @@ impl ChunkData {
             weights_a,
             weights_b,
             fields,
+            footing,
             grass,
             crops,
             heights,

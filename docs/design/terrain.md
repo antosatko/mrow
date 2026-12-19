@@ -13,10 +13,13 @@ works over the result, then fine detail, shore cliffs, and fjords are added,
 and the water's channels and shores are applied once more so they stay
 exact. Within 30 m of
 the origin the ground is flat (blending out over 50 m) so a new game starts
-on level ground. `TerrainHeight::ground` gives each point weights for six
+on level ground. `TerrainHeight::ground` gives each point weights for eight
 ground kinds (`height/cover.rs`) from the biome, height, and slope: sand near the sea, grass
 with dirt on moderate slopes and dry patches, rock on steep slopes, snow high
-up, asphalt on roads, plus a grass tint from the biome.
+up, asphalt on roads, field soil in farmland, and mud on flat ground in
+damp hollows (as much as the biome's `mud`) and a few metres back from
+rivers and lakes (`tp mud` goes to the nearest), plus a grass tint from the biome. How each kind drives:
+[driving.md](driving.md) (Footing).
 
 ## Erosion (`gameplay/terrain/erosion.rs`)
 
@@ -66,8 +69,8 @@ where a deeper reach undercuts another at a confluence, only the deeper
 water is drawn. Upstream of itself a reach's valley climbs as steeply as the
 river above it, so the pool below a waterfall does not hollow out the cliff
 under the water above. River beds and shores get gravel, trees and rocks keep off
-them, and places are not built near water. The car is not affected by
-river water (only the sea counts as water for driving).
+them, and places are not built near water. Cars wade through rivers, lakes and marsh pools
+([swamps.md](swamps.md)) as through the sea ([driving.md](driving.md)).
 
 ## Survey (`gameplay/terrain/survey.rs`)
 
@@ -81,7 +84,8 @@ land is worked out by the chunk tasks that first ask for it.
 A moisture noise (about 1.6 km features) picks the land biome: Rocky
 (dry), Meadow, Forest (wet).
 Farmland takes over wide gentle regions by its own mask
-([farmland.md](farmland.md)).
+([farmland.md](farmland.md)). Swamp takes over some very wet, low inland
+country by its own mask ([swamps.md](swamps.md)).
 The rare Fjord biome is placed by its own wide, low-frequency mask instead:
 inside it, the sea and the low coastal land around it (the continent layer,
 owned by `BiomeMap`) drown, but only beside a broad sea (the continent
@@ -194,9 +198,10 @@ sky and water could not draw where the land has faded. An observer adds the
 ## Ground material (`gameplay/terrain/ground.rs`, `ground.wesl`)
 
 The mesh carries the ground-kind weights (grass and dirt in UV0, rock and
-sand in UV1, asphalt in the vertex colour's alpha, field soil in the
-tangent, snow the remainder) and
-the grass tint (vertex colour). The shader blends seven texture-array layers per pixel, sampling only
+sand in UV1, asphalt in the vertex colour's alpha, field soil in a positive tangent
+`w` and mud in a negative one, as the two never share ground, snow the remainder) and
+the grass tint (vertex colour). The shader blends eight kinds from seven texture-array layers
+(mud is the dirt layer darkened, smoothed, and a little glossy) per pixel, sampling only
 those with weight there, sharpened by each
 layer's height map, projects flat kinds from above and dirt and rock from
 three sides, samples top-down projections without a visible grid (two randomly offset
@@ -276,7 +281,7 @@ variant. Chunks and the loading screen wait for the bake.
 
 The game runs without any `.glb` files. When present:
 
-- `assets/props/tree.glb`, `assets/props/rock.glb` and their variants
+- `assets/props/tree.glb`, `assets/props/rock.glb`, `assets/props/dead_tree.glb` and their variants
   (`tree-1.glb`, `tree-2.glb`, ...) replace the primitive prop meshes
   (colliders stay as generated). Each prop picks a variant from its yaw, so a
   chunk that streams back looks the same. Finished chunks wait until every

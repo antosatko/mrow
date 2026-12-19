@@ -135,12 +135,25 @@ const BASE_TUNING: CarTuning = CarTuning {
 };
 
 #[derive(Component, Debug, Default)]
+#[require(WaterLine)]
 pub struct Car;
+
+/// Height of the water's surface under a car: the sea, or a river, lake,
+/// marsh pool or canal (`physics::find_water_line`).
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct WaterLine(pub f32);
+
+impl Default for WaterLine {
+    fn default() -> Self {
+        Self(crate::terrain::WATER_LEVEL)
+    }
+}
 
 /// A car the computer drives: the player's model, tuning, and physics, with
 /// its own controls (written by its driver, read by the physics step) and
 /// more tire grip, so it holds its line.
 #[derive(Component, Clone, Copy, Debug, Default)]
+#[require(WaterLine)]
 pub struct AiCar {
     pub controls: CarControls,
 }
@@ -169,6 +182,8 @@ pub struct Wheel {
     /// How fast the tire slides over the ground, in m/s: sideways slip,
     /// plus forward slip when braking or the handbrake lock the wheel.
     pub slip: f32,
+    /// Whether the wheel touches the ground under water.
+    pub in_water: bool,
 }
 
 /// Where a new car is placed: from the save, a Blender `CarSpawn`, or the
@@ -225,6 +240,7 @@ impl Plugin for CarPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    physics::find_water_line,
                     physics::drive,
                     skim::skim,
                     physics::update_telemetry,
@@ -367,6 +383,7 @@ fn build_car(commands: &mut Commands, car: Entity, tuning: &CarTuning, ai: bool)
                 contact: Vec3::ZERO,
                 normal: Vec3::Y,
                 slip: 0.0,
+                in_water: false,
             },
             Transform::from_translation(mount),
             Visibility::default(),

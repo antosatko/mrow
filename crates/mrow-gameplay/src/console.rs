@@ -416,6 +416,7 @@ fn teleport(
         TeleportTarget::Ramp => search::ramp(height, from),
         TeleportTarget::Rest => search::rest(height, from),
         TeleportTarget::Climb => search::climb(height, from),
+        TeleportTarget::Mud => search::mud(height, from).map(|at| (at, heading(car.rotation))),
     };
     let Some((at, yaw)) = found else {
         return ConsoleOutcome::NotFound(target);

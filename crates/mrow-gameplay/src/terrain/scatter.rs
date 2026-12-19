@@ -3,7 +3,8 @@
 //! streams back in looks the same.
 //! Each prop is a primitive mesh unless `props/<kind>.glb` exists in the
 //! assets folder; then that model, and any variants `props/<kind>-1.glb`,
-//! `-2`, ... are used instead, one picked per prop.
+//! `-2`, ... are used instead, one picked per prop. Dead trees
+//! (`props/dead_tree.glb`) are looks of the tree kind (`swamp.rs`).
 
 use avian3d::prelude::*;
 use bevy::{
@@ -19,6 +20,7 @@ use super::{
     furnishings,
     height::{TerrainHeight, in_tree_band},
     imposters::{Detail, Imposters},
+    swamp::{self, DEAD},
     treelines,
 };
 use crate::layers::GameLayer;
@@ -43,22 +45,28 @@ pub enum PropKind {
     Potatoes,
     /// A picnic table.
     Table,
+    /// A clump of reeds and cattails at a marsh pool's edge (`swamp.rs`).
+    Reeds,
 }
 
 impl PropKind {
-    /// The optional models that replace the primitive meshes: the first
-    /// variant, then numbered ones while they exist.
-    fn model_paths(self) -> Vec<String> {
-        let name = match self {
-            Self::Tree => "tree",
-            Self::Rock => "rock",
-            _ => return Vec::new(),
-        };
-        std::iter::once(format!("props/{name}.glb"))
-            .chain((1..).map(|n| format!("props/{name}-{n}.glb")))
-            .take_while(|path| crate::assets::asset_exists(path))
-            .collect()
+    /// The name of the kind's optional model files, if it has any.
+    fn model_name(self) -> Option<&'static str> {
+        match self {
+            Self::Tree => Some("tree"),
+            Self::Rock => Some("rock"),
+            _ => None,
+        }
     }
+}
+
+/// The optional models named `name` that replace the primitive meshes: the
+/// first variant, then numbered ones while they exist.
+fn model_paths(name: &str) -> Vec<String> {
+    std::iter::once(format!("props/{name}.glb"))
+        .chain((1..).map(|n| format!("props/{name}-{n}.glb")))
+        .take_while(|path| crate::assets::asset_exists(path))
+        .collect()
 }
 
 /// One prop, in coordinates local to the chunk centre.
@@ -122,6 +130,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
         &mut SplitMix::new(!seed ^ 0x11E5, coord.0),
     ));
     props.extend(furnishings::placed(height, seed, coord));
+    props.extend(swamp::placed(height, seed, coord));
     for (kind, attempts) in [
         (PropKind::Tree, TREE_ATTEMPTS),
         (PropKind::Rock, ROCK_ATTEMPTS),
@@ -275,8 +284,14 @@ pub(super) type Part = (Handle<Mesh>, Handle<StandardMaterial>, Transform);
 pub struct PropAssets {
     tree_primitive: Vec<Part>,
     rock_primitive: Vec<Part>,
+    dead_tree_primitives: Vec<Vec<Part>>,
     tree_models: PropModels,
     rock_models: PropModels,
+    dead_tree_models: PropModels,
+    /// Every tree look: the living, then `dead_trees` dead ones, assembled
+    /// once the models are in.
+    trees: Vec<Vec<Part>>,
+    dead_trees: usize,
     pub(super) breakables: Breakables,
 }
 
@@ -289,14 +304,15 @@ struct PropModels {
 }
 
 impl PropModels {
-    fn load(kind: PropKind, asset_server: &AssetServer) -> Self {
-        let files: Vec<Handle<Gltf>> = kind
-            .model_paths()
+    fn load(name: Option<&str>, asset_server: &AssetServer) -> Self {
+        let files: Vec<Handle<Gltf>> = name
+            .map(model_paths)
+            .unwrap_or_default()
             .into_iter()
             .map(|path| asset_server.load(path))
             .collect();
-        if !files.is_empty() {
-            info!("Using {} model variants for {kind:?} props", files.len());
+        if let (Some(name), false) = (name, files.is_empty()) {
+            info!("Using {} model variants for {name} props", files.len());
         }
         Self {
             files,
@@ -369,14 +385,52 @@ impl PropAssets {
     /// Whether every model file has loaded, so no prop falls back to
     /// primitives.
     pub fn ready(&self) -> bool {
-        self.tree_models.ready() && self.rock_models.ready()
+        self.tree_models.ready()
+            && self.rock_models.ready()
+            && self.dead_tree_models.ready()
+            && !self.trees.is_empty()
+    }
+
+    /// Puts every tree look in `trees` once their models are in: the models
+    /// of each kind of tree where there are any, else its primitives.
+    fn assemble_trees(&mut self) {
+        if !(self.tree_models.ready() && self.dead_tree_models.ready()) {
+            return;
+        }
+        let live = if self.tree_models.variants.is_empty() {
+            vec![self.tree_primitive.clone()]
+        } else {
+            self.tree_models.variants.clone()
+        };
+        let dead = if self.dead_tree_models.variants.is_empty() {
+            self.dead_tree_primitives.clone()
+        } else {
+            self.dead_tree_models.variants.clone()
+        };
+        self.dead_trees = dead.len();
+        self.trees = live.into_iter().chain(dead).collect();
+    }
+
+    /// Which of `kind`'s looks a prop with `variant` takes: for a tree, a
+    /// dead one when `DEAD` is set.
+    fn look_index(&self, kind: PropKind, variant: u32) -> usize {
+        let count = self.looks(kind).len();
+        if kind != PropKind::Tree {
+            return variant as usize % count;
+        }
+        let live = count - self.dead_trees;
+        if variant & DEAD != 0 && self.dead_trees > 0 {
+            live + (variant & !DEAD) as usize % self.dead_trees
+        } else {
+            (variant & !DEAD) as usize % live.max(1)
+        }
     }
 
     /// Every look a tree or rock can take, one list of parts per variant: the
     /// models when there are any, else the primitive. Empty for other kinds.
     pub(super) fn looks(&self, kind: PropKind) -> &[Vec<Part>] {
         let (models, primitive) = match kind {
-            PropKind::Tree => (&self.tree_models, &self.tree_primitive),
+            PropKind::Tree => return &self.trees,
             PropKind::Rock => (&self.rock_models, &self.rock_primitive),
             _ => return &[],
         };
@@ -405,6 +459,11 @@ pub fn setup_prop_assets(
         perceptual_roughness: 0.9,
         ..default()
     });
+    let dead_bark = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.42, 0.39, 0.34),
+        perceptual_roughness: 0.95,
+        ..default()
+    });
     let stone = materials.add(StandardMaterial {
         base_color: Color::srgb(0.47, 0.45, 0.42),
         perceptual_roughness: 0.9,
@@ -416,8 +475,9 @@ pub fn setup_prop_assets(
             .ico(1)
             .expect("one subdivision is within the icosphere limit"),
     );
-    commands.insert_resource(PropAssets {
+    let mut assets = PropAssets {
         breakables,
+        dead_tree_primitives: swamp::dead_tree_looks(&mut meshes, dead_bark),
         tree_primitive: vec![
             (
                 meshes.add(Cylinder::new(0.22, 3.0)),
@@ -438,9 +498,14 @@ pub fn setup_prop_assets(
             stone,
             Transform::from_xyz(0.0, 0.1, 0.0).with_scale(Vec3::new(1.1, 0.75, 0.95)),
         )],
-        tree_models: PropModels::load(PropKind::Tree, &asset_server),
-        rock_models: PropModels::load(PropKind::Rock, &asset_server),
-    });
+        tree_models: PropModels::load(PropKind::Tree.model_name(), &asset_server),
+        rock_models: PropModels::load(PropKind::Rock.model_name(), &asset_server),
+        dead_tree_models: PropModels::load(Some("dead_tree"), &asset_server),
+        trees: Vec::new(),
+        dead_trees: 0,
+    };
+    assets.assemble_trees();
+    commands.insert_resource(assets);
 }
 
 /// Turns loaded model files into the meshes and materials props draw.
@@ -456,6 +521,10 @@ pub fn resolve_prop_models(
     let props = props.as_mut();
     props.tree_models.resolve(&gltfs, &meshes, &server);
     props.rock_models.resolve(&gltfs, &meshes, &server);
+    props.dead_tree_models.resolve(&gltfs, &meshes, &server);
+    if props.trees.is_empty() {
+        props.assemble_trees();
+    }
 }
 
 /// Spawns `prop` as a child of the chunk entity `chunk`.
@@ -518,7 +587,7 @@ pub fn spawn_prop(
     if looks.is_empty() {
         return;
     }
-    let variant = prop.variant as usize % looks.len();
+    let variant = assets.look_index(prop.kind, prop.variant);
     let imposter = imposters.get(prop.kind, variant);
     for (mesh, material, place) in &looks[variant] {
         let mut part = commands.spawn((

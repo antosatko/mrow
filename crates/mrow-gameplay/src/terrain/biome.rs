@@ -2,8 +2,8 @@
 //! the terrain (ground colours, relief) and its props (tree and rock
 //! density). Biomes blend smoothly, so every parameter is a weighted mix and
 //! the ground has no seams. Moisture picks between the land biomes; Farmland
-//! takes over wide regions of gentle land, and the rare Fjord stretches of
-//! open sea, so the map also owns the continent noise that says where the sea
+//! takes over wide regions of gentle land, Swamp some very wet, low inland
+//! country, and the rare Fjord stretches of open sea, so the map also owns the continent noise that says where the sea
 //! is. Add a land biome by adding a `Biome` variant and its `BiomeParams`.
 
 use bevy::prelude::*;
@@ -22,15 +22,18 @@ pub enum Biome {
     Fjord,
     /// Large fields between grassy hills (`farmland.rs`).
     Farmland,
+    /// Flat, wet lowland of mud and marsh pools (`rivers/marsh.rs`).
+    Swamp,
 }
 
 impl Biome {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Meadow,
         Self::Forest,
         Self::Rocky,
         Self::Fjord,
         Self::Farmland,
+        Self::Swamp,
     ];
     /// The biomes moisture chooses between; the rest are placed by
     /// their own masks.
@@ -43,6 +46,8 @@ impl Biome {
     pub const FJORD: usize = 3;
     /// Index of `Farmland` in `ALL`.
     pub const FARMLAND: usize = 4;
+    /// Index of `Swamp` in `ALL`.
+    pub const SWAMP: usize = 5;
 
     pub const fn params(self) -> BiomeParams {
         match self {
@@ -54,6 +59,7 @@ impl Biome {
                 relief: 1.0,
                 tree_density: 0.12,
                 rock_density: 0.35,
+                mud: 0.12,
             },
             Self::Forest => BiomeParams {
                 moisture: 0.85,
@@ -63,6 +69,7 @@ impl Biome {
                 relief: 0.9,
                 tree_density: 0.8,
                 rock_density: 0.25,
+                mud: 0.4,
             },
             Self::Rocky => BiomeParams {
                 moisture: 0.12,
@@ -72,6 +79,7 @@ impl Biome {
                 relief: 1.6,
                 tree_density: 0.04,
                 rock_density: 0.95,
+                mud: 0.0,
             },
             Self::Fjord => BiomeParams {
                 moisture: 0.7,
@@ -81,6 +89,7 @@ impl Biome {
                 relief: 1.2,
                 tree_density: 0.65,
                 rock_density: 0.5,
+                mud: 0.2,
             },
             // Nearly level between its own hills; props keep off the fields.
             Self::Farmland => BiomeParams {
@@ -91,6 +100,18 @@ impl Biome {
                 relief: 0.3,
                 tree_density: 0.14,
                 rock_density: 0.05,
+                mud: 0.1,
+            },
+            // Nearly level, dark and sodden, with few stones.
+            Self::Swamp => BiomeParams {
+                moisture: 0.95,
+                ground_dry: Vec3::new(0.30, 0.36, 0.17),
+                ground_lush: Vec3::new(0.22, 0.31, 0.14),
+                rock: Vec3::new(0.36, 0.35, 0.32),
+                relief: 0.12,
+                tree_density: 0.3,
+                rock_density: 0.04,
+                mud: 0.8,
             },
         }
     }
@@ -110,6 +131,8 @@ pub struct BiomeParams {
     /// Chance (`0..=1`) that a candidate tree or rock spot gets one.
     pub tree_density: f32,
     pub rock_density: f32,
+    /// How much of its flat, low ground lies in mud, `0..=1`.
+    pub mud: f32,
 }
 
 /// How far from its moisture centre a biome still has weight.
@@ -127,6 +150,8 @@ pub struct BiomeMap {
     seas: Fbm<Perlin>,
     /// Where farmland replaces the land's own biome.
     farms: Perlin,
+    /// Where swamp replaces it.
+    swamps: Perlin,
 }
 
 impl BiomeMap {
@@ -145,6 +170,7 @@ impl BiomeMap {
                 .set_frequency(1.0 / 1500.0)
                 .set_persistence(0.5),
             farms: Perlin::new(seed.wrapping_add(14)),
+            swamps: Perlin::new(seed.wrapping_add(15)),
         }
     }
 
@@ -181,6 +207,19 @@ impl BiomeMap {
         }
         let p = [f64::from(x) / 2600.0, f64::from(z) / 2600.0];
         inland * super::smoothstep(-0.02, 0.08, self.farms.get(p) as f32)
+    }
+
+    /// How much the Swamp biome takes over a point: in regions of very wet,
+    /// low inland country, short of the hills.
+    fn swamp(&self, x: f32, z: f32, continents: f32, moisture: f32) -> f32 {
+        let lowland = super::smoothstep(-0.03, 0.0, continents)
+            * super::smoothstep(0.17, 0.09, continents)
+            * super::smoothstep(0.48, 0.6, moisture);
+        if lowland <= 0.0 {
+            return 0.0;
+        }
+        let p = [f64::from(x) / 2400.0, f64::from(z) / 2400.0];
+        lowland * super::smoothstep(-0.04, 0.08, self.swamps.get(p) as f32)
     }
 
     /// Moisture in `0..=1` at world `x`, `z`.
@@ -223,6 +262,7 @@ impl BiomeMap {
         }
         for (index, share) in [
             (Biome::FARMLAND, self.farmland(x, z, continents, moisture)),
+            (Biome::SWAMP, self.swamp(x, z, continents, moisture)),
             (Biome::FJORD, self.fjord(x, z, continents)),
         ] {
             for weight in &mut weights {
@@ -259,6 +299,7 @@ pub fn blend(weights: [f32; Biome::ALL.len()]) -> BiomeParams {
         relief: 0.0,
         tree_density: 0.0,
         rock_density: 0.0,
+        mud: 0.0,
     };
     for (biome, weight) in Biome::ALL.into_iter().zip(weights) {
         let params = biome.params();
@@ -269,6 +310,7 @@ pub fn blend(weights: [f32; Biome::ALL.len()]) -> BiomeParams {
         blended.relief += params.relief * weight;
         blended.tree_density += params.tree_density * weight;
         blended.rock_density += params.rock_density * weight;
+        blended.mud += params.mud * weight;
     }
     blended
 }

@@ -104,15 +104,18 @@ pub enum TeleportTarget {
     Rest,
     /// The foot of a mountain road, facing up it.
     Climb,
+    /// The nearest patch of mud.
+    Mud,
 }
 
 impl TeleportTarget {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Biome(Biome::Meadow),
         Self::Biome(Biome::Forest),
         Self::Biome(Biome::Rocky),
         Self::Biome(Biome::Fjord),
         Self::Biome(Biome::Farmland),
+        Self::Biome(Biome::Swamp),
         Self::Place(SiteKind::Warehouse),
         Self::Place(SiteKind::HillTown),
         Self::Place(SiteKind::GasStation),
@@ -123,6 +126,7 @@ impl TeleportTarget {
         Self::Ramp,
         Self::Rest,
         Self::Climb,
+        Self::Mud,
     ];
 
     /// The word typed after `tp`.
@@ -133,6 +137,7 @@ impl TeleportTarget {
             Self::Biome(Biome::Rocky) => "rocky",
             Self::Biome(Biome::Fjord) => "fjord",
             Self::Biome(Biome::Farmland) => "farmland",
+            Self::Biome(Biome::Swamp) => "swamp",
             Self::Place(SiteKind::Warehouse) => "warehouse",
             Self::Place(SiteKind::HillTown) => "hilltown",
             Self::Place(SiteKind::GasStation) => "gas",
@@ -143,6 +148,7 @@ impl TeleportTarget {
             Self::Ramp => "ramp",
             Self::Rest => "rest",
             Self::Climb => "climb",
+            Self::Mud => "mud",
         }
     }
 }

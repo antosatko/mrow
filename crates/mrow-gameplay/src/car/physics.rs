@@ -4,7 +4,9 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{AiCar, AiWheel, Car, CarControls, CarDamage, CarHit, CarTelemetry, CarTuning, Wheel};
+use super::{
+    AiCar, AiWheel, Car, CarControls, CarDamage, CarHit, CarTelemetry, CarTuning, WaterLine, Wheel,
+};
 
 /// Vertical speed (m/s) at touchdown the suspension takes without damage:
 /// about a 9 m fall.
@@ -26,7 +28,7 @@ use crate::{
     camera::CameraShake,
     layers::GameLayer,
     places::Structure,
-    terrain::{WATER_LEVEL, smoothstep},
+    terrain::{ChunkFooting, Footing, Terrain, smoothstep},
     utilities::{Utility, UtilitySlots},
     weather::Weather,
 };
@@ -40,10 +42,25 @@ pub fn slope_traction(normal: Vec3, least: f32) -> f32 {
     least + (1.0 - least) * smoothstep(0.62, 0.86, normal.y)
 }
 
-/// How deep the body is in the sea, from 0 (dry) to 1 (fully under).
-pub fn submersion(tuning: &CarTuning, body_center_y: f32) -> f32 {
+/// How deep the body is in water whose surface is at `water`, from 0 (dry)
+/// to 1 (fully under).
+pub fn submersion(tuning: &CarTuning, body_center_y: f32, water: f32) -> f32 {
     let bottom = body_center_y - tuning.body_half_size.y;
-    ((WATER_LEVEL - bottom) / (tuning.body_half_size.y * 2.0)).clamp(0.0, 1.0)
+    ((water - bottom) / (tuning.body_half_size.y * 2.0)).clamp(0.0, 1.0)
+}
+
+/// Finds the water's surface under each car, for `drive` to wade it.
+pub(super) fn find_water_line(
+    physics: Res<Time<Physics>>,
+    terrain: Res<Terrain>,
+    mut cars: Query<(&Position, &mut WaterLine)>,
+) {
+    if physics.is_paused() {
+        return;
+    }
+    for (position, mut line) in &mut cars {
+        line.set_if_neq(WaterLine(terrain.height.water_surface(position.0.xz())));
+    }
 }
 
 /// Drive inputs and contact state of one wheel, for `tire_forces`.
@@ -60,8 +77,11 @@ pub struct TireInput {
     /// Brake in `[0, 1]`.
     pub brake: f32,
     pub grip: f32,
-    /// Multiplier on the friction limit, from the surface (`slope_traction`).
+    /// Multiplier on the friction limit, from the surface: its slope
+    /// (`slope_traction`) and what it is made of (`Footing`).
     pub traction: f32,
+    /// Multiplier on rolling resistance, from what the surface is made of.
+    pub drag: f32,
     /// The car's mass carried by one wheel, divided by the time step: the
     /// force that cancels one m/s of slip in one step.
     pub slip_stiffness: f32,
@@ -97,7 +117,7 @@ pub fn tire_forces(tuning: &CarTuning, input: TireInput) -> TireForces {
     // Like ABS, the brakes take at most most of the grip, so the wheel
     // keeps some to steer with.
     let braking = (tuning.brake_force * 0.25 * input.brake).min(limit * BRAKE_SHARE);
-    let resist = braking + input.load * tuning.rolling_resistance;
+    let resist = braking + input.load * tuning.rolling_resistance * input.drag;
     forward -= resist.min(stop) * input.forward_speed.signum();
 
     let side = -input.side_speed * input.slip_stiffness * input.grip;
@@ -124,7 +144,14 @@ pub(super) fn drive(
     mut hits: MessageWriter<CarHit>,
     spatial: SpatialQuery,
     mut cars: Query<
-        (Entity, Ref<Position>, &Rotation, Forces, Option<&AiCar>),
+        (
+            Entity,
+            Ref<Position>,
+            &Rotation,
+            &WaterLine,
+            Forces,
+            Option<&AiCar>,
+        ),
         Or<(With<Car>, With<AiCar>)>,
     >,
     mut wheels: Query<&mut Wheel>,
@@ -133,6 +160,7 @@ pub(super) fn drive(
     structures: Query<(), With<Structure>>,
     slots: Res<UtilitySlots>,
     weather: Res<Weather>,
+    footings: Query<&ChunkFooting>,
 ) {
     // Forces applied while paused would pile up and all act on the first
     // step after unpausing.
@@ -140,17 +168,16 @@ pub(super) fn drive(
     if dt <= 0.0 || physics.is_paused() {
         return;
     }
-    let mut player_tuning = *tuning;
-    // Rain makes the ground slippery for everyone. Zen drives are spared.
-    if !mode.is_zen() {
-        player_tuning.friction *= weather.grip();
-    }
+    let player_tuning = *tuning;
+    // Rain makes the ground slippery for everyone, each kind as much as it
+    // soaks (`Footing`). Zen drives are spared.
+    let wet = if mode.is_zen() { 0.0 } else { weather.wet() };
     let soft = if slots.working(Utility::FloatRing) {
         RING_LANDING
     } else {
         1.0
     };
-    for (car, position, rotation, mut forces, ai) in &mut cars {
+    for (car, position, rotation, water, mut forces, ai) in &mut cars {
         // Its mass is only worked out in its first physics step, which
         // comes after this: until then it weighs next to nothing, and its
         // suspension would launch it.
@@ -187,9 +214,9 @@ pub(super) fn drive(
         };
         let body_velocity = forces.linear_velocity();
         let ray_length = tuning.rest_length + tuning.wheel_radius;
-        let wet = submersion(&tuning, position.0.y);
+        let submerged = submersion(&tuning, position.0.y, water.0);
         // Water and damage both sap the engine; a wrecked car has none.
-        let engine = (1.0 - (1.0 - tuning.water_engine) * wet) * engine_share;
+        let engine = (1.0 - (1.0 - tuning.water_engine) * submerged) * engine_share;
 
         let wheel_entities: Vec<Entity> = children
             .get(car)
@@ -260,6 +287,10 @@ pub(super) fn drive(
 
             // Tire: directions on the ground plane.
             let normal = hit.normal;
+            // The ground's own footing; bridges, towns and buildings are paved.
+            let footing = footings
+                .get(hit.entity)
+                .map_or(Footing::PAVED, |chunk| chunk.at(contact.xz()));
             let forward = (wheel_forward - normal * wheel_forward.dot(normal)).normalize_or_zero();
             let right = forward.cross(normal).normalize_or_zero();
             let forward_speed = point_velocity.dot(forward);
@@ -285,13 +316,15 @@ pub(super) fn drive(
                     drive: controls.throttle * engine,
                     brake,
                     grip,
-                    traction: slope_traction(normal, tuning.slope_grip),
+                    traction: slope_traction(normal, tuning.slope_grip) * footing.grip(wet),
+                    drag: footing.drag,
                     slip_stiffness: tuning.mass * 0.25 / dt,
                 },
             );
             forces.apply_force_at_point(forward * tire.forward + right * tire.side, contact);
             wheel.contact = contact;
             wheel.normal = normal;
+            wheel.in_water = contact.y < water.0 + 0.2;
             let locked = brake >= 1.0;
             let side_slip = point_velocity.dot(right).abs();
             let forward_slip = if locked { forward_speed.abs() } else { 0.0 };
@@ -314,8 +347,8 @@ pub(super) fn drive(
         if !airborne || up.y > 0.0 {
             forces.apply_force(-up * tuning.downforce * forward_speed * forward_speed);
         }
-        if wet > 0.0 {
-            forces.apply_force(-body_velocity * tuning.mass * tuning.water_drag * wet);
+        if submerged > 0.0 {
+            forces.apply_force(-body_velocity * tuning.mass * tuning.water_drag * submerged);
         }
     }
 }
