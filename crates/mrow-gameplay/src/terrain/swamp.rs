@@ -11,7 +11,7 @@ use bevy::prelude::*;
 
 use super::{
     CHUNK_SIZE, ChunkCoord, PropKind, PropPlacement, SplitMix, TerrainHeight, biome::Biome,
-    scatter::Part,
+    prop_models::Part,
 };
 
 /// Set in a tree's variant to pick a dead tree's look.

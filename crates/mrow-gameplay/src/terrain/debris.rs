@@ -66,6 +66,7 @@ fn impact(prop: StandingProp) -> (f32, f32) {
         PropKind::Potatoes => (200.0, 0.05),
         PropKind::Table => (60.0, 0.025),
         PropKind::Reeds => (15.0, 0.006),
+        PropKind::Fixture(fixture) => fixture.impact(),
     }
 }
 
@@ -152,6 +153,7 @@ pub(crate) fn topple(
         PropKind::Fence | PropKind::Table => (Sfx::HitWood, 0.55),
         PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => (Sfx::Land, 0.5),
         PropKind::Reeds => (Sfx::Land, 0.3),
+        PropKind::Fixture(fixture) => fixture.sound(),
     };
     commands.write_message(SoundCue::at(sfx, global.translation()).gain(gain));
     if prop.kind.crumbles() {
@@ -204,6 +206,7 @@ pub(crate) fn prop_toughness(prop: StandingProp) -> f32 {
         PropKind::Fence | PropKind::Table => 8.0,
         PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => 14.0,
         PropKind::Reeds => 4.0,
+        PropKind::Fixture(fixture) => fixture.toughness(),
     }
 }
 

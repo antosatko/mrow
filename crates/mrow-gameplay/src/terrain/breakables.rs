@@ -82,7 +82,7 @@ impl Breakables {
             PropKind::Potatoes => (self.potatoes.clone(), Collider::cylinder(1.1, 0.8), up(0.4)),
             PropKind::Table => (self.table.clone(), Collider::cuboid(1.9, 0.8, 1.7), up(0.4)),
             PropKind::Reeds => (self.reeds.clone(), Collider::cylinder(0.6, 1.6), up(0.8)),
-            PropKind::Tree | PropKind::Rock | PropKind::Rail => return None,
+            PropKind::Tree | PropKind::Rock | PropKind::Rail | PropKind::Fixture(_) => return None,
         })
     }
 }

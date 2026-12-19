@@ -18,6 +18,7 @@ mod channel;
 mod climb;
 mod links;
 mod network;
+mod poles;
 mod profile;
 mod railings;
 mod ramps;

@@ -1,5 +1,6 @@
-//! What lines the roads through farmland, per 64 m cell: the water of the
-//! canals beside them (`canal.rs` digs them), lines of trees, and fences.
+//! What lines the roads, per 64 m cell: through farmland the water of the
+//! canals beside them (`canal.rs` digs them), lines of trees, and fences;
+//! along every road, a line of electricity poles (`poles.rs`).
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -9,6 +10,7 @@ use super::{
     HALF_WIDTH, Road, RoadPoint, RoadSample, RoadSegment, SHOULDER,
     canal::{OFFSET, SURFACE, WATER, WET},
     channel::Channel,
+    poles::{self, Pole},
     railings::right,
 };
 use crate::terrain::{TerrainHeight, farmland::Lining};
@@ -32,6 +34,7 @@ pub struct Roadside {
     pub trees: Vec<(Vec2, u32)>,
     /// The two ends of each length of fence.
     pub fences: Vec<[Vec2; 2]>,
+    pub poles: Vec<Pole>,
 }
 
 /// What lines `roads`, by cell. `cell` gives the index of the cell a point
@@ -42,6 +45,7 @@ pub(super) fn along<'a>(
     cell: impl Fn(Vec2) -> Option<(usize, bool, &'a [RoadSegment])>,
 ) -> HashMap<usize, Roadside> {
     let mut found: HashMap<usize, Roadside> = HashMap::new();
+    let ramps: Vec<_> = roads.iter().filter_map(|road| road.ramp()).collect();
     let sample = |at: Vec2| {
         let (index, inside, segments) = cell(at)?;
         Some((index, inside, RoadSample::among(segments, at)?))
@@ -121,6 +125,7 @@ pub(super) fn along<'a>(
                 }
             }
         }
+        poles::line(roads, index, &ramps, height, &sample, &mut found);
         for (i, point) in points.iter().enumerate().step_by(SPACING) {
             if point.bridge || cell(point.position).is_none() {
                 continue;

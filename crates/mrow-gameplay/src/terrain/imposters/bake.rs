@@ -34,7 +34,7 @@ use super::{
     SheetUniform, VIEWS, quad, sheet,
 };
 use crate::{
-    terrain::{PropAssets, PropKind, scatter::Part},
+    terrain::{PropAssets, PropKind, prop_models::Part},
     warmup::PipelinesIdle,
 };
 

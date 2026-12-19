@@ -129,6 +129,8 @@ impl From<PropKind> for Surface {
             PropKind::Bale | PropKind::Haystack | PropKind::Potatoes | PropKind::Reeds => {
                 Self::Ground
             }
+            PropKind::Fixture(fixture) if fixture.wooden() => Self::Wood,
+            PropKind::Fixture(_) => Self::Stone,
         }
     }
 }

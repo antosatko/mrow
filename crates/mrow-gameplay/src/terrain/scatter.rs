@@ -8,7 +8,6 @@
 
 use avian3d::prelude::*;
 use bevy::{
-    asset::{AssetPath, RecursiveDependencyLoadState},
     gltf::{Gltf, GltfMesh},
     prelude::*,
 };
@@ -17,9 +16,11 @@ use super::{
     CHUNK_SIZE, ChunkCoord, TownMap,
     breakables::Breakables,
     debris::StandingProp,
+    fixtures::{self, Fixture, FixtureAssets},
     furnishings,
     height::{TerrainHeight, in_tree_band},
     imposters::{Detail, Imposters},
+    prop_models::{Part, PropModels},
     swamp::{self, DEAD},
     treelines,
 };
@@ -47,6 +48,8 @@ pub enum PropKind {
     Table,
     /// A clump of reeds and cattails at a marsh pool's edge (`swamp.rs`).
     Reeds,
+    /// A model-only prop (`fixtures.rs`).
+    Fixture(Fixture),
 }
 
 impl PropKind {
@@ -58,15 +61,6 @@ impl PropKind {
             _ => None,
         }
     }
-}
-
-/// The optional models named `name` that replace the primitive meshes: the
-/// first variant, then numbered ones while they exist.
-fn model_paths(name: &str) -> Vec<String> {
-    std::iter::once(format!("props/{name}.glb"))
-        .chain((1..).map(|n| format!("props/{name}-{n}.glb")))
-        .take_while(|path| crate::assets::asset_exists(path))
-        .collect()
 }
 
 /// One prop, in coordinates local to the chunk centre.
@@ -131,6 +125,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     ));
     props.extend(furnishings::placed(height, seed, coord));
     props.extend(swamp::placed(height, seed, coord));
+    props.extend(fixtures::placed(height, coord));
     for (kind, attempts) in [
         (PropKind::Tree, TREE_ATTEMPTS),
         (PropKind::Rock, ROCK_ATTEMPTS),
@@ -275,9 +270,6 @@ fn roadside_trees(
     trees.collect()
 }
 
-/// One mesh of a prop's look, placed from the prop's origin.
-pub(super) type Part = (Handle<Mesh>, Handle<StandardMaterial>, Transform);
-
 /// Meshes and materials shared by every primitive prop, and the model
 /// variants of each kind.
 #[derive(Resource)]
@@ -293,92 +285,7 @@ pub struct PropAssets {
     trees: Vec<Vec<Part>>,
     dead_trees: usize,
     pub(super) breakables: Breakables,
-}
-
-/// One kind's model files and, once they have loaded, each variant's
-/// meshes and materials.
-#[derive(Default)]
-struct PropModels {
-    files: Vec<Handle<Gltf>>,
-    variants: Vec<Vec<Part>>,
-}
-
-impl PropModels {
-    fn load(name: Option<&str>, asset_server: &AssetServer) -> Self {
-        let files: Vec<Handle<Gltf>> = name
-            .map(model_paths)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|path| asset_server.load(path))
-            .collect();
-        if let (Some(name), false) = (name, files.is_empty()) {
-            info!("Using {} model variants for {name} props", files.len());
-        }
-        Self {
-            files,
-            variants: Vec::new(),
-        }
-    }
-
-    fn ready(&self) -> bool {
-        self.variants.len() == self.files.len()
-    }
-
-    /// Fills `variants` once every file has loaded with its textures. Every
-    /// primitive of every mesh is drawn at the prop's origin, so models are
-    /// authored with their transforms applied.
-    fn resolve(&mut self, gltfs: &Assets<Gltf>, meshes: &Assets<GltfMesh>, server: &AssetServer) {
-        // A file that fails to load is dropped instead of holding the
-        // loading screen.
-        self.files
-            .retain(|file| !matches!(server.load_state(file), bevy::asset::LoadState::Failed(_)));
-        // Textures must be in too, since imposters are baked from them; one
-        // that fails leaves its parts untextured rather than waiting.
-        let settled = |file: &Handle<Gltf>| {
-            matches!(
-                server.recursive_dependency_load_state(file),
-                RecursiveDependencyLoadState::Loaded | RecursiveDependencyLoadState::Failed(_)
-            )
-        };
-        if self.ready() || !self.files.iter().all(settled) {
-            return;
-        }
-        let Some(files) = self
-            .files
-            .iter()
-            .map(|file| gltfs.get(file))
-            .collect::<Option<Vec<_>>>()
-        else {
-            return;
-        };
-        self.variants = files
-            .into_iter()
-            .map(|gltf| {
-                gltf.meshes
-                    .iter()
-                    .filter_map(|mesh| meshes.get(mesh))
-                    .flat_map(|mesh| &mesh.primitives)
-                    .map(|primitive| {
-                        let material = primitive
-                            .material
-                            .as_ref()
-                            .and_then(|material| server.get_path(material))
-                            .map(standard_material_path)
-                            .map(|path| server.load(path))
-                            .unwrap_or_default();
-                        (primitive.mesh.clone(), material, Transform::IDENTITY)
-                    })
-                    .collect()
-            })
-            .collect();
-    }
-}
-
-/// The glTF loader keeps each material as a `StandardMaterial` under the
-/// material's label plus `/std`.
-fn standard_material_path(path: AssetPath<'_>) -> AssetPath<'static> {
-    let label = format!("{}/std", path.label().unwrap_or_default());
-    path.into_owned().with_label(label)
+    pub(super) fixtures: FixtureAssets,
 }
 
 impl PropAssets {
@@ -388,6 +295,7 @@ impl PropAssets {
         self.tree_models.ready()
             && self.rock_models.ready()
             && self.dead_tree_models.ready()
+            && self.fixtures.ready()
             && !self.trees.is_empty()
     }
 
@@ -501,6 +409,7 @@ pub fn setup_prop_assets(
         tree_models: PropModels::load(PropKind::Tree.model_name(), &asset_server),
         rock_models: PropModels::load(PropKind::Rock.model_name(), &asset_server),
         dead_tree_models: PropModels::load(Some("dead_tree"), &asset_server),
+        fixtures: FixtureAssets::load(&asset_server, &mut materials),
         trees: Vec::new(),
         dead_trees: 0,
     };
@@ -512,16 +421,22 @@ pub fn setup_prop_assets(
 pub fn resolve_prop_models(
     mut props: ResMut<PropAssets>,
     gltfs: Res<Assets<Gltf>>,
-    meshes: Res<Assets<GltfMesh>>,
+    gltf_meshes: Res<Assets<GltfMesh>>,
+    meshes: Res<Assets<Mesh>>,
     server: Res<AssetServer>,
 ) {
     if props.ready() {
         return;
     }
     let props = props.as_mut();
-    props.tree_models.resolve(&gltfs, &meshes, &server);
-    props.rock_models.resolve(&gltfs, &meshes, &server);
-    props.dead_tree_models.resolve(&gltfs, &meshes, &server);
+    props.tree_models.resolve(&gltfs, &gltf_meshes, &server);
+    props.rock_models.resolve(&gltfs, &gltf_meshes, &server);
+    props
+        .dead_tree_models
+        .resolve(&gltfs, &gltf_meshes, &server);
+    props
+        .fixtures
+        .resolve(&gltfs, &gltf_meshes, &meshes, &server);
     if props.trees.is_empty() {
         props.assemble_trees();
     }
@@ -535,6 +450,10 @@ pub fn spawn_prop(
     chunk: Entity,
     prop: PropPlacement,
 ) {
+    if let PropKind::Fixture(fixture) = prop.kind {
+        fixtures::spawn(commands, &assets.fixtures, chunk, prop, fixture);
+        return;
+    }
     let transform = Transform::from_translation(prop.position)
         .with_rotation(Quat::from_rotation_y(prop.yaw) * Quat::from_rotation_z(prop.pitch))
         .with_scale(match prop.kind {

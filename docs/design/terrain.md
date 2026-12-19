@@ -291,6 +291,8 @@ The game runs without any `.glb` files. When present:
   primitives and textured materials (trees use alpha-masked leaves). The
   shipped trees come from `tools/make_trees.mjs` (EZ-Tree) and the rocks
   from `tools/blender_rocks.py` (Poly Haven scans).
+- Road furniture and farm kit exist only as models
+  ([fixtures.md](fixtures.md)).
 - `assets/worlds/start.glb` is placed at the origin; an Empty with the
   `CarSpawn` component chooses where a new game's car starts.
 

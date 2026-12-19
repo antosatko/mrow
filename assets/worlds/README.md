@@ -7,6 +7,7 @@ Everything here is optional; the game generates its world without it.
 | `worlds/start.glb` | Placed at the world origin when a game starts (scene 0). The start area is flat within 30 m of the origin. |
 | `props/tree.glb`, `props/rock.glb` | Replace the primitive trees and rocks scattered on the terrain. Variants `tree-1.glb`, `tree-2.glb`, ... are used too. Model them standing on the origin, about 6 m (tree) or 1.5 m (rock) tall, with transforms applied: the game draws every mesh primitive at the prop's origin and ignores node transforms and components. |
 | `props/dead_tree.glb` | Replaces the primitive dead trees of swamps, with variants `dead_tree-1.glb`, ... alike. Same rules as `tree.glb`; about 5 m tall, bare. |
+| `props/<fixture>.glb` | Road furniture and farm kit ([fixtures.md](../../docs/design/fixtures.md)); each kind appears only when its file exists. Same rules as `tree.glb`, at real size, length along X. `tools/blender_props.py` builds the shipped ones. |
 | `vehicles/<model>.glb` | The look of a vehicle (`hatchback`, `rally`, `truck`). In car space: forward -Z, origin at the body collider's centre. Mesh 0 is the body, mesh 1 one whole wheel, tyre and rim, of radius 1 with its axle on X and the hub facing +X; its origin is the wheel mount, so the tyre may sit inward of it. Material 0 is the player's paint, material 1 the enemies'. The wheels go where `VehicleSpec::axle` says, so set it to match the arches. |
 
 ## Authoring components

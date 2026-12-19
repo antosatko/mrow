@@ -10,6 +10,7 @@ mod debris;
 mod erosion;
 mod export;
 mod farmland;
+mod fixtures;
 mod footing;
 mod furnishings;
 mod grass;
@@ -19,6 +20,7 @@ mod imposters;
 mod lod;
 mod mesh;
 mod patch;
+mod prop_models;
 mod rivers;
 mod roads;
 mod scatter;
@@ -154,6 +156,8 @@ struct ChunkResult {
     water: Option<Mesh>,
     grass: Option<ChunkGrass>,
     props: Vec<PropPlacement>,
+    /// The wires between the chunk's electricity poles.
+    wires: Option<Mesh>,
     town: Option<TownChunk>,
 }
 
@@ -338,6 +342,7 @@ fn request_chunks(
                 .map(rivers::water::WaterData::mesh),
                 grass,
                 props: placements(&height, seed, coord),
+                wires: fixtures::wires(&height, coord),
                 town: height
                     .town_in_cell(TownMap::cell_of(coord.center()))
                     .and_then(|town| town_chunk(&town, coord)),
@@ -418,6 +423,18 @@ fn finish_chunks(
                 RigidBody::Static,
                 town.collider,
                 crate::places::Structure,
+                ChildOf(entity),
+            ));
+        }
+        if let Some(wires) = result.wires
+            && props.fixtures.has(fixtures::Fixture::Pole)
+        {
+            commands.spawn((
+                Name::new("Wires"),
+                Mesh3d(meshes.add(wires)),
+                MeshMaterial3d(props.fixtures.wire.clone()),
+                DistanceFade,
+                Transform::default(),
                 ChildOf(entity),
             ));
         }

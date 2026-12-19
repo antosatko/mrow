@@ -1,0 +1,43 @@
+# Fixtures: road furniture and farm kit
+
+Fixtures (`gameplay/terrain/fixtures.rs`) are props drawn only from models:
+electricity poles and their wires, utility boxes, concrete barriers and
+tyres along roads, and tractors, trailers, a silo, a wind pump, a farm stand,
+barrels, crates, sacks, gas bottles and generators on farms. Each kind
+stands only where `assets/props/<name>.glb` exists (variants `<name>-1.glb`,
+... as for trees), so without the models the world is as plain as before.
+Like other props they are placed per chunk as a pure function of the world,
+and chunks wait until their models have loaded.
+
+Machines, poles, boxes, barriers, the silo, the wind pump and the stand are
+solid `Structure`s: the car stops against them and zen mode's car drives
+through. The rest are standing props (`PropKind::Fixture`) that the car or a
+weapon knocks over, as [terrain.md](terrain.md) describes. A fixture's
+collider is the box around its model; a pole's is a cylinder round its
+shaft.
+
+## Where they stand (`fixtures/place.rs`)
+
+- **Poles** (`roads/poles.rs`): every road between places carries a line
+  of poles on its right-hand verge, 6 m from the middle, one every 48 m, so
+  lines run from place to place. A road that starts or ends on an earlier
+  road's trunk takes that road's side, so its line carries on the trunk's.
+  A pole keeps off bridges, mountain tracks, places, water, other roads,
+  canal banks, lay-bys, ramp trucks, and ground more than 2.5 m above or
+  below the road; it moves up to 12 m along the road to find a spot. Wires
+  span over one missing pole if the span stays under 100 m, and runs of
+  fewer than three poles are left out. Every sixth pole has a utility box
+  at its foot. `fixtures/wires.rs` hangs three sagging wires from each
+  pole's cross-arm to the next pole's, one mesh per chunk.
+- **Farms**: a fixed kit in the farm's own frame (`FARM_KIT`), in the yard
+  between the road and the buildings of `places/layout.rs`.
+- **Rest sites**: two pairs of concrete barriers between the parking and the
+  tables, and a barrel as a bin.
+
+## Models
+
+`tools/blender_props.py` builds every fixture model from CC0 downloads
+(sources in `assets/props/CREDITS.md`): it joins, decimates (800 to 6000
+triangles), turns, stands on the origin, scales to size and caps textures at
+512 or 1024 px. Both pole models must keep their insulators where
+`fixtures/wires.rs` (`ATTACH`) hangs the wires.

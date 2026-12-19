@@ -1,0 +1,284 @@
+//! Model-only props: road furniture (electricity poles and the wires
+//! between them, utility boxes, concrete barriers, old tyres) and farm kit
+//! (tractors, trailers, a silo, a wind pump, a farm stand, barrels, crates,
+//! sacks, gas bottles, generators, jerrycans). A fixture stands only where
+//! its `props/<name>.glb` exists, so without the models the world is as
+//! plain as before. Light ones are knocked over like other props; machines
+//! and structures are solid. Where they stand is in `fixtures/place.rs`, the
+//! wires in `fixtures/wires.rs`.
+
+mod place;
+mod wires;
+
+use avian3d::prelude::*;
+use bevy::{
+    gltf::{Gltf, GltfMesh},
+    prelude::*,
+};
+
+use super::{
+    DistanceFade, PropKind, PropPlacement,
+    debris::StandingProp,
+    prop_models::{PropModels, bounds},
+};
+use crate::{audio::Sfx, layers::GameLayer, places::Structure};
+pub(super) use place::placed;
+pub(super) use wires::wires;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Fixture {
+    // Roads.
+    Pole,
+    UtilityBox,
+    Barrier,
+    Tyre,
+    // Farms.
+    Tractor,
+    Trailer,
+    HayWagon,
+    Silo,
+    Windmill,
+    FarmStand,
+    Barrel,
+    Crate,
+    Sacks,
+    GasBottle,
+    Generator,
+    Jerrycan,
+}
+
+impl Fixture {
+    const ALL: [Self; 16] = [
+        Self::Pole,
+        Self::UtilityBox,
+        Self::Barrier,
+        Self::Tyre,
+        Self::Tractor,
+        Self::Trailer,
+        Self::HayWagon,
+        Self::Silo,
+        Self::Windmill,
+        Self::FarmStand,
+        Self::Barrel,
+        Self::Crate,
+        Self::Sacks,
+        Self::GasBottle,
+        Self::Generator,
+        Self::Jerrycan,
+    ];
+
+    /// The name of its model files (`tools/blender_props.py` builds them).
+    fn model_name(self) -> &'static str {
+        match self {
+            Self::Pole => "pole",
+            Self::UtilityBox => "utility-box",
+            Self::Barrier => "barrier",
+            Self::Tyre => "tyre",
+            Self::Tractor => "tractor",
+            Self::Trailer => "trailer",
+            Self::HayWagon => "hay-wagon",
+            Self::Silo => "silo",
+            Self::Windmill => "windmill",
+            Self::FarmStand => "farm-stand",
+            Self::Barrel => "barrel",
+            Self::Crate => "crate",
+            Self::Sacks => "sacks",
+            Self::GasBottle => "gas-bottle",
+            Self::Generator => "generator",
+            Self::Jerrycan => "jerrycan",
+        }
+    }
+
+    /// Whether it stands solid like a building instead of being knocked
+    /// over.
+    fn solid(self) -> bool {
+        matches!(
+            self,
+            Self::Pole
+                | Self::UtilityBox
+                | Self::Barrier
+                | Self::Tractor
+                | Self::Trailer
+                | Self::HayWagon
+                | Self::Silo
+                | Self::Windmill
+                | Self::FarmStand
+        )
+    }
+
+    /// Mass of a light fixture, and the share of the car's speed hitting it
+    /// costs.
+    pub(super) fn impact(self) -> (f32, f32) {
+        match self {
+            Self::Tyre => (12.0, 0.008),
+            Self::Barrel => (60.0, 0.03),
+            Self::Crate => (25.0, 0.012),
+            Self::Sacks => (120.0, 0.03),
+            Self::GasBottle => (30.0, 0.01),
+            Self::Generator => (70.0, 0.025),
+            Self::Jerrycan => (10.0, 0.004),
+            _ => (1000.0, 0.0),
+        }
+    }
+
+    /// Weapon damage a light fixture takes before it falls.
+    pub(super) fn toughness(self) -> f32 {
+        match self {
+            Self::Barrel | Self::Generator | Self::Sacks => 10.0,
+            _ => 5.0,
+        }
+    }
+
+    /// The sound of knocking it over, and its loudness.
+    pub(super) fn sound(self) -> (Sfx, f32) {
+        match self {
+            Self::Crate => (Sfx::HitWood, 0.5),
+            Self::Sacks | Self::Tyre => (Sfx::Land, 0.45),
+            _ => (Sfx::HitMetal, 0.5),
+        }
+    }
+
+    /// Whether it is made of wood, for what shots throw up.
+    pub(crate) fn wooden(self) -> bool {
+        matches!(self, Self::Crate | Self::FarmStand)
+    }
+
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// Every fixture's model variants and the collider of each, and the
+/// wires' material.
+pub struct FixtureAssets {
+    models: Vec<PropModels>,
+    /// Per fixture and variant: its collider and where that sits.
+    shapes: Vec<Vec<(Collider, Transform)>>,
+    pub(super) wire: Handle<StandardMaterial>,
+}
+
+impl FixtureAssets {
+    pub(super) fn load(server: &AssetServer, materials: &mut Assets<StandardMaterial>) -> Self {
+        Self {
+            models: Fixture::ALL
+                .map(|fixture| PropModels::load(Some(fixture.model_name()), server))
+                .into(),
+            shapes: Vec::new(),
+            wire: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.08, 0.08, 0.08),
+                perceptual_roughness: 0.55,
+                metallic: 0.6,
+                ..default()
+            }),
+        }
+    }
+
+    pub(super) fn ready(&self) -> bool {
+        self.shapes.len() == Fixture::ALL.len()
+    }
+
+    /// Whether `fixture` has a model, so it stands at all.
+    pub(super) fn has(&self, fixture: Fixture) -> bool {
+        !self.models[fixture.index()].variants.is_empty()
+    }
+
+    pub(super) fn resolve(
+        &mut self,
+        gltfs: &Assets<Gltf>,
+        gltf_meshes: &Assets<GltfMesh>,
+        meshes: &Assets<Mesh>,
+        server: &AssetServer,
+    ) {
+        if self.ready() {
+            return;
+        }
+        for models in &mut self.models {
+            models.resolve(gltfs, gltf_meshes, server);
+        }
+        if !self.models.iter().all(PropModels::ready) {
+            return;
+        }
+        self.shapes = Fixture::ALL
+            .iter()
+            .zip(&self.models)
+            .map(|(&fixture, models)| {
+                models
+                    .variants
+                    .iter()
+                    .map(|parts| shape(fixture, bounds(parts, meshes)))
+                    .collect()
+            })
+            .collect();
+    }
+}
+
+/// A fixture's collider from the box around its model: a box, but a pole's
+/// cross-arms and stays are left out.
+fn shape(fixture: Fixture, bounds: Option<(Vec3, Vec3)>) -> (Collider, Transform) {
+    let (low, high) = bounds.unwrap_or((Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 0.6, 0.3)));
+    let size = (high - low).max(Vec3::splat(0.05));
+    if fixture == Fixture::Pole {
+        return (
+            Collider::cylinder(0.16, size.y),
+            Transform::from_xyz(0.0, low.y + size.y / 2.0, 0.0),
+        );
+    }
+    (
+        Collider::cuboid(size.x, size.y, size.z),
+        Transform::from_translation(low.midpoint(high)),
+    )
+}
+
+/// Spawns the fixture `prop` as a child of the chunk entity `chunk`, if it
+/// has a model.
+pub(super) fn spawn(
+    commands: &mut Commands,
+    assets: &FixtureAssets,
+    chunk: Entity,
+    prop: PropPlacement,
+    fixture: Fixture,
+) {
+    let looks = &assets.models[fixture.index()].variants;
+    if looks.is_empty() {
+        return;
+    }
+    let variant = prop.variant as usize % looks.len();
+    let (collider, place) = assets.shapes[fixture.index()][variant].clone();
+    let transform = Transform::from_translation(prop.position)
+        .with_rotation(Quat::from_rotation_y(prop.yaw) * Quat::from_rotation_z(prop.pitch))
+        .with_scale(Vec3::splat(prop.scale));
+    let root = commands
+        .spawn((
+            Name::new(fixture.model_name()),
+            transform,
+            Visibility::default(),
+            RigidBody::Static,
+            ChildOf(chunk),
+        ))
+        .id();
+    if fixture.solid() {
+        commands.spawn((collider, place, Structure, ChildOf(root)));
+    } else {
+        commands.entity(root).insert(StandingProp {
+            kind: PropKind::Fixture(fixture),
+            scale: prop.scale,
+        });
+        commands.spawn((
+            collider,
+            place,
+            Sensor,
+            CollisionEventsEnabled,
+            CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
+            ChildOf(root),
+        ));
+    }
+    for (mesh, material, place) in &looks[variant] {
+        commands.spawn((
+            Mesh3d(mesh.clone()),
+            DistanceFade,
+            MeshMaterial3d(material.clone()),
+            *place,
+            ChildOf(root),
+        ));
+    }
+}
