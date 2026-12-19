@@ -135,6 +135,8 @@ impl Road {
         Bridge {
             start: a.position.extend(a.height).xzy(),
             end: b.position.extend(b.height).xzy(),
+            half_width: HALF_WIDTH,
+            stone: false,
         }
     }
 }
@@ -144,6 +146,10 @@ impl Road {
 pub struct Bridge {
     pub start: Vec3,
     pub end: Vec3,
+    /// Half the width of the road it carries.
+    pub half_width: f32,
+    /// A town's stone bridge rather than a road's timber one.
+    pub stone: bool,
 }
 
 /// Two neighbouring points of a road.
