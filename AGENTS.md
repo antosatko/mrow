@@ -124,6 +124,14 @@ small local model. Keep reading and writing lean:
 - Update DESIGN.md when architecture or conventions change, and the matching
   `docs/design/` file when a feature's design changes.
 
+## Commits
+
+- Commit each separate piece of work as soon as it is done and checked,
+  rather than one commit for the whole feature: a refactor, a new asset, a
+  doc update and a behaviour change each get their own commit.
+- Commit straight to `main` unless the user asks for a branch or pull
+  request.
+
 ## Tests
 
 Keep tests to an absolute minimum: they slow the whole workspace down. Add
