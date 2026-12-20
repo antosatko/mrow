@@ -58,7 +58,7 @@ pub fn export(height: &TerrainHeight, request: &MapRequest) -> Result<PathBuf, S
     let step = span / PIXELS as f32;
     let origin = request.center - Vec2::splat(span / 2.0 - step / 2.0);
     let world = |i: usize, j: usize| origin + Vec2::new(i as f32, j as f32) * step;
-    let pixels = sample(height, &world);
+    let pixels = sample(height, &world)?;
 
     let folder = request.folder.join(format!(
         "seed{}_x{:.0}_z{:.0}_{:.0}m",
@@ -115,9 +115,13 @@ pub fn export(height: &TerrainHeight, request: &MapRequest) -> Result<PathBuf, S
     Ok(folder)
 }
 
-/// Samples every pixel, spread over the machine's cores.
-fn sample(height: &TerrainHeight, world: &(dyn Fn(usize, usize) -> Vec2 + Sync)) -> Vec<Pixel> {
-    let threads = thread::available_parallelism().map_or(4, |n| n.get());
+/// Samples every pixel, spread over half the machine's cores, so the game
+/// and the rest of the machine keep running.
+fn sample(
+    height: &TerrainHeight,
+    world: &(dyn Fn(usize, usize) -> Vec2 + Sync),
+) -> Result<Vec<Pixel>, String> {
+    let threads = thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
     let rows_each = PIXELS.div_ceil(threads);
     thread::scope(|scope| {
         let workers: Vec<_> = (0..PIXELS)
@@ -146,10 +150,14 @@ fn sample(height: &TerrainHeight, world: &(dyn Fn(usize, usize) -> Vec2 + Sync))
                 })
             })
             .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().unwrap_or_default())
-            .collect()
+        let mut pixels = Vec::with_capacity(PIXELS * PIXELS);
+        for worker in workers {
+            let rows = worker
+                .join()
+                .map_err(|_| "a map export worker panicked".to_string())?;
+            pixels.extend(rows);
+        }
+        Ok(pixels)
     })
 }
 

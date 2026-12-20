@@ -81,9 +81,10 @@ impl TerrainHeight {
     /// What the ground is made of at a world point: each kind's share, in
     /// ground-kind order. Samples everything afresh, so it is slow.
     pub fn ground_kinds(&self, point: Vec2) -> [f32; KINDS] {
-        let height = self.height(point.x, point.y);
-        let normal = self.normal(point.x, point.y, 1.0);
         let (land, built) = (self.land(point), self.built(point));
+        let raw = self.raw_on(point, &land);
+        let height = self.finish(point, raw, &land.water, &built);
+        let normal = self.normal(point.x, point.y, 1.0);
         self.ground(point, height, normal, &land, &built).weights
     }
 

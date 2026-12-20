@@ -156,7 +156,7 @@ with water, places, and the car), one image per generation stage (height,
 broad shape, erosion, water carving and levees, biomes, continents, fjord),
 and `info.txt`, which explains each image's encoding and lists the seed,
 the lakes as carved (with overlapping shores), the rivers passing through,
-and the places. Sampling is split over the machine's cores.
+and the places. Sampling is split over half the machine's cores.
 
 ## Places of interest (`gameplay/terrain/sites.rs`, `gameplay/places.rs`)
 
