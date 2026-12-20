@@ -64,7 +64,7 @@ fn follow_unchecked(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {
     // A fork just short of a river would cross it on a second bridge beside
     // the trunk's: take the trunk's bridge, and fork on the far bank.
     let ahead = segment + 1..(segment + 1 + EASE + 6).min(trunk.len());
-    if let Some(mut end) = ahead.filter(|&index| trunk[index].bridge).last() {
+    if let Some(mut end) = ahead.filter(|&index| trunk[index].bridge).next_back() {
         while end + 1 < trunk.len() && trunk[end + 1].bridge {
             end += 1;
         }

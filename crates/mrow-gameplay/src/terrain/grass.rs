@@ -360,7 +360,6 @@ fn spawn_field(
                     height_scale: 1.0,
                 },
                 density_map: Some(density),
-                ..default()
             },
             Transform::default(),
             ChildOf(chunk),

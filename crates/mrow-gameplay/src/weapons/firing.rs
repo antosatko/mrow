@@ -164,8 +164,8 @@ pub(super) fn fire_turrets(
             current: f32::MAX,
             max: f32::MAX,
         };
-        let energy: &mut WeaponEnergy = if hostile { &mut free } else { &mut *energy };
-        let shake: &mut CameraShake = if hostile { &mut quiet } else { &mut *shake };
+        let energy: &mut WeaponEnergy = if hostile { &mut free } else { &mut energy };
+        let shake: &mut CameraShake = if hostile { &mut quiet } else { &mut shake };
         let released = turret.held && !held;
         turret.held = held;
         turret.cooldown = (turret.cooldown - dt).max(0.0);

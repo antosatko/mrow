@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use mrow_ui::{CarbonText, CarbonTheme};
 use std::{
     collections::hash_map::RandomState,
-    hash::{BuildHasher, Hash, Hasher},
+    hash::BuildHasher,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -202,8 +202,5 @@ fn random_tip() -> usize {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
 
-    let mut hasher = RandomState::new().build_hasher();
-    time.as_nanos().hash(&mut hasher);
-
-    hasher.finish() as usize % TIPS.len()
+    RandomState::new().hash_one(time.as_nanos()) as usize % TIPS.len()
 }

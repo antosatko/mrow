@@ -274,10 +274,12 @@ fn serialize_save(save: &SaveData) -> String {
     for utility in save.utilities.owned() {
         utilities.push_str(&format!("utility {}\n", utility.key()));
     }
-    for utility in UtilitySlot::ALL.map(|slot| save.utilities.fitted(slot)) {
-        if let Some(utility) = utility {
-            utilities.push_str(&format!("equip {}\n", utility.key()));
-        }
+    for utility in UtilitySlot::ALL
+        .map(|slot| save.utilities.fitted(slot))
+        .into_iter()
+        .flatten()
+    {
+        utilities.push_str(&format!("equip {}\n", utility.key()));
     }
     let sold: String = save
         .sold
