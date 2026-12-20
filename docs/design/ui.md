@@ -51,6 +51,12 @@ documents the widget library.
   - `tp <target>` goes to the nearest biome, place, river bank, road, or
     run-up to a ramp truck or a rest site; `tp <x> <z>` to a point. The car is held there
     until the chunks around it load.
+  - A line started with `&` may finish in the background
+    (`gameplay/console/background.rs`). Only `tp <target>` uses this: its
+    search runs on its own thread, and if it takes over 100 ms the console
+    logs that it is still searching. The drive goes on, and the car is
+    teleported when the search ends. A newer teleport cancels it. Other
+    commands ignore the `&`.
   - `seed <number>` starts a new drive in that world (`ChosenSeed`), which
     replaces the autosave like any new drive.
   - `map` exports the terrain around the car on a background thread (see

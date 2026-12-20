@@ -169,6 +169,9 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
         ConsoleOutcome::NotFound(target) => {
             plain("console.not_found", &[("target", text(target.id()))])
         }
+        ConsoleOutcome::Searching(target) => {
+            plain("console.searching", &[("target", text(target.id()))])
+        }
         ConsoleOutcome::Position { at, seed, biome } => plain(
             "console.position",
             &[

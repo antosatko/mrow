@@ -869,7 +869,7 @@
   },
   "console": {
     "title": "Developer console",
-    "help": "Type a command and press Enter. Up and Down bring back earlier commands. The drive is paused while the console is open.",
+    "help": "Type a command and press Enter. Up and Down bring back earlier commands. The drive is paused while the console is open. Start tp with & to keep driving while a slow search finishes, as in &tp rivercity.",
     "placeholder": "help, tp fjord, tp 2054 -3080, give all",
     "command": "> {line}",
     "welcome": "Type help for the list of commands.",
@@ -920,6 +920,7 @@
     "weather": "This weather stays from now on: {weather}. It moves in within half a minute.",
     "weather_auto": "The weather changes by itself again.",
     "not_found": "No {target} found within reach.",
+    "searching": "Still looking for the nearest {target}. Keep driving: you will be taken there once it is found.",
     "unknown_target": "Unknown target \"{target}\". Targets: {targets}.",
     "unknown_command": "Unknown command \"{command}\". Type help for the list.",
     "map_started": "Exporting a {span} km map around the car...",

@@ -4,9 +4,12 @@
 //! `tp` finds the nearest biome or place of a kind (`console/search.rs`) and
 //! holds the car there until the ground under it has loaded. `map` exports
 //! the terrain around the car (`terrain/export.rs`) on a background thread.
+//! A `tp` line started with `&` finishes its search in the background if it
+//! takes long (`console/background.rs`).
 //! Enemies are asked for through `EnemyOrders`, since the drive is paused
 //! while the console is open.
 
+mod background;
 mod command;
 mod search;
 
@@ -24,13 +27,16 @@ use crate::{
     car::{Car, CarDamage, heading, upright},
     enemies::{Enemy, EnemyOrders},
     shops::Scrap,
-    terrain::{Biome, MapRequest, SiteKind, Terrain, TerrainChunks, WATER_LEVEL, export_map},
+    terrain::{
+        Biome, MapRequest, SiteKind, Terrain, TerrainChunks, TerrainHeight, WATER_LEVEL, export_map,
+    },
     utilities::{Utilities, Utility},
     weapons::{Armory, Upgrade},
     weather::{Weather, WeatherKind},
     world::ChosenSeed,
 };
 
+use background::{BackgroundSearch, finish_background_search};
 use command::{Command, parse};
 pub use command::{CommandName, ParseError, TeleportTarget};
 
@@ -47,12 +53,18 @@ impl Plugin for ConsolePlugin {
             .init_resource::<ConsoleLog>()
             .init_resource::<TeleportHold>()
             .init_resource::<MapExport>()
+            .init_resource::<BackgroundSearch>()
             .init_resource::<Cheats>()
             .add_systems(OnExit(AppState::InGame), reset_time_scale)
             .add_systems(OnEnter(AppState::Loading), reset_console)
             .add_systems(
                 Update,
-                (run_console_command, hold_teleported_car, finish_map_export)
+                (
+                    run_console_command,
+                    finish_background_search,
+                    hold_teleported_car,
+                    finish_map_export,
+                )
                     .chain()
                     .in_set(GameplaySet::Input)
                     .run_if(in_state(AppState::InGame)),
@@ -84,6 +96,9 @@ pub enum ConsoleOutcome {
     },
     /// No `target` within the search range.
     NotFound(TeleportTarget),
+    /// The search for `target` goes on in the background; the car is taken
+    /// there when it is found.
+    Searching(TeleportTarget),
     Position {
         at: Vec3,
         seed: u32,
@@ -168,8 +183,10 @@ fn reset_console(
     mut hold: ResMut<TeleportHold>,
     mut export: ResMut<MapExport>,
     mut cheats: ResMut<Cheats>,
+    mut search: ResMut<BackgroundSearch>,
 ) {
     export.0 = None;
+    search.cancel();
     log.entries.clear();
     request.0 = None;
     hold.0 = None;
@@ -189,6 +206,7 @@ struct Game<'w, 's> {
     mode: ResMut<'w, GameMode>,
     hold: ResMut<'w, TeleportHold>,
     export: ResMut<'w, MapExport>,
+    search: ResMut<'w, BackgroundSearch>,
     cheats: ResMut<'w, Cheats>,
     damage: ResMut<'w, CarDamage>,
     armory: ResMut<'w, Armory>,
@@ -216,12 +234,18 @@ fn run_console_command(
     if line.is_empty() {
         return;
     }
-    let outcome = match parse(&line) {
+    let (background, rest) = match line.strip_prefix(background::PREFIX) {
+        Some(rest) => (true, rest.trim()),
+        None => (false, line.as_str()),
+    };
+    let outcome = match parse(rest) {
         Err(error) => ConsoleOutcome::Error(error),
         Ok(Command::Clear) => {
             log.entries.clear();
             return;
         }
+        Ok(Command::Teleport(target)) if background => game.teleport_later(&line, target),
+        // Other commands finish at once, or already in the background.
         Ok(command) => game.run(command),
     };
     log.push(line, outcome);
@@ -240,6 +264,10 @@ impl Game<'_, '_> {
         );
         if cheats && self.mode.is_race() {
             return ConsoleOutcome::NotInRace;
+        }
+        // A new destination replaces one still being looked for.
+        if matches!(command, Command::Teleport(_) | Command::TeleportTo(_)) {
+            self.search.cancel();
         }
         match command {
             Command::Help(name) => ConsoleOutcome::Help(name),
@@ -350,6 +378,19 @@ impl Game<'_, '_> {
         }
     }
 
+    /// Looks for `target`, finishing in the background if it takes long.
+    fn teleport_later(&mut self, line: &str, target: TeleportTarget) -> ConsoleOutcome {
+        if self.mode.is_race() {
+            return ConsoleOutcome::NotInRace;
+        }
+        let Ok((car, _)) = self.car.single() else {
+            return ConsoleOutcome::NoCar;
+        };
+        let from = (car.translation.xz(), heading(car.rotation));
+        self.search.cancel();
+        (self.search).start(line, target, from, &self.terrain, &mut self.hold)
+    }
+
     /// Starts exporting the map around the car on its own thread.
     fn export_map(&mut self, span: f32) -> ConsoleOutcome {
         if self.export.0.is_some() {
@@ -403,11 +444,28 @@ fn teleport(
     terrain: &Terrain,
     hold: &mut TeleportHold,
 ) -> ConsoleOutcome {
-    let height = &terrain.height;
     let from = car.translation.xz();
-    let found = match target {
+    let Some((at, yaw)) = find(target, &terrain.height, from, heading(car.rotation)) else {
+        return ConsoleOutcome::NotFound(target);
+    };
+    hold.0 = Some(dropped_at(terrain, at, yaw));
+    ConsoleOutcome::Teleported {
+        target,
+        distance: from.distance(at),
+    }
+}
+
+/// Where `target` nearest `from` is, and the heading to face there; `yaw`
+/// is kept where the target has no way in.
+fn find(
+    target: TeleportTarget,
+    height: &TerrainHeight,
+    from: Vec2,
+    yaw: f32,
+) -> Option<(Vec2, f32)> {
+    match target {
         TeleportTarget::Biome(biome) => {
-            search::biome_center(height, from, biome).map(|at| (at, heading(car.rotation)))
+            search::biome_center(height, from, biome).map(|at| (at, yaw))
         }
         TeleportTarget::Place(SiteKind::Station) => search::station(height, from),
         TeleportTarget::Place(kind) => search::place_entrance(height, from, kind, None),
@@ -419,15 +477,7 @@ fn teleport(
         TeleportTarget::Ramp => search::ramp(height, from),
         TeleportTarget::Rest => search::rest(height, from),
         TeleportTarget::Climb => search::climb(height, from),
-        TeleportTarget::Mud => search::mud(height, from).map(|at| (at, heading(car.rotation))),
-    };
-    let Some((at, yaw)) = found else {
-        return ConsoleOutcome::NotFound(target);
-    };
-    hold.0 = Some(dropped_at(terrain, at, yaw));
-    ConsoleOutcome::Teleported {
-        target,
-        distance: from.distance(at),
+        TeleportTarget::Mud => search::mud(height, from).map(|at| (at, yaw)),
     }
 }
 
