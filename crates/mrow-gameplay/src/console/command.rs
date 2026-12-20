@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    terrain::{Biome, MAP_SPAN, SiteKind},
+    terrain::{Biome, MAP_SPAN, SiteKind, TownKind},
     utilities::Utility,
     weapons::Upgrade,
     weather::WeatherKind,
@@ -106,10 +106,12 @@ pub enum TeleportTarget {
     Climb,
     /// The nearest patch of mud.
     Mud,
+    /// A way into the nearest town of this kind.
+    Town(TownKind),
 }
 
 impl TeleportTarget {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Biome(Biome::Meadow),
         Self::Biome(Biome::Forest),
         Self::Biome(Biome::Rocky),
@@ -118,6 +120,8 @@ impl TeleportTarget {
         Self::Biome(Biome::Swamp),
         Self::Place(SiteKind::Warehouse),
         Self::Place(SiteKind::Town),
+        Self::Town(TownKind::RiverCity),
+        Self::Town(TownKind::MarketTown),
         Self::Place(SiteKind::GasStation),
         Self::Place(SiteKind::Farm),
         Self::Place(SiteKind::Station),
@@ -140,6 +144,8 @@ impl TeleportTarget {
             Self::Biome(Biome::Swamp) => "swamp",
             Self::Place(SiteKind::Warehouse) => "warehouse",
             Self::Place(SiteKind::Town) => "town",
+            Self::Town(TownKind::RiverCity) => "rivercity",
+            Self::Town(TownKind::MarketTown) => "market",
             Self::Place(SiteKind::GasStation) => "gas",
             Self::Place(SiteKind::Farm) => "farm",
             Self::Place(SiteKind::Station) => "station",

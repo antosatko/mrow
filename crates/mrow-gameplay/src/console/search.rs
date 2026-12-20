@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use crate::terrain::{
     Biome, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RiverMap, Site, SiteKind, SiteMap, SummitMap,
-    TRUCK_WIDTH, TerrainHeight, WATER_LEVEL,
+    TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
 };
 
 /// Spacing of the grid biomes are searched on, in metres.
@@ -88,11 +88,13 @@ pub(super) fn biome_center(height: &TerrainHeight, from: Vec2, biome: Biome) -> 
 }
 
 /// The way into the nearest `kind` of place from `from`: a spot just inside
-/// its pad, and the heading that drives in along its street or yard.
+/// its pad, and the heading that drives in along its street or yard. Only
+/// towns of `town` count, where given.
 pub(super) fn place_entrance(
     height: &TerrainHeight,
     from: Vec2,
     kind: SiteKind,
+    town: Option<TownKind>,
 ) -> Option<(Vec2, f32)> {
     let home = SiteMap::region_of(from);
     let mut best: Option<(f32, Vec2, f32)> = None;
@@ -110,6 +112,10 @@ pub(super) fn place_entrance(
             }
             let r = site.radius();
             if kind == SiteKind::Town {
+                let kind_of = || height.town_near(site.center).map(|t| t.kind);
+                if town.is_some() && kind_of() != town {
+                    continue;
+                }
                 // Where a road comes in, facing the town.
                 for entrance in height.entrances(&site) {
                     let distance = from.distance(entrance.inner);

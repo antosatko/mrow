@@ -410,7 +410,10 @@ fn teleport(
             search::biome_center(height, from, biome).map(|at| (at, heading(car.rotation)))
         }
         TeleportTarget::Place(SiteKind::Station) => search::station(height, from),
-        TeleportTarget::Place(kind) => search::place_entrance(height, from, kind),
+        TeleportTarget::Place(kind) => search::place_entrance(height, from, kind, None),
+        TeleportTarget::Town(kind) => {
+            search::place_entrance(height, from, SiteKind::Town, Some(kind))
+        }
         TeleportTarget::River => search::river_bank(height, from),
         TeleportTarget::Road => search::road(height, from),
         TeleportTarget::Ramp => search::ramp(height, from),
