@@ -9,6 +9,7 @@
 //! `water.rs` builds the water surfaces each chunk draws.
 
 mod basin;
+mod join;
 mod marsh;
 mod meet;
 mod trace;
@@ -315,6 +316,8 @@ pub struct RiverMap {
     biomes: BiomeMap,
     traced: RwLock<HashMap<IVec2, Arc<Vec<RiverPath>>>>,
     big: RwLock<HashMap<IVec2, Arc<Option<RiverPath>>>>,
+    /// The same, ending where they join a longer big river.
+    joined: RwLock<HashMap<IVec2, Arc<Option<RiverPath>>>>,
     cells: RwLock<HashMap<IVec2, Arc<[Feature]>>>,
 }
 
@@ -325,6 +328,7 @@ impl RiverMap {
             biomes: BiomeMap::new(seed),
             traced: RwLock::default(),
             big: RwLock::default(),
+            joined: RwLock::default(),
             cells: RwLock::default(),
         }
     }
@@ -366,6 +370,44 @@ impl RiverMap {
         (self.big.write().unwrap_or_else(PoisonError::into_inner))
             .entry(tile)
             .or_insert(river)
+            .clone()
+    }
+
+    /// The big river springing in `tile`, up to where it joins a longer big
+    /// river (`join.rs`).
+    pub fn big_river_joined(
+        &self,
+        tile: IVec2,
+        base: &impl Fn(Vec2) -> f32,
+    ) -> Arc<Option<RiverPath>> {
+        let cached = self.joined.read().unwrap_or_else(PoisonError::into_inner);
+        if let Some(river) = cached.get(&tile) {
+            return river.clone();
+        }
+        drop(cached);
+        let own = self.big_river_in(tile, base);
+        let joined = own.as_ref().as_ref().and_then(|river| {
+            let low = (river.points.iter()).fold(Vec2::MAX, |low, p| low.min(p.position));
+            let high = (river.points.iter()).fold(Vec2::MIN, |high, p| high.max(p.position));
+            // Longer rivers win; of two as long, the one from the lower tile.
+            let rank = |river: &RiverPath, tile: IVec2| (river.points.len(), -tile.x, -tile.y);
+            let others: Vec<Arc<Option<RiverPath>>> = Self::big_tiles_near(low, high, REACH)
+                .filter(|other| *other != tile)
+                .map(|other| (other, self.big_river_in(other, base)))
+                .filter(|(other, them)| {
+                    (them.as_ref().as_ref())
+                        .is_some_and(|them| rank(them, *other) > rank(river, tile))
+                })
+                .map(|(_, them)| them)
+                .collect();
+            let into = join::Joined::new(
+                (others.iter()).filter_map(|them| Some(&them.as_ref().as_ref()?.points[..])),
+            );
+            join::cut(river, &into)
+        });
+        (self.joined.write().unwrap_or_else(PoisonError::into_inner))
+            .entry(tile)
+            .or_insert(Arc::new(joined))
             .clone()
     }
 
@@ -418,17 +460,33 @@ impl RiverMap {
         // they may meet the small rivers that reach it.
         let (tile_low, tile_high) = (tile.as_vec2() * TILE, (tile + 1).as_vec2() * TILE);
         let margin = MAX_STEPS as f32 * STEP + REACH * 2.0;
+        let mut bigs = Vec::new();
         for big in Self::big_tiles_near(tile_low, tile_high, margin) {
-            if let Some(river) = self.big_river_in(big, base).as_ref() {
-                let near = river.points.iter().any(|point| {
+            let river = self.big_river_joined(big, base);
+            if let Some(path) = river.as_ref() {
+                let near = path.points.iter().any(|point| {
                     point.position.cmpge(tile_low - margin).all()
                         && point.position.cmple(tile_high + margin).all()
                 });
                 if near {
-                    courses.push(river.points.clone());
-                    lakes.extend_from_slice(&river.lakes);
+                    bigs.push(river.clone());
                 }
             }
+        }
+        // Small rivers end where they reach a big one.
+        let into = join::Joined::new(
+            (bigs.iter()).filter_map(|river| Some(&river.as_ref().as_ref()?.points[..])),
+        );
+        courses.retain_mut(|points| match into.joined_at(points) {
+            Some(end) => {
+                points.truncate(end + 1);
+                points.len() >= 2
+            }
+            None => true,
+        });
+        for river in bigs.iter().filter_map(|river| river.as_ref().as_ref()) {
+            courses.push(river.points.clone());
+            lakes.extend_from_slice(&river.lakes);
         }
         // Pools whose shores can reach this tile: from it and those beside it.
         for dx in -1..=1 {

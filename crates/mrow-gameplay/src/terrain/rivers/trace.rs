@@ -48,9 +48,12 @@ const MAX_LAKES: usize = 3;
 const MAX_SPILLS: usize = 150;
 /// A flooded hollow smaller than this (in square metres) holds no lake.
 const POND_AREA: f32 = 1500.0;
+const BIG_POND_AREA: f32 = 20_000.0;
 /// No springs this close to the world origin, and rivers stop short of it,
 /// so the start area stays dry.
 const START_CLEAR: f32 = 260.0;
+/// Points either side a big river's course is averaged over (`relax`).
+const RELAX: usize = 8;
 /// Sideways swing of the meander, in metres, and its wavelength.
 const MEANDER: f32 = 4.0;
 const MEANDER_LENGTH: f32 = 90.0;
@@ -157,7 +160,7 @@ fn trace(
     class: Class,
     base: &impl Fn(Vec2) -> f32,
 ) -> Option<RiverPath> {
-    let (course, mut lakes) = walk(spring, class.max_steps, base);
+    let (course, mut lakes) = walk(spring, class, base);
     if tarn
         && let Some(lake) = lake_at(spring, 26.0 + meander % 18.0, base)
         && base(spring) - lake.level < 4.0
@@ -167,7 +170,16 @@ fn trace(
     if course.len() < 12 {
         return None;
     }
-    let course = resample(&smooth(&course), STEP);
+    let mut course = resample(&smooth(&course), STEP);
+    // A big river's channel is wide enough that the lattice's steps and the
+    // paths through filled hollows would show as zigzags and blobs: it
+    // follows a running average of its course instead.
+    if class.big {
+        for _ in 0..3 {
+            course = relax(&course, RELAX);
+        }
+        course = resample(&course, STEP);
+    }
     let count = course.len();
     let sides: Vec<Vec2> = (0..count)
         .map(|i| {
@@ -255,7 +267,10 @@ impl<'a, F: Fn(Vec2) -> f32> Lattice<'a, F> {
 
 /// Follows the lattice down from `spring`: the course, and the lakes left
 /// in the hollows it filled.
-fn walk(spring: Vec2, max_steps: usize, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
+fn walk(spring: Vec2, class: Class, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
+    let max_steps = class.max_steps;
+    // A big river fills small hollows to the brim and runs on over them.
+    let pond_area = if class.big { BIG_POND_AREA } else { POND_AREA };
     let at = |cell: IVec2| cell.as_vec2() * GRID;
     let mut here = (spring / GRID).round().as_ivec2();
     let mut ground = Lattice::new(base);
@@ -289,7 +304,7 @@ fn walk(spring: Vec2, max_steps: usize, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec
             lakes.extend(lake_at(at(here), 40.0, base));
             break;
         };
-        if basin.area > POND_AREA && lakes.len() < MAX_LAKES {
+        if basin.area > pond_area && lakes.len() < MAX_LAKES {
             let radius = (basin.area / std::f32::consts::PI).sqrt().clamp(18.0, 70.0);
             let lake = lake_at(basin.center, radius, base)
                 .map(|lake| Lake {
@@ -327,6 +342,19 @@ fn smooth(course: &[Vec2]) -> Vec<Vec2> {
         points = next;
     }
     points
+}
+
+/// `course` with each point moved to the average of the points up to
+/// `reach` either side of it; the ends stay.
+fn relax(course: &[Vec2], reach: usize) -> Vec<Vec2> {
+    let count = course.len();
+    (0..count)
+        .map(|i| {
+            let reach = reach.min(i).min(count - 1 - i);
+            let window = &course[i - reach..=i + reach];
+            window.iter().sum::<Vec2>() / window.len() as f32
+        })
+        .collect()
 }
 
 /// Points every `spacing` metres along `course`.
