@@ -21,13 +21,15 @@ open country away from water for a **market town**.
   120 m of the water, and the natural channel is cut back in between the
   embankments. A **quay** street
   (`EdgeKind::Quay`) runs along each bank, and along the rim wherever a lake
-  bounds it. Quays have a stone parapet on the water side and tall houses
+  bounds it. Quays have a stone parapet along the top of the embankment,
+  laid stretch by stretch along the bank so its pieces meet, and tall houses
   and shops facing them. The street router avoids the water. Each run of
   street from dry ground on one bank to dry ground on the other bank becomes
   one straight stone bridge (a run that comes back to the same bank is
   dropped), the most important streets first and none within
   70 m of another; street left in the water is dropped. Streets are paved
-  up to each bridge end. Bridges are spawned by `bridges.rs` like road
+  up to each bridge end, and a bridge reaches only half a metre onto each
+  quay, so its railings stay off the quay street. Bridges are spawned by `bridges.rs` like road
   bridges (`Town::bridges_in`), and the parapet leaves a gap for each. Small
   streams in town are kept clear of buildings and bridged too, but get no
   quays.
@@ -62,7 +64,9 @@ the country outside the rim.
    district; then some streets are closed and the rim is opened to the fields.
 4. `houses.rs`: houses line each block's streets. The block nearest the
    middle is the market place, with a fountain, stalls, and a church beside
-it. `houses::parapets` walls the quays.
+it. Houses in a terrace join only where they line up; at a bend
+   they keep apart, so walls never cut through each other.
+   `houses::parapets` walls the embankments (`River::embankments`).
 
 `graph.rs` keeps the streets as a planar graph whose faces are the blocks.
 
@@ -77,9 +81,12 @@ it. `houses::parapets` walls the quays.
 - Streets and paving are ground cover (`Town::cover`), with no meshes: the
   asphalt kind, with a `Paving` (`height/cover.rs`) carried in the ground
   tangent instead of a field's rows. Main streets are dark street asphalt,
-  side streets and quays cobbles, pavements and squares stone slabs. The
-  pavement value is the linear distance from the street's edge, so the
-  shader draws a straight kerb where it is one half. A road between places
+  side streets and quays cobbles, pavements and squares stone slabs. Every
+  value is linear in the distance to its edge over a metre (street,
+  pavement, plot, cobbles, a road running in), so with vertices a metre
+  apart the shader can cut each edge as a straight line at one half instead
+  of blending: the kerb, the paving against grass, and the cobbles, which
+  stop at the edge of any asphalt street they join. A road between places
   running in keeps its own asphalt and no pavement crosses it.
 - `buildings.rs` merges a chunk's buildings into one vertex-coloured mesh and
   one collider (marked `Structure`), built in the chunk's task.

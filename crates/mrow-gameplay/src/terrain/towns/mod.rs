@@ -249,7 +249,7 @@ fn lay_out(
         .collect();
     graph.find_faces();
     let (mut blocks, market) = houses::build(&layout, &graph, &districts);
-    blocks.push(houses::parapets(&graph, layout.river.as_deref(), &bridges));
+    blocks.push(houses::parapets(&layout, &bridges));
     for entrance in &mut entrances {
         entrance.inner += center;
     }

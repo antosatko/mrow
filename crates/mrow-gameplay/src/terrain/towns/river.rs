@@ -200,8 +200,37 @@ impl River {
         quays
     }
 
+    /// The top of the embankments along both banks of the big river inside
+    /// the town's outline, as lines of points: where the quays' parapets
+    /// stand.
+    pub fn embankments(&self, outline: &Outline) -> Vec<Vec<Vec2>> {
+        let mut runs = Vec::new();
+        for line in &self.lines {
+            for side in [-1.0, 1.0] {
+                let mut run: Vec<Vec2> = Vec::new();
+                for point in line {
+                    let at = point.position + point.side * side * (point.width + WALL * 0.6);
+                    let inside = at.length() < outline.reach(at) - 5.0;
+                    // Clear of other water, such as the far side of a bend.
+                    let clear = self.outside(at) > WALL * 0.4;
+                    if inside && clear && point.width >= BIG_RIVER_WIDTH {
+                        run.push(at);
+                    } else if run.len() >= 2 {
+                        runs.push(std::mem::take(&mut run));
+                    } else {
+                        run.clear();
+                    }
+                }
+                if run.len() >= 2 {
+                    runs.push(run);
+                }
+            }
+        }
+        runs
+    }
+
     /// Where a bridge carries the line from `a` to `b` over the water:
-    /// from its first to its last point over the embankments, a little
+    /// from its first to its last point over the embankments, half a metre
     /// further each way so it rests on the quays. `None` where it stays dry.
     pub fn bridge(&self, a: Vec2, b: Vec2) -> Option<(Vec2, Vec2)> {
         let length = a.distance(b);
@@ -211,7 +240,9 @@ impl River {
             .filter(|t| self.outside(a.lerp(b, *t)) < WALL)
             .collect();
         let (first, last) = (*wet.first()?, *wet.last()?);
-        let more = 4.0 / length.max(1.0);
+        // Just onto the quay's edge: the quay street starts there, and the
+        // railings must not reach across it.
+        let more = 0.5 / length.max(1.0);
         Some((
             a.lerp(b, (first - more).max(0.0)),
             a.lerp(b, (last + more).min(1.0)),

@@ -10,7 +10,6 @@ use super::{
     districts::{District, Districts, survey},
     geometry::{Corner, OrientedBox, area, centroid, crossing, inset, inside, segment_distance},
     graph::{EdgeKind, Graph},
-    river::River,
     stream,
 };
 use crate::terrain::SplitMix;
@@ -100,6 +99,13 @@ impl Building {
                 a.1 > b.0 + slack && b.1 > a.0 + slack
             })
         })
+    }
+
+    /// Whether two buildings face the same way, give or take a few
+    /// degrees, so their walls meet flush.
+    fn lines_up(&self, other: &Self) -> bool {
+        let axis = |b: &Self| (b.corners[1] - b.corners[0]).normalize_or(Vec2::X);
+        axis(self).dot(axis(other)).abs() > 0.99
     }
 
     fn within(&self, outline: &[Vec2]) -> bool {
@@ -387,43 +393,27 @@ fn inset_within(building: &Building, outline: &[Vec2], margin: f32) -> bool {
     })
 }
 
-/// The low walls along a quay, on its water side, in short lengths that
-/// follow the ground, open where a bridge leaves it.
-pub(super) fn parapets(
-    graph: &Graph,
-    river: Option<&River>,
-    bridges: &[(Vec2, Vec2, f32)],
-) -> Block {
-    const LENGTH: f32 = 8.0;
+/// The low walls along the top of the embankments, one piece per stretch
+/// of bank so neighbours meet end to end, open where a bridge leaves.
+pub(super) fn parapets(layout: &Layout, bridges: &[(Vec2, Vec2, f32)]) -> Block {
     let mut buildings = Vec::new();
-    for (&(a, b), kind) in &graph.edges {
-        if *kind != EdgeKind::Quay {
-            continue;
-        }
-        let (from, to) = (graph.nodes[a].at, graph.nodes[b].at);
-        let along = (to - from).normalize_or(Vec2::X);
-        let mut out = along.perp();
-        let middle = (from + to) / 2.0;
-        let water = |at: Vec2| river.map_or(f32::INFINITY, |river| river.outside(at));
-        if water(middle) < 40.0 {
-            // Along a river: on the side its water is.
-            if water(middle + out * 8.0) > water(middle - out * 8.0) {
-                out = -out;
+    let runs = (layout.river.as_ref()).map_or_else(Vec::new, |r| r.embankments(&layout.outline));
+    for run in runs {
+        for pair in run.windows(2) {
+            let (from, to) = (pair[0], pair[1]);
+            let length = from.distance(to);
+            if length < 0.5 {
+                continue;
             }
-        } else if out.dot(from + to) < 0.0 {
-            out = -out;
-        }
-        let offset = out * (kind.width() / 2.0 + PAVEMENT * 0.6);
-        let pieces = (from.distance(to) / LENGTH).ceil().max(1.0) as usize;
-        let piece = from.distance(to) / pieces as f32;
-        for i in 0..pieces {
-            let middle = from.lerp(to, (i as f32 + 0.5) / pieces as f32) + offset;
-            let size = Vec2::new(piece + 0.3, 0.5);
+            let middle = (from + to) / 2.0;
             let onto_bridge = (bridges.iter())
-                .any(|&(a, b, half)| segment_distance(middle, a, b) < half + piece / 2.0 + 1.0);
+                .any(|&(a, b, half)| segment_distance(middle, a, b) < half + length / 2.0 + 0.5);
             if onto_bridge {
                 continue;
             }
+            // A little longer than the stretch, so bends close up.
+            let size = Vec2::new(length + 0.5, 0.5);
+            let along = (to - from) / length;
             buildings.push(Building::new(middle, along, size, 0.9, 0.0, Style::Parapet));
         }
     }
@@ -558,12 +548,19 @@ fn line(block: &mut Block, corners: &[Corner], habit: &Habit, rng: &mut SplitMix
                     habit.style,
                 );
                 house.shop = rng.unit() < habit.shops;
-                let slack = if habit.gap > 0.0 { -2.0 } else { 0.8 };
+                // Terraced houses may join up, but only in line: turned
+                // to each other at a bend, their walls and roofs would cut
+                // through one another.
+                let slack = |other: &Building| match habit.gap > 0.0 {
+                    true => -2.0,
+                    false if house.lines_up(other) => 0.8,
+                    false => -0.3,
+                };
                 stands = house.within(plot)
                     && !block
                         .buildings
                         .iter()
-                        .any(|other| house.overlaps(other, slack));
+                        .any(|other| house.overlaps(other, slack(other)));
                 if stands {
                     block.buildings.push(house);
                 }
