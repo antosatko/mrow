@@ -43,11 +43,15 @@ impl Land {
             heights: Vec::new(),
         };
         // A river city's ground stands at quay height beside its river,
-        // over the channel too, so smoothing does not sink it; the town
+        // over the channel too, so smoothing does not sink it, and climbs
+        // gently from there, so the river does not run in a gorge; the town
         // cuts the channel back in (`Town::shape`).
-        let floor = |at: Vec2| (layout.river.as_ref()).map_or(f32::NEG_INFINITY, |r| r.floor(at));
+        let near_river = |at: Vec2, height: f32| match &layout.river {
+            Some(river) => height.min(river.ceiling(at)).max(river.floor(at)),
+            None => height,
+        };
         land.heights = (0..side * side)
-            .map(|i| natural(land.at(i)).max(floor(land.at(i))))
+            .map(|i| near_river(land.at(i), natural(land.at(i))))
             .collect();
         let natural_heights = land.heights.clone();
         let within: Vec<usize> = (0..side * side)
@@ -57,7 +61,7 @@ impl Land {
             })
             .collect();
         // Where the rim crosses a river the ground is the river's again.
-        let dry = |at: &Vec2| (layout.river.as_ref()).is_none_or(|r| r.outside(*at) > 40.0);
+        let dry = |at: &Vec2| (layout.river.as_ref()).is_none_or(|r| r.ceiling(*at).is_infinite());
         let rim: Vec<(Vec2, f32)> = (layout.outline.line().into_iter())
             .filter(dry)
             .map(|at| (at, land.height(at)))
@@ -94,7 +98,7 @@ impl Land {
             }
         }
         for i in 0..side * side {
-            land.heights[i] = land.heights[i].max(floor(land.at(i)));
+            land.heights[i] = near_river(land.at(i), land.heights[i]);
         }
         let low = (within.iter())
             .map(|&i| land.heights[i])

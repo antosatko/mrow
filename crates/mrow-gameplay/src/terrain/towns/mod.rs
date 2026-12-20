@@ -174,7 +174,7 @@ impl TownMap {
             }
             let (near, far) = river::span(center);
             let river = River::new(center, &(around.reaches)(near, far))?;
-            if !river.suits() {
+            if !river.suits((around.raw)(center)) {
                 return None;
             }
             let outline = Outline::find(center, around, false)?;
@@ -238,6 +238,15 @@ fn lay_out(
     }
     let bridges = bridges(&layout, &mut graph);
     graph.keep_reachable();
+    // Only the bridges whose street is still there.
+    let bridges: Vec<(Vec2, Vec2, f32)> = (bridges.into_iter())
+        .filter(|(start, end, ..)| {
+            graph
+                .edges
+                .contains_key(&(*start.min(end), *start.max(end)))
+        })
+        .map(|(_, _, a, b, half_width)| (a, b, half_width))
+        .collect();
     graph.find_faces();
     let (mut blocks, market) = houses::build(&layout, &graph, &districts);
     blocks.push(houses::parapets(&graph, layout.river.as_deref(), &bridges));
@@ -286,8 +295,8 @@ impl TownKind {
 /// on one bank through the water to dry ground on the other becomes one
 /// straight bridge, the most important first, none within `BRIDGE_GAP` of
 /// another; the rest of the street in the water is dropped. Gives each
-/// bridge's ends and half its width.
-fn bridges(layout: &Layout, graph: &mut Graph) -> Vec<(Vec2, Vec2, f32)> {
+/// bridge's street (its two nodes), its ends, and half its width.
+fn bridges(layout: &Layout, graph: &mut Graph) -> Vec<(usize, usize, Vec2, Vec2, f32)> {
     let Some(river) = &layout.river else {
         return Vec::new();
     };
@@ -333,7 +342,7 @@ fn bridges(layout: &Layout, graph: &mut Graph) -> Vec<(Vec2, Vec2, f32)> {
         graph.drop_edge(*a, *b);
     }
     runs.sort_by(|x, y| y.2.width().total_cmp(&x.2.width()));
-    let mut bridges: Vec<(Vec2, Vec2, f32)> = Vec::new();
+    let mut bridges: Vec<(usize, usize, Vec2, Vec2, f32)> = Vec::new();
     for (start, end, kind, edges) in runs {
         for (a, b) in edges {
             graph.drop_edge(a, b);
@@ -342,13 +351,15 @@ fn bridges(layout: &Layout, graph: &mut Graph) -> Vec<(Vec2, Vec2, f32)> {
         match river.bridge(from, to) {
             // Back to the same bank, clear of the water.
             None => graph.add_edge(start, end, kind),
+            // Along one bank, too near the water: no bridge, and no street.
+            Some(_) if river.bank(from) * river.bank(to) >= 0.0 => {}
             Some((a, b)) => {
                 let middle = (a + b) / 2.0;
-                let spaced =
-                    (bridges.iter()).all(|(c, d, _)| middle.distance((*c + *d) / 2.0) > BRIDGE_GAP);
+                let spaced = (bridges.iter())
+                    .all(|(_, _, c, d, _)| middle.distance((*c + *d) / 2.0) > BRIDGE_GAP);
                 if spaced && from.distance(to) < BRIDGE_LONGEST {
                     graph.add_edge(start, end, kind);
-                    bridges.push((a, b, kind.width() / 2.0));
+                    bridges.push((start, end, a, b, kind.width() / 2.0));
                 }
             }
         }

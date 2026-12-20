@@ -18,7 +18,14 @@ const QUAY: f32 = 10.0;
 /// Side of the squares the reaches are indexed by.
 const CELL: f32 = 32.0;
 /// Furthest from the water anything asks about it.
-const NEAR: f32 = 60.0;
+const NEAR: f32 = 120.0;
+/// Steepest the ground climbs away from the quays.
+const CLIMB: f32 = 0.25;
+/// Points of big river (10 m apart) a river city needs within so many
+/// metres of its middle.
+const THROUGH: (f32, usize) = (200.0, 25);
+/// Highest the middle of a river city stands above its water.
+const HIGHEST: f32 = 20.0;
 
 /// What the river is like near a point.
 #[derive(Clone, Copy)]
@@ -121,6 +128,29 @@ impl River {
         best.filter(|near| near.outside < NEAR)
     }
 
+    /// Which bank of the nearest water `at` is on, as the sign of its
+    /// offset along that reach's `side`; 0 far from the water.
+    pub fn bank(&self, at: Vec2) -> f32 {
+        let Some(square) = self.squares.get(&(at / CELL).floor().as_ivec2()) else {
+            return 0.0;
+        };
+        let mut best = (f32::INFINITY, 0.0);
+        for &(l, i) in square {
+            let line = &self.lines[l as usize];
+            let (a, b) = (line[i as usize], line[i as usize + 1]);
+            let along = b.position - a.position;
+            let t =
+                ((at - a.position).dot(along) / along.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            let offset = at - (a.position + along * t);
+            let width = a.width + (b.width - a.width) * t;
+            let outside = offset.length() - width;
+            if outside < best.0 {
+                best = (outside, offset.dot(a.side).signum());
+            }
+        }
+        best.1
+    }
+
     /// Distance outside the water's edge; infinite far from it.
     pub fn outside(&self, at: Vec2) -> f32 {
         self.near(at).map_or(f32::INFINITY, |near| near.outside)
@@ -132,6 +162,16 @@ impl River {
         self.near(at).map_or(f32::NEG_INFINITY, |near| {
             let fall = (near.outside - (WALL + QUAY + 10.0)).max(0.0);
             near.surface + RISE - fall * 0.5
+        })
+    }
+
+    /// The most height of the ground near the water, so the river runs
+    /// between quays rather than in a gorge: `RISE` above it at the quays,
+    /// climbing gently away from them.
+    pub fn ceiling(&self, at: Vec2) -> f32 {
+        self.near(at).map_or(f32::INFINITY, |near| {
+            let climb = (near.outside - (WALL + QUAY + 10.0)).max(0.0);
+            near.surface + RISE + climb * CLIMB
         })
     }
 
@@ -179,9 +219,24 @@ impl River {
     }
 
     /// Whether the river runs near enough to the middle for the town to
-    /// grow over it, and far enough that the old town has dry ground.
-    pub fn suits(&self) -> bool {
-        (20.0..80.0).contains(&self.outside(Vec2::ZERO))
+    /// grow over it, far enough that the old town has dry ground, and not
+    /// far below it in a gorge; `ground` is the land's height there.
+    pub fn suits(&self, ground: f32) -> bool {
+        // One big river runs through the town, not just past its edge, and
+        // no other water crosses its middle.
+        let inside = |line: &Vec<RiverPoint>| {
+            (line.iter())
+                .filter(|point| point.position.length() < THROUGH.0)
+                .count()
+        };
+        let crossing: Vec<&Vec<RiverPoint>> =
+            self.lines.iter().filter(|line| inside(line) > 0).collect();
+        let big = |line: &&Vec<RiverPoint>| line.iter().any(|p| p.width >= BIG_RIVER_WIDTH);
+        let one = matches!(crossing[..], [line] if big(&line) && inside(line) >= THROUGH.1);
+        let near = self.near(Vec2::ZERO);
+        one && near.is_some_and(|near| {
+            (20.0..80.0).contains(&near.outside) && ground - near.surface < HIGHEST
+        })
     }
 
     /// Points on big rivers, where a city may grow across one.
