@@ -266,7 +266,10 @@ until the world's shaders were done.
 Trees and rocks are placed per chunk from a SplitMix64 seeded by the world
 seed and chunk coordinate, so a chunk that streams back looks the same. Each
 is a static body, a child of its chunk; a tree collides only with its trunk,
-so the car brushes through foliage.
+so the car brushes through foliage. The collider sits on the prop's own
+entity (`body_collider`), not a child: Avian rewrites a child collider's
+position and refits its bounds every physics step, which for thousands of
+props cost most of the physics time. Railings and fixtures do the same.
 
 Standing props are sensors. When the car touches one, `terrain/debris.rs`
 turns it into a dynamic body knocked along the car's path (trees tip over),

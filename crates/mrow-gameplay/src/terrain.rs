@@ -72,8 +72,8 @@ use imposters::Detail;
 use lod::GroundLevel;
 use mesh::ChunkData;
 use mrow_core::state::AppState;
-pub(crate) use scatter::PropAssets;
 use scatter::spawn_prop;
+pub(crate) use scatter::{PropAssets, body_collider};
 
 use crate::settings::PlayerSettings;
 

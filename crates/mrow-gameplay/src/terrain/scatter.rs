@@ -442,6 +442,18 @@ pub fn resolve_prop_models(
     }
 }
 
+/// `collider` placed at `place` in its body's frame, to go on the body
+/// itself. Avian rewrites the position of a collider on a child entity of
+/// its body every physics step, and so refits its bounds, even when nothing
+/// moved; with thousands of standing props that took most of the physics.
+pub(crate) fn body_collider(collider: Collider, place: Transform) -> Collider {
+    if place.translation == Vec3::ZERO && place.rotation == Quat::IDENTITY {
+        collider
+    } else {
+        Collider::compound(vec![(place.translation, place.rotation, collider)])
+    }
+}
+
 /// Spawns `prop` as a child of the chunk entity `chunk`.
 pub fn spawn_prop(
     commands: &mut Commands,
@@ -485,13 +497,11 @@ pub fn spawn_prop(
         (_, PropKind::Rock) => (Collider::sphere(0.8), Transform::from_xyz(0.0, 0.1, 0.0)),
         _ => return,
     };
-    commands.spawn((
-        collider,
-        place,
+    commands.entity(root).insert((
+        body_collider(collider, place),
         Sensor,
         CollisionEventsEnabled,
         CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
-        ChildOf(root),
     ));
     if let Some((mesh, ..)) = made {
         commands.spawn((

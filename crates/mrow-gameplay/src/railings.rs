@@ -14,7 +14,8 @@ use crate::{
     car::{Car, CarHit},
     layers::GameLayer,
     terrain::{
-        ChunkCoord, DistanceFade, PropKind, Rail, StandingProp, Terrain, TerrainChunk, topple,
+        ChunkCoord, DistanceFade, PropKind, Rail, StandingProp, Terrain, TerrainChunk,
+        body_collider, topple,
     },
 };
 
@@ -172,18 +173,17 @@ fn spawn_railing(
                 kind: PropKind::Rail,
                 scale: 1.0,
             },
+            Railing,
+            body_collider(
+                Collider::cuboid(COLLIDER.x, COLLIDER.y, length),
+                Transform::from_xyz(0.0, COLLIDER.y / 2.0, 0.0),
+            ),
+            // Slick, so a car slides along it instead of spinning off it.
+            Friction::new(0.05).with_combine_rule(CoefficientCombine::Min),
+            CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
             ChildOf(chunk),
         ))
         .id();
-    commands.spawn((
-        Railing,
-        Collider::cuboid(COLLIDER.x, COLLIDER.y, length),
-        Transform::from_xyz(0.0, COLLIDER.y / 2.0, 0.0),
-        // Slick, so a car slides along it instead of spinning off it.
-        Friction::new(0.05).with_combine_rule(CoefficientCombine::Min),
-        CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
-        ChildOf(root),
-    ));
     commands.spawn((
         Mesh3d(assets.mesh.clone()),
         MeshMaterial3d(assets.steel.clone()),
@@ -202,26 +202,19 @@ fn break_railings(
     mut last: Local<f32>,
     mut crash: ResMut<RailCrash>,
     mut commands: Commands,
-    broken: Query<(Entity, &ChildOf, &Broken), With<Railing>>,
+    broken: Query<(Entity, &Broken), With<Railing>>,
     props: Query<(&StandingProp, &GlobalTransform)>,
     mut cars: Query<&mut LinearVelocity, With<Car>>,
     mut shake: ResMut<CameraShake>,
     mut hits: MessageWriter<CarHit>,
 ) {
     let now = time.elapsed_secs();
-    for (collider, parent, broken) in &broken {
-        let Ok((prop, global)) = props.get(parent.parent()) else {
+    for (railing, broken) in &broken {
+        let Ok((prop, global)) = props.get(railing) else {
             continue;
         };
         let push = broken.0 * 0.6 + Vec3::Y * 1.5;
-        topple(
-            &mut commands,
-            parent.parent(),
-            collider,
-            global,
-            *prop,
-            push,
-        );
+        topple(&mut commands, railing, railing, global, *prop, push);
         // Zen's car breaks through without feeling it.
         if mode.is_zen() {
             continue;

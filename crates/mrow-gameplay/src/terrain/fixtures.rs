@@ -256,20 +256,19 @@ pub(super) fn spawn(
             ChildOf(chunk),
         ))
         .id();
+    let collider = super::scatter::body_collider(collider, place);
     if fixture.solid() {
-        commands.spawn((collider, place, Structure, ChildOf(root)));
+        commands.entity(root).insert((collider, Structure));
     } else {
-        commands.entity(root).insert(StandingProp {
-            kind: PropKind::Fixture(fixture),
-            scale: prop.scale,
-        });
-        commands.spawn((
+        commands.entity(root).insert((
+            StandingProp {
+                kind: PropKind::Fixture(fixture),
+                scale: prop.scale,
+            },
             collider,
-            place,
             Sensor,
             CollisionEventsEnabled,
             CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
-            ChildOf(root),
         ));
     }
     for (mesh, material, place) in &looks[variant] {
