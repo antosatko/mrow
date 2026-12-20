@@ -1,5 +1,6 @@
 //! Tracing rivers: picks springs high on hills and mountains (some welling
-//! from a small tarn) in each river tile and follows the broad terrain down
+//! from a small tarn) in each river tile, and the springs of the few big
+//! rivers high in each big tile, and follows the broad terrain down
 //! a 10 m lattice, always to the lowest neighbour. Where it reaches a
 //! hollow it fills it (`basin.rs`), leaving a lake if the hollow is big
 //! enough, and goes on over the saddle, until it reaches open water. The
@@ -23,6 +24,19 @@ pub(super) const GRID: f32 = 10.0;
 pub(super) const STEP: f32 = GRID;
 /// Longest river, in lattice steps.
 pub(super) const MAX_STEPS: usize = 450;
+/// Longest big river, in lattice steps.
+pub(super) const BIG_STEPS: usize = 800;
+/// Side of the square tile big rivers are traced per, in metres.
+pub(super) const BIG_TILE: f32 = 4096.0;
+/// Share of big tiles a big river springs in.
+const BIG_CHANCE: f32 = 0.95;
+/// Spring candidates looked at per big tile, and the highest of them
+/// traced; the longest river is kept.
+const BIG_CANDIDATES: usize = 24;
+const BIG_TRACED: usize = 6;
+/// Shortest big river kept, in metres: shorter ones reach the sea or a
+/// dead end before they grow wide.
+const BIG_SHORTEST: f32 = 1500.0;
 /// Spring candidates tried per tile, and rivers kept at most.
 const ATTEMPTS: usize = 5;
 const MAX_RIVERS: usize = 2;
@@ -49,9 +63,38 @@ pub struct RiverPath {
     pub lakes: Vec<Lake>,
 }
 
-/// Width of a river this far (in metres) from its spring.
-fn width_at(length: f32) -> f32 {
-    1.8 + (length / 700.0).min(5.5)
+/// The kind of river traced: how long it may run, how its width grows,
+/// and how widely it meanders.
+#[derive(Clone, Copy)]
+struct Class {
+    max_steps: usize,
+    meander: f32,
+    meander_length: f32,
+    big: bool,
+}
+
+const SMALL: Class = Class {
+    max_steps: MAX_STEPS,
+    meander: MEANDER,
+    meander_length: MEANDER_LENGTH,
+    big: false,
+};
+const BIG: Class = Class {
+    max_steps: BIG_STEPS,
+    meander: MEANDER * 3.0,
+    meander_length: MEANDER_LENGTH * 3.0,
+    big: true,
+};
+
+impl Class {
+    /// Half the width of a river this far (in metres) from its spring.
+    fn width_at(self, length: f32) -> f32 {
+        if self.big {
+            4.0 + (length / 150.0).min(14.0)
+        } else {
+            1.8 + (length / 700.0).min(5.5)
+        }
+    }
 }
 
 /// Depth of the water in a channel `width` wide.
@@ -78,15 +121,43 @@ pub(super) fn tile_rivers(seed: u32, tile: IVec2, base: &impl Fn(Vec2) -> f32) -
         {
             continue;
         }
-        if let Some(river) = trace(spring, tarn, meander, base) {
+        if let Some(river) = trace(spring, tarn, meander, SMALL, base) {
             rivers.push(river);
         }
     }
     rivers
 }
 
-fn trace(spring: Vec2, tarn: bool, meander: f32, base: &impl Fn(Vec2) -> f32) -> Option<RiverPath> {
-    let (course, mut lakes) = walk(spring, base);
+/// The big river that springs in the big tile `tile`, if any: from the
+/// highest of a few spots, the first that runs far enough to grow wide.
+pub(super) fn big_river(seed: u32, tile: IVec2, base: &impl Fn(Vec2) -> f32) -> Option<RiverPath> {
+    let mut rng = SplitMix::new(seed ^ 0x0B16_7E55, tile);
+    if rng.unit() >= BIG_CHANCE {
+        return None;
+    }
+    let meander = rng.unit() * 1000.0;
+    let mut springs: Vec<(Vec2, f32)> = (0..BIG_CANDIDATES)
+        .map(|_| {
+            let at = (tile.as_vec2() + Vec2::new(rng.unit(), rng.unit())) * BIG_TILE;
+            (at, base(at))
+        })
+        .filter(|(at, height)| at.length() > START_CLEAR * 4.0 && *height > WATER_LEVEL + 40.0)
+        .collect();
+    springs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    (springs.into_iter().take(BIG_TRACED))
+        .filter_map(|(spring, _)| trace(spring, false, meander, BIG, base))
+        .filter(|river| river.points.len() as f32 * STEP >= BIG_SHORTEST)
+        .max_by_key(|river| river.points.len())
+}
+
+fn trace(
+    spring: Vec2,
+    tarn: bool,
+    meander: f32,
+    class: Class,
+    base: &impl Fn(Vec2) -> f32,
+) -> Option<RiverPath> {
+    let (course, mut lakes) = walk(spring, class.max_steps, base);
     if tarn
         && let Some(lake) = lake_at(spring, 26.0 + meander % 18.0, base)
         && base(spring) - lake.level < 4.0
@@ -110,9 +181,9 @@ fn trace(spring: Vec2, tarn: bool, meander: f32, base: &impl Fn(Vec2) -> f32) ->
         .map(|i| {
             let along = i as f32 * STEP;
             let fade = (i.min(count - 1 - i) as f32 / 6.0).min(1.0);
-            let swing = (along / MEANDER_LENGTH * std::f32::consts::TAU + meander).sin()
-                + (along / (MEANDER_LENGTH * 0.37) + meander * 1.3).sin() * 0.35;
-            course[i] + sides[i] * swing * MEANDER * fade
+            let swing = (along / class.meander_length * std::f32::consts::TAU + meander).sin()
+                + (along / (class.meander_length * 0.37) + meander * 1.3).sin() * 0.35;
+            course[i] + sides[i] * swing * class.meander * fade
         })
         .collect();
     let in_lake = |at: Vec2| lakes.iter().find(|lake| lake.outside(at) < 5.0);
@@ -121,7 +192,7 @@ fn trace(spring: Vec2, tarn: bool, meander: f32, base: &impl Fn(Vec2) -> f32) ->
     let mut bed = f32::MAX;
     let mut beds = Vec::with_capacity(count);
     for (i, &at) in course.iter().enumerate() {
-        let width = width_at(i as f32 * STEP);
+        let width = class.width_at(i as f32 * STEP);
         if let Some(lake) = in_lake(at) {
             bed = bed_below(lake, width);
         } else {
@@ -137,7 +208,7 @@ fn trace(spring: Vec2, tarn: bool, meander: f32, base: &impl Fn(Vec2) -> f32) ->
         for lake in &lakes {
             let outside = lake.outside(at);
             if outside < 40.0 {
-                let width = width_at(i as f32 * STEP);
+                let width = class.width_at(i as f32 * STEP);
                 // Down the lake's bank rather than over it: the bank is
                 // carved lower than the land the river came across.
                 let down = bank(lake.level + 0.4, outside.max(0.0)) - depth_for(width);
@@ -152,7 +223,7 @@ fn trace(spring: Vec2, tarn: bool, meander: f32, base: &impl Fn(Vec2) -> f32) ->
         .map(|i| RiverPoint {
             position: course[i],
             bed: beds[i],
-            width: width_at(i as f32 * STEP),
+            width: class.width_at(i as f32 * STEP),
             side: sides[i],
         })
         .collect();
@@ -184,7 +255,7 @@ impl<'a, F: Fn(Vec2) -> f32> Lattice<'a, F> {
 
 /// Follows the lattice down from `spring`: the course, and the lakes left
 /// in the hollows it filled.
-fn walk(spring: Vec2, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
+fn walk(spring: Vec2, max_steps: usize, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
     let at = |cell: IVec2| cell.as_vec2() * GRID;
     let mut here = (spring / GRID).round().as_ivec2();
     let mut ground = Lattice::new(base);
@@ -193,7 +264,7 @@ fn walk(spring: Vec2, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
     let mut course = vec![at(here)];
     let mut lakes = Vec::new();
     let mut spills = 0;
-    while course.len() < MAX_STEPS {
+    while course.len() < max_steps {
         let height = ground.height(here);
         if height < WATER_LEVEL + 0.3 || at(here).length() < START_CLEAR {
             break;
@@ -235,7 +306,7 @@ fn walk(spring: Vec2, base: &impl Fn(Vec2) -> f32) -> (Vec<Vec2>, Vec<Lake>) {
         course.extend(basin.path.iter().map(|cell| at(*cell)));
         seen.extend(basin.path);
         here = outlet;
-        if spills >= MAX_SPILLS {
+        if spills >= MAX_SPILLS * max_steps / MAX_STEPS {
             break;
         }
     }

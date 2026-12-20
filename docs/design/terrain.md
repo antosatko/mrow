@@ -39,6 +39,12 @@ water's edge and toward the sea.
 ## Rivers and lakes (`gameplay/terrain/rivers/`)
 
 Each 1 km tile has up to two springs on high ground (some in a small tarn).
+Most 4 km tiles also have one **big river**: the longest of the rivers
+traced from the tile's highest spots, kept if it runs at least 1.5 km. It
+meanders three times as widely and widens quickly to 8–36 m (small rivers
+reach at most 15 m), and is indexed with the small rivers around it. Only
+big rivers grow past `BIG_RIVER_WIDTH`, so the width tells them apart; old
+river cities stand only on them.
 A river follows the terrain without erosion or water (`river_base`) down a
 10 m lattice, always to the lowest neighbour. In a hollow, a bounded
 priority flood (`basin.rs`) raises the water to the saddle, leaves a lake
@@ -46,7 +52,7 @@ priority flood (`basin.rs`) raises the water to the saddle, leaves a lake
 on over the saddle. The flood may pool over the river's own course but
 never leaves through it, so a river cannot loop back. Lakes that several
 rivers leave in one hollow merge into one. It ends
-at the sea or after 4.5 km. The lattice path is smoothed, given a gentle
+at the sea or after 4.5 km (8 km for a big river). The lattice path is smoothed, given a gentle
 meander, and resampled every 10 m; the bed lies below the lowest ground
 across the channel, never rises, stands level with lakes it passes, and
 follows a lake's carved bank down into it rather than hanging over it.

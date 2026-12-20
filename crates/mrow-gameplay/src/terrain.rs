@@ -50,7 +50,10 @@ pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
 pub use height::{MUD, TerrainHeight, WATER_LEVEL, smoothstep};
 pub use imposters::Imposters;
-pub use rivers::{Feature, Lake, RiverMap, RiverPath, RiverPoint, TILE as RIVER_TILE};
+pub use rivers::{
+    BIG_WIDTH as BIG_RIVER_WIDTH, Feature, Lake, RiverMap, RiverPath, RiverPoint,
+    TILE as RIVER_TILE,
+};
 pub use roads::{
     Bridge, HALF_WIDTH as ROAD_HALF_WIDTH, Rail, Ramp, Road, RoadPoint, RoadSample, TRUCK_WIDTH,
 };

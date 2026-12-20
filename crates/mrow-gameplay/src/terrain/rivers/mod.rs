@@ -1,5 +1,6 @@
 //! Rivers and the lakes they spring from or end in. Rivers are traced per
-//! 1 km tile on the broad terrain (`trace.rs`) and cached; their reaches and
+//! 1 km tile, and the few big rivers per 8 km tile, on the broad terrain
+//! (`trace.rs`) and cached; their reaches and
 //! lakes are then indexed per 64 m cell (one terrain chunk), so a point
 //! only looks at the water near it. Sampling a point gives the valley the
 //! water carves there, how much the erosion filter may act (it fades out
@@ -22,7 +23,7 @@ use bevy::prelude::*;
 
 use super::{WATER_LEVEL, biome::BiomeMap, smoothstep};
 pub use trace::RiverPath;
-use trace::{MAX_STEPS, STEP, depth_for, tile_rivers};
+use trace::{BIG_STEPS, BIG_TILE, MAX_STEPS, STEP, big_river, depth_for, tile_rivers};
 
 /// Side of the square tile rivers are traced per, in metres.
 pub const TILE: f32 = 1024.0;
@@ -30,8 +31,11 @@ pub const TILE: f32 = 1024.0;
 const CELL: f32 = super::CHUNK_SIZE;
 /// How far beyond its channel or shore water shapes the ground.
 const REACH: f32 = 90.0;
-/// The longest a river runs from its spring, in metres.
+/// The longest a small river runs from its spring, in metres.
 pub(super) const LONGEST: f32 = MAX_STEPS as f32 * STEP;
+/// Half the width from which a river counts as big: only big rivers grow
+/// this wide.
+pub const BIG_WIDTH: f32 = 9.0;
 /// The most a levee raises the ground, in metres.
 const MAX_LEVEE: f32 = 3.0;
 /// How far from the water a levee reaches, in metres.
@@ -310,6 +314,7 @@ pub struct RiverMap {
     /// Where swamps hold marsh pools.
     biomes: BiomeMap,
     traced: RwLock<HashMap<IVec2, Arc<Vec<RiverPath>>>>,
+    big: RwLock<HashMap<IVec2, Arc<Option<RiverPath>>>>,
     cells: RwLock<HashMap<IVec2, Arc<[Feature]>>>,
 }
 
@@ -319,6 +324,7 @@ impl RiverMap {
             seed,
             biomes: BiomeMap::new(seed),
             traced: RwLock::default(),
+            big: RwLock::default(),
             cells: RwLock::default(),
         }
     }
@@ -349,6 +355,27 @@ impl RiverMap {
             .entry(tile)
             .or_insert(rivers)
             .clone()
+    }
+
+    /// The big river springing in the 8 km big tile `tile`, if any.
+    pub fn big_river_in(&self, tile: IVec2, base: &impl Fn(Vec2) -> f32) -> Arc<Option<RiverPath>> {
+        if let Some(river) = (self.big.read().unwrap_or_else(PoisonError::into_inner)).get(&tile) {
+            return river.clone();
+        }
+        let river = Arc::new(big_river(self.seed, tile, base));
+        (self.big.write().unwrap_or_else(PoisonError::into_inner))
+            .entry(tile)
+            .or_insert(river)
+            .clone()
+    }
+
+    /// The big tiles whose big river may come within `margin` of the square
+    /// from `low` to `high`.
+    pub fn big_tiles_near(low: Vec2, high: Vec2, margin: f32) -> impl Iterator<Item = IVec2> {
+        let reach = BIG_STEPS as f32 * STEP + margin;
+        let first = ((low - reach) / BIG_TILE).floor().as_ivec2();
+        let last = ((high + reach) / BIG_TILE).floor().as_ivec2();
+        (first.y..=last.y).flat_map(move |z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
     }
 
     /// The water features that shape the 64 m cell `cell`.
@@ -382,6 +409,22 @@ impl RiverMap {
         for dx in -range..=range {
             for dz in -range..=range {
                 for river in self.rivers_in(tile + IVec2::new(dx, dz), base).iter() {
+                    courses.push(river.points.clone());
+                    lakes.extend_from_slice(&river.lakes);
+                }
+            }
+        }
+        // Big rivers that pass within a small river's run of this tile:
+        // they may meet the small rivers that reach it.
+        let (tile_low, tile_high) = (tile.as_vec2() * TILE, (tile + 1).as_vec2() * TILE);
+        let margin = MAX_STEPS as f32 * STEP + REACH * 2.0;
+        for big in Self::big_tiles_near(tile_low, tile_high, margin) {
+            if let Some(river) = self.big_river_in(big, base).as_ref() {
+                let near = river.points.iter().any(|point| {
+                    point.position.cmpge(tile_low - margin).all()
+                        && point.position.cmple(tile_high + margin).all()
+                });
+                if near {
                     courses.push(river.points.clone());
                     lakes.extend_from_slice(&river.lakes);
                 }
