@@ -190,8 +190,9 @@ pub(crate) fn loading_projection(
         }
     }
     for (part, mut node) in &mut nodes {
-        if *part == LoadingPart::Fill {
-            node.width = percent(view_model.shown * 100.0);
+        let width = percent(view_model.shown * 100.0);
+        if *part == LoadingPart::Fill && node.width != width {
+            node.width = width;
         }
     }
 }
