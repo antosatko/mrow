@@ -11,6 +11,7 @@
 
 mod background;
 mod command;
+mod pace;
 mod search;
 
 use std::{
@@ -36,9 +37,10 @@ use crate::{
     world::ChosenSeed,
 };
 
-use background::{BackgroundSearch, finish_background_search};
+use background::{BackgroundSearch, run_background_search};
 use command::{Command, parse};
 pub use command::{CommandName, ParseError, TeleportTarget};
+use pace::Pace;
 
 /// Lines the log keeps.
 const LOG_LINES: usize = 40;
@@ -61,7 +63,7 @@ impl Plugin for ConsolePlugin {
                 Update,
                 (
                     run_console_command,
-                    finish_background_search,
+                    run_background_search,
                     hold_teleported_car,
                     finish_map_export,
                 )
@@ -99,6 +101,9 @@ pub enum ConsoleOutcome {
     /// The search for `target` goes on in the background; the car is taken
     /// there when it is found.
     Searching(TeleportTarget),
+    /// This line, running in the background, was stopped; `None` if nothing
+    /// was running.
+    Stopped(Option<String>),
     Position {
         at: Vec3,
         seed: u32,
@@ -162,6 +167,8 @@ struct MapExport(Option<Mutex<mpsc::Receiver<Result<PathBuf, String>>>>);
 #[derive(Resource, Debug, Default)]
 pub struct ConsoleLog {
     pub entries: Vec<(String, ConsoleOutcome)>,
+    /// The line still running in the background, if any.
+    pub running: Option<String>,
 }
 
 impl ConsoleLog {
@@ -186,8 +193,9 @@ fn reset_console(
     mut search: ResMut<BackgroundSearch>,
 ) {
     export.0 = None;
-    search.cancel();
+    search.stop();
     log.entries.clear();
+    log.running = None;
     request.0 = None;
     hold.0 = None;
     *cheats = Cheats::default();
@@ -267,10 +275,11 @@ impl Game<'_, '_> {
         }
         // A new destination replaces one still being looked for.
         if matches!(command, Command::Teleport(_) | Command::TeleportTo(_)) {
-            self.search.cancel();
+            self.search.stop();
         }
         match command {
             Command::Help(name) => ConsoleOutcome::Help(name),
+            Command::Stop => ConsoleOutcome::Stopped(self.search.stop()),
             // Handled by the caller, which owns the log.
             Command::Clear => ConsoleOutcome::Help(Some(CommandName::Clear)),
             Command::Teleport(target) => {
@@ -387,7 +396,6 @@ impl Game<'_, '_> {
             return ConsoleOutcome::NoCar;
         };
         let from = (car.translation.xz(), heading(car.rotation));
-        self.search.cancel();
         (self.search).start(line, target, from, &self.terrain, &mut self.hold)
     }
 
@@ -445,7 +453,8 @@ fn teleport(
     hold: &mut TeleportHold,
 ) -> ConsoleOutcome {
     let from = car.translation.xz();
-    let Some((at, yaw)) = find(target, &terrain.height, from, heading(car.rotation)) else {
+    let yaw = heading(car.rotation);
+    let Some((at, yaw)) = find(target, &terrain.height, from, yaw, &Pace::free()) else {
         return ConsoleOutcome::NotFound(target);
     };
     hold.0 = Some(dropped_at(terrain, at, yaw));
@@ -456,28 +465,31 @@ fn teleport(
 }
 
 /// Where `target` nearest `from` is, and the heading to face there; `yaw`
-/// is kept where the target has no way in.
+/// is kept where the target has no way in. `None` also when `pace` stops
+/// the search.
 fn find(
     target: TeleportTarget,
     height: &TerrainHeight,
     from: Vec2,
     yaw: f32,
+    pace: &Pace,
 ) -> Option<(Vec2, f32)> {
     match target {
         TeleportTarget::Biome(biome) => {
-            search::biome_center(height, from, biome).map(|at| (at, yaw))
+            search::biome_center(height, from, biome, pace).map(|at| (at, yaw))
         }
-        TeleportTarget::Place(SiteKind::Station) => search::station(height, from),
-        TeleportTarget::Place(kind) => search::place_entrance(height, from, kind, None),
+        TeleportTarget::Place(SiteKind::Station) => search::station(height, from, pace),
+        TeleportTarget::Place(kind) => search::place_entrance(height, from, kind, None, pace),
         TeleportTarget::Town(kind) => {
-            search::place_entrance(height, from, SiteKind::Town, Some(kind))
+            search::place_entrance(height, from, SiteKind::Town, Some(kind), pace)
         }
-        TeleportTarget::River => search::river_bank(height, from),
-        TeleportTarget::Road => search::road(height, from),
-        TeleportTarget::Ramp => search::ramp(height, from),
-        TeleportTarget::Rest => search::rest(height, from),
-        TeleportTarget::Climb => search::climb(height, from),
-        TeleportTarget::Mud => search::mud(height, from).map(|at| (at, yaw)),
+        TeleportTarget::River => search::river_bank(height, from, pace),
+        TeleportTarget::Climb => search::climb(height, from, pace),
+        TeleportTarget::Mud => search::mud(height, from, pace).map(|at| (at, yaw)),
+        // One look at the roads around, too big to split.
+        TeleportTarget::Road => pace.go_on().then(|| search::road(height, from))?,
+        TeleportTarget::Ramp => pace.go_on().then(|| search::ramp(height, from))?,
+        TeleportTarget::Rest => pace.go_on().then(|| search::rest(height, from))?,
     }
 }
 

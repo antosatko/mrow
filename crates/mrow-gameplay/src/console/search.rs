@@ -6,6 +6,8 @@ use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
 
+use super::pace::Pace;
+
 use crate::terrain::{
     Biome, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RiverMap, Site, SiteKind, SiteMap, SummitMap,
     TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
@@ -33,17 +35,24 @@ const MUDDY: f32 = 0.35;
 
 /// The middle of the nearest stretch of `biome` from `from`: the dry spot
 /// nearest the cell farthest from the stretch's edge.
-pub(super) fn biome_center(height: &TerrainHeight, from: Vec2, biome: Biome) -> Option<Vec2> {
+pub(super) fn biome_center(
+    height: &TerrainHeight,
+    from: Vec2,
+    biome: Biome,
+    pace: &Pace,
+) -> Option<Vec2> {
     let index = Biome::ALL.iter().position(|b| *b == biome)?;
     let weight = |cell: IVec2| {
         let at = from + cell.as_vec2() * STEP;
         height.biomes.weights(at.x, at.y)[index]
     };
-    let seed = (0..=BIOME_RINGS).find_map(|ring| {
-        ring_cells(ring)
-            .filter(|cell| weight(*cell) > MEMBER)
-            .min_by_key(|cell| cell.length_squared())
-    })?;
+    let seed = (0..=BIOME_RINGS)
+        .take_while(|_| pace.go_on())
+        .find_map(|ring| {
+            ring_cells(ring)
+                .filter(|cell| weight(*cell) > MEMBER)
+                .min_by_key(|cell| cell.length_squared())
+        })?;
 
     // Flood the stretch, then peel it from its edge inward: the last cells
     // reached are its middle.
@@ -52,6 +61,9 @@ pub(super) fn biome_center(height: &TerrainHeight, from: Vec2, biome: Biome) -> 
     while let Some(cell) = queue.pop_front() {
         if members.len() >= MAX_CELLS {
             break;
+        }
+        if members.len() % 64 == 0 && !pace.go_on() {
+            return None;
         }
         for next in neighbours(cell) {
             if !members.contains_key(&next) && weight(next) > MEMBER {
@@ -95,6 +107,7 @@ pub(super) fn place_entrance(
     from: Vec2,
     kind: SiteKind,
     town: Option<TownKind>,
+    pace: &Pace,
 ) -> Option<(Vec2, f32)> {
     let home = SiteMap::region_of(from);
     let mut best: Option<(f32, Vec2, f32)> = None;
@@ -104,6 +117,9 @@ pub(super) fn place_entrance(
             break;
         }
         for cell in ring_cells(ring) {
+            if !pace.go_on() {
+                return None;
+            }
             let Some(site) = height.site_in_region(home + cell) else {
                 continue;
             };
@@ -141,8 +157,8 @@ pub(super) fn place_entrance(
 }
 
 /// Beside the nearest forecast station, facing it.
-pub(super) fn station(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
-    let (_, site) = nearest_station(height, from)?;
+pub(super) fn station(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(Vec2, f32)> {
+    let (_, site) = nearest_station(height, from, pace)?;
     // The open side, across from the hut.
     let out = (Quat::from_rotation_y(site.yaw) * Vec3::Z).xz();
     let at = site.center + out * (site.radius() - 1.0);
@@ -150,8 +166,8 @@ pub(super) fn station(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)>
 }
 
 /// At the foot of the road up to the nearest forecast station, facing up.
-pub(super) fn climb(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
-    let (cell, _) = nearest_station(height, from)?;
+pub(super) fn climb(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(Vec2, f32)> {
+    let (cell, _) = nearest_station(height, from, pace)?;
     let road = height.roads.climb(cell, height)?;
     // A little past the junction: the road starts at the station.
     let foot = road.points.len().checked_sub(8)?;
@@ -161,10 +177,11 @@ pub(super) fn climb(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
 }
 
 /// The nearest forecast station and its summit cell.
-fn nearest_station(height: &TerrainHeight, from: Vec2) -> Option<(IVec2, Site)> {
+fn nearest_station(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(IVec2, Site)> {
     let home = SummitMap::cell_of(from);
     (0..=STATION_RINGS).find_map(|ring| {
         ring_cells(ring)
+            .take_while(|_| pace.go_on())
             .map(|cell| home + cell)
             .filter_map(|cell| Some((cell, height.station_in_cell(cell)?)))
             .min_by(|(_, a), (_, b)| from.distance(a.center).total_cmp(&from.distance(b.center)))
@@ -173,7 +190,7 @@ fn nearest_station(height: &TerrainHeight, from: Vec2) -> Option<(IVec2, Site)> 
 
 /// A spot on the bank of the nearest river above the sea, facing
 /// downstream, searched over the river tiles around `from`.
-pub(super) fn river_bank(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
+pub(super) fn river_bank(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(Vec2, f32)> {
     let home = RiverMap::tile_of(from);
     let mut best: Option<(f32, Vec2, f32)> = None;
     for ring in 0..=RIVER_RINGS {
@@ -181,6 +198,9 @@ pub(super) fn river_bank(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f3
             break;
         }
         for cell in ring_cells(ring) {
+            if !pace.go_on() {
+                return None;
+            }
             for river in height.rivers_in(home + cell).iter() {
                 for point in &river.points {
                     if point.surface() < WATER_LEVEL + 2.0 {
@@ -203,16 +223,18 @@ pub(super) fn river_bank(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f3
 }
 
 /// The nearest point whose ground is mostly mud.
-pub(super) fn mud(height: &TerrainHeight, from: Vec2) -> Option<Vec2> {
-    (0..=MUD_RINGS).find_map(|ring| {
-        ring_cells(ring)
-            .map(|cell| from + cell.as_vec2() * MUD_STEP)
-            .filter(|at| height.ground_kinds(*at)[MUD] > MUDDY)
-            .min_by(|a, b| {
-                from.distance_squared(*a)
-                    .total_cmp(&from.distance_squared(*b))
-            })
-    })
+pub(super) fn mud(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<Vec2> {
+    (0..=MUD_RINGS)
+        .take_while(|_| pace.go_on())
+        .find_map(|ring| {
+            ring_cells(ring)
+                .map(|cell| from + cell.as_vec2() * MUD_STEP)
+                .filter(|at| height.ground_kinds(*at)[MUD] > MUDDY)
+                .min_by(|a, b| {
+                    from.distance_squared(*a)
+                        .total_cmp(&from.distance_squared(*b))
+                })
+        })
 }
 
 /// The nearest point on a road (off its bridges), facing along it.

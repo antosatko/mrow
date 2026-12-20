@@ -55,8 +55,12 @@ documents the widget library.
     (`gameplay/console/background.rs`). Only `tp <target>` uses this: its
     search runs on its own thread, and if it takes over 100 ms the console
     logs that it is still searching. The drive goes on, and the car is
-    teleported when the search ends. A newer teleport cancels it. Other
-    commands ignore the `&`.
+    teleported when the search ends. After the first 100 ms the search gets
+    about 2 ms of work per frame (`console/pace.rs`), checked between rings
+    and cells, so it barely competes with the drive. A single town layout
+    still runs in one piece. `stop`, or the Stop button that shows under the
+    log while a search runs, ends it at its next check. A newer teleport
+    stops it too. Other commands ignore the `&`.
   - `seed <number>` starts a new drive in that world (`ChosenSeed`), which
     replaces the autosave like any new drive.
   - `map` exports the terrain around the car on a background thread (see

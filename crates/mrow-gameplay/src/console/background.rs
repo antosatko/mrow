@@ -1,6 +1,7 @@
 //! Console lines started with `&` (`PREFIX`): `tp` searches that are tried
 //! at once but, past `BUDGET`, carry on on their own thread while the drive
-//! goes on, and teleport the car when they finish.
+//! goes on, at a small share of each frame (`pace.rs`), and teleport the car
+//! when they finish. `stop`, or the console's Stop button, ends them.
 
 use std::{
     sync::{Arc, Mutex, mpsc},
@@ -9,7 +10,10 @@ use std::{
 
 use bevy::prelude::*;
 
-use super::{ConsoleLog, ConsoleOutcome, TeleportHold, TeleportTarget, dropped_at, find};
+use super::{
+    ConsoleLog, ConsoleOutcome, TeleportHold, TeleportTarget, dropped_at, find,
+    pace::{Pace, Shared},
+};
 use crate::terrain::{Terrain, TerrainHeight};
 
 /// Marks a line that may finish in the background.
@@ -19,7 +23,7 @@ pub(super) const PREFIX: char = '&';
 const BUDGET: Duration = Duration::from_millis(100);
 
 /// The search still running for a line, if any. A newer teleport replaces
-/// it; the old thread's answer is then dropped.
+/// it, and the old one stops.
 #[derive(Resource, Default)]
 pub(super) struct BackgroundSearch(Option<Search>);
 
@@ -27,13 +31,16 @@ struct Search {
     line: String,
     target: TeleportTarget,
     from: Vec2,
+    pace: Arc<Shared>,
     answer: Mutex<mpsc::Receiver<Option<(Vec2, f32)>>>,
 }
 
 impl BackgroundSearch {
-    /// Forgets the search running, if any.
-    pub fn cancel(&mut self) {
-        self.0 = None;
+    /// Stops the search running, if any, and gives its line.
+    pub fn stop(&mut self) -> Option<String> {
+        let search = self.0.take()?;
+        search.pace.stop();
+        Some(search.line)
     }
 
     /// Looks for `target` from `from` on a thread of its own: teleports at
@@ -46,21 +53,23 @@ impl BackgroundSearch {
         terrain: &Terrain,
         hold: &mut TeleportHold,
     ) -> ConsoleOutcome {
+        self.stop();
         let height: Arc<TerrainHeight> = terrain.height.clone();
+        let shared = Arc::new(Shared::default());
+        let pace = shared.clone();
         let (sender, answer) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = sender.send(find(target, &height, from, yaw));
+            let pace = Pace::shared(pace, BUDGET);
+            let _ = sender.send(find(target, &height, from, yaw, &pace));
         });
         match answer.recv_timeout(BUDGET) {
-            Ok(found) => {
-                self.0 = None;
-                arrive(target, from, found, terrain, hold)
-            }
+            Ok(found) => arrive(target, from, found, terrain, hold),
             Err(_) => {
                 self.0 = Some(Search {
                     line: line.to_owned(),
                     target,
                     from,
+                    pace: shared,
                     answer: Mutex::new(answer),
                 });
                 ConsoleOutcome::Searching(target)
@@ -87,18 +96,23 @@ fn arrive(
     }
 }
 
-/// Teleports when a background search finishes, and logs it under the line
-/// that started it.
-pub(super) fn finish_background_search(
+/// Hands the running search this frame's share of work, and when it has
+/// finished, teleports and logs it under the line that started it.
+pub(super) fn run_background_search(
     mut search: ResMut<BackgroundSearch>,
     mut log: ResMut<ConsoleLog>,
     mut hold: ResMut<TeleportHold>,
     terrain: Res<Terrain>,
 ) {
-    let Some(running) = &search.0 else {
+    let running = search.0.as_ref().map(|search| search.line.clone());
+    if log.running != running {
+        log.running = running;
+    }
+    let Some(current) = &search.0 else {
         return;
     };
-    let found = match running.answer.lock().map(|answer| answer.try_recv()) {
+    current.pace.refill();
+    let found = match current.answer.lock().map(|answer| answer.try_recv()) {
         Ok(Err(mpsc::TryRecvError::Empty)) => return,
         Ok(Ok(found)) => found,
         _ => None,
@@ -111,4 +125,5 @@ pub(super) fn finish_background_search(
     };
     let outcome = arrive(target, from, found, &terrain, &mut hold);
     log.push(line, outcome);
+    log.running = None;
 }

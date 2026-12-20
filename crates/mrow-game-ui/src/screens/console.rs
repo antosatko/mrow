@@ -1,15 +1,22 @@
 //! BSN scene for the developer console window: the log of commands and
 //! their results above a command field. Enter sends the line; Up and Down
-//! bring back earlier ones.
+//! bring back earlier ones. A Stop button shows while a line runs in the
+//! background.
 
 use bevy::{
     input::{ButtonState, keyboard::KeyboardInput},
     input_focus::FocusedInput,
     prelude::*,
+    ui_widgets::Activate,
 };
-use mrow_ui::{CarbonTextChanged, CarbonTheme, WindowSize, WindowSpec, text_field};
+use mrow_ui::{
+    CarbonButtonTone, CarbonTextChanged, CarbonTheme, WindowSize, WindowSpec, action_button,
+    text_field,
+};
 
-use crate::console::{ConsoleField, ConsoleInput, ConsoleLogText, MAX_COMMAND_CHARS};
+use crate::console::{
+    ConsoleField, ConsoleInput, ConsoleLogText, ConsoleStopButton, MAX_COMMAND_CHARS,
+};
 use mrow_gameplay::{console::ConsoleRequest, ui_stack::UiLayer};
 
 use super::{gun_building::scrolling, window::game_window};
@@ -37,6 +44,13 @@ pub(crate) fn console_panel() -> impl Scene {
                     template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
                 })
             ]
+            --
+            @action_button("console.stop", CarbonButtonTone::Danger)
+            ConsoleStopButton
+            Node { display: Display::None, align_self: AlignSelf::FlexStart }
+            on(|_activate: On<Activate>, mut request: ResMut<ConsoleRequest>| {
+                request.0 = Some("stop".into());
+            })
             --
             @text_field("console.placeholder", MAX_COMMAND_CHARS)
             ConsoleField

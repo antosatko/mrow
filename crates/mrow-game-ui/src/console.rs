@@ -62,10 +62,16 @@ pub(crate) struct ConsoleField;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(crate) struct ConsoleLogText;
 
-/// The console log as shown: each line run and its outcome.
+/// The button that stops what runs in the background, shown only then.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct ConsoleStopButton;
+
+/// The console log as shown: each line run and its outcome, and whether a
+/// line still runs in the background.
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct ConsoleViewModel {
     text: String,
+    running: bool,
 }
 
 pub(crate) fn sync_console_view_model(
@@ -86,6 +92,7 @@ pub(crate) fn sync_console_view_model(
     }
     view_model.set_if_neq(ConsoleViewModel {
         text: lines.join("\n"),
+        running: log.running.is_some(),
     });
 }
 
@@ -172,6 +179,8 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
         ConsoleOutcome::Searching(target) => {
             plain("console.searching", &[("target", text(target.id()))])
         }
+        ConsoleOutcome::Stopped(Some(line)) => plain("console.stopped", &[("line", text(line))]),
+        ConsoleOutcome::Stopped(None) => plain("console.nothing_running", &[]),
         ConsoleOutcome::Position { at, seed, biome } => plain(
             "console.position",
             &[
@@ -241,8 +250,9 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
 
 pub(crate) fn console_projection(
     view_model: Res<ConsoleViewModel>,
-    added: Query<(), Added<ConsoleLogText>>,
+    added: Query<(), Or<(Added<ConsoleLogText>, Added<ConsoleStopButton>)>>,
     mut texts: Query<&mut Text, With<ConsoleLogText>>,
+    mut stops: Query<&mut Node, With<ConsoleStopButton>>,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;
@@ -250,6 +260,16 @@ pub(crate) fn console_projection(
     for mut text in &mut texts {
         if text.0 != view_model.text {
             text.0.clone_from(&view_model.text);
+        }
+    }
+    let display = if view_model.running {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for mut node in &mut stops {
+        if node.display != display {
+            node.display = display;
         }
     }
 }

@@ -43,11 +43,12 @@ pub enum CommandName {
     Spawn,
     Kill,
     Weather,
+    Stop,
     Clear,
 }
 
 impl CommandName {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -64,6 +65,7 @@ impl CommandName {
         Self::Spawn,
         Self::Kill,
         Self::Weather,
+        Self::Stop,
         Self::Clear,
     ];
 
@@ -86,6 +88,7 @@ impl CommandName {
             Self::Spawn => "spawn",
             Self::Kill => "kill",
             Self::Weather => "weather",
+            Self::Stop => "stop",
             Self::Clear => "clear",
         }
     }
@@ -185,6 +188,8 @@ pub(super) enum Command {
     Kill,
     /// This weather from now on, or the usual changes again.
     Weather(Option<WeatherKind>),
+    /// Stop what runs in the background.
+    Stop,
     Clear,
 }
 
@@ -323,6 +328,7 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
                     .ok_or_else(usage)?,
             ),
         }),
+        CommandName::Stop => Command::Stop,
         CommandName::Clear => Command::Clear,
     })
 }
