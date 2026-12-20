@@ -42,6 +42,14 @@ pub(super) fn inside(p: &[Vec2], at: Vec2) -> bool {
     inside
 }
 
+/// How far `at` is inside the polygon's edge; negative outside.
+pub(super) fn depth(p: &[Vec2], at: Vec2) -> f32 {
+    let edge = (0..p.len())
+        .map(|i| segment_distance(at, p[i], p[(i + 1) % p.len()]))
+        .fold(f32::INFINITY, f32::min);
+    if inside(p, at) { edge } else { -edge }
+}
+
 pub(super) fn segment_distance(at: Vec2, a: Vec2, b: Vec2) -> f32 {
     let along = b - a;
     let t = ((at - a).dot(along) / along.length_squared().max(1e-9)).clamp(0.0, 1.0);

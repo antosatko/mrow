@@ -88,6 +88,16 @@ impl RoadSample {
         }
     }
 
+    /// Like [`Self::surface`], but linear across the edge over a metre,
+    /// for a town's paving, whose shader draws the edge as a crisp line.
+    pub fn surface_edge(&self) -> f32 {
+        if self.bridge {
+            0.0
+        } else {
+            (HALF_WIDTH + 0.3 - self.distance).clamp(0.0, 1.0)
+        }
+    }
+
     /// How much of the ground here is the gravel shoulder beside the
     /// surface (the surface itself included), 0 to 1.
     pub fn shoulder(&self) -> f32 {

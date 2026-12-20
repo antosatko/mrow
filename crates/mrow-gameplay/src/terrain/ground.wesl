@@ -5,7 +5,7 @@
 //! field's: the direction of its rows in `x` and `z`, its crop in `y`. In a
 //! town it says how the asphalt kind is paved (`Paving` in
 //! `height/cover.rs`) instead: its turn below x, 30 degrees for street
-//! asphalt and 70 for cobbles (less where a road between places runs in),
+//! asphalt and 70 for cobbles (down to 2 where a road between places runs in),
 //! and `z` over the length of `xy` the pavement, laid with slabs, with a
 //! kerb where it is one half. A negative `color.a` is wild flowers on the grass: small
 //! muted dots up close, where the blades mostly hide them, fading into a
@@ -297,20 +297,29 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // a quad still runs (derivatives need that).
     let d = Derivatives(dpdx(p), dpdy(p));
     let footprint = max(length(d.dx.xz), length(d.dy.xz));
-    let asphalt = max(in.color.a, 0.0);
+    let laid = max(in.color.a, 0.0);
     let flowers = max(-in.color.a, 0.0);
     let soil = clamp(in.world_tangent.w, 0.0, 1.0);
     let mud = clamp(-in.world_tangent.w, 0.0, 1.0);
-    let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - asphalt - soil - mud, 0.0);
     // A town's paving, read from the tangent (all of it here, where every
     // pixel of a quad runs, as `sharp` takes derivatives).
     let t = in.world_tangent.xyz;
     let town = select(0.0, 1.0, t.y < -0.02 && soil < 0.001);
+    // In a town, where the vertices carry the distance to each edge, paving
+    // meets the ground along a crisp line instead of a blend; the ground's
+    // other kinds give way in proportion.
+    let asphalt = mix(laid, sharp(laid - 0.5), town);
+    let rest = select(1.0, (1.0 - asphalt) / max(1.0 - laid, 1e-4), town > 0.5);
+    let grass = in.uv.x * rest;
+    let dirt = in.uv.y * rest;
+    let rock = in.uv_b.x * rest;
+    let sand = in.uv_b.y * rest;
+    let snow = max(1.0 - in.uv.x - in.uv.y - in.uv_b.x - in.uv_b.y - laid - soil - mud, 0.0) * rest;
     let turn = degrees(atan2(-t.y, t.x));
     let pavement = t.z / max(length(t.xy), 1e-4) / 0.8;
     let slab = sharp(pavement - 0.5) * town;
     let cobbled = sharp(turn - 50.0);
-    let own = clamp(turn / 30.0, 0.0, 1.0) * town;
+    let own = clamp((turn - 2.0) / 28.0, 0.0, 1.0) * town;
     // The kerb: pavement within half its width of one half, measured in
     // metres by how fast the pavement changes across the ground.
     let per_metre = length(vec2(dpdx(pavement), dpdy(pavement))) / max(footprint, 1e-4);
@@ -320,7 +329,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let street = asphalt * (1.0 - slab) * own * (1.0 - cobbled);
     let cobbles = asphalt * (1.0 - slab) * own * cobbled;
     let slabs = asphalt * slab;
-    let weights = array<f32, 11>(in.uv.x, in.uv.y, in.uv_b.x, in.uv_b.y, snow, road, soil, mud, street, cobbles, slabs);
+    let weights = array<f32, 11>(grass, dirt, rock, sand, snow, road, soil, mud, street, cobbles, slabs);
     // Only kinds with weight are sampled; most pixels show one to three of
     // the eleven, and the blend below ignores the rest.
     var layers: array<Surface, 11>;

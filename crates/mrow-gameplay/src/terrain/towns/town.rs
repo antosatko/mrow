@@ -6,7 +6,7 @@ use std::{cmp::Reverse, collections::BinaryHeap, sync::Arc};
 use bevy::prelude::*;
 
 use super::{
-    geometry::{inside, segment_distance},
+    geometry::{depth, inside, segment_distance},
     graph::{EdgeKind, Graph},
     houses::{Block, Building, PAVEMENT},
     land::Land,
@@ -250,14 +250,24 @@ impl Town {
     }
 
     /// `from_street`, and whether that street is cobbled.
+    /// How far `local` is outside the nearest street's edge, and how far
+    /// toward cobbles the surface there is: 0 on smooth asphalt, 1 a metre
+    /// or more outside every asphalt street, linear between. Asphalt wins
+    /// where streets overlap at junctions, so a side street's cobbles stop
+    /// at the main street's edge; and as a distance rather than a flag the
+    /// edge stays straight between the ground's vertices.
     fn nearest_street(&self, local: Vec2, square: &Square) -> (f32, f32) {
-        (square.streets.iter())
-            .map(|&id| {
-                let street = &self.streets[id as usize];
-                let off = segment_distance(local, street.from, street.to) - street.half_width;
-                (off, street.cobbles)
-            })
-            .fold((REACH, 0.0), |a, b| if b.0 < a.0 { b } else { a })
+        let mut off = REACH;
+        let mut asphalt = REACH;
+        for &id in &square.streets {
+            let street = &self.streets[id as usize];
+            let outside = segment_distance(local, street.from, street.to) - street.half_width;
+            off = off.min(outside);
+            if street.cobbles < 0.5 {
+                asphalt = asphalt.min(outside);
+            }
+        }
+        (off, (0.5 + asphalt).clamp(0.0, 1.0))
     }
 
     pub(in crate::terrain) fn cover(&self, world: Vec2) -> TownCover {
@@ -271,17 +281,16 @@ impl Town {
             };
         };
         let (off, cobbles) = self.nearest_street(local, square);
-        let paved = (square.plots.iter()).any(|&id| inside(&self.plots[id as usize], local));
-        let street = smoothstep(0.5, -0.5, off);
+        // Linear in distance across each edge, so that the ground's
+        // vertices, a metre apart, carry straight edges to its shader.
+        let plot = (square.plots.iter())
+            .map(|&id| depth(&self.plots[id as usize], local))
+            .fold(-REACH, f32::max);
         TownCover {
-            street,
+            street: (0.5 - off).clamp(0.0, 1.0),
             cobbles,
             off,
-            pavement: if paved {
-                1.0
-            } else {
-                smoothstep(PAVEMENT + 0.5, PAVEMENT - 0.5, off)
-            },
+            pavement: (0.5 + (PAVEMENT - off).max(plot)).clamp(0.0, 1.0),
         }
     }
 

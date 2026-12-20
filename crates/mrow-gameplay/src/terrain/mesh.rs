@@ -95,7 +95,9 @@ impl ChunkData {
                 // In a town the tangent's direction carries its paving
                 // instead of a field's rows (`ground.wesl`).
                 if let Some(paving) = ground.paving {
-                    let turn = (30.0 + 40.0 * paving.cobbles).to_radians() * paving.town;
+                    // Never quite zero, so the shader knows the whole town,
+                    // a road running in included, by a turn above one degree.
+                    let turn = (2.0 + (28.0 + 40.0 * paving.cobbles) * paving.town).to_radians();
                     let (below, ahead) = turn.sin_cos();
                     fields.push([ahead, -below, paving.pavement * 0.8, soil]);
                 } else {

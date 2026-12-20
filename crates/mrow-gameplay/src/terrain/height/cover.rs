@@ -27,7 +27,8 @@ pub struct Paving {
     /// How much the street here is the town's rather than a road between
     /// places running into it, 0 to 1.
     pub town: f32,
-    /// Its street's cobbles rather than smooth asphalt, 0 or 1.
+    /// How far toward its street's cobbles rather than smooth asphalt, 0
+    /// to 1, changing linearly over a metre at the asphalt's edge.
     pub cobbles: f32,
     /// How much it is pavement or square, laid with slabs, rather than
     /// street, 0 to 1: one half at the kerb, changing by one half a metre
@@ -183,7 +184,7 @@ impl TerrainHeight {
         }
         let mut cleared = 0.0;
         // How much a road between places covers the ground here.
-        let mut road_surface = 0.0;
+        let mut road_edge = 0.0;
         if let Some(road) = built.road {
             let noise = |scale: f64| self.detail.get([p[0] / scale, p[1] / scale]) as f32;
             let (patch, speck) = (noise(9.0), noise(3.1));
@@ -191,7 +192,7 @@ impl TerrainHeight {
             // Snow lies in patches on a track, least in the ruts.
             let drift = (0.3 + patch * 0.5).clamp(0.0, 0.7) * (1.0 - 0.7 * road.rut());
             cleared = road.surface() * (1.0 - road.track * drift);
-            road_surface = road.surface() * (1.0 - road.track);
+            road_edge = road.surface_edge() * (1.0 - road.track);
             cover(DIRT, road.shoulder() * (0.9 - 0.25 * road.track));
             cover(ASPHALT, road.surface() * (1.0 - road.track));
             // Stones all over a track, pale packed earth where wheels run,
@@ -219,10 +220,12 @@ impl TerrainHeight {
             let town = town.cover(point);
             let paved = town.pavement.max(town.street);
             cover(ASPHALT, paved);
-            if paved > 0.0 {
+            // Paving all over the town, even unpaved ground, so the shader
+            // knows it is in town on both sides of each edge.
+            if paved > 0.0 || field.is_none() {
                 // A road coming in keeps its own asphalt and has no
                 // pavement across it; it gives way to the street it joins.
-                let road = road_surface * (1.0 - town.street);
+                let road = road_edge * (1.0 - town.street);
                 paving = Some(Paving {
                     town: 1.0 - road,
                     cobbles: town.cobbles,
