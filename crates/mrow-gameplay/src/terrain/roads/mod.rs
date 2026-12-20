@@ -45,12 +45,12 @@ pub use sample::RoadSample;
 
 use std::{
     collections::HashMap,
-    sync::{Arc, OnceLock, PoisonError, RwLock},
+    sync::{Arc, PoisonError, RwLock},
 };
 
 use bevy::prelude::*;
 
-use super::{CHUNK_SIZE, Site, TerrainHeight, smoothstep};
+use super::{CHUNK_SIZE, Site, TerrainHeight, once_map::OnceMap, smoothstep};
 
 /// Half the width of the driven surface, in metres.
 pub const HALF_WIDTH: f32 = 3.5;
@@ -214,20 +214,22 @@ fn lay(height: &TerrainHeight, a: &Site, b: &Site) -> Option<Road> {
 /// The roads of one world seed, routed and indexed on demand.
 #[derive(Default)]
 pub struct RoadMap {
-    routed: RwLock<HashMap<(IVec2, IVec2), Option<Arc<Road>>>>,
-    roads: RwLock<HashMap<(IVec2, IVec2), Option<Arc<Road>>>>,
+    routed: OnceMap<(IVec2, IVec2), Option<Arc<Road>>>,
+    roads: OnceMap<(IVec2, IVec2), Option<Arc<Road>>>,
+    /// The tiles `index_tile` has sorted into the maps below.
+    indexed: OnceMap<IVec2, ()>,
     cells: RwLock<HashMap<IVec2, Arc<[RoadSegment]>>>,
     bridges: RwLock<HashMap<IVec2, Arc<[Bridge]>>>,
     ramps: RwLock<HashMap<IVec2, Arc<[Ramp]>>>,
     rails: RwLock<HashMap<IVec2, Arc<[Rail]>>>,
     rests: RwLock<HashMap<IVec2, Arc<[Rest]>>>,
     roadsides: RwLock<HashMap<IVec2, Arc<Roadside>>>,
-    channels: RwLock<HashMap<IVec2, Arc<[Channel]>>>,
-    climbs: RwLock<HashMap<IVec2, Arc<OnceLock<Option<Arc<Road>>>>>>,
+    channels: OnceMap<IVec2, Arc<[Channel]>>,
+    climbs: OnceMap<IVec2, Option<Arc<Road>>>,
     /// Which way the ways between two places set out (`scout.rs`).
-    scouted: RwLock<HashMap<(IVec2, IVec2), Option<[Vec2; 2]>>>,
+    scouted: OnceMap<(IVec2, IVec2), Option<[Vec2; 2]>>,
     /// The links out of each town and place, by its region.
-    links: RwLock<HashMap<IVec2, Arc<OnceLock<Arc<[links::Link]>>>>>,
+    links: OnceMap<IVec2, Arc<[links::Link]>>,
 }
 
 impl RoadMap {
@@ -241,7 +243,9 @@ impl RoadMap {
         {
             return found.clone();
         }
-        self.index_tile(cell, height);
+        let tile = (cell.as_vec2() * CELL / TILE).floor().as_ivec2();
+        self.indexed
+            .get_or_init(tile, || self.index_tile(tile, height));
         self.cells
             .read()
             .unwrap_or_else(PoisonError::into_inner)
@@ -352,16 +356,18 @@ impl RoadMap {
         height: &TerrainHeight,
     ) -> Option<Arc<Road>> {
         let (a, b) = ordered(a, b);
-        let key = (a.0, b.0);
-        if let Some(known) = self
-            .roads
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
-        {
-            return known.clone();
-        }
-        let road = self.own(a, b, height).map(|_| {
+        self.roads
+            .get_or_init((a.0, b.0), || self.join_road(a, b, height))
+    }
+
+    /// The road joining two sites in key order, sharing trunks (`road`).
+    fn join_road(
+        &self,
+        a: &(IVec2, Site),
+        b: &(IVec2, Site),
+        height: &TerrainHeight,
+    ) -> Option<Arc<Road>> {
+        self.own(a, b, height).map(|_| {
             let mut points = self.branch(a, b, height);
             points.reverse();
             points = self.branch_points(b, a, points, height);
@@ -378,13 +384,7 @@ impl RoadMap {
             let ramp = road.ramp().map(|ramp| ramp.foot.xz());
             road.rest = rests::lay(&mut road.points, &[&a.1, &b.1], ramp, height);
             Arc::new(road)
-        });
-        self.roads
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(key)
-            .or_insert(road)
-            .clone()
+        })
     }
 
     /// The road from `end` to `other`, starting at `end`, following the
@@ -440,25 +440,12 @@ impl RoadMap {
         height: &TerrainHeight,
     ) -> Option<Arc<Road>> {
         let (a, b) = ordered(a, b);
-        let key = (a.0, b.0);
-        if let Some(known) = self
-            .routed
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
-        {
-            return known.clone();
-        }
-        let road = joined(height, &a.1, &b.1)
-            .then(|| lay(height, &a.1, &b.1))
-            .flatten()
-            .map(Arc::new);
-        self.routed
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(key)
-            .or_insert(road)
-            .clone()
+        self.routed.get_or_init((a.0, b.0), || {
+            joined(height, &a.1, &b.1)
+                .then(|| lay(height, &a.1, &b.1))
+                .flatten()
+                .map(Arc::new)
+        })
     }
 
     /// The regions whose sites decide the roads of the tile holding `cell`.
@@ -512,9 +499,10 @@ impl RoadMap {
         self.own(&pair.0, &pair.1, height);
     }
 
-    /// Indexes every road that can reach the tile holding `cell`.
-    fn index_tile(&self, cell: IVec2, height: &TerrainHeight) {
-        let tile = (cell.as_vec2() * CELL / TILE).floor().as_ivec2();
+    /// Indexes every road that can reach `tile`. Once per tile only
+    /// (`indexed`).
+    fn index_tile(&self, tile: IVec2, height: &TerrainHeight) {
+        let cell = tile * (TILE / CELL) as i32;
         let low = tile.as_vec2() * TILE;
         let high = low + Vec2::splat(TILE);
         let per_tile = (TILE / CELL) as i32;

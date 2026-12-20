@@ -1,10 +1,7 @@
 //! What is built where: the site, town, forecast station, and road
 //! that reach a point.
 
-use std::{
-    collections::HashSet,
-    sync::{Arc, PoisonError},
-};
+use std::{collections::HashSet, sync::Arc};
 
 use bevy::prelude::*;
 
@@ -45,20 +42,10 @@ impl TerrainHeight {
     /// with as little of a turn as can be.
     fn turned(&self, mut site: Site) -> Site {
         let region = SiteMap::region_of(site.center);
-        let turned = &self.sites.turned;
-        let known = turned
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&region)
-            .copied();
-        site.yaw = known.unwrap_or_else(|| {
-            let yaw = facing(self, &site);
-            *turned
-                .write()
-                .unwrap_or_else(PoisonError::into_inner)
-                .entry(region)
-                .or_insert(yaw)
-        });
+        site.yaw = self
+            .sites
+            .turned
+            .get_or_init(region, || facing(self, &site));
         site
     }
 

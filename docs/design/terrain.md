@@ -88,7 +88,11 @@ them, and places are not built near water. Cars wade through rivers, lakes and m
 While a world loads, the rivers, sites and roads that the first chunks need
 are worked out before any chunk is asked for, split into small jobs that run
 side by side. Each step needs the caches the one before it filled. Further
-land is worked out by the chunk tasks that first ask for it.
+land is worked out by the chunk tasks that first ask for it. Every terrain
+cache is a `OnceMap` (`gameplay/terrain/once_map.rs`): each key is worked out
+once, and tasks asking for it meanwhile wait for that answer rather than
+repeating it. An answer must never depend, however indirectly, on its own
+key, or the task working it out waits on itself.
 
 ## Biomes (`gameplay/terrain/biome.rs`)
 

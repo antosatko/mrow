@@ -3,7 +3,7 @@
 //! Places are turned by it (`network.rs`), so that the roads, once routed,
 //! run straight through them.
 
-use std::{cmp::Reverse, collections::BinaryHeap, sync::PoisonError};
+use std::{cmp::Reverse, collections::BinaryHeap};
 
 use bevy::prelude::*;
 
@@ -27,22 +27,8 @@ impl RoadMap {
         if flat((to, from)) < flat((from, to)) {
             return self.scout(b, a, height).map(|[b, a]| [a, b]);
         }
-        let key = (from, to);
-        if let Some(known) = self
-            .scouted
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
-        {
-            return *known;
-        }
-        let found = search(a, b, height);
-        *self
-            .scouted
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(key)
-            .or_insert(found)
+        self.scouted
+            .get_or_init((from, to), || search(a, b, height))
     }
 }
 

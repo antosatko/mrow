@@ -9,10 +9,7 @@
 //! town, or nearer its own place than any other place, so links need not know
 //! of each other; only those of places look at those of towns.
 
-use std::{
-    collections::HashSet,
-    sync::{Arc, PoisonError},
-};
+use std::{collections::HashSet, sync::Arc};
 
 use bevy::prelude::*;
 
@@ -78,19 +75,8 @@ enum Target {
 impl RoadMap {
     /// The links out of `home`. Cached; whoever asks first finds them.
     pub(super) fn links(&self, home: &Placed, height: &TerrainHeight) -> Arc<[Link]> {
-        let known = self
-            .links
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&home.0)
-            .cloned();
-        let answer = known.unwrap_or_else(|| {
-            let mut links = self.links.write().unwrap_or_else(PoisonError::into_inner);
-            links.entry(home.0).or_default().clone()
-        });
-        answer
-            .get_or_init(|| self.lay_links(home, height).into())
-            .clone()
+        self.links
+            .get_or_init(home.0, || self.lay_links(home, height).into())
     }
 
     fn lay_links(&self, home: &Placed, height: &TerrainHeight) -> Vec<Link> {

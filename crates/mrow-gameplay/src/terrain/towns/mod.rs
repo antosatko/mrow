@@ -16,15 +16,13 @@ mod river;
 mod streets;
 mod town;
 
-use std::{
-    collections::{BTreeSet, HashMap},
-    sync::{Arc, OnceLock, PoisonError, RwLock},
-};
+use std::{collections::BTreeSet, sync::Arc};
 
 use bevy::prelude::*;
 
 use super::{
     REGION, RiverPoint, SplitMix,
+    once_map::OnceMap,
     sites::{Entrance, PAD_BLEND, Site, SiteKind},
 };
 use districts::Districts;
@@ -107,20 +105,18 @@ pub(super) struct Surroundings<'a> {
     pub station_near: &'a dyn Fn(Vec2, f32) -> bool,
 }
 
-type Answer = Arc<OnceLock<Option<Arc<Town>>>>;
-
 /// The towns of one world seed. Each cell's answer is worked out once,
 /// by whichever task asks first.
 pub struct TownMap {
     seed: u32,
-    checked: RwLock<HashMap<IVec2, Answer>>,
+    checked: OnceMap<IVec2, Option<Arc<Town>>>,
 }
 
 impl TownMap {
     pub fn new(seed: u32) -> Self {
         Self {
             seed,
-            checked: RwLock::default(),
+            checked: OnceMap::default(),
         }
     }
 
@@ -135,17 +131,7 @@ impl TownMap {
 
     /// The town in `cell`, if it has one.
     pub(super) fn in_cell(&self, cell: IVec2, around: &Surroundings) -> Option<Arc<Town>> {
-        let known = self
-            .checked
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-            .cloned();
-        let answer = known.unwrap_or_else(|| {
-            let mut checked = self.checked.write().unwrap_or_else(PoisonError::into_inner);
-            checked.entry(cell).or_default().clone()
-        });
-        answer.get_or_init(|| self.settle(cell, around)).clone()
+        self.checked.get_or_init(cell, || self.settle(cell, around))
     }
 
     /// Looks for room in `cell` and lays a town out there: a river city

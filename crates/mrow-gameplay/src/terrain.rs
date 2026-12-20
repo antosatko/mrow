@@ -19,6 +19,7 @@ mod height;
 mod imposters;
 mod lod;
 mod mesh;
+mod once_map;
 mod patch;
 mod prop_models;
 mod rivers;

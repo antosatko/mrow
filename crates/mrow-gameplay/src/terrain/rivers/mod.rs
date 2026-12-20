@@ -15,14 +15,11 @@ mod meet;
 mod trace;
 pub(super) mod water;
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, PoisonError, RwLock},
-};
+use std::sync::Arc;
 
 use bevy::prelude::*;
 
-use super::{WATER_LEVEL, biome::BiomeMap, smoothstep};
+use super::{WATER_LEVEL, biome::BiomeMap, once_map::OnceMap, smoothstep};
 pub use trace::RiverPath;
 use trace::{BIG_STEPS, BIG_TILE, MAX_STEPS, STEP, big_river, depth_for, tile_rivers};
 
@@ -314,11 +311,12 @@ pub struct RiverMap {
     seed: u32,
     /// Where swamps hold marsh pools.
     biomes: BiomeMap,
-    traced: RwLock<HashMap<IVec2, Arc<Vec<RiverPath>>>>,
-    big: RwLock<HashMap<IVec2, Arc<Option<RiverPath>>>>,
+    traced: OnceMap<IVec2, Arc<Vec<RiverPath>>>,
+    big: OnceMap<IVec2, Arc<Option<RiverPath>>>,
     /// The same, ending where they join a longer big river.
-    joined: RwLock<HashMap<IVec2, Arc<Option<RiverPath>>>>,
-    cells: RwLock<HashMap<IVec2, Arc<[Feature]>>>,
+    joined: OnceMap<IVec2, Arc<Option<RiverPath>>>,
+    /// Each tile's features, by cell in row-major order.
+    tiles: OnceMap<IVec2, Arc<[Arc<[Feature]>]>>,
 }
 
 impl RiverMap {
@@ -326,10 +324,10 @@ impl RiverMap {
         Self {
             seed,
             biomes: BiomeMap::new(seed),
-            traced: RwLock::default(),
-            big: RwLock::default(),
-            joined: RwLock::default(),
-            cells: RwLock::default(),
+            traced: OnceMap::default(),
+            big: OnceMap::default(),
+            joined: OnceMap::default(),
+            tiles: OnceMap::default(),
         }
     }
 
@@ -344,33 +342,14 @@ impl RiverMap {
 
     /// The rivers springing in `tile`. `base` is the broad terrain height.
     pub fn rivers_in(&self, tile: IVec2, base: &impl Fn(Vec2) -> f32) -> Arc<Vec<RiverPath>> {
-        if let Some(rivers) = self
-            .traced
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&tile)
-        {
-            return rivers.clone();
-        }
-        let rivers = Arc::new(tile_rivers(self.seed, tile, base));
         self.traced
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(tile)
-            .or_insert(rivers)
-            .clone()
+            .get_or_init(tile, || Arc::new(tile_rivers(self.seed, tile, base)))
     }
 
     /// The big river springing in the 8 km big tile `tile`, if any.
     pub fn big_river_in(&self, tile: IVec2, base: &impl Fn(Vec2) -> f32) -> Arc<Option<RiverPath>> {
-        if let Some(river) = (self.big.read().unwrap_or_else(PoisonError::into_inner)).get(&tile) {
-            return river.clone();
-        }
-        let river = Arc::new(big_river(self.seed, tile, base));
-        (self.big.write().unwrap_or_else(PoisonError::into_inner))
-            .entry(tile)
-            .or_insert(river)
-            .clone()
+        self.big
+            .get_or_init(tile, || Arc::new(big_river(self.seed, tile, base)))
     }
 
     /// The big river springing in `tile`, up to where it joins a longer big
@@ -380,13 +359,13 @@ impl RiverMap {
         tile: IVec2,
         base: &impl Fn(Vec2) -> f32,
     ) -> Arc<Option<RiverPath>> {
-        let cached = self.joined.read().unwrap_or_else(PoisonError::into_inner);
-        if let Some(river) = cached.get(&tile) {
-            return river.clone();
-        }
-        drop(cached);
+        self.joined
+            .get_or_init(tile, || Arc::new(self.join_big_river(tile, base)))
+    }
+
+    fn join_big_river(&self, tile: IVec2, base: &impl Fn(Vec2) -> f32) -> Option<RiverPath> {
         let own = self.big_river_in(tile, base);
-        let joined = own.as_ref().as_ref().and_then(|river| {
+        own.as_ref().as_ref().and_then(|river| {
             let low = (river.points.iter()).fold(Vec2::MAX, |low, p| low.min(p.position));
             let high = (river.points.iter()).fold(Vec2::MIN, |high, p| high.max(p.position));
             // Longer rivers win; of two as long, the one from the lower tile.
@@ -404,11 +383,7 @@ impl RiverMap {
                 (others.iter()).filter_map(|them| Some(&them.as_ref().as_ref()?.points[..])),
             );
             join::cut(river, &into)
-        });
-        (self.joined.write().unwrap_or_else(PoisonError::into_inner))
-            .entry(tile)
-            .or_insert(Arc::new(joined))
-            .clone()
+        })
     }
 
     /// The big tiles whose big river may come within `margin` of the square
@@ -422,26 +397,18 @@ impl RiverMap {
 
     /// The water features that shape the 64 m cell `cell`.
     pub fn features(&self, cell: IVec2, base: &impl Fn(Vec2) -> f32) -> Arc<[Feature]> {
-        if let Some(features) = self
-            .cells
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-        {
-            return features.clone();
-        }
-        let tile = Self::tile_of(cell.as_vec2() * CELL);
-        let built = self.index_tile(tile, base);
-        let mut cells = self.cells.write().unwrap_or_else(PoisonError::into_inner);
-        for (key, features) in built {
-            cells.entry(key).or_insert(features);
-        }
-        cells.get(&cell).cloned().unwrap_or_else(|| Arc::from([]))
+        let per_tile = (TILE / CELL) as i32;
+        let tile = cell.div_euclid(IVec2::splat(per_tile));
+        let local = cell - tile * per_tile;
+        let lists = self
+            .tiles
+            .get_or_init(tile, || self.index_tile(tile, base).into());
+        lists[(local.y * per_tile + local.x) as usize].clone()
     }
 
     /// Sorts the features of every river that can reach `tile` into its
     /// cells.
-    fn index_tile(&self, tile: IVec2, base: &impl Fn(Vec2) -> f32) -> Vec<(IVec2, Arc<[Feature]>)> {
+    fn index_tile(&self, tile: IVec2, base: &impl Fn(Vec2) -> f32) -> Vec<Arc<[Feature]>> {
         let per_tile = (TILE / CELL) as i32;
         let first = tile * per_tile;
         let mut lists: Vec<Vec<Feature>> = vec![Vec::new(); (per_tile * per_tile) as usize];
@@ -529,15 +496,7 @@ impl RiverMap {
                 }
             }
         }
-        lists
-            .into_iter()
-            .enumerate()
-            .map(|(index, list)| {
-                let index = index as i32;
-                let cell = first + IVec2::new(index % per_tile, index / per_tile);
-                (cell, Arc::from(list))
-            })
-            .collect()
+        lists.into_iter().map(Arc::from).collect()
     }
 
     /// What water does to the ground at `point`.

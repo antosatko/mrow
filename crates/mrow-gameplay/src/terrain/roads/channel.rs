@@ -3,7 +3,7 @@
 //! water only if its banks stand above the surface all along and the ground
 //! closes both its ends. Otherwise the whole stretch is a dry ditch.
 
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 
 use bevy::prelude::*;
 
@@ -61,11 +61,11 @@ fn covered(middle: Vec3, offset: Vec2, height: &TerrainHeight) -> bool {
 impl RoadMap {
     /// The canal water whose middle lies in the 64 m cell `cell`.
     pub fn channels(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Channel]> {
-        let known = self.channels.read().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = known.get(&cell) {
-            return found.clone();
-        }
-        drop(known);
+        self.channels
+            .get_or_init(cell, || self.fill_channels(cell, height))
+    }
+
+    fn fill_channels(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Channel]> {
         let dug = &self.roadside(cell, height).canals;
         // Whole stretches stand or fall together, so each is looked at once.
         let mut settled: Vec<Option<bool>> = vec![None; dug.len()];
@@ -80,18 +80,11 @@ impl RoadMap {
                 }
             }
         }
-        let filled = dug
-            .iter()
+        dug.iter()
             .zip(settled)
             .filter(|(_, holds)| *holds == Some(true))
             .map(|(channel, _)| *channel)
-            .collect();
-        self.channels
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(cell)
-            .or_insert(filled)
-            .clone()
+            .collect()
     }
 
     /// Every channel joined to the one at `index` of `cell`, and whether

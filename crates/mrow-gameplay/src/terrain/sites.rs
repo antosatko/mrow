@@ -4,15 +4,11 @@
 //! forecourt, ploughed fields) comes from here. Pure functions of the seed,
 //! with each region's checked site cached.
 
-use std::{
-    collections::HashMap,
-    sync::{PoisonError, RwLock},
-};
-
 use bevy::prelude::*;
 
 use super::{
     height::{SNOW_LINE, WATER_LEVEL, smoothstep},
+    once_map::OnceMap,
     scatter::SplitMix,
 };
 
@@ -179,17 +175,17 @@ impl Site {
 /// region.
 pub struct SiteMap {
     seed: u32,
-    checked: RwLock<HashMap<IVec2, Option<Site>>>,
+    checked: OnceMap<IVec2, Option<Site>>,
     /// Which way each site that stands is turned, by its region.
-    pub(super) turned: RwLock<HashMap<IVec2, f32>>,
+    pub(super) turned: OnceMap<IVec2, f32>,
 }
 
 impl SiteMap {
     pub fn new(seed: u32) -> Self {
         Self {
             seed,
-            checked: RwLock::default(),
-            turned: RwLock::default(),
+            checked: OnceMap::default(),
+            turned: OnceMap::default(),
         }
     }
 
@@ -241,39 +237,28 @@ impl SiteMap {
         raw: impl Fn(f32, f32) -> f32,
         near_water: impl Fn(Vec2, f32) -> bool,
     ) -> Option<Site> {
-        if let Some(known) = self
-            .checked
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&region)
-        {
-            return *known;
-        }
-        let site = self.candidate(region).and_then(|mut site| {
-            site.ground = raw(site.center.x, site.center.y);
-            let level = WATER_LEVEL + 3.0..SNOW_LINE - 15.0;
-            let r = site.radius();
-            let flat = [r * 0.5, r, r + PAD_BLEND * 0.5].into_iter().all(|ring| {
-                (0..8).all(|i| {
-                    let at = site.center
-                        + Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4) * ring;
-                    (raw(at.x, at.y) - site.ground).abs() < MAX_CUT
-                })
-            });
-            // The pad and the blend around it must stay clear of water.
-            let reach = r + PAD_BLEND + 8.0;
-            let dry = !near_water(site.center, reach)
-                && (0..12).all(|i| {
-                    let out = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 12.0);
-                    !near_water(site.center + out * reach * 0.6, reach * 0.45)
+        self.checked.get_or_init(region, || {
+            self.candidate(region).and_then(|mut site| {
+                site.ground = raw(site.center.x, site.center.y);
+                let level = WATER_LEVEL + 3.0..SNOW_LINE - 15.0;
+                let r = site.radius();
+                let flat = [r * 0.5, r, r + PAD_BLEND * 0.5].into_iter().all(|ring| {
+                    (0..8).all(|i| {
+                        let at = site.center
+                            + Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4) * ring;
+                        (raw(at.x, at.y) - site.ground).abs() < MAX_CUT
+                    })
                 });
-            (level.contains(&site.ground) && flat && dry).then_some(site)
-        });
-        self.checked
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(region, site);
-        site
+                // The pad and the blend around it must stay clear of water.
+                let reach = r + PAD_BLEND + 8.0;
+                let dry = !near_water(site.center, reach)
+                    && (0..12).all(|i| {
+                        let out = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 12.0);
+                        !near_water(site.center + out * reach * 0.6, reach * 0.45)
+                    });
+                (level.contains(&site.ground) && flat && dry).then_some(site)
+            })
+        })
     }
 
     /// The site whose pad or blend reaches `world`, if any. Most points are

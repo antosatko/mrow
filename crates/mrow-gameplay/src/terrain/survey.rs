@@ -1,9 +1,9 @@
 //! Surveying the land around the start while the game loads: tracing its
 //! rivers, placing its sites and routing its roads, which the first chunks
 //! need and which take most of the loading time. Chunks would work these
-//! out when they first ask, but several asking at once would each do all of
-//! it. Here they are split into small jobs that run side by side, and whose
-//! count the loading screen shows.
+//! out when they first ask, but one after another, each waiting for the
+//! answers the others are working out. Here they are split into small jobs
+//! that run side by side, and whose count the loading screen shows.
 
 use std::sync::{Arc, Mutex, PoisonError};
 

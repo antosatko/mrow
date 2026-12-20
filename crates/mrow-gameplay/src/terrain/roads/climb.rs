@@ -13,7 +13,7 @@ use std::{
     cmp::Ordering,
     collections::{BinaryHeap, HashMap},
     f32::consts::TAU,
-    sync::{Arc, PoisonError},
+    sync::Arc,
 };
 
 use bevy::prelude::*;
@@ -148,34 +148,22 @@ impl RoadMap {
     /// station and a way up to it. Cached; whoever asks first finds it.
     pub fn climb(&self, cell: IVec2, height: &TerrainHeight) -> Option<Arc<Road>> {
         let station = height.station_in_cell(cell)?;
-        let known = self
-            .climbs
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-            .cloned();
-        let answer = known.unwrap_or_else(|| {
-            let mut climbs = self.climbs.write().unwrap_or_else(PoisonError::into_inner);
-            climbs.entry(cell).or_default().clone()
-        });
-        answer
-            .get_or_init(|| {
-                let mut roads: Vec<_> = pairs(&station, height)
-                    .iter()
-                    .filter_map(|(a, b)| self.road(a, b, height))
-                    .collect();
-                let (low, high) = (station.center - REACH, station.center + REACH);
-                roads.extend(self.link_roads(low, high, height));
-                let points = best(height, &station, &roads)?;
-                let rails = railings::wanted(&points, &[&station], height, 0, RAILED_BEND);
-                Some(Arc::new(Road {
-                    points,
-                    rails,
-                    climb: true,
-                    rest: None,
-                }))
-            })
-            .clone()
+        self.climbs.get_or_init(cell, || {
+            let mut roads: Vec<_> = pairs(&station, height)
+                .iter()
+                .filter_map(|(a, b)| self.road(a, b, height))
+                .collect();
+            let (low, high) = (station.center - REACH, station.center + REACH);
+            roads.extend(self.link_roads(low, high, height));
+            let points = best(height, &station, &roads)?;
+            let rails = railings::wanted(&points, &[&station], height, 0, RAILED_BEND);
+            Some(Arc::new(Road {
+                points,
+                rails,
+                climb: true,
+                rest: None,
+            }))
+        })
     }
 }
 

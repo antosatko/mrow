@@ -4,15 +4,11 @@
 //! `roads/climb.rs` lays a road up to it. Pure functions
 //! of the seed, with each cell's answer cached.
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, OnceLock, PoisonError, RwLock},
-};
-
 use bevy::prelude::*;
 
 use super::{
     height::smoothstep,
+    once_map::OnceMap,
     scatter::SplitMix,
     sites::{Site, SiteKind},
 };
@@ -36,20 +32,18 @@ const STEP: f32 = 70.0;
 /// own.
 const MARGIN: f32 = SiteKind::Station.radius() + BLEND + 5.0;
 
-/// A cell's answer, worked out by whichever task asks first. Reading the
-/// height of a peak can take a second, so the others wait for it.
-type Answer = Arc<OnceLock<Option<Site>>>;
-
 pub struct SummitMap {
     seed: u32,
-    checked: RwLock<HashMap<IVec2, Answer>>,
+    /// Each cell's answer. Reading the height of a peak can take a second,
+    /// so tasks asking at once wait for the first.
+    checked: OnceMap<IVec2, Option<Site>>,
 }
 
 impl SummitMap {
     pub fn new(seed: u32) -> Self {
         Self {
             seed,
-            checked: RwLock::default(),
+            checked: OnceMap::default(),
         }
     }
 
@@ -69,17 +63,7 @@ impl SummitMap {
         if rng.unit() >= CHANCE {
             return None;
         }
-        let known = self
-            .checked
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-            .cloned();
-        let answer = known.unwrap_or_else(|| {
-            let mut checked = self.checked.write().unwrap_or_else(PoisonError::into_inner);
-            checked.entry(cell).or_default().clone()
-        });
-        *answer.get_or_init(|| {
+        self.checked.get_or_init(cell, || {
             let (center, height) = peak(cell, &broad, &raw)?;
             // Its open side, where its road leaves, faces the gentlest way
             // down: along a ridge.
