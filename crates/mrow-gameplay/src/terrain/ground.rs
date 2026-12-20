@@ -121,7 +121,11 @@ pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "ground_prepass.wesl");
     app.add_plugins(MaterialPlugin::<GroundMaterial>::default())
         .add_systems(Startup, setup_ground_material)
-        .add_systems(Update, prepare_ground_textures);
+        .add_systems(
+            Update,
+            prepare_ground_textures
+                .run_if(|terrain: Res<TerrainMaterial>| !terrain.textures_ready()),
+        );
 }
 
 fn setup_ground_material(

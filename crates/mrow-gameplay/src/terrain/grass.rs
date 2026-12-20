@@ -298,6 +298,22 @@ fn stream_grass(
     };
     for (chunk, coord, mut maps) in &mut chunks {
         let distance = (coord.0.0 - center).length_squared() as f32;
+        // Most chunks stay as they are: look first, so only those that
+        // change are marked changed.
+        let changes = |layer: &Layer, near: f32| match layer.field {
+            None => distance <= near,
+            Some(_) => distance > near + KEEP,
+        };
+        let crops_change =
+            (maps.crops.iter()).any(|crop| crop.as_ref().is_some_and(|c| changes(c, crops_near)));
+        if !crops_change
+            && !maps
+                .grass
+                .as_ref()
+                .is_some_and(|grass| changes(grass, grass_near))
+        {
+            continue;
+        }
         let GrassMaps {
             heights,
             grass,

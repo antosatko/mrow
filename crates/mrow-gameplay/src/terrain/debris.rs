@@ -242,9 +242,14 @@ pub(crate) fn expire_debris(
                 debris.fading.push(handle);
             }
         }
-        let alpha = debris.remaining / DEBRIS_FADE;
+        // In steps too small to see, since every change uploads the
+        // material again.
+        let alpha = (debris.remaining / DEBRIS_FADE * 64.0).ceil() / 64.0;
         for handle in &debris.fading {
-            if let Some(mut material) = materials.get_mut(handle) {
+            let shown = materials.get(handle).map(|m| m.base_color.alpha());
+            if shown.is_some_and(|shown| shown != alpha)
+                && let Some(mut material) = materials.get_mut(handle)
+            {
                 material.base_color.set_alpha(alpha);
             }
         }

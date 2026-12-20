@@ -32,7 +32,7 @@ const STEADY_FRAMES: u32 = 20;
 
 /// Whether the render world has no pipelines waiting to compile, mirrored
 /// from the render world each frame.
-#[derive(Resource, Default)]
+#[derive(Resource, Default, PartialEq)]
 pub(crate) struct PipelinesIdle(bool);
 
 impl PipelinesIdle {
@@ -103,7 +103,7 @@ fn prepare_overlay_blit(
 fn mirror_pipelines(mut main_world: ResMut<MainWorld>, cache: Res<PipelineCache>) {
     let idle = cache.waiting_pipelines().next().is_none();
     if let Some(mut mirrored) = main_world.get_resource_mut::<PipelinesIdle>() {
-        mirrored.0 = idle;
+        mirrored.set_if_neq(PipelinesIdle(idle));
     }
 }
 

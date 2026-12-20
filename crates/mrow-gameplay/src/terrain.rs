@@ -288,12 +288,19 @@ fn request_chunks(
     settings: Res<PlayerSettings>,
     mut chunks: ResMut<TerrainChunks>,
     mut commands: Commands,
+    mut last: Local<Option<(ChunkCoord, ChunkCoord, i32)>>,
 ) {
     let center = ChunkCoord::containing(focus.0);
     let lead = (heading.0.with_y(0.0) * LEAD_TIME).clamp_length_max(LEAD);
     let ahead = ChunkCoord::containing(focus.0 + lead);
     let radius = settings.graphics.view_chunks() as i32;
-    if chunks.complete == Some((center, ahead, radius)) {
+    let key = (center, ahead, radius);
+    if chunks.complete == Some(key) {
+        return;
+    }
+    // Every task is busy and nothing moved since the last look: nothing to
+    // unload, and no room to ask for more.
+    if chunks.pending.len() >= MAX_TASKS && last.replace(key) == Some(key) {
         return;
     }
     let chunks = chunks.as_mut();
@@ -495,6 +502,7 @@ fn fade_new_mesh(
 /// view distance.
 fn update_fades(
     settings: Res<PlayerSettings>,
+    mut shown: Local<Option<u32>>,
     mut commands: Commands,
     ground: Option<Res<TerrainMaterial>>,
     mut grounds: ResMut<Assets<GroundMaterial>>,
@@ -502,7 +510,12 @@ fn update_fades(
     mut waters: ResMut<Assets<crate::environment::SeaMaterial>>,
     all: Query<(Entity, Option<&GroundLevel>, Option<&Detail>), With<DistanceFade>>,
 ) {
-    let range = visible_range(settings.graphics.view_chunks());
+    // Other settings change far more often, while a slider is dragged.
+    let view = settings.graphics.view_chunks();
+    if shown.replace(view) == Some(view) {
+        return;
+    }
+    let range = visible_range(view);
     if let Some(ground) = &ground {
         ground::set_fade(&mut grounds, &ground.levels, range);
     }
