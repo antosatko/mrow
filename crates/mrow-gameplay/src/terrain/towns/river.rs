@@ -8,10 +8,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 
 use super::{REACH, outline::Outline};
-use crate::terrain::{RiverPoint, sites::PAD_BLEND};
-
-/// Narrowest river a city grows across, in metres.
-pub(super) const NARROWEST: f32 = 3.0;
+use crate::terrain::{BIG_RIVER_WIDTH, RiverPoint, sites::PAD_BLEND};
 /// Height of the quays above the water, in metres.
 const RISE: f32 = 1.8;
 /// Width of the embankment from the water's edge to the quay street.
@@ -41,7 +38,8 @@ pub(super) struct River {
 
 impl River {
     /// Chains `reaches` (each from a point to the next downstream, in world
-    /// space) into lines relative to `center`; `None` if none is wide enough.
+    /// space) into lines relative to `center`; `None` if no big river runs
+    /// among them. Small streams are kept too, so nothing is built on them.
     pub fn new(center: Vec2, reaches: &[(RiverPoint, RiverPoint)]) -> Option<Self> {
         let key = |p: Vec2| (p.x.to_bits(), p.y.to_bits());
         let mut onward: HashMap<(u32, u32), usize> = HashMap::new();
@@ -69,8 +67,7 @@ impl River {
                         None => break,
                     }
                 }
-                let wide = line.iter().any(|p| p.width >= NARROWEST);
-                if line.len() >= 2 && wide {
+                if line.len() >= 2 {
                     for point in &mut line {
                         point.position -= center;
                     }
@@ -78,7 +75,8 @@ impl River {
                 }
             }
         }
-        if lines.is_empty() {
+        let big = |line: &Vec<RiverPoint>| line.iter().any(|p| p.width >= BIG_RIVER_WIDTH);
+        if !lines.iter().any(big) {
             return None;
         }
         let mut river = Self {
@@ -113,7 +111,8 @@ impl River {
             let t =
                 ((at - a.position).dot(along) / along.length_squared().max(1e-6)).clamp(0.0, 1.0);
             let width = a.width + (b.width - a.width) * t;
-            let outside = at.distance(a.position + along * t) - width / 2.0;
+            // `width` is half the river's, as the world carves it.
+            let outside = at.distance(a.position + along * t) - width;
             if best.is_none_or(|best| outside < best.outside) {
                 let surface = a.surface() + (b.surface() - a.surface()) * t;
                 best = Some(Near { outside, surface });
@@ -136,21 +135,20 @@ impl River {
         })
     }
 
-    /// The middle lines of the quay streets along both banks, inside the
-    /// town's outline.
+    /// The middle lines of the quay streets along both banks of the big
+    /// river, inside the town's outline.
     pub fn quays(&self, outline: &Outline) -> Vec<Vec<Vec2>> {
         let mut quays = Vec::new();
         for line in &self.lines {
             for side in [-1.0, 1.0] {
                 let mut run: Vec<Vec2> = Vec::new();
                 for point in line {
-                    let at = point.position
-                        + point.side * side * (point.width / 2.0 + WALL + QUAY / 2.0);
+                    let at = point.position + point.side * side * (point.width + WALL + QUAY / 2.0);
                     // On to just past the rim, which they join there (loose
                     // ends are pruned), and clear of the other side of a bend.
                     let inside = at.length() < outline.reach(at) + 10.0;
                     let clear = self.outside(at) > WALL + QUAY / 2.0 - 1.0;
-                    if inside && clear {
+                    if inside && clear && point.width >= BIG_RIVER_WIDTH {
                         run.push(at);
                     } else {
                         finish(&mut quays, &mut run);
@@ -186,12 +184,11 @@ impl River {
         (20.0..80.0).contains(&self.outside(Vec2::ZERO))
     }
 
-    /// Points on the river wide enough for a city, in world space, for
-    /// `center` the town's.
+    /// Points on big rivers, where a city may grow across one.
     pub fn sites(reaches: &[(RiverPoint, RiverPoint)]) -> Vec<RiverPoint> {
         (reaches.iter())
             .map(|(a, _)| *a)
-            .filter(|point| point.width >= NARROWEST)
+            .filter(|point| point.width >= BIG_RIVER_WIDTH)
             .collect()
     }
 }

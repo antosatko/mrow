@@ -17,7 +17,7 @@ mod streets;
 mod town;
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     sync::{Arc, OnceLock, PoisonError, RwLock},
 };
 
@@ -165,7 +165,7 @@ impl TownMap {
         let river_city = (0..RIVER_TRIES).find_map(|_| {
             let on = *sites.get((rng.unit() * sites.len() as f32) as usize)?;
             let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
-            let off = on.width / 2.0 + 25.0 + 45.0 * rng.unit();
+            let off = on.width + 25.0 + 45.0 * rng.unit();
             let center = on.position + on.side * side * off;
             let seed = rng.next();
             let inside = center.cmpge(low).all() && center.cmplt(high).all();
@@ -214,15 +214,8 @@ fn lay_out(
         radius: kind.radius() * (1.0 + 0.16 * stream(seed, 1, Vec2::ZERO).unit()),
         outline,
     };
-    let rc = layout.river.is_some();
-    let Some(land) = Land::new(&layout, |at| (around.raw)(center + at)) else {
-        if rc {}
-        return None;
-    };
-    let Some(main) = main_streets::main_streets(&layout, &land) else {
-        if rc {}
-        return None;
-    };
+    let land = Land::new(&layout, |at| (around.raw)(center + at))?;
+    let main = main_streets::main_streets(&layout, &land)?;
     let mut lines: Vec<(Vec<Vec2>, EdgeKind)> = main
         .lines
         .into_iter()
@@ -241,13 +234,12 @@ fn lay_out(
     streets::finish_streets(&layout, &mut graph, &built);
     let mut entrances = ways_out(&layout, &mut graph, &main.gates);
     if entrances.len() < 2 {
-        if rc {}
         return None;
     }
+    let bridges = bridges(&layout, &mut graph);
     graph.keep_reachable();
     graph.find_faces();
     let (mut blocks, market) = houses::build(&layout, &graph, &districts);
-    let bridges = bridges(&layout, &graph);
     blocks.push(houses::parapets(&graph, layout.river.as_deref(), &bridges));
     for entrance in &mut entrances {
         entrance.inner += center;
@@ -290,19 +282,84 @@ impl TownKind {
     }
 }
 
-/// Where the streets cross the river: each bridge's ends and half its width.
-fn bridges(layout: &Layout, graph: &Graph) -> Vec<(Vec2, Vec2, f32)> {
+/// Carries the streets over the river. Each run of street from dry ground
+/// on one bank through the water to dry ground on the other becomes one
+/// straight bridge, the most important first, none within `BRIDGE_GAP` of
+/// another; the rest of the street in the water is dropped. Gives each
+/// bridge's ends and half its width.
+fn bridges(layout: &Layout, graph: &mut Graph) -> Vec<(Vec2, Vec2, f32)> {
     let Some(river) = &layout.river else {
         return Vec::new();
     };
-    (graph.edges.iter())
+    let at = |graph: &Graph, node: usize| graph.nodes[node].at;
+    let dry = |at: Vec2| river.outside(at) > river::WALL;
+    let wet: BTreeSet<(usize, usize)> = (graph.edges.iter())
         .filter(|(_, kind)| kind.is_street())
-        .filter_map(|(&(a, b), kind)| {
-            let (from, to) = river.bridge(graph.nodes[a].at, graph.nodes[b].at)?;
-            Some((from, to, kind.width() / 2.0))
-        })
-        .collect()
+        .map(|(pair, _)| *pair)
+        .filter(|&(a, b)| river.bridge(at(graph, a), at(graph, b)).is_some())
+        .collect();
+    // Runs through the water: their ends, kind, and edges.
+    let mut runs: Vec<(usize, usize, EdgeKind, Vec<(usize, usize)>)> = Vec::new();
+    let mut used: BTreeSet<(usize, usize)> = BTreeSet::new();
+    let pair = |a: usize, b: usize| (a.min(b), a.max(b));
+    for &(a, b) in &wet {
+        for (start, first) in [(a, b), (b, a)] {
+            if used.contains(&(a, b)) || !dry(at(graph, start)) {
+                continue;
+            }
+            let mut edges = vec![(a, b)];
+            let (mut previous, mut here) = (start, first);
+            let mut kind = graph.kind(a, b);
+            // On through the water while the street goes on in one way.
+            while !dry(at(graph, here)) {
+                let onward: Vec<usize> = (graph.nodes[here].next.iter().copied())
+                    .filter(|&next| next != previous && wet.contains(&pair(here, next)))
+                    .collect();
+                let [next] = onward[..] else {
+                    break;
+                };
+                edges.push(pair(here, next));
+                kind = kind.max(graph.kind(here, next));
+                (previous, here) = (here, next);
+            }
+            used.extend(edges.iter().copied());
+            if dry(at(graph, here)) {
+                runs.push((start, here, kind, edges));
+            }
+        }
+    }
+    // Whatever is left in the water leads nowhere.
+    for (a, b) in wet.difference(&used) {
+        graph.drop_edge(*a, *b);
+    }
+    runs.sort_by(|x, y| y.2.width().total_cmp(&x.2.width()));
+    let mut bridges: Vec<(Vec2, Vec2, f32)> = Vec::new();
+    for (start, end, kind, edges) in runs {
+        for (a, b) in edges {
+            graph.drop_edge(a, b);
+        }
+        let (from, to) = (at(graph, start), at(graph, end));
+        match river.bridge(from, to) {
+            // Back to the same bank, clear of the water.
+            None => graph.add_edge(start, end, kind),
+            Some((a, b)) => {
+                let middle = (a + b) / 2.0;
+                let spaced =
+                    (bridges.iter()).all(|(c, d, _)| middle.distance((*c + *d) / 2.0) > BRIDGE_GAP);
+                if spaced && from.distance(to) < BRIDGE_LONGEST {
+                    graph.add_edge(start, end, kind);
+                    bridges.push((a, b, kind.width() / 2.0));
+                }
+            }
+        }
+    }
+    bridges
 }
+
+/// Least distance between the middles of two bridges, and the longest
+/// street a bridge may replace, in metres.
+const BRIDGE_GAP: f32 = 70.0;
+const BRIDGE_LONGEST: f32 = 120.0;
 
 /// Turns the rim into a quay where water stops the land, in a river city.
 fn quays(layout: &Layout, graph: &mut Graph) {

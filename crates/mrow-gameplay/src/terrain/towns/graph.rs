@@ -88,7 +88,7 @@ impl Graph {
     }
 
     /// Joins two nodes; the more important kind wins where they are already.
-    fn add_edge(&mut self, a: usize, b: usize, kind: EdgeKind) {
+    pub fn add_edge(&mut self, a: usize, b: usize, kind: EdgeKind) {
         if a == b {
             return;
         }

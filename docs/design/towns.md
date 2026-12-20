@@ -7,8 +7,8 @@ the layout comes from (its **Old river city** and **Market town** presets).
 ## Kinds
 
 The place decides the kind (`settle` in `mod.rs`). A cell first tries
-spots 25–70 m beside a river reach at least 3 m wide; one that fits becomes
-an **old river city** built across that river. Otherwise the cell looks for
+spots 25–70 m from the bank of a big river ([terrain.md](terrain.md)); one
+that fits becomes an **old river city** built across that river. Otherwise the cell looks for
 open country away from water for a **market town**.
 
 - River city: low ground (a 3 m rise, as little as 2 m above the sea), tighter
@@ -17,10 +17,14 @@ open country away from water for a **market town**.
   cut back in between the embankments. A **quay** street
   (`EdgeKind::Quay`) runs along each bank, and along the rim wherever a lake
   bounds it. Quays have a stone parapet on the water side and tall houses
-  and shops facing them. The street router avoids the water, so only the
-  cheapest crossings are left. Every street that crosses becomes a stone
-  bridge (`Town::bridges_in`, spawned by `bridges.rs` like road bridges),
-  with a gap left in the parapet for it.
+  and shops facing them. The street router avoids the water. Each run of
+  street from dry ground on one bank to dry ground on the other becomes one
+  straight stone bridge, the most important streets first and none within
+  70 m of another; street left in the water is dropped. Streets are paved
+  up to each bridge end. Bridges are spawned by `bridges.rs` like road
+  bridges (`Town::bridges_in`), and the parapet leaves a gap for each. Small
+  streams in town are kept clear of buildings and bridged too, but get no
+  quays.
 - Market town: a gentle 18 m rise, a smaller radius, looser blocks, lower
   houses, and a market place up to 9000 m² filled with stalls.
 - Both have shops with striped awnings on many old-town and inner ground

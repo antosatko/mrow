@@ -117,11 +117,13 @@ impl Town {
         let drivable = |kind: EdgeKind| kind.is_street();
         for (&(a, b), kind) in graph.edges.iter().filter(|(_, kind)| drivable(**kind)) {
             let (from, to) = (graph.nodes[a].at, graph.nodes[b].at);
-            // A bridge is its own paving; the river and its banks show
-            // under it.
-            if (town.river.as_ref()).is_some_and(|river| river.bridge(from, to).is_some()) {
-                continue;
-            }
+            // A bridge is its own paving: the street stops at each end of
+            // it, and the river and its banks show under it.
+            let bridge = (town.river.as_ref()).and_then(|river| river.bridge(from, to));
+            let pieces = match bridge {
+                Some((start, end)) => vec![(from, start), (end, to)],
+                None => vec![(from, to)],
+            };
             let half_width = kind.width() / 2.0;
             // Side streets and quays are cobbled; through streets are
             // smooth asphalt.
@@ -129,16 +131,21 @@ impl Town {
                 EdgeKind::Street | EdgeKind::Alley | EdgeKind::Quay => 1.0,
                 _ => 0.0,
             };
-            let id = town.streets.len() as u32;
-            for square in town.squares_around(&[from, to], half_width + REACH) {
-                square.streets.push(id);
+            for (from, to) in pieces {
+                if from.distance(to) < 0.5 {
+                    continue;
+                }
+                let id = town.streets.len() as u32;
+                for square in town.squares_around(&[from, to], half_width + REACH) {
+                    square.streets.push(id);
+                }
+                town.streets.push(Street {
+                    from,
+                    to,
+                    half_width,
+                    cobbles,
+                });
             }
-            town.streets.push(Street {
-                from,
-                to,
-                half_width,
-                cobbles,
-            });
         }
         for block in blocks {
             if block.paved {
