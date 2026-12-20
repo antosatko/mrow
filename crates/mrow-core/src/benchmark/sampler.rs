@@ -8,7 +8,9 @@ use std::{
 };
 
 use bevy::log::warn;
-use sysinfo::{CpuRefreshKind, MemoryRefreshKind, ProcessesToUpdate, RefreshKind, System};
+use sysinfo::{
+    CpuRefreshKind, MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System,
+};
 
 /// How often the process is read.
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
@@ -67,10 +69,13 @@ fn sample_process(sender: Sender<SamplerMessage>) {
     }
     // CPU use is measured between two refreshes, so the first reading is
     // only a baseline.
-    system.refresh_processes(ProcessesToUpdate::Some(&[pid]), false);
+    // Only CPU and memory are read: the plain refresh also reads every
+    // thread's task entry, disk use and the executable.
+    let kind = ProcessRefreshKind::nothing().with_cpu().with_memory();
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, kind);
     loop {
         thread::sleep(SAMPLE_INTERVAL);
-        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), false);
+        system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), false, kind);
         let Some(process) = system.process(pid) else {
             return;
         };
