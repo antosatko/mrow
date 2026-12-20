@@ -298,6 +298,24 @@ impl Targets<'_, '_> {
     /// Standing props (root, collider, base) within `radius` of `point`,
     /// nearest first.
     pub fn props_near(&self, point: Vec3, radius: f32) -> Vec<(Entity, Entity, Vec3)> {
+        let mut near = self.props_within(point, radius);
+        near.sort_by(|a, b| {
+            a.2.distance_squared(point)
+                .total_cmp(&b.2.distance_squared(point))
+        });
+        near
+    }
+
+    /// The standing prop nearest `point` within `radius`.
+    pub fn nearest_prop(&self, point: Vec3, radius: f32) -> Option<(Entity, Entity, Vec3)> {
+        (self.props_within(point, radius).into_iter()).min_by(|a, b| {
+            a.2.distance_squared(point)
+                .total_cmp(&b.2.distance_squared(point))
+        })
+    }
+
+    /// Standing props (root, collider, base) within `radius` of `point`.
+    fn props_within(&self, point: Vec3, radius: f32) -> Vec<(Entity, Entity, Vec3)> {
         let filter = SpatialQueryFilter::from_mask(GameLayer::Prop);
         let hits = self.spatial.shape_intersections(
             &Collider::sphere(radius),
@@ -317,16 +335,7 @@ impl Targets<'_, '_> {
                 near.push((root, collider, base));
             }
         }
-        near.sort_by(|a, b| {
-            a.2.distance_squared(point)
-                .total_cmp(&b.2.distance_squared(point))
-        });
         near
-    }
-
-    /// The standing prop nearest `point` within `radius`.
-    pub fn nearest_prop(&self, point: Vec3, radius: f32) -> Option<(Entity, Entity, Vec3)> {
-        self.props_near(point, radius).into_iter().next()
     }
 
     /// Adds damage to a prop, toppling it to fly along `push` once it is

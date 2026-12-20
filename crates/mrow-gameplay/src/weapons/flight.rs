@@ -495,8 +495,10 @@ pub(super) fn cull_rounds(mut commands: Commands, rounds: Query<(Entity, &Round)
         .iter()
         .map(|(entity, round)| (entity, round.age))
         .collect();
-    ages.sort_by(|a, b| b.1.total_cmp(&a.1));
-    for (entity, _) in ages.into_iter().take(count - MAX_ROUNDS) {
+    // Only the oldest need finding, not the whole order.
+    let excess = count - MAX_ROUNDS;
+    ages.select_nth_unstable_by(excess - 1, |a, b| b.1.total_cmp(&a.1));
+    for (entity, _) in ages.into_iter().take(excess) {
         commands.entity(entity).despawn();
     }
 }

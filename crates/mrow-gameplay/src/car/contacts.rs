@@ -42,6 +42,7 @@ pub struct CarContactHooks<'w, 's> {
         With<Car>,
     >,
     railings: Query<'w, 's, (&'static GlobalTransform, Has<Broken>), With<Railing>>,
+    broken: Query<'w, 's, (), (With<Railing>, With<Broken>)>,
     crash: Res<'w, RailCrash>,
     structures: Query<'w, 's, (), With<Structure>>,
 }
@@ -71,7 +72,7 @@ impl CollisionHooks for CarContactHooks<'_, '_> {
                 .iter()
                 .any(|manifold| !manifold.points.is_empty());
             // Lengths broken since the last frame are not in `crash` yet.
-            let crash = self.crash.0 || self.railings.iter().any(|(_, broken)| broken);
+            let crash = self.crash.0 || !self.broken.is_empty();
             let normals = contacts.manifolds.iter().map(|manifold| manifold.normal);
             let hard = breaks(railing.rotation(), normals, velocity.0, mass.value(), crash);
             if met && (hard || self.mode.is_zen()) {

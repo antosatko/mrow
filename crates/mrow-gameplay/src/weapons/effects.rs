@@ -589,8 +589,10 @@ pub(super) fn cull_effects(mut commands: Commands, effects: Query<(Entity, &Fx)>
         .iter()
         .map(|(entity, fx)| (entity, fx.age / fx.life))
         .collect();
-    ages.sort_by(|a, b| b.1.total_cmp(&a.1));
-    for (entity, _) in ages.into_iter().take(count - MAX_EFFECTS) {
+    // Only the oldest need finding, not the whole order.
+    let excess = count - MAX_EFFECTS;
+    ages.select_nth_unstable_by(excess - 1, |a, b| b.1.total_cmp(&a.1));
+    for (entity, _) in ages.into_iter().take(excess) {
         commands.entity(entity).despawn();
     }
 }

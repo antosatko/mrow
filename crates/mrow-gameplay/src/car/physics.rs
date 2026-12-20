@@ -218,25 +218,29 @@ pub(super) fn drive(
         // Water and damage both sap the engine; a wrecked car has none.
         let engine = (1.0 - (1.0 - tuning.water_engine) * submerged) * engine_share;
 
-        let wheel_entities: Vec<Entity> = children
-            .get(car)
-            .map(|children| children.iter().filter(|e| wheels.contains(*e)).collect())
-            .unwrap_or_default();
-
-        // Last step's suspension lengths, for the anti-roll bars.
+        // The car's wheels, and last step's suspension lengths for the
+        // anti-roll bars.
+        let mut wheel_entities = [Entity::PLACEHOLDER; 4];
+        let mut count = 0;
         let mut lengths = [tuning.rest_length; 4];
-        for entity in &wheel_entities {
-            if let Ok(wheel) = wheels.get(*entity) {
+        for child in children.get(car).into_iter().flatten() {
+            if let Ok(wheel) = wheels.get(*child)
+                && count < wheel_entities.len()
+            {
                 lengths[wheel.index] = wheel.length;
+                wheel_entities[count] = *child;
+                count += 1;
             }
         }
+        let mounts = tuning.wheel_mounts();
+        let mut grounded_wheels = 0;
 
-        for entity in wheel_entities {
+        for &entity in &wheel_entities[..count] {
             let Ok(mut wheel) = wheels.get_mut(entity) else {
                 continue;
             };
             wheel.before = (wheel.length, wheel.spin);
-            let mount = position.0 + rotation.0 * tuning.wheel_mounts()[wheel.index];
+            let mount = position.0 + rotation.0 * mounts[wheel.index];
             let steer = if wheel.front {
                 controls.steer_angle
             } else {
@@ -259,6 +263,7 @@ pub(super) fn drive(
                 continue;
             };
             wheel.grounded = true;
+            grounded_wheels += 1;
             wheel.length = (hit.distance - tuning.wheel_radius).max(0.0);
             let contact = mount + down.as_vec3() * hit.distance;
             let point_velocity = forces.velocity_at_point(contact);
@@ -332,10 +337,7 @@ pub(super) fn drive(
             wheel.spin += forward_speed / tuning.wheel_radius * dt;
         }
 
-        let grounded = |child: Entity| wheels.get(child).is_ok_and(|wheel| wheel.grounded);
-        let airborne = !children
-            .get(car)
-            .is_ok_and(|children| children.iter().any(grounded));
+        let airborne = grounded_wheels == 0;
         let speed = body_velocity.length();
         if speed > 0.0 {
             forces.apply_force(-body_velocity * speed * tuning.air_drag);
