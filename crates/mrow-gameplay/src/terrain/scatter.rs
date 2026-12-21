@@ -387,15 +387,21 @@ pub fn resolve_prop_models(
     mut props: ResMut<PropAssets>,
     gltfs: Res<Assets<Gltf>>,
     gltf_meshes: Res<Assets<GltfMesh>>,
-    meshes: Res<Assets<Mesh>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
 ) {
     if props.ready() {
         return;
     }
     let props = props.as_mut();
-    props.tree_models.resolve(&gltfs, &gltf_meshes, &server);
-    props.bush_models.resolve(&gltfs, &gltf_meshes, &server);
+    for models in [&mut props.tree_models, &mut props.bush_models] {
+        let waiting = !models.ready();
+        models.resolve(&gltfs, &gltf_meshes, &server);
+        if waiting && models.ready() {
+            super::leaf_normals::round_leaves(models, &mut meshes, &mut materials);
+        }
+    }
     props.rock_models.resolve(&gltfs, &gltf_meshes, &server);
     props
         .dead_tree_models

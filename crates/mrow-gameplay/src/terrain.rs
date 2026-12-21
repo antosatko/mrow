@@ -19,6 +19,7 @@ mod ground;
 mod height;
 mod imposters;
 mod landmarks;
+mod leaf_normals;
 mod lod;
 mod mesh;
 mod once_map;
