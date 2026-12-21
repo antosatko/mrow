@@ -1,7 +1,7 @@
 //! The props people put up: fences, bales, haystacks, potato piles, and
 //! picnic tables, and the swamp's reed clumps (`swamp.rs`), which break
-//! alike. How each looks, and how all but bales (which roll away whole) fly
-//! into pieces when something breaks them.
+//! alike. How each looks, and how all but bales (which roll away whole) and
+//! fences (which fall over) fly into pieces when something breaks them.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -96,7 +96,7 @@ impl PropKind {
     pub(super) fn crumbles(self) -> bool {
         matches!(
             self,
-            Self::Fence | Self::Haystack | Self::Potatoes | Self::Table | Self::Reeds
+            Self::Haystack | Self::Potatoes | Self::Table | Self::Reeds
         )
     }
 }
@@ -169,12 +169,6 @@ pub(super) fn crumble(world: &mut World, root: Entity, velocity: Vec3) {
 fn pieces(kind: PropKind, rng: &mut SplitMix) -> Vec<Transform> {
     let plank = |at: Vec3, size: Vec3| Transform::from_translation(at).with_scale(size);
     match kind {
-        PropKind::Fence => vec![
-            plank(Vec3::new(0.0, 0.6, 0.0), Vec3::new(0.14, 1.2, 0.14)),
-            plank(Vec3::new(-0.75, 0.95, 0.1), Vec3::new(1.5, 0.14, 0.06)),
-            plank(Vec3::new(0.75, 0.95, 0.1), Vec3::new(1.5, 0.14, 0.06)),
-            plank(Vec3::new(0.1, 0.5, 0.1), Vec3::new(2.4, 0.14, 0.06)),
-        ],
         PropKind::Table => vec![
             plank(Vec3::new(0.0, 0.78, -0.2), Vec3::new(1.9, 0.07, 0.38)),
             plank(Vec3::new(0.0, 0.78, 0.2), Vec3::new(1.9, 0.07, 0.38)),

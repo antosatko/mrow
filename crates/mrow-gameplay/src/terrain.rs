@@ -10,6 +10,7 @@ mod cover;
 mod debris;
 mod erosion;
 mod export;
+mod falling;
 mod farmland;
 mod fixtures;
 mod footing;
@@ -232,7 +233,8 @@ impl Plugin for TerrainPlugin {
         .add_systems(OnEnter(AppState::Loading), reset_chunks)
         .add_systems(
             Update,
-            (debris::knock_props, debris::expire_debris)
+            (debris::knock_props, falling::fall, debris::expire_debris)
+                .chain()
                 .in_set(crate::GameplaySet::Simulation)
                 .run_if(in_state(AppState::InGame)),
         )

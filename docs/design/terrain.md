@@ -140,7 +140,7 @@ Nearly half have a wooden fence beside them.
 tables stand; `breakables.rs` has their meshes (vertex colours, one material).
 They are standing props (`debris.rs`) like trees: a car, an enemy, or a weapon
 breaks them, and all but potato piles burn. They cost little speed and no
-durability. Bales roll away whole; the rest is replaced by loose pieces
+durability. Bales roll away whole and fences fall over; the rest is replaced by loose pieces
 (`crumble`), marked `Fragment` so praise counts one thing broken.
 
 ## Roads
@@ -284,9 +284,13 @@ position and refits its bounds every physics step, which for thousands of
 props cost most of the physics time. Railings and fixtures do the same.
 
 Standing props are sensors. When the car touches one, `terrain/debris.rs`
-turns it into a dynamic body knocked along the car's path (trees tip over),
-takes a share of the car's speed by the prop's size, and stops it touching
-the car again. Debris fades out over its last 4 s and despawns after 10 s.
+takes a share of the car's speed by the prop's size and knocks it along the
+car's path; it never touches the car again. What is rooted (trees, bushes,
+fences, railings) loses its body and tips about its base
+(`terrain/falling.rs`): the blow sets how fast it swings, its weight does the
+rest, and a ray along it stops it on the ground or whatever else is solid.
+Fences and railings fall across their length. What is loose becomes a dynamic
+body and tumbles. Debris fades out over its last 4 s and despawns after 10 s.
 
 ## Wild plants
 

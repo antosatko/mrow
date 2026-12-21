@@ -1,14 +1,14 @@
-//! Running over props: when the car touches a standing tree or rock, it
-//! turns into a dynamic body knocked along the car's path, and the car loses
-//! some speed. What people put up mostly flies into pieces instead
-//! (`breakables.rs`), and railings break by their own rule (`railings.rs`).
-//! Knocked props tumble on the ground but never touch the car again, and
-//! fade out after a few seconds.
+//! Running over props: when the car touches a standing prop, it is knocked
+//! along the car's path, and the car loses some speed. What is rooted falls
+//! over about its base (`falling.rs`), what is loose turns into a dynamic
+//! body and tumbles on the ground, and some things fly into pieces
+//! (`breakables.rs`). Railings break by their own rule (`railings.rs`).
+//! Knocked props never touch the car again, and fade out after a few seconds.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{PropKind, breakables::crumble, fixtures::Fixture};
+use super::{PropKind, breakables::crumble, falling::Falling, fixtures::Fixture};
 use crate::{
     GameMode,
     audio::{Sfx, SoundCue},
@@ -138,8 +138,8 @@ pub(crate) fn knock_props(
     }
 }
 
-/// Turns a standing prop into debris moving at `velocity`, tipping over
-/// along it, or into pieces.
+/// Knocks a standing prop at `velocity`: over about its base, away as loose
+/// debris, or into pieces.
 pub(crate) fn topple(
     commands: &mut Commands,
     root: Entity,
@@ -165,13 +165,29 @@ pub(crate) fn topple(
         return;
     }
     commands.queue(move |world: &mut World| super::imposters::drop_imposter(world, root));
+    let place = global.compute_transform();
+    if let Some(falling) = Falling::new(prop, &place, velocity) {
+        // From here it is only drawn: `falling.rs` moves it.
+        commands
+            .entity(collider)
+            .remove::<(Collider, Sensor, CollisionEventsEnabled, CollisionLayers)>();
+        commands
+            .entity(root)
+            .remove::<(StandingProp, PropWear, ChildOf, Railing, Broken)>()
+            .remove::<(RigidBody, Position, Rotation)>()
+            .insert((
+                place,
+                falling,
+                Debris::lasting(DEBRIS_LIFETIME),
+                DespawnOnExit::<AppState>(AppState::InGame),
+            ));
+        return;
+    }
     let direction = Vec3::new(velocity.x, 0.0, velocity.z).normalize_or_zero();
     let speed = velocity.length() / 0.6;
     let tip_axis = Vec3::Y.cross(direction);
     let spin = match prop.kind {
-        PropKind::Tree => 0.25 * speed.min(25.0),
         PropKind::Rock => 0.1 * speed.min(25.0),
-        PropKind::Rail => 0.2 * speed.min(25.0),
         // Rolling along.
         _ => speed.min(25.0),
     };
@@ -179,7 +195,7 @@ pub(crate) fn topple(
         .entity(root)
         .remove::<(StandingProp, PropWear, ChildOf)>()
         .insert((
-            global.compute_transform(),
+            place,
             RigidBody::Dynamic,
             Mass(mass),
             LinearVelocity(velocity),
@@ -189,7 +205,7 @@ pub(crate) fn topple(
         ));
     commands
         .entity(collider)
-        .remove::<(Sensor, CollisionEventsEnabled, Railing, Broken)>()
+        .remove::<(Sensor, CollisionEventsEnabled)>()
         .insert(CollisionLayers::new(
             GameLayer::Debris,
             [GameLayer::Ground, GameLayer::Debris],
