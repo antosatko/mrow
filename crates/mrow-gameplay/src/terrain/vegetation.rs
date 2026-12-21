@@ -50,8 +50,8 @@ impl Species {
     /// Keep in step with `tools/make_trees.mjs`.
     pub fn of_model(name: &str) -> Self {
         match name {
-            "tree-2" | "tree-4" => Self::Conifer,
-            "tree-3" => Self::Pioneer,
+            "tree-2" | "tree-4" | "tree-7" => Self::Conifer,
+            "tree-3" | "tree-6" | "tree-8" => Self::Pioneer,
             _ => Self::Broadleaf,
         }
     }

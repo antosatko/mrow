@@ -1,4 +1,4 @@
-// Builds assets/props/tree*.glb with EZ-Tree (MIT, github.com/dgreenheck/ez-tree):
+// Builds assets/props/tree*.glb and bush*.glb with EZ-Tree (MIT, github.com/dgreenheck/ez-tree):
 // procedural trees with ambientCG bark (CC0) and the package's leaf cards.
 // Each tree is scaled to a height, stands on the origin, and keeps two
 // primitives: bark (colour and normal maps) and alpha-tested leaves.
@@ -16,7 +16,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const OUT = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "assets", "props");
 
-// output name: [preset, height in metres, seed, leaf count scale]
+// output name: [preset, height in metres, seed, leaf count scale, leaf tint]
+// (the tint, optional, multiplies the preset's leaf colour)
 // The game picks a tree's model by species from its name (`Species::of_model`
 // in crates/mrow-gameplay/src/terrain/vegetation.rs): keep the two in step.
 const TREES = {
@@ -26,6 +27,16 @@ const TREES = {
   "tree-3": ["Aspen Medium", 8.5, 41, 0.6],
   "tree-4": ["Pine Small", 6.5, 53, 0.8],
   "tree-5": ["Oak Small", 5.5, 67, 0.7],
+  "tree-6": ["Aspen Small", 6.0, 89, 0.7],
+  "tree-7": ["Pine Large", 11.0, 97, 0.6],
+  "tree-8": ["Aspen Medium", 9.5, 101, 0.6],
+  "tree-9": ["Ash Small", 6.0, 103, 0.7],
+  // Bushes, in the order of `Shrub` in vegetation.rs: hazel, juniper,
+  // thorn, willow.
+  bush: ["Bush 1", 1.7, 71, 1.0],
+  "bush-1": ["Bush 2", 1.1, 73, 1.0, [0.6, 0.75, 0.7]],
+  "bush-2": ["Bush 3", 1.5, 79, 1.0, [1.1, 1.05, 0.85]],
+  "bush-3": ["Bush 1", 2.3, 83, 1.0, [0.95, 1.0, 0.85]],
 };
 
 const dir = process.argv[2];
@@ -155,7 +166,7 @@ class Glb {
 
 const linear = (color) => color.clone().convertSRGBToLinear();
 
-for (const [name, [preset, height, seed, leafScale]] of Object.entries(TREES)) {
+for (const [name, [preset, height, seed, leafScale, leafTint]] of Object.entries(TREES)) {
   const tree = new Tree();
   tree.loadPreset(preset);
   tree.options.seed = seed;
@@ -179,6 +190,7 @@ for (const [name, [preset, height, seed, leafScale]] of Object.entries(TREES)) {
     triangles += geometry.index.count / 3;
     const source = mesh.material;
     const tint = source.color ? linear(source.color) : new THREE.Color(1, 1, 1);
+    if (leaves && leafTint) tint.multiply(new THREE.Color(...leafTint));
     const material = {
       name: leaves ? "leaves" : "bark",
       pbrMetallicRoughness: {
