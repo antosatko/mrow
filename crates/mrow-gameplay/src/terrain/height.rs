@@ -21,6 +21,7 @@ use super::{
     sites::{PAD_BLEND, Site, SiteMap},
     summits::{self, SummitMap},
     towns::{Town, TownMap},
+    vegetation::Vegetation,
 };
 
 pub use cover::{ASPHALT, DIRT, GRASS, KINDS, MUD, ROCK, SAND, SNOW, SOIL};
@@ -60,6 +61,7 @@ pub struct TerrainHeight {
     pub towns: TownMap,
     pub roads: RoadMap,
     pub rivers: RiverMap,
+    pub vegetation: Vegetation,
     /// Height of the flat start area (`start_height()`).
     start_height: OnceLock<f32>,
 }
@@ -93,6 +95,7 @@ impl TerrainHeight {
             towns: TownMap::new(seed),
             roads: RoadMap::default(),
             rivers: RiverMap::new(seed),
+            vegetation: Vegetation::new(seed),
             start_height: OnceLock::new(),
         }
     }

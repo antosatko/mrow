@@ -21,6 +21,7 @@ mod lod;
 mod mesh;
 mod once_map;
 mod patch;
+mod plants;
 mod prop_models;
 mod rivers;
 mod roads;
@@ -31,6 +32,7 @@ mod survey;
 mod swamp;
 mod towns;
 mod treelines;
+mod vegetation;
 
 use std::{collections::HashMap, sync::Arc};
 

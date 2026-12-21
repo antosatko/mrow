@@ -82,7 +82,11 @@ impl Breakables {
             PropKind::Potatoes => (self.potatoes.clone(), Collider::cylinder(1.1, 0.8), up(0.4)),
             PropKind::Table => (self.table.clone(), Collider::cuboid(1.9, 0.8, 1.7), up(0.4)),
             PropKind::Reeds => (self.reeds.clone(), Collider::cylinder(0.6, 1.6), up(0.8)),
-            PropKind::Tree | PropKind::Rock | PropKind::Rail | PropKind::Fixture(_) => return None,
+            PropKind::Tree
+            | PropKind::Bush
+            | PropKind::Rock
+            | PropKind::Rail
+            | PropKind::Fixture(_) => return None,
         })
     }
 }
@@ -207,7 +211,7 @@ fn pieces(kind: PropKind, rng: &mut SplitMix) -> Vec<Transform> {
 }
 
 /// `mesh` in an sRGB `color` that varies a little from vertex to vertex.
-fn tinted(mut mesh: Mesh, color: [f32; 3]) -> Mesh {
+pub(super) fn tinted(mut mesh: Mesh, color: [f32; 3]) -> Mesh {
     let Some(positions) = mesh
         .attribute(Mesh::ATTRIBUTE_POSITION)
         .and_then(|positions| positions.as_float3())
@@ -235,7 +239,7 @@ fn ball(radius: f32) -> Mesh {
         .expect("one subdivision is within the icosphere limit")
 }
 
-fn join(parts: impl IntoIterator<Item = Mesh>) -> Mesh {
+pub(super) fn join(parts: impl IntoIterator<Item = Mesh>) -> Mesh {
     let mut parts = parts.into_iter();
     let mut whole = parts.next().expect("a prop has at least one part");
     for part in parts {

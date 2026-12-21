@@ -1,10 +1,12 @@
-//! Trees and rocks scattered on each chunk, as dense as the biome says.
-//! Placement is a pure function of the seed and the chunk, so a chunk that
-//! streams back in looks the same.
+//! The props of each chunk: rocks scattered as dense as the biome says, wild
+//! trees and bushes (`vegetation.rs`), and the trees and things people put
+//! up. Placement is a pure function of the seed and the chunk, so a chunk
+//! that streams back in looks the same.
 //! Each prop is a primitive mesh unless `props/<kind>.glb` exists in the
 //! assets folder; then that model, and any variants `props/<kind>-1.glb`,
-//! `-2`, ... are used instead, one picked per prop. Dead trees
-//! (`props/dead_tree.glb`) are looks of the tree kind (`swamp.rs`).
+//! `-2`, ... are used instead, one picked per prop (a tree's by its species
+//! where it has one). Dead trees (`props/dead_tree.glb`) are looks of the
+//! tree kind (`swamp.rs`).
 
 use avian3d::prelude::*;
 use bevy::{
@@ -20,13 +22,14 @@ use super::{
     furnishings,
     height::{TerrainHeight, in_tree_band},
     imposters::{Detail, Imposters},
+    plants,
     prop_models::{Part, PropModels},
     swamp::{self, DEAD},
     treelines,
+    vegetation::{self, Species},
 };
 use crate::layers::GameLayer;
 
-const TREE_ATTEMPTS: u32 = 40;
 const ROCK_ATTEMPTS: u32 = 8;
 /// No props this close to the world origin, where the car starts.
 const CLEAR_START_RADIUS: f32 = 35.0;
@@ -34,6 +37,8 @@ const CLEAR_START_RADIUS: f32 = 35.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropKind {
     Tree,
+    /// A wild bush (`vegetation.rs`).
+    Bush,
     Rock,
     /// A length of roadside railing (`railings.rs`), never scattered.
     Rail,
@@ -57,6 +62,7 @@ impl PropKind {
     fn model_name(self) -> Option<&'static str> {
         match self {
             Self::Tree => Some("tree"),
+            Self::Bush => Some("bush"),
             Self::Rock => Some("rock"),
             _ => None,
         }
@@ -126,11 +132,10 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     props.extend(furnishings::placed(height, seed, coord));
     props.extend(swamp::placed(height, seed, coord));
     props.extend(fixtures::placed(height, coord));
-    for (kind, attempts) in [
-        (PropKind::Tree, TREE_ATTEMPTS),
-        (PropKind::Rock, ROCK_ATTEMPTS),
-    ] {
-        for _ in 0..attempts {
+    props.extend(vegetation::placed(height, seed, coord));
+    let kind = PropKind::Rock;
+    {
+        for _ in 0..ROCK_ATTEMPTS {
             let local = Vec2::new(rng.unit() - 0.5, rng.unit() - 0.5) * CHUNK_SIZE;
             let yaw = rng.unit() * std::f32::consts::TAU;
             let scale = 0.7 + rng.unit() * 0.7;
@@ -145,29 +150,14 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
             }
             // The cheapest tests first: a height takes many noise samples,
             // and a normal four heights.
-            let biome = height.biomes.params(world.x, world.y);
-            let density = match kind {
-                PropKind::Tree => biome.tree_density,
-                PropKind::Rock => biome.rock_density,
-                _ => 0.0,
-            };
-            if keep >= density {
+            if keep >= height.biomes.params(world.x, world.y).rock_density {
                 continue;
             }
             if in_field(height, world) {
                 continue;
             }
             let y = height.height(world.x, world.y);
-            if kind == PropKind::Tree && !in_tree_band(y) {
-                continue;
-            }
-            let normal = height.normal(world.x, world.y, 1.0);
-            let suitable = match kind {
-                PropKind::Tree => height.is_grassland(y, normal),
-                PropKind::Rock => normal.y > 0.6,
-                _ => false,
-            };
-            if suitable {
+            if height.normal(world.x, world.y, 1.0).y > 0.6 {
                 props.push(PropPlacement {
                     kind,
                     position: Vec3::new(local.x, y, local.y),
@@ -274,16 +264,21 @@ fn roadside_trees(
 /// variants of each kind.
 #[derive(Resource)]
 pub struct PropAssets {
-    tree_primitive: Vec<Part>,
+    /// One per species, in `Species::ALL` order.
+    tree_primitives: Vec<Vec<Part>>,
+    bush_primitives: Vec<Vec<Part>>,
     rock_primitive: Vec<Part>,
     dead_tree_primitives: Vec<Vec<Part>>,
     tree_models: PropModels,
+    bush_models: PropModels,
     rock_models: PropModels,
     dead_tree_models: PropModels,
     /// Every tree look: the living, then `dead_trees` dead ones, assembled
     /// once the models are in.
     trees: Vec<Vec<Part>>,
     dead_trees: usize,
+    /// The living tree looks of each species, as indices into `trees`.
+    species: [Vec<usize>; Species::ALL.len()],
     pub(super) breakables: Breakables,
     pub(super) fixtures: FixtureAssets,
 }
@@ -293,6 +288,7 @@ impl PropAssets {
     /// primitives.
     pub fn ready(&self) -> bool {
         self.tree_models.ready()
+            && self.bush_models.ready()
             && self.rock_models.ready()
             && self.dead_tree_models.ready()
             && self.fixtures.ready()
@@ -305,11 +301,22 @@ impl PropAssets {
         if !(self.tree_models.ready() && self.dead_tree_models.ready()) {
             return;
         }
-        let live = if self.tree_models.variants.is_empty() {
-            vec![self.tree_primitive.clone()]
+        let (live, species): (Vec<_>, Vec<_>) = if self.tree_models.variants.is_empty() {
+            let looks = self.tree_primitives.clone();
+            looks.into_iter().zip(Species::ALL).collect()
         } else {
-            self.tree_models.variants.clone()
+            let names = self.tree_models.names.iter();
+            let species = names.map(|name| Species::of_model(name));
+            self.tree_models
+                .variants
+                .clone()
+                .into_iter()
+                .zip(species)
+                .collect()
         };
+        for (pool, kind) in self.species.iter_mut().zip(Species::ALL) {
+            *pool = (0..species.len()).filter(|&i| species[i] == kind).collect();
+        }
         let dead = if self.dead_tree_models.variants.is_empty() {
             self.dead_tree_primitives.clone()
         } else {
@@ -327,23 +334,31 @@ impl PropAssets {
             return variant as usize % count;
         }
         let live = count - self.dead_trees;
+        let pool = Species::of_variant(variant).map(|species| &self.species[species.index()]);
         if variant & DEAD != 0 && self.dead_trees > 0 {
             live + (variant & !DEAD) as usize % self.dead_trees
+        } else if let Some(pool) = pool.filter(|pool| !pool.is_empty()) {
+            pool[(variant & 0x0FFF_FFFF) as usize % pool.len()]
         } else {
             (variant & !DEAD) as usize % live.max(1)
         }
     }
 
-    /// Every look a tree or rock can take, one list of parts per variant: the
-    /// models when there are any, else the primitive. Empty for other kinds.
+    /// Every look a tree, bush or rock can take, one list of parts per
+    /// variant: the models when there are any, else the primitives. Empty
+    /// for other kinds.
     pub(super) fn looks(&self, kind: PropKind) -> &[Vec<Part>] {
-        let (models, primitive) = match kind {
+        let (models, primitives) = match kind {
             PropKind::Tree => return &self.trees,
-            PropKind::Rock => (&self.rock_models, &self.rock_primitive),
+            PropKind::Bush => (&self.bush_models, self.bush_primitives.as_slice()),
+            PropKind::Rock => (
+                &self.rock_models,
+                std::slice::from_ref(&self.rock_primitive),
+            ),
             _ => return &[],
         };
         if models.variants.is_empty() {
-            std::slice::from_ref(primitive)
+            primitives
         } else {
             &models.variants
         }
@@ -357,13 +372,8 @@ pub fn setup_prop_assets(
     asset_server: Res<AssetServer>,
 ) {
     let breakables = Breakables::new(&mut meshes, &mut materials);
-    let bark = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.36, 0.25, 0.16),
-        perceptual_roughness: 0.95,
-        ..default()
-    });
-    let leaves = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.13, 0.33, 0.15),
+    // Plants are coloured by vertex.
+    let foliage = materials.add(StandardMaterial {
         perceptual_roughness: 0.9,
         ..default()
     });
@@ -386,32 +396,21 @@ pub fn setup_prop_assets(
     let mut assets = PropAssets {
         breakables,
         dead_tree_primitives: swamp::dead_tree_looks(&mut meshes, dead_bark),
-        tree_primitive: vec![
-            (
-                meshes.add(Cylinder::new(0.22, 3.0)),
-                bark,
-                Transform::from_xyz(0.0, 1.5, 0.0),
-            ),
-            (
-                meshes.add(Cone {
-                    radius: 1.7,
-                    height: 4.8,
-                }),
-                leaves,
-                Transform::from_xyz(0.0, 4.6, 0.0),
-            ),
-        ],
+        tree_primitives: plants::tree_looks(&mut meshes, &foliage),
+        bush_primitives: plants::bush_looks(&mut meshes, &foliage),
         rock_primitive: vec![(
             rock,
             stone,
             Transform::from_xyz(0.0, 0.1, 0.0).with_scale(Vec3::new(1.1, 0.75, 0.95)),
         )],
         tree_models: PropModels::load(PropKind::Tree.model_name(), &asset_server),
+        bush_models: PropModels::load(PropKind::Bush.model_name(), &asset_server),
         rock_models: PropModels::load(PropKind::Rock.model_name(), &asset_server),
         dead_tree_models: PropModels::load(Some("dead_tree"), &asset_server),
         fixtures: FixtureAssets::load(&asset_server, &mut materials),
         trees: Vec::new(),
         dead_trees: 0,
+        species: Default::default(),
     };
     assets.assemble_trees();
     commands.insert_resource(assets);
@@ -430,6 +429,7 @@ pub fn resolve_prop_models(
     }
     let props = props.as_mut();
     props.tree_models.resolve(&gltfs, &gltf_meshes, &server);
+    props.bush_models.resolve(&gltfs, &gltf_meshes, &server);
     props.rock_models.resolve(&gltfs, &gltf_meshes, &server);
     props
         .dead_tree_models
@@ -494,6 +494,7 @@ pub fn spawn_prop(
             Collider::cylinder(0.3, 3.0),
             Transform::from_xyz(0.0, 1.5, 0.0),
         ),
+        (_, PropKind::Bush) => (Collider::sphere(0.7), Transform::from_xyz(0.0, 0.7, 0.0)),
         (_, PropKind::Rock) => (Collider::sphere(0.8), Transform::from_xyz(0.0, 0.1, 0.0)),
         _ => return,
     };

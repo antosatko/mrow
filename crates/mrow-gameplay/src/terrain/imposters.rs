@@ -1,4 +1,4 @@
-//! Imposters: far trees and rocks drawn as one camera-facing quad that
+//! Imposters: far trees, bushes and rocks drawn as one camera-facing quad that
 //! samples a sprite sheet of the model seen from `VIEWS` sides, instead of
 //! the full mesh. The sheets are baked once at startup from whatever looks
 //! the props have (`bake.rs`); a prop's mesh dithers over into its imposter
@@ -37,11 +37,16 @@ struct KindSpec {
     handoff: f32,
 }
 
-const KINDS: [KindSpec; 2] = [
+const KINDS: [KindSpec; 3] = [
     KindSpec {
         kind: PropKind::Tree,
         cell: 160,
         handoff: 40.0,
+    },
+    KindSpec {
+        kind: PropKind::Bush,
+        cell: 64,
+        handoff: 25.0,
     },
     KindSpec {
         kind: PropKind::Rock,
