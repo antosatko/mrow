@@ -26,3 +26,14 @@ faceted blobs (and tiered cones for conifers) coloured by vertex and darker
 underneath, sharing one material. Imposters bake vertex colours, so far
 plants match near ones. Models and their names:
 [assets/worlds/README.md](../../assets/worlds/README.md).
+
+## Ground cover (`gameplay/terrain/cover.rs`)
+
+One try per 4 m cell: ferns in patches on the forest floor and along wood
+edges, dry branches and mossy rocks under the trees, tall weeds and clumps of
+wild flowers on road verges and wood edges, and now and then a flower or weed
+out in the open. They keep off what trees keep off. All are fixtures
+([fixtures.md](fixtures.md)) drawn only near the camera (45 m, mossy rocks
+70 m); the plants have no body and the rocks are knocked aside like others.
+The models are Poly Haven scans split into single plants by
+`tools/blender_props.py`; without them there is no ground cover.

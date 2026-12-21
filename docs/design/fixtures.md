@@ -5,7 +5,8 @@ electricity poles and their wires, utility boxes, concrete barriers and
 tyres along roads, and tractors, trailers, a silo, a wind pump, a farm stand,
 barrels, crates, sacks, gas bottles and generators on farms, and the
 landmarks ([landmarks.md](landmarks.md)) with a lodge's fire pit, stumps
-and logs. Each kind
+and logs, and the ground cover of
+[vegetation.md](vegetation.md). Each kind
 stands only where `assets/props/<name>.glb` exists (variants `<name>-1.glb`,
 ... as for trees), so without the models the world is as plain as before.
 Like other props they are placed per chunk as a pure function of the world,
