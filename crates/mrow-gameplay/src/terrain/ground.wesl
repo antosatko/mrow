@@ -84,7 +84,7 @@ const TRAMLINE: f32 = 18.0;
 const CROPS: array<vec4<f32>, 4> = array(
     vec4(0.0, 0.0, 0.0, 0.0),
     vec4(0.47, 0.35, 0.16, 0.62),
-    vec4(0.085, 0.19, 0.035, 0.78),
+    vec4(0.06, 0.13, 0.04, 0.95),
     vec4(0.49, 0.36, 0.13, 0.92),
 );
 
@@ -239,6 +239,11 @@ fn hash(p: vec2<f32>) -> f32 {
     return f32(h) / 4294967295.0;
 }
 
+// Grassy ground takes on the colour of the blade mass that stands on it
+// near the car (self-shaded, deeper and more saturated than flat ground in
+// the sun), so the edge of the drawn grass does not read as a step.
+const GRASS_MASS: vec3<f32> = vec3(0.50, 0.56, 0.22);
+
 // Size of the cells wild flowers are scattered in (one flower at most
 // each), in metres, and the flowers' muted colours: white, yellow, lilac.
 const FLOWER_CELL: f32 = 0.45;
@@ -373,7 +378,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Biome tint on the grass, then broad patches of lighter and darker
     // ground so the tiles do not line up into a pattern.
     let grass_share = select(0.0, max(weights[0] + layers[0].albedo.a - top + BLEND_DEPTH, 0.0) / max(total, 1e-4), weights[0] > 0.001);
-    albedo *= mix(vec3(1.0), in.color.rgb, grass_share);
+    albedo *= mix(vec3(1.0), in.color.rgb * GRASS_MASS, grass_share);
     // Wild flowers: dots where a pixel is small next to them, and their
     // average colour, a little stronger than their share of the ground
     // so a meadow reads as flowered, where it is not.

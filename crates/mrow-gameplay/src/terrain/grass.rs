@@ -168,8 +168,8 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
             width: 0.085,
             lean: 0.45,
             droop: 0.5,
-            root_color: Color::srgb(0.13, 0.25, 0.07),
-            tip_color: Color::srgb(0.34, 0.53, 0.17),
+            root_color: Color::srgb(0.16, 0.26, 0.05),
+            tip_color: Color::srgb(0.40, 0.56, 0.13),
             root_occlusion: 0.45,
             ..meadow.blade
         },
