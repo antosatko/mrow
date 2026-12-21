@@ -1,11 +1,11 @@
-//! The five turret models, each built from primitives under its turret
-//! entity: the yawing base, a pitching `TurretGun`, and the moving and
+//! The turret models drawn when their files are missing, built from primitives
+//! under the turret entity: the yawing base, a pitching `TurretGun`, and the moving and
 //! glowing parts `model.rs` animates.
 
 use bevy::prelude::*;
 
-use super::{Glow, GlowPart, PumpPart, RecoilPart};
-use crate::weapons::TurretGun;
+use super::{Glow, GlowPart, PumpPart, RecoilPart, gun_pivot};
+use crate::weapons::TurretKind;
 
 pub(super) struct Kit<'a> {
     pub meshes: &'a mut Assets<Mesh>,
@@ -73,16 +73,7 @@ pub(super) fn machine_gun(commands: &mut Commands, kit: &mut Kit, turret: Entity
         &olive,
         Transform::from_xyz(0.0, 0.15, 0.0),
     );
-    let gun = commands
-        .spawn((
-            TurretGun {
-                muzzles: vec![Vec3::new(-0.13, 0.03, -1.25), Vec3::new(0.13, 0.03, -1.25)],
-            },
-            Transform::from_xyz(0.0, 0.32, 0.0),
-            Visibility::default(),
-            ChildOf(turret),
-        ))
-        .id();
+    let gun = gun_pivot(commands, turret, TurretKind::MachineGun);
     part(
         commands,
         gun,
@@ -206,16 +197,7 @@ pub(super) fn cannon(commands: &mut Commands, kit: &mut Kit, turret: Entity) {
         &dark,
         Transform::from_xyz(-0.3, 0.55, 0.4),
     );
-    let gun = commands
-        .spawn((
-            TurretGun {
-                muzzles: vec![Vec3::new(0.0, 0.0, -1.95)],
-            },
-            Transform::from_xyz(0.0, 0.22, -0.35),
-            Visibility::default(),
-            ChildOf(turret),
-        ))
-        .id();
+    let gun = gun_pivot(commands, turret, TurretKind::Cannon);
     part(
         commands,
         gun,
@@ -273,16 +255,7 @@ pub(super) fn scattergun(commands: &mut Commands, kit: &mut Kit, turret: Entity)
         &dark,
         Transform::from_xyz(0.0, 0.16, 0.0),
     );
-    let gun = commands
-        .spawn((
-            TurretGun {
-                muzzles: vec![Vec3::new(0.0, 0.05, -0.98)],
-            },
-            Transform::from_xyz(0.0, 0.32, 0.0),
-            Visibility::default(),
-            ChildOf(turret),
-        ))
-        .id();
+    let gun = gun_pivot(commands, turret, TurretKind::Scattergun);
     part(
         commands,
         gun,
@@ -375,16 +348,7 @@ pub(super) fn railgun(commands: &mut Commands, kit: &mut Kit, turret: Entity) {
             Transform::from_xyz(x, 0.36, 0.3),
         );
     }
-    let gun = commands
-        .spawn((
-            TurretGun {
-                muzzles: vec![Vec3::new(0.0, 0.0, -1.9)],
-            },
-            Transform::from_xyz(0.0, 0.3, -0.05),
-            Visibility::default(),
-            ChildOf(turret),
-        ))
-        .id();
+    let gun = gun_pivot(commands, turret, TurretKind::Railgun);
     part(
         commands,
         gun,
@@ -442,16 +406,7 @@ pub(super) fn mortar(commands: &mut Commands, kit: &mut Kit, turret: Entity) {
         &olive,
         Transform::from_xyz(0.0, 0.07, 0.0),
     );
-    let gun = commands
-        .spawn((
-            TurretGun {
-                muzzles: vec![Vec3::new(0.0, 0.0, -0.98)],
-            },
-            Transform::from_xyz(0.0, 0.14, 0.15),
-            Visibility::default(),
-            ChildOf(turret),
-        ))
-        .id();
+    let gun = gun_pivot(commands, turret, TurretKind::Mortar);
     let tube = pivot(commands, gun, Transform::default());
     commands.entity(tube).insert(RecoilPart {
         turret,

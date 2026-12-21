@@ -1,14 +1,18 @@
-//! Turret models built from primitives, one look per kind: a twin machine
+//! Turret models, one look per kind, from `weapons/<kind>.glb` or else from
+//! primitives: a twin machine
 //! gun on a ring mount, a small tank turret, a pump shotgun on a post, a
 //! railgun of two rails wrapped in coils, and a mortar tube on a baseplate.
 //! Moving parts (recoiling barrels, the pump, glowing barrels and coils)
 //! follow the turret's state.
 
+mod files;
 mod kinds;
 
 use bevy::prelude::*;
 
-use super::{EnemyArmament, Loadout, MountedTurret, Turret, TurretKind, firing, hostile};
+use super::{
+    EnemyArmament, Loadout, MountedTurret, Turret, TurretGun, TurretKind, firing, hostile,
+};
 use crate::{car::Car, vehicle::VehicleBuild};
 use kinds::{Kit, cannon, machine_gun, mortar, railgun, scattergun};
 use mrow_core::state::AppState;
@@ -67,6 +71,37 @@ fn muzzle_light(kind: TurretKind) -> (Color, f32) {
     }
 }
 
+/// Where a kind's gun pitches, in the turret's frame, and its muzzles, in the
+/// gun's. The model files are built to these (`tools/blender_guns.py`).
+fn gun_frame(kind: TurretKind) -> (Vec3, Vec<Vec3>) {
+    match kind {
+        TurretKind::MachineGun => (
+            Vec3::new(0.0, 0.32, 0.0),
+            vec![Vec3::new(-0.13, 0.03, -1.25), Vec3::new(0.13, 0.03, -1.25)],
+        ),
+        TurretKind::Cannon => (
+            Vec3::new(0.0, 0.22, -0.35),
+            vec![Vec3::new(0.0, 0.0, -1.95)],
+        ),
+        TurretKind::Scattergun => (Vec3::new(0.0, 0.32, 0.0), vec![Vec3::new(0.0, 0.05, -0.98)]),
+        TurretKind::Railgun => (Vec3::new(0.0, 0.3, -0.05), vec![Vec3::new(0.0, 0.0, -1.9)]),
+        TurretKind::Mortar => (Vec3::new(0.0, 0.14, 0.15), vec![Vec3::new(0.0, 0.0, -0.98)]),
+    }
+}
+
+/// Spawns the pitching part of a turret, which the gun's meshes hang on.
+fn gun_pivot(commands: &mut Commands, turret: Entity, kind: TurretKind) -> Entity {
+    let (pivot, muzzles) = gun_frame(kind);
+    commands
+        .spawn((
+            TurretGun { muzzles },
+            Transform::from_translation(pivot),
+            Visibility::default(),
+            ChildOf(turret),
+        ))
+        .id()
+}
+
 /// The ring where the mortar's shell will land, placed by
 /// `mortar::place_mortar_marker`.
 #[derive(Component, Clone, Copy, Debug)]
@@ -84,6 +119,7 @@ pub(super) fn spawn_turrets(
     build: Res<VehicleBuild>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     let Ok(car) = cars.single() else {
         return;
@@ -106,6 +142,7 @@ pub(super) fn spawn_turrets(
     build_turret(
         &mut commands,
         &mut kit,
+        &server,
         car,
         build.model.spec().gun_mount,
         mounted,
@@ -138,6 +175,7 @@ pub(super) fn spawn_enemy_turrets(
     build: Res<VehicleBuild>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     if cars.is_empty() {
         return;
@@ -149,7 +187,15 @@ pub(super) fn spawn_enemy_turrets(
     };
     for (car, EnemyArmament(mounted)) in &cars {
         let turret = hostile::turret(mounted);
-        build_turret(&mut commands, &mut kit, car, mount, mounted, turret);
+        build_turret(
+            &mut commands,
+            &mut kit,
+            &server,
+            car,
+            mount,
+            mounted,
+            turret,
+        );
     }
 }
 
@@ -157,6 +203,7 @@ pub(super) fn spawn_enemy_turrets(
 fn build_turret(
     commands: &mut Commands,
     kit: &mut Kit,
+    server: &AssetServer,
     car: Entity,
     position: Vec3,
     mounted: &MountedTurret,
@@ -189,6 +236,9 @@ fn build_turret(
         Transform::from_xyz(0.0, 0.5, -1.4),
         ChildOf(turret),
     ));
+    if files::spawn(commands, kit, server, turret, mounted.kind) {
+        return;
+    }
     match mounted.kind {
         TurretKind::MachineGun => machine_gun(commands, kit, turret),
         TurretKind::Cannon => cannon(commands, kit, turret),
