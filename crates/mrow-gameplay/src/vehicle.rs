@@ -94,9 +94,12 @@ pub struct VehicleSpec {
     pub ranges: [(u8, u8); STAT_COUNT],
     /// Upgrade points to spend.
     pub budget: u8,
-    /// Where the gun sits on the roof and the back utility on the tail, in
-    /// the car's local space (forward is -Z).
+    /// Where the gun sits on the roof, in the car's local space (forward is
+    /// -Z), as are the mounts below.
     pub gun_mount: Vec3,
+    /// Where a utility stands on the hood.
+    pub hood_mount: Vec3,
+    /// The middle of the tail's face, where a utility hangs behind.
     pub back_mount: Vec3,
 }
 
@@ -131,7 +134,8 @@ impl VehicleModel {
                 budget: 17,
                 // Roof and hatch.
                 gun_mount: Vec3::new(0.0, 0.76, 0.2),
-                back_mount: Vec3::new(0.0, 0.35, 1.55),
+                hood_mount: Vec3::new(0.0, 0.13, -1.4),
+                back_mount: Vec3::new(0.0, 0.0, 1.9),
             },
             Self::Rally => VehicleSpec {
                 mass: 1250.0,
@@ -144,7 +148,8 @@ impl VehicleModel {
                 budget: 19,
                 // Roof and boot lid.
                 gun_mount: Vec3::new(0.0, 0.77, 0.25),
-                back_mount: Vec3::new(0.0, 0.36, 1.75),
+                hood_mount: Vec3::new(0.0, 0.13, -1.6),
+                back_mount: Vec3::new(0.0, 0.0, 2.1),
             },
             Self::Truck => VehicleSpec {
                 mass: 2100.0,
@@ -157,7 +162,8 @@ impl VehicleModel {
                 budget: 16,
                 // Cab roof and load bed.
                 gun_mount: Vec3::new(0.0, 0.91, 0.25),
-                back_mount: Vec3::new(0.0, 0.5, 1.9),
+                hood_mount: Vec3::new(0.0, 0.35, -1.95),
+                back_mount: Vec3::new(0.0, 0.1, 2.5),
             },
         }
     }

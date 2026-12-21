@@ -7,7 +7,12 @@ A car carries one utility at the front or side and one on its back
 (strings, saves, console) and an `Activation`: passive, held, held until it
 runs dry (`Burn`), switched on and off, pressed with a few uses, or timed.
 To add one, add a variant, its slot and activation, its effect, its parts in
-`utilities/model.rs`, its name key in `ui/garage.rs` and its strings.
+`utilities/model/shapes.rs` and `utilities/model/files.rs`, its name key in `ui/garage.rs` and its strings.
+
+A utility is drawn from `assets/utilities/<key>.glb`, built by
+`tools/blender_gadgets.py`, or from primitives without the file. Flames and
+the shield's bubble are always primitives. `VehicleSpec` says where they go:
+`hood_mount` on the hood, `back_mount` in the middle of the tail's face.
 
 `Utilities` (saved) is what the player owns and has fitted. All owned ones
 are kept and swapped in the gun-building window (`FitUtility`). A new run

@@ -6,6 +6,8 @@ the sources are:
 | Files | Source | Licence | Built by |
 | --- | --- | --- | --- |
 | `vehicles/*.glb`, `props/semi-truck.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_vehicles.py` |
+| `utilities/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_gadgets.py` |
+| `props/barn.glb`, `farmhouse.glb`, `tall-silo.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_buildings.py` |
 | `weapons/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_guns.py` |
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_farm.py` |
 | `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_landmarks.py` |
