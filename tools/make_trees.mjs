@@ -17,6 +17,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const OUT = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "assets", "props");
 
 // output name: [preset, height in metres, seed, leaf count scale]
+// The game picks a tree's model by species from its name (`Species::of_model`
+// in crates/mrow-gameplay/src/terrain/vegetation.rs): keep the two in step.
 const TREES = {
   tree: ["Oak Medium", 7.5, 11, 0.6],
   "tree-1": ["Ash Medium", 8.0, 23, 0.6],

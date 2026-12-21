@@ -263,8 +263,8 @@ until the world's shaders were done.
 
 ## Props (`gameplay/terrain/scatter.rs`)
 
-Trees and rocks are placed per chunk from a SplitMix64 seeded by the world
-seed and chunk coordinate, so a chunk that streams back looks the same. Each
+Rocks are placed per chunk from a SplitMix64 seeded by the world seed and
+chunk coordinate, so a chunk that streams back looks the same. Each
 is a static body, a child of its chunk; a tree collides only with its trunk,
 so the car brushes through foliage. The collider sits on the prop's own
 entity (`body_collider`), not a child: Avian rewrites a child collider's
@@ -276,12 +276,16 @@ turns it into a dynamic body knocked along the car's path (trees tip over),
 takes a share of the car's speed by the prop's size, and stops it touching
 the car again. Debris fades out over its last 4 s and despawns after 10 s.
 
+## Wild plants
+
+Wild trees and bushes: see [vegetation.md](vegetation.md).
+
 ## Imposters (`gameplay/terrain/imposters.rs`)
 
-Far trees and rocks are one quad each that turns about the prop's upright
+Far trees, bushes and rocks are one quad each that turns about the prop's upright
 axis to face the camera and samples a sprite sheet of its variant seen from
 16 sides, cross-fading the two nearest. Its mesh dithers over into the quad
-across 10 m at the kind's handoff (trees 40 m, rocks 30 m) through
+across 10 m at the kind's handoff (trees 40 m, bushes 25 m, rocks 30 m) through
 overlapping `VisibilityRange`s (`Detail`); with a view too short for that,
 the mesh draws the whole way. In shadow cascades the quad faces the light.
 A knocked-over prop drops its imposter.
@@ -301,7 +305,7 @@ variant. Chunks and the loading screen wait for the bake.
 
 The game runs without any `.glb` files. When present:
 
-- `assets/props/tree.glb`, `assets/props/rock.glb`, `assets/props/dead_tree.glb` and their variants
+- `assets/props/tree.glb`, `assets/props/bush.glb`, `assets/props/rock.glb`, `assets/props/dead_tree.glb` and their variants
   (`tree-1.glb`, `tree-2.glb`, ...) replace the primitive prop meshes
   (colliders stay as generated). Each prop picks a variant from its yaw, so a
   chunk that streams back looks the same. Finished chunks wait until every
