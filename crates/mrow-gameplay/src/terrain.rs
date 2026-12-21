@@ -58,6 +58,7 @@ pub(crate) use height::SNOW_LINE;
 pub use height::{MUD, TerrainHeight, WATER_LEVEL, smoothstep};
 pub use imposters::Imposters;
 pub use landmarks::LandmarkKind;
+pub(crate) use prop_models::PropModels;
 pub use rivers::{
     BIG_WIDTH as BIG_RIVER_WIDTH, Feature, Lake, RiverMap, RiverPath, RiverPoint,
     TILE as RIVER_TILE,

@@ -7,115 +7,16 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 
+use super::pieces::{Building, Paint, Piece, Shape};
 use crate::terrain::{Site, SiteKind, SplitMix};
-
-/// The unit meshes pieces are scaled from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shape {
-    /// A box.
-    Block,
-    /// A gable: a triangular prism with its ridge along local Z.
-    Roof,
-    /// An upright cylinder.
-    Column,
-    /// A sphere, half sunk into what it sits on.
-    Dome,
-}
-
-/// Surface colours, in `Paint::ALL` order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Paint {
-    White,
-    Cream,
-    Ochre,
-    Brick,
-    BarnRed,
-    RoofDark,
-    RoofRed,
-    Glass,
-    Steel,
-    Concrete,
-    Wood,
-    Hay,
-    Sign,
-    /// The red lamp on a mast.
-    Beacon,
-    Blue,
-}
-
-impl Paint {
-    pub const ALL: [Self; 15] = [
-        Self::White,
-        Self::Cream,
-        Self::Ochre,
-        Self::Brick,
-        Self::BarnRed,
-        Self::RoofDark,
-        Self::RoofRed,
-        Self::Glass,
-        Self::Steel,
-        Self::Concrete,
-        Self::Wood,
-        Self::Hay,
-        Self::Sign,
-        Self::Beacon,
-        Self::Blue,
-    ];
-
-    /// sRGB base colour and perceptual roughness.
-    pub const fn look(self) -> ([f32; 3], f32) {
-        match self {
-            Self::White => ([0.86, 0.85, 0.82], 0.85),
-            Self::Cream => ([0.85, 0.78, 0.62], 0.85),
-            Self::Ochre => ([0.78, 0.60, 0.33], 0.85),
-            Self::Brick => ([0.58, 0.30, 0.22], 0.9),
-            Self::BarnRed => ([0.55, 0.14, 0.11], 0.85),
-            Self::RoofDark => ([0.24, 0.24, 0.27], 0.8),
-            Self::RoofRed => ([0.52, 0.22, 0.16], 0.8),
-            Self::Glass => ([0.12, 0.16, 0.2], 0.15),
-            Self::Steel => ([0.62, 0.64, 0.66], 0.45),
-            Self::Concrete => ([0.55, 0.54, 0.52], 0.95),
-            Self::Wood => ([0.40, 0.28, 0.17], 0.9),
-            Self::Hay => ([0.80, 0.68, 0.36], 1.0),
-            Self::Sign => ([0.95, 0.72, 0.12], 0.5),
-            Self::Beacon => ([1.0, 0.12, 0.08], 0.5),
-            Self::Blue => ([0.14, 0.31, 0.47], 0.7),
-        }
-    }
-
-    /// How brightly it shines by itself.
-    pub const fn glow(self) -> f32 {
-        match self {
-            Self::Beacon => 40_000.0,
-            _ => 0.0,
-        }
-    }
-
-    pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|paint| *paint == self)
-            .unwrap_or(0)
-    }
-}
-
-/// One primitive of a place, in the site's local frame (Y from the pad).
-#[derive(Clone, Copy, Debug)]
-pub struct Piece {
-    pub shape: Shape,
-    pub center: Vec3,
-    pub size: Vec3,
-    pub rotation: Quat,
-    pub paint: Paint,
-    /// Whether the car collides with it.
-    pub solid: bool,
-}
 
 /// Collects pieces, placing each through a local origin and heading.
 struct Builder<'a> {
     pieces: Vec<Piece>,
     origin: Vec3,
     yaw: f32,
+    /// The building the pieces added now stand in for.
+    stands_for: Option<Building>,
     /// Height of the ground at a local point.
     ground: &'a dyn Fn(Vec2) -> f32,
 }
@@ -136,7 +37,24 @@ impl Builder<'_> {
             rotation,
             paint,
             solid,
+            stands_for: self.stands_for,
         });
+    }
+
+    /// Stands `building`'s model at `origin`; the pieces `parts` adds are its
+    /// colliders, and drawn when there is no model.
+    fn building(&mut self, building: Building, origin: Vec2, parts: impl FnOnce(&mut Self)) {
+        self.at(origin, 0.0);
+        self.add(
+            Shape::Model(building),
+            Vec3::ZERO,
+            Vec3::ONE,
+            Paint::White,
+            false,
+        );
+        self.stands_for = Some(building);
+        parts(self);
+        self.stands_for = None;
     }
 
     /// A line painted on the ground from `start` to `end`, in short pieces
@@ -162,6 +80,7 @@ impl Builder<'_> {
                 rotation: Transform::default().looking_to(along, up).rotation,
                 paint: Paint::White,
                 solid: false,
+                stands_for: None,
             });
         }
     }
@@ -205,6 +124,7 @@ pub fn layout(site: &Site) -> Vec<Piece> {
         pieces: Vec::new(),
         origin: Vec3::ZERO,
         yaw: 0.0,
+        stands_for: None,
         // A pad is level.
         ground: &|_| 0.0,
     };
@@ -228,6 +148,7 @@ pub fn rest_site(ground: &dyn Fn(Vec2) -> f32) -> Vec<Piece> {
         pieces: Vec::new(),
         origin: Vec3::ZERO,
         yaw: 0.0,
+        stands_for: None,
         ground,
     };
     for bay in 0..9u8 {
@@ -539,31 +460,36 @@ fn gas_station(b: &mut Builder) {
 /// field on the other, its fence, and the hay are part of the terrain
 /// (`terrain/furnishings.rs`).
 fn farm(b: &mut Builder) {
-    b.at(Vec2::new(10.0, -23.0), 0.0).house(
-        Vec3::new(14.0, 6.0, 10.0),
-        Paint::BarnRed,
-        Paint::RoofDark,
-    );
-    b.at(Vec2::new(-13.0, -24.0), 0.0).house(
-        Vec3::new(8.0, 4.0, 7.0),
-        Paint::Cream,
-        Paint::RoofRed,
-    );
-    b.at(Vec2::new(21.0, -16.0), 0.0);
-    b.add(
-        Shape::Column,
-        Vec3::Y * 5.5,
-        Vec3::new(4.4, 11.0, 4.4),
-        Paint::Steel,
-        true,
-    );
-    b.add(
-        Shape::Dome,
-        Vec3::Y * 11.0,
-        Vec3::splat(4.4),
-        Paint::Steel,
-        false,
-    );
+    b.building(Building::Barn, Vec2::new(10.0, -23.0), |b| {
+        b.house(Vec3::new(14.0, 6.0, 10.0), Paint::BarnRed, Paint::RoofDark);
+    });
+    b.building(Building::Farmhouse, Vec2::new(-13.0, -24.0), |b| {
+        b.house(Vec3::new(8.0, 4.0, 7.0), Paint::Cream, Paint::RoofRed);
+        // The porch.
+        b.add(
+            Shape::Block,
+            Vec3::new(0.0, 0.2, 4.2),
+            Vec3::new(8.0, 0.4, 1.4),
+            Paint::Wood,
+            true,
+        );
+    });
+    b.building(Building::TallSilo, Vec2::new(21.0, -16.0), |b| {
+        b.add(
+            Shape::Column,
+            Vec3::Y * 5.5,
+            Vec3::new(4.4, 11.0, 4.4),
+            Paint::Steel,
+            true,
+        );
+        b.add(
+            Shape::Dome,
+            Vec3::Y * 11.0,
+            Vec3::splat(4.4),
+            Paint::Steel,
+            false,
+        );
+    });
 }
 
 /// A forecast station: a hut, a radar dome on its tower, and a striped mast

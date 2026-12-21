@@ -8,7 +8,7 @@ use bevy::{
 };
 
 /// One mesh of a prop's look, placed from the prop's origin.
-pub(super) type Part = (Handle<Mesh>, Handle<StandardMaterial>, Transform);
+pub(crate) type Part = (Handle<Mesh>, Handle<StandardMaterial>, Transform);
 
 /// The optional models named `name`: the first variant, then numbered ones
 /// while they exist.
@@ -22,16 +22,16 @@ fn model_paths(name: &str) -> Vec<String> {
 /// One kind's model files and, once they have loaded, each variant's
 /// meshes and materials.
 #[derive(Default)]
-pub(super) struct PropModels {
+pub(crate) struct PropModels {
     /// Each file and its name (`tree-2` for `props/tree-2.glb`).
     files: Vec<(String, Handle<Gltf>)>,
-    pub(super) variants: Vec<Vec<Part>>,
+    pub(crate) variants: Vec<Vec<Part>>,
     /// The name of each variant's file, in `variants` order.
     pub(super) names: Vec<String>,
 }
 
 impl PropModels {
-    pub(super) fn load(name: Option<&str>, asset_server: &AssetServer) -> Self {
+    pub(crate) fn load(name: Option<&str>, asset_server: &AssetServer) -> Self {
         let files: Vec<(String, Handle<Gltf>)> = name
             .map(model_paths)
             .unwrap_or_default()
@@ -51,14 +51,19 @@ impl PropModels {
         }
     }
 
-    pub(super) fn ready(&self) -> bool {
+    /// Whether there is any file.
+    pub(crate) fn found(&self) -> bool {
+        !self.files.is_empty()
+    }
+
+    pub(crate) fn ready(&self) -> bool {
         self.variants.len() == self.files.len()
     }
 
     /// Fills `variants` once every file has loaded with its textures. Every
     /// primitive of every mesh is drawn at the prop's origin, so models are
     /// authored with their transforms applied.
-    pub(super) fn resolve(
+    pub(crate) fn resolve(
         &mut self,
         gltfs: &Assets<Gltf>,
         meshes: &Assets<GltfMesh>,

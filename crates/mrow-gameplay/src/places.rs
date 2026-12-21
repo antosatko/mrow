@@ -1,18 +1,25 @@
 //! Places of interest built in the world: warehouses, gas stations, farms,
 //! forecast stations, and rest sites beside roads.
 //! Where they stand comes from the terrain's site map
-//! (`terrain/sites.rs`); this builds each one from primitive pieces
-//! (`places/layout.rs`) when the chunk under its centre loads, as a child
+//! (`terrain/sites.rs`); this builds each one from primitive pieces and
+//! building models (`places/layout.rs`) when the chunk under its centre loads, as a child
 //! of that chunk, so it streams out with it.
 
 mod layout;
+mod pieces;
 
 use avian3d::prelude::*;
-use bevy::prelude::*;
+use bevy::{
+    gltf::{Gltf, GltfMesh},
+    prelude::*,
+};
 use mrow_core::state::AppState;
 
-use crate::terrain::{ChunkCoord, DistanceFade, Site, SiteMap, SummitMap, Terrain, TerrainChunk};
-use layout::{Paint, Piece, Shape, layout, rest_site};
+use crate::terrain::{
+    ChunkCoord, DistanceFade, PropModels, Site, SiteMap, SummitMap, Terrain, TerrainChunk,
+};
+use layout::{layout, rest_site};
+use pieces::{Building, Paint, Piece, Shape};
 
 /// A solid piece of a place (a wall, a pump, a silo). Zen mode's car drives
 /// through these: neither its body nor its wheels touch them.
@@ -25,9 +32,11 @@ impl Plugin for PlacesPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_place_assets).add_systems(
             Update,
-            spawn_places.run_if(|state: Res<State<AppState>>| {
-                matches!(state.get(), AppState::Loading | AppState::InGame)
-            }),
+            (spawn_places, draw_buildings)
+                .chain()
+                .run_if(|state: Res<State<AppState>>| {
+                    matches!(state.get(), AppState::Loading | AppState::InGame)
+                }),
         );
     }
 }
@@ -40,16 +49,28 @@ struct PlaceAssets {
     column: Handle<Mesh>,
     dome: Handle<Mesh>,
     paints: Vec<Handle<StandardMaterial>>,
+    /// The buildings' models, in `Building::ALL` order.
+    buildings: [PropModels; Building::ALL.len()],
 }
 
+/// A building whose model is yet to be drawn, once its file has loaded.
+#[derive(Component, Debug)]
+struct Undrawn(Building);
+
 impl PlaceAssets {
-    fn mesh(&self, shape: Shape) -> Handle<Mesh> {
-        match shape {
+    fn building(&self, building: Building) -> &PropModels {
+        &self.buildings[building as usize]
+    }
+
+    /// The unit mesh of a primitive shape.
+    fn mesh(&self, shape: Shape) -> Option<Handle<Mesh>> {
+        Some(match shape {
             Shape::Block => self.block.clone(),
             Shape::Roof => self.roof.clone(),
             Shape::Column => self.column.clone(),
             Shape::Dome => self.dome.clone(),
-        }
+            Shape::Model(_) => return None,
+        })
     }
 }
 
@@ -57,6 +78,7 @@ fn setup_place_assets(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     let gable = Triangle2d::new(
         Vec2::new(-0.5, -0.5),
@@ -81,7 +103,44 @@ fn setup_place_assets(
         column: meshes.add(Cylinder::new(0.5, 1.0)),
         dome: meshes.add(Sphere::new(0.5)),
         paints,
+        buildings: Building::ALL
+            .map(|building| PropModels::load(Some(building.model_name()), &server)),
     });
+}
+
+/// Draws the buildings that stand, once their models have loaded.
+fn draw_buildings(
+    undrawn: Query<(Entity, &Undrawn)>,
+    mut assets: ResMut<PlaceAssets>,
+    gltfs: Res<Assets<Gltf>>,
+    gltf_meshes: Res<Assets<GltfMesh>>,
+    server: Res<AssetServer>,
+    mut commands: Commands,
+) {
+    if undrawn.is_empty() {
+        return;
+    }
+    for models in &mut assets.buildings {
+        if !models.ready() {
+            models.resolve(&gltfs, &gltf_meshes, &server);
+        }
+    }
+    for (entity, &Undrawn(building)) in &undrawn {
+        let models = assets.building(building);
+        if !models.ready() {
+            continue;
+        }
+        for (mesh, material, at) in models.variants.iter().take(1).flatten() {
+            commands.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                *at,
+                DistanceFade,
+                ChildOf(entity),
+            ));
+        }
+        commands.entity(entity).remove::<Undrawn>();
+    }
 }
 
 /// Builds the place whose centre is on each newly loaded chunk.
@@ -186,14 +245,32 @@ fn build(
         ))
         .id();
     for piece in pieces {
-        let mesh = (
-            Mesh3d(assets.mesh(piece.shape)),
-            MeshMaterial3d(assets.paints[piece.paint.index()].clone()),
-            DistanceFade,
-        );
         let placed = Transform::from_translation(piece.center).with_rotation(piece.rotation);
+        if let Shape::Model(building) = piece.shape {
+            if assets.building(building).found() {
+                commands.spawn((
+                    Undrawn(building),
+                    placed,
+                    Visibility::default(),
+                    ChildOf(root),
+                ));
+            }
+            continue;
+        }
+        let hidden = piece
+            .stands_for
+            .is_some_and(|building| assets.building(building).found());
+        let look = assets.mesh(piece.shape).filter(|_| !hidden).map(|mesh| {
+            (
+                Mesh3d(mesh),
+                MeshMaterial3d(assets.paints[piece.paint.index()].clone()),
+                DistanceFade,
+            )
+        });
         if !piece.solid {
-            commands.spawn((mesh, placed.with_scale(piece.size), ChildOf(root)));
+            if let Some(look) = look {
+                commands.spawn((look, placed.with_scale(piece.size), ChildOf(root)));
+            }
             continue;
         }
         // Colliders are sized, not scaled, so a solid piece's collider sits
@@ -211,6 +288,8 @@ fn build(
                 ChildOf(root),
             ))
             .id();
-        commands.spawn((mesh, Transform::from_scale(piece.size), ChildOf(body)));
+        if let Some(look) = look {
+            commands.spawn((look, Transform::from_scale(piece.size), ChildOf(body)));
+        }
     }
 }
