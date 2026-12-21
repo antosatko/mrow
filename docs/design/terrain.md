@@ -286,7 +286,7 @@ props cost most of the physics time. Railings and fixtures do the same.
 Standing props are sensors. When the car touches one, `terrain/debris.rs`
 takes a share of the car's speed by the prop's size and knocks it along the
 car's path; it never touches the car again. What is rooted (trees, bushes,
-fences, railings) loses its body and tips about its base
+fences, railings, electricity poles) loses its body and tips about its base
 (`terrain/falling.rs`): the blow sets how fast it swings, its weight does the
 rest, and a ray along it stops it on the ground or whatever else is solid.
 Fences and railings fall across their length. What is loose becomes a dynamic

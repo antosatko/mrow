@@ -8,7 +8,12 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{PropKind, breakables::crumble, falling::Falling, fixtures::Fixture};
+use super::{
+    PropKind,
+    breakables::crumble,
+    falling::Falling,
+    fixtures::{DownedPole, Fixture},
+};
 use crate::{
     GameMode,
     audio::{Sfx, SoundCue},
@@ -22,7 +27,7 @@ use mrow_core::state::AppState;
 
 /// Seconds a knocked prop stays in the world, the last `DEBRIS_FADE` of
 /// them fading out.
-const DEBRIS_LIFETIME: f32 = 10.0;
+pub(super) const DEBRIS_LIFETIME: f32 = 10.0;
 const DEBRIS_FADE: f32 = 4.0;
 
 /// Share of the speed a prop costs that is left with a ram plate.
@@ -126,7 +131,7 @@ pub(crate) fn knock_props(
         // rocks hurt.
         let hard = matches!(
             prop.kind,
-            PropKind::Tree | PropKind::Rock | PropKind::Fixture(Fixture::MossRock)
+            PropKind::Tree | PropKind::Rock | PropKind::Fixture(Fixture::MossRock | Fixture::Pole)
         );
         if hard {
             hits.write(CarHit {
@@ -181,6 +186,11 @@ pub(crate) fn topple(
                 Debris::lasting(DEBRIS_LIFETIME),
                 DespawnOnExit::<AppState>(AppState::InGame),
             ));
+        if prop.kind == PropKind::Fixture(Fixture::Pole) {
+            commands
+                .entity(root)
+                .insert(DownedPole(place.translation.xz()));
+        }
         return;
     }
     let direction = Vec3::new(velocity.x, 0.0, velocity.z).normalize_or_zero();

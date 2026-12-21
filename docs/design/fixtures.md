@@ -12,7 +12,7 @@ stands only where `assets/props/<name>.glb` exists (variants `<name>-1.glb`,
 Like other props they are placed per chunk as a pure function of the world,
 and chunks wait until their models have loaded.
 
-Machines, poles, boxes, barriers, the silo, the wind pump, the stand, the
+Machines, boxes, barriers, the silo, the wind pump, the stand, the
 landmarks and fire pits are
 solid `Structure`s: the car stops against them and zen mode's car drives
 through. The rest are standing props (`PropKind::Fixture`) that the car or a
@@ -32,7 +32,9 @@ shaft.
   span over one missing pole if the span stays under 100 m, and runs of
   fewer than three poles are left out. Every sixth pole has a utility box
   at its foot. `fixtures/wires.rs` hangs three sagging wires from each
-  pole's cross-arm to the next pole's, one mesh per chunk.
+  pole's cross-arm to the next pole's, one mesh per span. A knocked-over
+  pole falls about its base like a tree and drags its wires down with it
+  (`drag_wires`); they hang slack, rest on the ground, and fade with it.
 - **Farms**: a fixed kit in the farm's own frame (`FARM_KIT`), in the yard
   between the road and the buildings of `places/layout.rs`.
 - **Rest sites**: two pairs of concrete barriers between the parking and the

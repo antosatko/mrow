@@ -28,7 +28,7 @@ use super::{
 };
 use crate::{audio::Sfx, layers::GameLayer, places::Structure};
 pub(super) use place::placed;
-pub(super) use wires::wires;
+pub(super) use wires::{DownedPole, Span, drag_wires, wires};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fixture {
@@ -137,8 +137,7 @@ impl Fixture {
     fn solid(self) -> bool {
         matches!(
             self,
-            Self::Pole
-                | Self::UtilityBox
+            Self::UtilityBox
                 | Self::Barrier
                 | Self::Tractor
                 | Self::Trailer
@@ -158,6 +157,7 @@ impl Fixture {
     /// costs.
     pub(super) fn impact(self) -> (f32, f32) {
         match self {
+            Self::Pole => (300.0, 0.1),
             Self::Tyre => (12.0, 0.008),
             Self::Barrel => (60.0, 0.03),
             Self::Crate => (25.0, 0.012),
@@ -177,6 +177,7 @@ impl Fixture {
         match self {
             Self::Barrel | Self::Generator | Self::Sacks => 10.0,
             Self::MossRock => 60.0,
+            Self::Pole => 25.0,
             _ => 5.0,
         }
     }
@@ -185,6 +186,7 @@ impl Fixture {
     pub(super) fn sound(self) -> (Sfx, f32) {
         match self {
             Self::Crate | Self::Stump | Self::Log => (Sfx::HitWood, 0.5),
+            Self::Pole => (Sfx::HitWood, 0.9),
             Self::Sacks | Self::Tyre => (Sfx::Land, 0.45),
             Self::MossRock => (Sfx::HitRock, 0.6),
             _ => (Sfx::HitMetal, 0.5),
@@ -195,7 +197,8 @@ impl Fixture {
     pub(crate) fn wooden(self) -> bool {
         matches!(
             self,
-            Self::Crate
+            Self::Pole
+                | Self::Crate
                 | Self::FarmStand
                 | Self::Lodge
                 | Self::Stump

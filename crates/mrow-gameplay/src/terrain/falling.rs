@@ -1,11 +1,11 @@
 //! Falling over: what is rooted in the ground (trees, bushes, fences,
-//! railings) tips about its base when knocked, faster the harder the blow,
+//! railings, poles) tips about its base when knocked, faster the harder the blow,
 //! and lies still where it meets the ground.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{PropKind, StandingProp};
+use super::{PropKind, StandingProp, fixtures::Fixture};
 use crate::{
     audio::{Sfx, SoundCue},
     layers::GameLayer,
@@ -75,6 +75,12 @@ fn shape(prop: StandingProp) -> Option<Shape> {
             crown: 0.0,
             give: 0.4,
         },
+        PropKind::Fixture(Fixture::Pole) => Shape {
+            reach: 6.0,
+            thick: 0.1,
+            crown: 0.0,
+            give: 0.22,
+        },
         _ => return None,
     })
 }
@@ -83,7 +89,7 @@ impl Falling {
     /// How `prop`, standing at `place`, falls when a blow would send it off
     /// at `velocity`, or `None` if it is not rooted and tumbles away.
     pub(super) fn new(prop: StandingProp, place: &Transform, velocity: Vec3) -> Option<Self> {
-        let shape = shape(prop)?;
+        let mut shape = shape(prop)?;
         let push = velocity.with_y(0.0);
         // Something long can only fall across its length.
         let along = match prop.kind {
@@ -96,6 +102,10 @@ impl Falling {
             Some(along) => along,
             None => Vec3::Y.cross(push).normalize_or(Vec3::X),
         };
+        if prop.kind == PropKind::Fixture(Fixture::Pole) {
+            // Falling sideways, it comes to rest on the end of its cross-arm.
+            shape.crown = 0.1 * axis.cross(Vec3::Y).dot(place.rotation * Vec3::X).abs();
+        }
         Some(Self {
             kind: prop.kind,
             base: place.translation,
@@ -182,7 +192,10 @@ pub(super) fn fall(
                 landed = true;
             } else {
                 // One small bounce takes the stiffness out of the stop.
-                if falling.kind == PropKind::Tree {
+                if matches!(
+                    falling.kind,
+                    PropKind::Tree | PropKind::Fixture(Fixture::Pole)
+                ) {
                     commands.write_message(
                         SoundCue::at(Sfx::Land, falling.base)
                             .gain((0.2 + 0.1 * falling.swing).min(0.7)),

@@ -53,6 +53,7 @@ pub(crate) use breakables::Fragment;
 pub(crate) use debris::Debris;
 pub(crate) use debris::{PropWear, StandingProp, prop_toughness, topple};
 pub use export::{MapRequest, SPAN as MAP_SPAN, export as export_map};
+pub(crate) use fixtures::Fixture;
 pub use footing::{ChunkFooting, Footing};
 pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
@@ -170,7 +171,7 @@ struct ChunkResult {
     grass: Option<ChunkGrass>,
     props: Vec<PropPlacement>,
     /// The wires between the chunk's electricity poles.
-    wires: Option<Mesh>,
+    wires: Vec<(Mesh, fixtures::Span)>,
     town: Option<TownChunk>,
 }
 
@@ -233,7 +234,12 @@ impl Plugin for TerrainPlugin {
         .add_systems(OnEnter(AppState::Loading), reset_chunks)
         .add_systems(
             Update,
-            (debris::knock_props, falling::fall, debris::expire_debris)
+            (
+                debris::knock_props,
+                falling::fall,
+                fixtures::drag_wires,
+                debris::expire_debris,
+            )
                 .chain()
                 .in_set(crate::GameplaySet::Simulation)
                 .run_if(in_state(AppState::InGame)),
@@ -448,11 +454,11 @@ fn finish_chunks(
                 ChildOf(entity),
             ));
         }
-        if let Some(wires) = result.wires
-            && props.fixtures.has(fixtures::Fixture::Pole)
-        {
+        let wired = props.fixtures.has(fixtures::Fixture::Pole);
+        for (wires, span) in result.wires.into_iter().filter(|_| wired) {
             commands.spawn((
                 Name::new("Wires"),
+                span,
                 Mesh3d(meshes.add(wires)),
                 MeshMaterial3d(props.fixtures.wire.clone()),
                 DistanceFade,
