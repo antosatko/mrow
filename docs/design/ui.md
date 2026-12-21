@@ -41,11 +41,11 @@ documents the widget library.
   Every mouse button can be bound, Escape cannot; while capturing, a
   left click on a button acts on that button, elsewhere it binds the left
   button.
-- **Developer console** (Console key, \` or F1 by default): the target unified
-  command-and-programming shell is specified in [dev-console.md](dev-console.md).
-  The current console is a window with a command log that stays scrolled to its
-  end, and a field. Enter sends the line through `ConsoleRequest`; Up and Down
-  recall earlier lines.
+- **Developer console** (Console key, \` or F1 by default): the target
+  command-oriented shell is specified in [dev-console.md](dev-console.md). The
+  current console is a window with a command log that stays scrolled to its end,
+  and a field. Enter sends the line through `ConsoleRequest`; Up and Down recall
+  earlier lines.
   `gameplay/console/command.rs` parses it, `gameplay/console.rs` runs it and
   records the outcome in `ConsoleLog` for `ui/console.rs` to word. `help`
   lists the commands; each one's text is `console.commands.<id>`. To add one,
