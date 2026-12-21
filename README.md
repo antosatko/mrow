@@ -4,10 +4,11 @@ A small driving game in Rust and Bevy 0.20: an endless procedural landscape of
 hills, forests, mountains, and sea, and a raycast-suspension car to drive
 across it.
 
-Built as an experiment in agentic coding. Cars are CC0 models from mint.gg, trees are generated with
-EZ-Tree, rocks are Poly Haven scans, and the sounds are CC0 recordings
-(Freesound, the Free Firearm Sound Library, Kenney). See the `CREDITS.md`
-files under `assets/` and the build scripts in `tools/`.
+Built as an experiment in agentic coding. Vehicles, turrets, farm machines and
+landmarks are modelled by Blender scripts with CC0 textures, trees are
+generated with EZ-Tree, rocks are Poly Haven scans, and the sounds are CC0
+recordings (Freesound, the Free Firearm Sound Library, Kenney). See the
+`CREDITS.md` files under `assets/` and the build scripts in `tools/`.
 
 ## Playing
 

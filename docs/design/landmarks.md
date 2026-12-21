@@ -20,5 +20,5 @@ sites, fields or by water.
 Each stands at the lowest ground under its footprint, a little sunk, and
 only where the ground is even enough. They are solid fixtures
 ([fixtures.md](fixtures.md)), drawn only where their models exist;
-`tools/blender_props.py` builds them from CC0 downloads. `tp lodge`, `tp
+`tools/blender_landmarks.py` builds them. `tp lodge`, `tp
 mast`, `tp stand` and `tp lookout` go to the nearest one.

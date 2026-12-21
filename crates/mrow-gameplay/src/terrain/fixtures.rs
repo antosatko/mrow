@@ -98,7 +98,7 @@ impl Fixture {
         Self::MossRock,
     ];
 
-    /// The name of its model files (`tools/blender_props.py` builds them).
+    /// The name of its model files (see `assets/props/CREDITS.md`).
     fn model_name(self) -> &'static str {
         match self {
             Self::Pole => "pole",

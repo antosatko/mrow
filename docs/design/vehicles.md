@@ -37,9 +37,8 @@ game (`mode zen`), and loading re-maxes the build.
 The car's look is `assets/vehicles/<model key>.glb` when it exists
 (`car/visual.rs`), else boxes. The body mesh is drawn in car space, wheels
 are scaled by the wheel radius, and enemies use the file's darker paint.
-The shipped models come from mint.gg through `tools/blender_cars.py`, which
-cuts the wheels out of each body and prints the `axle` and `wheel_radius`
-that put the wheels in its arches; `VehicleSpec` holds those values.
+`tools/blender_vehicles.py` builds the shipped models around the `axle`,
+`wheel_radius` and body size of `VehicleSpec`; change both together.
 
 ## Durability (`gameplay/car/damage.rs`)
 

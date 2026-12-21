@@ -16,13 +16,19 @@ on. `TurretSpec` holds the numbers (interval, damage, pellets, muzzle speed,
 gravity, lifetime, blast, spread, energy per shot, recoil impulse, elevation
 limits); `weapons/firing.rs` holds the behaviour:
 
-| Kind | Behaviour | Look (`weapons/model/kinds.rs`) |
+| Kind | Behaviour | Look |
 | --- | --- | --- |
 | Machine gun | Alternates two barrels, tracer rounds (every third bright), ejects brass. Each round adds heat (about 3 s of fire to full); hot barrels glow and wander, and at full heat the guns jam, venting steam, until cooled. | Twin receivers on a ring mount, jacketed barrels, ammo cans |
 | Cannon | One high-explosive shell on the flat ballistic arc. A direct hit wrecks an enemy whatever its health (`RoundEffects::wrecks`), and the burst may set each tree and enemy in reach on fire (`burn::Kindle`); canister shot does neither. Big flash and smoke, the barrel recoils and the car is kicked back. | Sloped armoured turret, cupola, mantlet, long barrel with bore evacuator and muzzle brake |
 | Scattergun | A cone of twelve pellets, then the pump racks and a red hull flies out. Six shells in the tube, loaded one at a time whenever fire is released (or the tube is empty). | Receiver, wooden stock and pump on a post, magazine tube, spare shells |
 | Railgun | Charges while fire is held, drawing reactor energy, with arcs crackling along the rails; on release fires an instant beam that damages everything within a metre of its line and bursts where it meets the ground, all scaled by charge. A bare gun's full charge out-damages the toughest enemy. | Capacitor bank, two rails, coils that glow with charge |
 | Mortar | The tube stays at a fixed angle (`MORTAR_ELEVATION`) and the shell's charge (muzzle speed, up to the spec's) is picked for the distance, so it lands on the locked enemy or, with none, on the crosshair point; a ring marks either. The tube is nearly vertical and shells fall at 30 times gravity, so they climb out of sight (over 100 m) and land in two to four seconds, trailing fire and smoke on the way down. | Baseplate, short tube with muzzle ring, bipod |
+
+A turret is drawn from `assets/weapons/<kind>.glb`, built by
+`tools/blender_guns.py`, with one mesh per moving part
+(`weapons/model/files.rs`). Without the file, `weapons/model/kinds.rs` draws
+it from primitives. Both share the pivots and muzzles of `gun_frame`, so
+aiming and effects do not depend on the model.
 
 Recoil impulses are applied to the car at the muzzle, so heavy guns rock it,
 and every shot kicks the camera (`CameraShake::kick`). Each turret has a

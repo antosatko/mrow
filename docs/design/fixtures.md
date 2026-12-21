@@ -40,7 +40,9 @@ shaft.
 
 ## Models
 
-`tools/blender_props.py` builds every fixture model from CC0 downloads
+`tools/blender_farm.py` and `tools/blender_landmarks.py` model the farm
+machines, farm buildings and landmarks from scratch, with CC0 textures.
+`tools/blender_props.py` builds the other fixtures from Poly Haven scans
 (sources in `assets/props/CREDITS.md`): it joins, decimates (800 to 6000
 triangles), turns, stands on the origin, scales to size and caps textures at
 512 or 1024 px. Both pole models must keep their insulators where

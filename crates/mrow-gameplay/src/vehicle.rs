@@ -82,7 +82,7 @@ pub struct VehicleSpec {
     pub mass: f32,
     pub body_half_size: Vec3,
     /// Half track and half wheelbase; with `wheel_radius`, these match the
-    /// model's wheel arches (`tools/blender_cars.py` prints them).
+    /// model's wheel arches (`VEHICLES` in `tools/blender_vehicles.py`).
     pub axle: Vec2,
     pub wheel_radius: f32,
     /// How far a wheel is drawn moving inward per metre it rises above rest,

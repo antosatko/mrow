@@ -391,7 +391,7 @@
     "built_with_title": "Built with",
     "built_with": "Rust, the Bevy game engine, Avian physics, and the noise crate. Optional props and start areas are authored in Blender with Skein.",
     "art_title": "Art and sound",
-    "art": "Cars by mint.gg, rocks by Poly Haven, trees grown with EZ-Tree by Daniel Greenheck, and ground textures by ambientCG and Poly Haven. Sounds from Freesound, the Free Firearm Sound Library and Kenney."
+    "art": "Rocks, plants and roadside props by Poly Haven, trees grown with EZ-Tree by Daniel Greenheck, and textures by ambientCG and Poly Haven. Sounds from Freesound, the Free Firearm Sound Library and Kenney."
   },
   "pause": {
     "title": "Paused",

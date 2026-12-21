@@ -1,4 +1,4 @@
-"""Builds the roadside, farm, landmark and ground cover props in assets/props/ from CC0 downloads.
+"""Builds the props of assets/props/ that come from Poly Haven scans (CC0).
 
 Each model is joined into one mesh, decimated to a game budget, turned so
 its length runs along X, stood on the origin, scaled to its real size, its
@@ -7,9 +7,10 @@ textures cut to 1024 px, and exported as one binary glTF.
 Usage (Blender 4.x or later, from the repository root):
     blender -b -P tools/blender_props.py -- <download folder> [name,name,...]
 
-The folder holds mint.gg downloads as mint/<model>.glb and Poly Haven 1k
-glTF downloads unpacked as ph/<asset>/<asset>_1k.gltf. Sources and licences
-are listed in assets/props/CREDITS.md.
+The folder holds Poly Haven 1k glTF downloads unpacked as
+ph/<asset>/<asset>_1k.gltf. Sources and licences are listed in
+assets/props/CREDITS.md. `blender_farm.py` and `blender_landmarks.py` build
+the farm machines, farm buildings and landmarks.
 """
 
 import sys
@@ -22,7 +23,7 @@ OUT = Path(__file__).resolve().parent.parent / "assets" / "props"
 TEXTURE = 1024
 
 # output name: (source, triangles, size, turn in degrees about the up axis,
-# options). The source is "mint/<model>" or "ph/<asset>". The size is
+# options). The source is "ph/<asset>". The size is
 # ("height", metres), ("length", metres along X) or None to keep the scan's
 # own. Options: "texture" caps its texture size, "only" keeps the objects
 # whose names start with it, and "axis" names the object whose middle
@@ -38,12 +39,6 @@ PROPS = {
     "barrier-1": ("ph/concrete_road_barrier_02", 1500, None, 0, {"texture": 512}),
     "tyre": ("ph/old_tyre", 1500, None, 0, {"texture": 512}),
     # Farms.
-    "tractor": ("mint/vintage-farm-tractor", 6000, ("length", 3.4), 90, {}),
-    "trailer": ("mint/farm-tipping-trailer", 5000, ("length", 5.6), 90, {}),
-    "hay-wagon": ("mint/hay-wagon-trailer", 5000, ("length", 4.6), 90, {}),
-    "silo": ("mint/grain-silo", 4000, ("height", 8.5), 0, {}),
-    "windmill": ("mint/metal-farm-windmill", 5000, ("height", 9.0), 0, {}),
-    "farm-stand": ("mint/roadside-farm-stand", 5000, ("height", 2.9), 0, {}),
     "barrel": ("ph/Barrel_01", 1500, None, 0, {"texture": 512}),
     "crate": ("ph/wooden_crate_01", 1200, None, 0, {"texture": 512}),
     "crate-1": ("ph/wooden_crate_02", 1200, None, 0, {"texture": 512}),
@@ -51,14 +46,10 @@ PROPS = {
     "gas-bottle": ("ph/propane_tank", 1200, None, 0, {"texture": 512}),
     "generator": ("ph/portable_generator", 2500, None, 0, {"texture": 512}),
     "jerrycan": ("ph/metal_jerrycan", 800, None, 0, {"texture": 512}),
-    # Landmarks (`terrain/landmarks.rs`). A lodge's door faces +Z.
-    "lodge": ("mint/wooden-log-cabin", 9000, ("length", 9.0), 0, {}),
+    # Landmarks (`terrain/landmarks.rs`).
     "fire-pit": ("ph/stone_fire_pit", 2500, None, 0, {"texture": 512}),
     "stump": ("ph/tree_stump_01", 2500, None, 0, {"texture": 512}),
     "log": ("ph/dead_tree_trunk", 4000, None, 0, {"texture": 512}),
-    "radio-mast": ("mint/cell-phone-tower", 20000, ("height", 24.0), 0, {}),
-    "hunting-stand": ("mint/low-poly-wooden-watchtower", 9000, ("height", 4.6), 0, {}),
-    "lookout": ("mint/low-poly-wooden-watchtower", 9000, ("height", 12.0), 0, {}),
     # Ground cover (`terrain/cover.rs`): one plant, rock or branch of each
     # Poly Haven set per model.
     "fern": ("ph/fern_02", 1500, ("height", 0.75), 0, {"only": "fern_02_b", "axis": "fern_02_b", "texture": 512}),
@@ -85,9 +76,7 @@ PROPS = {
 
 
 def source_path(folder: Path, source: str) -> Path:
-    kind, name = source.split("/")
-    if kind == "mint":
-        return folder / "mint" / f"{name}.glb"
+    name = source.removeprefix("ph/")
     return folder / "ph" / name / f"{name}_1k.gltf"
 
 

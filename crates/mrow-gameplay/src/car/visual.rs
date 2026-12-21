@@ -125,7 +125,7 @@ pub(super) fn spawn_car_visuals(
 
 /// Spawns the authored model: mesh 0 is the body in car space, mesh 1 a
 /// whole wheel of radius 1 with its hub facing +X; material 0 is the player's
-/// paint and material 1 the enemies'. See `tools/blender_cars.py`.
+/// paint and material 1 the enemies'. See `tools/blender_vehicles.py`.
 fn spawn_model(
     commands: &mut Commands,
     asset_server: &AssetServer,
