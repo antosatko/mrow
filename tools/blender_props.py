@@ -1,4 +1,4 @@
-"""Builds the roadside, farm and landmark props in assets/props/ from CC0 downloads.
+"""Builds the roadside, farm, landmark and ground cover props in assets/props/ from CC0 downloads.
 
 Each model is joined into one mesh, decimated to a game budget, turned so
 its length runs along X, stood on the origin, scaled to its real size, its
@@ -59,6 +59,28 @@ PROPS = {
     "radio-mast": ("mint/cell-phone-tower", 20000, ("height", 24.0), 0, {}),
     "hunting-stand": ("mint/low-poly-wooden-watchtower", 9000, ("height", 4.6), 0, {}),
     "lookout": ("mint/low-poly-wooden-watchtower", 9000, ("height", 12.0), 0, {}),
+    # Ground cover (`terrain/cover.rs`): one plant, rock or branch of each
+    # Poly Haven set per model.
+    "fern": ("ph/fern_02", 1500, ("height", 0.75), 0, {"only": "fern_02_b", "axis": "fern_02_b", "texture": 512}),
+    "fern-1": ("ph/fern_02", 1500, ("height", 0.65), 0, {"only": "fern_02_c", "axis": "fern_02_c", "texture": 512}),
+    "fern-2": ("ph/fern_02", 1500, ("height", 0.5), 0, {"only": "fern_02_a", "axis": "fern_02_a", "texture": 512}),
+    "fern-3": ("ph/fern_02", 1500, ("height", 0.4), 0, {"only": "fern_02_d", "axis": "fern_02_d", "texture": 512}),
+    "weeds": ("ph/shrub_02", 2500, ("height", 1.2), 0, {"only": "shrub_02_a", "axis": "shrub_02_a", "texture": 512}),
+    "weeds-1": ("ph/shrub_02", 2500, ("height", 1.0), 0, {"only": "shrub_02_b", "axis": "shrub_02_b", "texture": 512}),
+    "weeds-2": ("ph/shrub_02", 2500, ("height", 1.3), 0, {"only": "shrub_02_c", "axis": "shrub_02_c", "texture": 512}),
+    "weeds-3": ("ph/shrub_02", 2500, ("height", 1.0), 0, {"only": "shrub_02_d", "axis": "shrub_02_d", "texture": 512}),
+    "flowers": ("ph/shrub_03", 1500, ("height", 0.55), 0, {"only": "shrub_03_a", "axis": "shrub_03_a", "texture": 512}),
+    "flowers-1": ("ph/shrub_03", 1500, ("height", 0.5), 0, {"only": "shrub_03_b", "axis": "shrub_03_b", "texture": 512}),
+    "flowers-2": ("ph/shrub_03", 1500, ("height", 0.45), 0, {"only": "shrub_03_c", "axis": "shrub_03_c", "texture": 512}),
+    "flowers-3": ("ph/shrub_03", 1500, ("height", 0.4), 0, {"only": "shrub_03_d", "axis": "shrub_03_d", "texture": 512}),
+    "branches": ("ph/dry_branches_medium_01", 1000, None, 0, {"only": "dry_branches_medium_01_a", "axis": "dry_branches_medium_01_a", "texture": 512}),
+    "branches-1": ("ph/dry_branches_medium_01", 1000, None, 0, {"only": "dry_branches_medium_01_b", "axis": "dry_branches_medium_01_b", "texture": 512}),
+    "branches-2": ("ph/dry_branches_medium_01", 1000, None, 0, {"only": "dry_branches_medium_01_c", "axis": "dry_branches_medium_01_c", "texture": 512}),
+    "moss-rock": ("ph/rock_moss_set_02", 1500, None, 0, {"only": "rock_moss_set_02_rock08", "axis": "rock_moss_set_02_rock08", "texture": 512}),
+    "moss-rock-1": ("ph/rock_moss_set_02", 1500, None, 0, {"only": "rock_moss_set_02_rock09", "axis": "rock_moss_set_02_rock09", "texture": 512}),
+    "moss-rock-2": ("ph/rock_moss_set_02", 1500, None, 0, {"only": "rock_moss_set_02_rock12", "axis": "rock_moss_set_02_rock12", "texture": 512}),
+    "moss-rock-3": ("ph/rock_moss_set_02", 1500, None, 0, {"only": "rock_moss_set_02_rock10", "axis": "rock_moss_set_02_rock10", "texture": 512}),
+    "moss-rock-4": ("ph/rock_moss_set_02", 1500, None, 0, {"only": "rock_moss_set_02_rock11", "axis": "rock_moss_set_02_rock11", "texture": 512}),
 }
 
 

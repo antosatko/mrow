@@ -15,6 +15,7 @@ the sources are:
 | `props/pole*.glb`, `utility-box*.glb`, `barrier*.glb`, `tyre.glb`, `barrel.glb`, `crate*.glb`, `sacks.glb`, `gas-bottle.glb`, `generator.glb`, `jerrycan.glb` | Poly Haven `modular_electricity_poles`, `utility_box_01`/`02`, `concrete_road_barrier`/`_02`, `old_tyre`, `Barrel_01`, `wooden_crate_01`/`02`, `compost_bags`, `propane_tank`, `portable_generator`, `metal_jerrycan` (https://polyhaven.com) | CC0 | `tools/blender_props.py` |
 | `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | mint.gg "Wooden Log Cabin", "Cell Phone Tower", "Low Poly Wooden Watchtower" (https://mint.gg/free-3d-models/wooden-log-cabin and alike; the stand and the lookout share the watchtower) | CC0 | `tools/blender_props.py` |
 | `props/fire-pit.glb`, `stump.glb`, `log.glb` | Poly Haven `stone_fire_pit`, `tree_stump_01`, `dead_tree_trunk` (https://polyhaven.com) | CC0 | `tools/blender_props.py` |
+| `props/fern*.glb`, `weeds*.glb`, `flowers*.glb`, `branches*.glb`, `moss-rock*.glb` | Poly Haven `fern_02`, `shrub_02`, `shrub_03`, `dry_branches_medium_01`, `rock_moss_set_02` (https://polyhaven.com), one plant, branch or rock per model | CC0 | `tools/blender_props.py` |
 
 EZ-Tree's MIT licence: Copyright (c) 2024 Daniel Greenheck. Permission is
 granted, free of charge, to deal in the software without restriction,
