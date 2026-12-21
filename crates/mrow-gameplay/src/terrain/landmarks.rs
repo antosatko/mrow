@@ -13,11 +13,8 @@ use std::f32::consts::FRAC_PI_4;
 use bevy::prelude::*;
 
 use super::{
-    CHUNK_SIZE, ChunkCoord, PropKind, PropPlacement, SNOW_LINE, SplitMix,
-    fixtures::Fixture,
-    height::{TerrainHeight, in_tree_band},
-    once_map::OnceMap,
-    scatter::in_field,
+    CHUNK_SIZE, ChunkCoord, PropKind, PropPlacement, SNOW_LINE, SplitMix, WATER_LEVEL,
+    fixtures::Fixture, height::TerrainHeight, once_map::OnceMap, scatter::in_field, smoothstep,
     vegetation::woodiness,
 };
 
@@ -184,17 +181,35 @@ fn free(height: &TerrainHeight, at: Vec2, margin: f32) -> bool {
         && !in_field(height, at)
 }
 
-/// The woodiness `reach` metres out from `at` in eight directions, from
-/// east anticlockwise.
+/// How much trees can grow at the height of `at`: none on the beach, and
+/// none from where woods thin out toward the tree line (`vegetation.rs`).
+fn lowland(height: &TerrainHeight, at: Vec2) -> f32 {
+    let y = height.river_base(at);
+    smoothstep(WATER_LEVEL + 3.0, WATER_LEVEL + 5.0, y)
+        * smoothstep(SNOW_LINE - 28.0, SNOW_LINE - 38.0, y)
+}
+
+/// How woody `at` really is: the woods pattern, where trees can grow.
+fn woods(height: &TerrainHeight, at: Vec2) -> f32 {
+    let woody = woodiness(height, at);
+    if woody <= 0.0 {
+        0.0
+    } else {
+        woody * lowland(height, at)
+    }
+}
+
+/// The woods `reach` metres out from `at` in eight directions, from east
+/// anticlockwise.
 fn ring(height: &TerrainHeight, at: Vec2, reach: f32) -> [f32; 8] {
-    std::array::from_fn(|i| woodiness(height, at + Vec2::from_angle(i as f32 * FRAC_PI_4) * reach))
+    std::array::from_fn(|i| woods(height, at + Vec2::from_angle(i as f32 * FRAC_PI_4) * reach))
 }
 
 /// A lodge stands in open land in the inside corner of a wood: woods on
 /// three to five neighbouring sides of eight, open land on the rest, which
 /// its door faces.
 fn lodge_spot(height: &TerrainHeight, at: Vec2) -> Option<(Vec2, Vec2)> {
-    if woodiness(height, at) > 0.08 {
+    if woodiness(height, at) > 0.08 || lowland(height, at) < 1.0 {
         return None;
     }
     let woods = ring(height, at, 32.0).map(|w| w > 0.6);
@@ -214,7 +229,7 @@ fn lodge_spot(height: &TerrainHeight, at: Vec2) -> Option<(Vec2, Vec2)> {
 
 /// A hunting stand stands at a wood's edge, its front to the open side.
 fn stand_spot(height: &TerrainHeight, at: Vec2) -> Option<(Vec2, Vec2)> {
-    let here = woodiness(height, at);
+    let here = woods(height, at);
     if !(0.25..0.6).contains(&here) {
         return None;
     }
@@ -271,7 +286,7 @@ fn hilltop(
         return None;
     }
     if kind == LandmarkKind::Lookout
-        && (!in_tree_band(top) || ring(height, at, 40.0).iter().sum::<f32>() / 8.0 < 0.5)
+        && (lowland(height, at) < 1.0 || ring(height, at, 40.0).iter().sum::<f32>() / 8.0 < 0.5)
     {
         return None;
     }
