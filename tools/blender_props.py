@@ -1,4 +1,4 @@
-"""Builds the roadside and farm props in assets/props/ from CC0 downloads.
+"""Builds the roadside, farm and landmark props in assets/props/ from CC0 downloads.
 
 Each model is joined into one mesh, decimated to a game budget, turned so
 its length runs along X, stood on the origin, scaled to its real size, its
@@ -51,6 +51,14 @@ PROPS = {
     "gas-bottle": ("ph/propane_tank", 1200, None, 0, {"texture": 512}),
     "generator": ("ph/portable_generator", 2500, None, 0, {"texture": 512}),
     "jerrycan": ("ph/metal_jerrycan", 800, None, 0, {"texture": 512}),
+    # Landmarks (`terrain/landmarks.rs`). A lodge's door faces +Z.
+    "lodge": ("mint/wooden-log-cabin", 9000, ("length", 9.0), 0, {}),
+    "fire-pit": ("ph/stone_fire_pit", 2500, None, 0, {"texture": 512}),
+    "stump": ("ph/tree_stump_01", 2500, None, 0, {"texture": 512}),
+    "log": ("ph/dead_tree_trunk", 4000, None, 0, {"texture": 512}),
+    "radio-mast": ("mint/cell-phone-tower", 20000, ("height", 24.0), 0, {}),
+    "hunting-stand": ("mint/low-poly-wooden-watchtower", 9000, ("height", 4.6), 0, {}),
+    "lookout": ("mint/low-poly-wooden-watchtower", 9000, ("height", 12.0), 0, {}),
 }
 
 

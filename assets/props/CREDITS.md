@@ -13,6 +13,8 @@ the sources are:
 | `props/rock*.glb` | Poly Haven scans `namaqualand_boulder_02`, `rock_07`, `rock_09`, `namaqualand_boulder_05` (https://polyhaven.com) | CC0 | `tools/blender_rocks.py` |
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | mint.gg "Vintage Farm Tractor", "Farm Tipping Trailer", "Hay Wagon Trailer", "Grain Silo", "Metal Farm Windmill", "Roadside Farm Stand" (https://mint.gg/free-3d-models/vintage-farm-tractor and alike) | CC0 | `tools/blender_props.py` |
 | `props/pole*.glb`, `utility-box*.glb`, `barrier*.glb`, `tyre.glb`, `barrel.glb`, `crate*.glb`, `sacks.glb`, `gas-bottle.glb`, `generator.glb`, `jerrycan.glb` | Poly Haven `modular_electricity_poles`, `utility_box_01`/`02`, `concrete_road_barrier`/`_02`, `old_tyre`, `Barrel_01`, `wooden_crate_01`/`02`, `compost_bags`, `propane_tank`, `portable_generator`, `metal_jerrycan` (https://polyhaven.com) | CC0 | `tools/blender_props.py` |
+| `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | mint.gg "Wooden Log Cabin", "Cell Phone Tower", "Low Poly Wooden Watchtower" (https://mint.gg/free-3d-models/wooden-log-cabin and alike; the stand and the lookout share the watchtower) | CC0 | `tools/blender_props.py` |
+| `props/fire-pit.glb`, `stump.glb`, `log.glb` | Poly Haven `stone_fire_pit`, `tree_stump_01`, `dead_tree_trunk` (https://polyhaven.com) | CC0 | `tools/blender_props.py` |
 
 EZ-Tree's MIT licence: Copyright (c) 2024 Daniel Greenheck. Permission is
 granted, free of charge, to deal in the software without restriction,
