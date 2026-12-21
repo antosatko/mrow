@@ -24,6 +24,10 @@ const HANDOFF: [f32; LEVELS - 1] = [96.0, 192.0, 384.0];
 const BAND: f32 = 16.0;
 /// Extra depth of a skirt beyond the widest crack it must cover.
 const SKIRT_MARGIN: f32 = 0.5;
+/// `GroundLevel::reach` is rounded up to a multiple of this, so chunks
+/// share a handful of `VisibilityRange`s. Bevy never frees a range's GPU
+/// slot, and past 65,535 distinct ranges it culls new meshes wrongly.
+const REACH_STEP: f32 = 8.0;
 
 const VERTS: usize = CHUNK_CELLS + 1;
 
@@ -31,8 +35,9 @@ const VERTS: usize = CHUNK_CELLS + 1;
 #[derive(Component, Clone, Copy)]
 pub(super) struct GroundLevel {
     pub level: usize,
-    /// From the mesh's bounding-box centre to its furthest corner: how far
-    /// any of its pixels can be from where the range is measured.
+    /// From the mesh's bounding-box centre to its furthest corner, rounded
+    /// up to `REACH_STEP`: how far any of its pixels can be from where the
+    /// range is measured.
     reach: f32,
 }
 
@@ -152,7 +157,11 @@ impl ChunkData {
             (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
             |(low, high), &point| (low.min(point.into()), high.max(point.into())),
         );
-        (out.into_mesh(indices), ((high - low) * 0.5).length())
+        let reach = ((high - low) * 0.5).length();
+        (
+            out.into_mesh(indices),
+            (reach / REACH_STEP).ceil() * REACH_STEP,
+        )
     }
 }
 

@@ -199,7 +199,9 @@ per pixel by its distance (each level has its own material carrying its
 band, which `ground.wesl` and `ground_prepass.wesl` dither by), so a handoff
 is a ring around the camera, not chunks fading. A level's mesh is drawn,
 abruptly cut by `VisibilityRange`, wherever any of its pixels can fall in
-its band. Coarse vertices keep their own height and average the normal and
+its band; the mesh's reach is rounded up to 8 m so chunks share a few
+ranges, as Bevy never frees a range's slot and culls wrongly past 65,535
+distinct ones. Coarse vertices keep their own height and average the normal and
 ground weights over the cells they stand for (along an edge only along it,
 so neighbours agree). Every level hangs a skirt below its edges, deep
 enough for the widest crack between any two levels. Chunk and prop meshes carry `DistanceFade`: Bevy's
