@@ -24,6 +24,7 @@ pub mod race;
 mod railings;
 mod ramp_trucks;
 mod render_scale;
+pub mod screenshots;
 pub mod settings;
 pub mod shops;
 mod systems;

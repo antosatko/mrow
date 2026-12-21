@@ -33,3 +33,13 @@ column per second coloured by milliseconds per frame, with the state of each
 second above. Without the feature both stay empty.
 
 Measure in release: `cargo run --release --features profile`.
+
+## Screenshot tour
+
+Also part of `tools`: with `MROW_SHOTS` set to comma-separated `tp` targets
+(for example `meadow,farmland,forest`), `ScreenshotTourPlugin`
+(`gameplay/screenshots.rs`) continues the autosave, teleports to each target,
+waits 12 s for the land and grass to settle, saves the window as
+`screenshots/<unix time>/<n>-<target>.png` in the data folder, and quits. Set
+`MROW_DATA` to a scratch folder to keep the player's settings and saves
+untouched, and lower the volume there for silent runs.

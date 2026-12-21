@@ -56,6 +56,9 @@ pub fn run() {
     // Writes `benchmark.txt` in the data folder when the game closes.
     #[cfg(feature = "tools")]
     app.add_plugins(BenchmarkPlugin);
+    // Visits `MROW_SHOTS` targets and saves screenshots, then quits.
+    #[cfg(feature = "tools")]
+    app.add_plugins(mrow_gameplay::screenshots::ScreenshotTourPlugin);
     #[cfg(all(windows, not(feature = "tools")))]
     app.add_systems(PostStartup, player_build::set_window_icon);
     app.run();

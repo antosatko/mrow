@@ -62,7 +62,7 @@ This file holds the rules every change follows. Feature designs live in
 | [towns.md](docs/design/towns.md) | Towns (old river cities and market towns): where they stand, how streets and houses are laid out, how they fit the world |
 | [ui.md](docs/design/ui.md) | Menus, settings, keybinds, saves, toasts, windows |
 | [audio.md](docs/design/audio.md) | Sounds: cues, loops, volume, sound files |
-| [performance.md](docs/design/performance.md) | The benchmark report written on exit |
+| [performance.md](docs/design/performance.md) | The benchmark report written on exit, the screenshot tour |
 
 ## System ordering
 

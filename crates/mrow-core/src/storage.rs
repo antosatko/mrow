@@ -121,6 +121,11 @@ impl Storage {
         self.data.join("maps")
     }
 
+    /// Folder the screenshot tour (`MROW_SHOTS`) saves its pictures in.
+    pub fn screenshots_folder(&self) -> PathBuf {
+        self.data.join("screenshots")
+    }
+
     pub fn path(&self, file: DataFile) -> PathBuf {
         match file {
             DataFile::QuickSave => self.data.join("saves").join("quicksave.txt"),
