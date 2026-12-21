@@ -29,7 +29,7 @@ that run downhill, cutting gullies whose depth grows with slope, and bends
 the slope it passes to the next, finer octave so gullies branch. Ridges
 between gullies rise as much as gullies cut (except out of the sea), so
 the filter keeps the average height and fading it out along water leaves
-no moat. The finest octave cuts half as deep, so slopes stay drivable at
+no moat. The finest octave cuts a third as deep, so slopes stay drivable at
 speed. Because it
 needs only the point and the broad slope there, chunks still generate
 independently. It works on the surface with valleys already cut, so gullies

@@ -19,7 +19,7 @@ use super::smoothstep;
 const BASE_CELL: f32 = 110.0;
 const OCTAVES: usize = 4;
 /// Gully depth per metre of cell size and unit of slope.
-const DEPTH: f32 = 0.16;
+const DEPTH: f32 = 0.12;
 
 /// Squared distance (in cells) past which a cell's stripes have no weight:
 /// where `exp(-2 d) < 0.011`.
@@ -51,7 +51,7 @@ impl Erosion {
             let (wave, phase_slope) = self.stripes(point / cell, across, octave as u32);
             // The finest gullies are shallow, so slopes stay drivable at
             // speed.
-            let fine = if octave + 1 == OCTAVES { 0.5 } else { 1.0 };
+            let fine = if octave + 1 == OCTAVES { 0.35 } else { 1.0 };
             let depth =
                 cell * DEPTH * fine * slope.min(1.2) * smoothstep(0.02, 0.25, slope) * strength;
             // Gullies cut and the ridges between them rise by as much, so

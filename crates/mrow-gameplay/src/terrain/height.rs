@@ -67,10 +67,11 @@ pub struct TerrainHeight {
 impl TerrainHeight {
     pub fn new(seed: u32) -> Self {
         Self {
+            // Three broad octaves: rolling, not lumpy.
             hills: Fbm::<Perlin>::new(seed.wrapping_add(1))
-                .set_octaves(4)
-                .set_frequency(1.0 / 210.0)
-                .set_persistence(0.45),
+                .set_octaves(3)
+                .set_frequency(1.0 / 250.0)
+                .set_persistence(0.38),
             mountains: RidgedMulti::<Perlin>::new(seed.wrapping_add(2))
                 .set_octaves(5)
                 .set_frequency(1.0 / 1100.0),
@@ -158,7 +159,7 @@ impl TerrainHeight {
         );
         let main = ridge(1100.0, 0.0, 0.14) * (0.25 + 0.75 * along);
         let spurs = ridge(380.0, 31.7, 0.1);
-        main.powi(2) * 58.0 + main * spurs.powi(3) * 34.0
+        main.powi(2) * 82.0 + main * spurs.powi(3) * 44.0
     }
 
     /// The terrain rivers are traced on: everything but erosion (which
@@ -180,7 +181,7 @@ impl TerrainHeight {
     fn shaped(&self, x: f32, z: f32, broad: &Broad, land: f32) -> f32 {
         let p = [f64::from(x), f64::from(z)];
         let detail = self.detail.get([p[0] / 22.0, p[1] / 22.0]) as f32;
-        let land = land + detail * 0.5 * broad.biome.relief;
+        let land = land + detail * 0.3 * broad.biome.relief;
         let land = self.shore_cliffs(p, broad.continents, land);
         if broad.fjord() > 0.0 {
             let fjord = self.fjord_height(p, broad, detail);

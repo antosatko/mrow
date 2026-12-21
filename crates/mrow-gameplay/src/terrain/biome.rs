@@ -76,7 +76,7 @@ impl Biome {
                 ground_dry: Vec3::new(0.55, 0.50, 0.36),
                 ground_lush: Vec3::new(0.45, 0.45, 0.30),
                 rock: Vec3::new(0.52, 0.48, 0.43),
-                relief: 1.6,
+                relief: 1.3,
                 tree_density: 0.04,
                 rock_density: 0.95,
                 mud: 0.0,
