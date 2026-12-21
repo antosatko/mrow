@@ -3,7 +3,9 @@
 //! (tractors, trailers, a silo, a wind pump, a farm stand, barrels, crates,
 //! sacks, gas bottles, generators, jerrycans), and the landmarks of the
 //! countryside (`landmarks.rs`: forest lodges with their yards, radio masts,
-//! hunting stands, fire lookouts). A fixture stands only where
+//! hunting stands, fire lookouts), and the ground cover of `cover.rs`
+//! (ferns, weeds, wild flowers, dry branches, mossy rocks), drawn only near
+//! the camera. A fixture stands only where
 //! its `props/<name>.glb` exists, so without the models the world is as
 //! plain as before. Light ones are knocked over like other props; machines
 //! and structures are solid. Where they stand is in `fixtures/place.rs`, the
@@ -21,6 +23,7 @@ use bevy::{
 use super::{
     DistanceFade, PropKind, PropPlacement,
     debris::StandingProp,
+    imposters::Detail,
     prop_models::{PropModels, bounds},
 };
 use crate::{audio::Sfx, layers::GameLayer, places::Structure};
@@ -55,10 +58,16 @@ pub enum Fixture {
     RadioMast,
     HuntingStand,
     Lookout,
+    // Ground cover (`cover.rs`).
+    Fern,
+    Weeds,
+    Flowers,
+    Branches,
+    MossRock,
 }
 
 impl Fixture {
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 28] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
@@ -82,6 +91,11 @@ impl Fixture {
         Self::RadioMast,
         Self::HuntingStand,
         Self::Lookout,
+        Self::Fern,
+        Self::Weeds,
+        Self::Flowers,
+        Self::Branches,
+        Self::MossRock,
     ];
 
     /// The name of its model files (`tools/blender_props.py` builds them).
@@ -110,6 +124,11 @@ impl Fixture {
             Self::RadioMast => "radio-mast",
             Self::HuntingStand => "hunting-stand",
             Self::Lookout => "lookout",
+            Self::Fern => "fern",
+            Self::Weeds => "weeds",
+            Self::Flowers => "flowers",
+            Self::Branches => "branches",
+            Self::MossRock => "moss-rock",
         }
     }
 
@@ -148,6 +167,7 @@ impl Fixture {
             Self::Jerrycan => (10.0, 0.004),
             Self::Stump => (150.0, 0.05),
             Self::Log => (90.0, 0.03),
+            Self::MossRock => (400.0, 0.15),
             _ => (1000.0, 0.0),
         }
     }
@@ -156,6 +176,7 @@ impl Fixture {
     pub(super) fn toughness(self) -> f32 {
         match self {
             Self::Barrel | Self::Generator | Self::Sacks => 10.0,
+            Self::MossRock => 60.0,
             _ => 5.0,
         }
     }
@@ -165,6 +186,7 @@ impl Fixture {
         match self {
             Self::Crate | Self::Stump | Self::Log => (Sfx::HitWood, 0.5),
             Self::Sacks | Self::Tyre => (Sfx::Land, 0.45),
+            Self::MossRock => (Sfx::HitRock, 0.6),
             _ => (Sfx::HitMetal, 0.5),
         }
     }
@@ -181,6 +203,23 @@ impl Fixture {
                 | Self::HuntingStand
                 | Self::Lookout
         )
+    }
+
+    /// Whether it is ground cover the car passes through: no body at all.
+    fn cover(self) -> bool {
+        matches!(
+            self,
+            Self::Fern | Self::Weeds | Self::Flowers | Self::Branches
+        )
+    }
+
+    /// How far from the camera it is drawn, if not as far as the land.
+    fn reach(self) -> Option<f32> {
+        match self {
+            Self::MossRock => Some(70.0),
+            _ if self.cover() => Some(45.0),
+            _ => None,
+        }
     }
 
     fn index(self) -> usize {
@@ -292,15 +331,18 @@ pub(super) fn spawn(
             Name::new(fixture.model_name()),
             transform,
             Visibility::default(),
-            RigidBody::Static,
             ChildOf(chunk),
         ))
         .id();
     let collider = super::scatter::body_collider(collider, place);
+    // Ground cover has nothing to hit.
     if fixture.solid() {
-        commands.entity(root).insert((collider, Structure));
-    } else {
+        commands
+            .entity(root)
+            .insert((RigidBody::Static, collider, Structure));
+    } else if !fixture.cover() {
         commands.entity(root).insert((
+            RigidBody::Static,
             StandingProp {
                 kind: PropKind::Fixture(fixture),
                 scale: prop.scale,
@@ -312,12 +354,15 @@ pub(super) fn spawn(
         ));
     }
     for (mesh, material, place) in &looks[variant] {
-        commands.spawn((
+        let mut part = commands.spawn((
             Mesh3d(mesh.clone()),
             DistanceFade,
             MeshMaterial3d(material.clone()),
             *place,
             ChildOf(root),
         ));
+        if let Some(reach) = fixture.reach() {
+            part.insert(Detail::Model(reach));
+        }
     }
 }

@@ -8,7 +8,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{PropKind, breakables::crumble};
+use super::{PropKind, breakables::crumble, fixtures::Fixture};
 use crate::{
     GameMode,
     audio::{Sfx, SoundCue},
@@ -124,7 +124,10 @@ pub(crate) fn knock_props(
         car_velocity.0 *= 1.0 - slowdown.min(0.5);
         // Saplings and all that people put up brush past; big trees and
         // rocks hurt.
-        let hard = matches!(prop.kind, PropKind::Tree | PropKind::Rock);
+        let hard = matches!(
+            prop.kind,
+            PropKind::Tree | PropKind::Rock | PropKind::Fixture(Fixture::MossRock)
+        );
         if hard {
             hits.write(CarHit {
                 impact: (lost - 1.0).max(0.0),

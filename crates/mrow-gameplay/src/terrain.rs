@@ -6,6 +6,7 @@
 
 mod biome;
 mod breakables;
+mod cover;
 mod debris;
 mod erosion;
 mod export;

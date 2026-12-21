@@ -17,6 +17,7 @@ use bevy::{
 use super::{
     CHUNK_SIZE, ChunkCoord, TownMap,
     breakables::Breakables,
+    cover,
     debris::StandingProp,
     fixtures::{self, Fixture, FixtureAssets},
     furnishings,
@@ -133,6 +134,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     props.extend(vegetation::placed(height, seed, coord));
     props.extend(rocks::placed(height, seed, coord));
     props.extend(landmarks::placed(height, coord));
+    props.extend(cover::placed(height, seed, coord));
     props
 }
 
