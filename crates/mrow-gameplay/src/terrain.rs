@@ -25,6 +25,7 @@ mod plants;
 mod prop_models;
 mod rivers;
 mod roads;
+mod rocks;
 mod scatter;
 mod sites;
 mod summits;

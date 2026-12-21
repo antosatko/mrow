@@ -1,4 +1,4 @@
-//! The props of each chunk: rocks scattered as dense as the biome says, wild
+//! The props of each chunk: rocks (`rocks.rs`), wild
 //! trees and bushes (`vegetation.rs`), and the trees and things people put
 //! up. Placement is a pure function of the seed and the chunk, so a chunk
 //! that streams back in looks the same.
@@ -24,13 +24,13 @@ use super::{
     imposters::{Detail, Imposters},
     plants,
     prop_models::{Part, PropModels},
+    rocks,
     swamp::{self, DEAD},
     treelines,
     vegetation::{self, Species},
 };
 use crate::layers::GameLayer;
 
-const ROCK_ATTEMPTS: u32 = 8;
 /// No props this close to the world origin, where the car starts.
 const CLEAR_START_RADIUS: f32 = 35.0;
 
@@ -115,8 +115,6 @@ impl SplitMix {
 }
 
 pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<PropPlacement> {
-    let mut rng = SplitMix::new(seed, coord.0);
-    let center = coord.center();
     let mut props = roadside_trees(height, coord, &mut SplitMix::new(!seed, coord.0));
     props.extend(town_trees(
         height,
@@ -133,42 +131,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     props.extend(swamp::placed(height, seed, coord));
     props.extend(fixtures::placed(height, coord));
     props.extend(vegetation::placed(height, seed, coord));
-    let kind = PropKind::Rock;
-    {
-        for _ in 0..ROCK_ATTEMPTS {
-            let local = Vec2::new(rng.unit() - 0.5, rng.unit() - 0.5) * CHUNK_SIZE;
-            let yaw = rng.unit() * std::f32::consts::TAU;
-            let scale = 0.7 + rng.unit() * 0.7;
-            let keep = rng.unit();
-            let world = center + local;
-            if world.length() < CLEAR_START_RADIUS
-                || height.on_site(world, 6.0)
-                || height.on_road(world)
-                || height.near_water(world, 2.5)
-            {
-                continue;
-            }
-            // The cheapest tests first: a height takes many noise samples,
-            // and a normal four heights.
-            if keep >= height.biomes.params(world.x, world.y).rock_density {
-                continue;
-            }
-            if in_field(height, world) {
-                continue;
-            }
-            let y = height.height(world.x, world.y);
-            if height.normal(world.x, world.y, 1.0).y > 0.6 {
-                props.push(PropPlacement {
-                    kind,
-                    position: Vec3::new(local.x, y, local.y),
-                    yaw,
-                    pitch: 0.0,
-                    scale,
-                    variant: (yaw * 1000.0) as u32,
-                });
-            }
-        }
-    }
+    props.extend(rocks::placed(height, seed, coord));
     props
 }
 

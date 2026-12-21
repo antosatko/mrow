@@ -263,8 +263,12 @@ until the world's shaders were done.
 
 ## Props (`gameplay/terrain/scatter.rs`)
 
-Rocks are placed per chunk from a SplitMix64 seeded by the world seed and
-chunk coordinate, so a chunk that streams back looks the same. Each
+Props are placed per chunk from a SplitMix64 seeded by the world seed and
+chunk coordinate, so a chunk that streams back looks the same. Rocks
+(`rocks.rs`) lie in clusters around one big boulder, a cluster to a few
+chunk-sized cells as the biome's rock density says and twice as often on
+steep ground, with rare lone boulders between; each sits at the lowest
+ground under its footprint, slightly sunk, so none hangs over a slope. Each
 is a static body, a child of its chunk; a tree collides only with its trunk,
 so the car brushes through foliage. The collider sits on the prop's own
 entity (`body_collider`), not a child: Avian rewrites a child collider's
