@@ -291,6 +291,11 @@ Wild trees and bushes: see [vegetation.md](vegetation.md).
 
 ## Imposters (`gameplay/terrain/imposters.rs`)
 
+Tree and bush model leaves (their alpha-masked parts) get normals pointing
+out from the middle of the canopy as the models load (`leaf_normals.rs`), and
+light one-sided, so a crown shades as one rounded mass; imposters are baked
+from these meshes and match.
+
 Far trees, bushes and rocks are one quad each that turns about the prop's upright
 axis to face the camera and samples a sprite sheet of its variant seen from
 16 sides, cross-fading the two nearest. Its mesh dithers over into the quad
