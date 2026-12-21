@@ -245,9 +245,12 @@ each stays a faint speck about half a pixel wide instead of vanishing or
 swelling, with a light tint of their average colour on top.
 
 Every chunk keeps a grass heightmap and density map built on its task from
-the mesh (bilinear, 0.5 m); only chunks near the focus (`GRASS_NEAR`) get a
-bevy_grass field, since blades draw within `GRASS_RADIUS` (250 m) and bevy_grass draws at
-most 256 fields: grass grows where the
+the mesh (bilinear, 0.5 m). A chunk's grass and each crop get a bevy_grass
+field while the chunk's nearest point is within the grass distance of the
+car (crops 82 % of it), kept 24 m further so a border does not flicker.
+bevy_grass's field table holds 256 entries (one per field and per species)
+and drops fields past them, so fields go nearest first until the table is
+full and only the outermost ring goes missing. Grass grows where the
 grass weight is high, sparser in dry and forest biomes. Blades share one
 colour, since a field takes a single tint that would step at chunk
 borders; biomes show in the ground between them. The style is a dense, knee-high meadow whose blade colours average the

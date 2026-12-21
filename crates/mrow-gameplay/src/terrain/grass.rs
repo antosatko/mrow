@@ -9,6 +9,7 @@
 
 use bevy::{
     asset::RenderAssetUsages,
+    platform::collections::HashSet,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -18,17 +19,20 @@ use mrow_core::state::AppState;
 
 use crate::{graphics::GraphicsSettings, settings::PlayerSettings};
 
-use super::{CHUNK_SIZE, ChunkCoord, TerrainChunk, TerrainFocus, mesh::ChunkData};
+use super::{CHUNK_SIZE, TerrainChunk, TerrainFocus, mesh::ChunkData};
 
 /// How far from the camera grass is drawn as designed, in metres. bevy_grass
 /// thins it and lowers its detail toward the edge, so the far part is cheap.
 const GRASS_RADIUS: f32 = 250.0;
-/// Share of the grass's distance crops are drawn out to: every kind of plant
-/// in every field counts towards the 256 fields bevy_grass draws.
+/// Share of the grass's distance crops are drawn out to.
 const CROPS_SHARE: f32 = 0.82;
-/// Squared chunk distance a field is kept past where it is added, which
-/// keeps a car on a chunk border from adding and removing the same row.
-const KEEP: f32 = 2.0;
+/// Metres past the grass's distance a field is kept once added, so a car
+/// on the edge of its reach does not add and remove the same chunk.
+const KEEP: f32 = 24.0;
+/// Entries in bevy_grass's field table: a field takes one, and one more for
+/// each species of its style. It draws no field past them, so fields are
+/// handed out nearest first until they are used up.
+const MAX_ENTRIES: usize = 256;
 
 /// Grass map texels per chunk side: half a metre each.
 const TEXELS: usize = 128;
@@ -39,6 +43,18 @@ const TEXELS: usize = 128;
 pub(super) struct GrassLook {
     grass: Handle<GrassStyle>,
     crops: [Handle<GrassStyle>; 2],
+    /// Table entries a field of each style takes: the grass, then the crops.
+    entries: [usize; 3],
+}
+
+impl GrassLook {
+    /// The style of layer `slot`: 0 the grass, 1 and 2 the crops.
+    fn style(&self, slot: usize) -> &Handle<GrassStyle> {
+        match slot {
+            0 => &self.grass,
+            _ => &self.crops[slot - 1],
+        }
+    }
 }
 
 /// A chunk's grass, built with the chunk on a task thread.
@@ -167,9 +183,11 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
         },
         ..meadow
     };
+    let entries = [&style, &wheat, &greens].map(|style| 1 + style.species.len());
     commands.insert_resource(GrassLook {
         grass: styles.add(style),
         crops: [wheat, greens].map(|crop| styles.add(crop)),
+        entries,
     });
 }
 
@@ -255,6 +273,23 @@ struct Layer {
     field: Option<Entity>,
 }
 
+impl GrassMaps {
+    /// Layer `slot`: 0 the grass, 1 and 2 the crops.
+    fn layer(&self, slot: usize) -> Option<&Layer> {
+        match slot {
+            0 => self.grass.as_ref(),
+            _ => self.crops[slot - 1].as_ref(),
+        }
+    }
+
+    fn layer_mut(&mut self, slot: usize) -> Option<&mut Layer> {
+        match slot {
+            0 => self.grass.as_mut(),
+            _ => self.crops[slot - 1].as_mut(),
+        }
+    }
+}
+
 /// Keeps a chunk's grass maps on the chunk.
 pub(super) fn store_grass(
     commands: &mut Commands,
@@ -277,8 +312,8 @@ pub(super) fn store_grass(
     });
 }
 
-/// Gives the chunks near the focus their fields and takes them from those
-/// that fell behind.
+/// Gives fields to the layers nearest the car, as far as the grass reaches
+/// and the field table holds, and takes them from the rest.
 fn stream_grass(
     mut commands: Commands,
     focus: Res<TerrainFocus>,
@@ -286,54 +321,70 @@ fn stream_grass(
     settings: Res<PlayerSettings>,
     mut chunks: Query<(Entity, &TerrainChunk, &mut GrassMaps)>,
 ) {
-    let center = ChunkCoord::containing(focus.0).0;
-    // Every chunk the grass reaches into with the car anywhere on its own,
-    // save the corners, where it has thinned out.
-    let reach = settings.graphics.grass_reach() / CHUNK_SIZE - 0.44;
-    // Below zero nothing is near, not even the car's own chunk.
-    let (grass_near, crops_near) = if reach > 0.0 {
-        (reach * reach, (reach * CROPS_SHARE).powi(2))
-    } else {
-        (-KEEP - 1.0, -KEEP - 1.0)
-    };
-    for (chunk, coord, mut maps) in &mut chunks {
-        let distance = (coord.0.0 - center).length_squared() as f32;
-        // Most chunks stay as they are: look first, so only those that
-        // change are marked changed.
-        let changes = |layer: &Layer, near: f32| match layer.field {
-            None => distance <= near,
-            Some(_) => distance > near + KEEP,
-        };
-        let crops_change =
-            (maps.crops.iter()).any(|crop| crop.as_ref().is_some_and(|c| changes(c, crops_near)));
-        if !crops_change
-            && !maps
-                .grass
-                .as_ref()
-                .is_some_and(|grass| changes(grass, grass_near))
-        {
-            continue;
+    let focus = focus.0.xz();
+    let reach = settings.graphics.grass_reach();
+    // Every layer that may draw, by the gap from the car to its chunk: one
+    // with a field until past the reach and `KEEP`, a new one within it.
+    let mut wanted = Vec::new();
+    if reach > 0.0 {
+        for (chunk, coord, maps) in &chunks {
+            let gap = ((focus - coord.0.center()).abs() - CHUNK_SIZE / 2.0)
+                .max(Vec2::ZERO)
+                .length();
+            for slot in 0..3 {
+                let Some(layer) = maps.layer(slot) else {
+                    continue;
+                };
+                let near = if slot == 0 {
+                    reach
+                } else {
+                    reach * CROPS_SHARE
+                };
+                let limit = if layer.field.is_some() {
+                    near + KEEP
+                } else {
+                    near
+                };
+                if gap <= limit {
+                    wanted.push((gap, chunk, slot));
+                }
+            }
         }
-        let GrassMaps {
-            heights,
-            grass,
-            crops,
-        } = &mut *maps;
-        let grass = grass
-            .iter_mut()
-            .map(|layer| (layer, &look.grass, grass_near));
-        let crops = crops
-            .iter_mut()
-            .zip(&look.crops)
-            .filter_map(|(layer, style)| Some((layer.as_mut()?, style, crops_near)));
-        for (layer, style, near) in grass.chain(crops) {
-            if layer.field.is_none() && distance <= near {
-                let density = layer.density.clone();
-                layer.field = Some(spawn_field(&mut commands, chunk, heights, style, density));
-            } else if distance > near + KEEP
-                && let Some(field) = layer.field.take()
+    }
+    wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut left = MAX_ENTRIES;
+    let mut shown = HashSet::new();
+    for (_, chunk, slot) in wanted {
+        let Some(rest) = left.checked_sub(look.entries[slot]) else {
+            break;
+        };
+        left = rest;
+        shown.insert((chunk, slot));
+    }
+
+    for (chunk, _, mut maps) in &mut chunks {
+        for slot in 0..3 {
+            let show = shown.contains(&(chunk, slot));
+            // Look first, so only chunks that change are marked changed.
+            if maps
+                .layer(slot)
+                .is_none_or(|layer| layer.field.is_some() == show)
             {
-                commands.entity(field).try_despawn();
+                continue;
+            }
+            let field = show.then(|| {
+                let density = maps.layer(slot).expect("checked above").density.clone();
+                spawn_field(
+                    &mut commands,
+                    chunk,
+                    &maps.heights,
+                    look.style(slot),
+                    density,
+                )
+            });
+            let layer = maps.layer_mut(slot).expect("checked above");
+            if let Some(old) = std::mem::replace(&mut layer.field, field) {
+                commands.entity(old).try_despawn();
             }
         }
     }
