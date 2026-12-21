@@ -486,6 +486,7 @@ fn find(
         TeleportTarget::River => search::river_bank(height, from, pace),
         TeleportTarget::Climb => search::climb(height, from, pace),
         TeleportTarget::Mud => search::mud(height, from, pace).map(|at| (at, yaw)),
+        TeleportTarget::Landmark(kind) => search::landmark(height, from, kind, pace),
         // One look at the roads around, too big to split.
         TeleportTarget::Road => pace.go_on().then(|| search::road(height, from))?,
         TeleportTarget::Ramp => pace.go_on().then(|| search::ramp(height, from))?,

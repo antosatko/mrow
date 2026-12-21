@@ -201,14 +201,21 @@ impl Vegetation {
     }
 }
 
-/// Whether nothing may grow at `world`: the start, places, roads, fields
-/// and water.
+/// How woody `world` is, 0 (open land) to 1 (inside a wood).
+pub(super) fn woodiness(height: &TerrainHeight, world: Vec2) -> f32 {
+    let density = height.biomes.params(world.x, world.y).tree_density;
+    height.vegetation.canopy(world, density)
+}
+
+/// Whether nothing may grow at `world`: the start, places, roads, fields,
+/// water and landmarks.
 fn kept_clear(height: &TerrainHeight, world: Vec2, water: f32) -> bool {
     world.length() < CLEAR_START_RADIUS
         || height.on_site(world, 6.0)
         || height.on_road(world)
         || height.water(world).outside < water
         || in_field(height, world)
+        || !height.landmarks.clear(height, world)
 }
 
 /// The spot at `world`, whose canopy is `canopy`; `None` where nothing

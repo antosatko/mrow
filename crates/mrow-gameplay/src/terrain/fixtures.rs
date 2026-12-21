@@ -1,7 +1,9 @@
 //! Model-only props: road furniture (electricity poles and the wires
 //! between them, utility boxes, concrete barriers, old tyres) and farm kit
 //! (tractors, trailers, a silo, a wind pump, a farm stand, barrels, crates,
-//! sacks, gas bottles, generators, jerrycans). A fixture stands only where
+//! sacks, gas bottles, generators, jerrycans), and the landmarks of the
+//! countryside (`landmarks.rs`: forest lodges with their yards, radio masts,
+//! hunting stands, fire lookouts). A fixture stands only where
 //! its `props/<name>.glb` exists, so without the models the world is as
 //! plain as before. Light ones are knocked over like other props; machines
 //! and structures are solid. Where they stand is in `fixtures/place.rs`, the
@@ -45,10 +47,18 @@ pub enum Fixture {
     GasBottle,
     Generator,
     Jerrycan,
+    // Landmarks (`landmarks.rs`).
+    Lodge,
+    FirePit,
+    Stump,
+    Log,
+    RadioMast,
+    HuntingStand,
+    Lookout,
 }
 
 impl Fixture {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 23] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
@@ -65,6 +75,13 @@ impl Fixture {
         Self::GasBottle,
         Self::Generator,
         Self::Jerrycan,
+        Self::Lodge,
+        Self::FirePit,
+        Self::Stump,
+        Self::Log,
+        Self::RadioMast,
+        Self::HuntingStand,
+        Self::Lookout,
     ];
 
     /// The name of its model files (`tools/blender_props.py` builds them).
@@ -86,6 +103,13 @@ impl Fixture {
             Self::GasBottle => "gas-bottle",
             Self::Generator => "generator",
             Self::Jerrycan => "jerrycan",
+            Self::Lodge => "lodge",
+            Self::FirePit => "fire-pit",
+            Self::Stump => "stump",
+            Self::Log => "log",
+            Self::RadioMast => "radio-mast",
+            Self::HuntingStand => "hunting-stand",
+            Self::Lookout => "lookout",
         }
     }
 
@@ -103,6 +127,11 @@ impl Fixture {
                 | Self::Silo
                 | Self::Windmill
                 | Self::FarmStand
+                | Self::Lodge
+                | Self::FirePit
+                | Self::RadioMast
+                | Self::HuntingStand
+                | Self::Lookout
         )
     }
 
@@ -117,6 +146,8 @@ impl Fixture {
             Self::GasBottle => (30.0, 0.01),
             Self::Generator => (70.0, 0.025),
             Self::Jerrycan => (10.0, 0.004),
+            Self::Stump => (150.0, 0.05),
+            Self::Log => (90.0, 0.03),
             _ => (1000.0, 0.0),
         }
     }
@@ -132,7 +163,7 @@ impl Fixture {
     /// The sound of knocking it over, and its loudness.
     pub(super) fn sound(self) -> (Sfx, f32) {
         match self {
-            Self::Crate => (Sfx::HitWood, 0.5),
+            Self::Crate | Self::Stump | Self::Log => (Sfx::HitWood, 0.5),
             Self::Sacks | Self::Tyre => (Sfx::Land, 0.45),
             _ => (Sfx::HitMetal, 0.5),
         }
@@ -140,7 +171,16 @@ impl Fixture {
 
     /// Whether it is made of wood, for what shots throw up.
     pub(crate) fn wooden(self) -> bool {
-        matches!(self, Self::Crate | Self::FarmStand)
+        matches!(
+            self,
+            Self::Crate
+                | Self::FarmStand
+                | Self::Lodge
+                | Self::Stump
+                | Self::Log
+                | Self::HuntingStand
+                | Self::Lookout
+        )
     }
 
     fn index(self) -> usize {

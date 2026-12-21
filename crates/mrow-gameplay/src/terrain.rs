@@ -17,6 +17,7 @@ mod grass;
 mod ground;
 mod height;
 mod imposters;
+mod landmarks;
 mod lod;
 mod mesh;
 mod once_map;
@@ -54,6 +55,7 @@ pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
 pub use height::{MUD, TerrainHeight, WATER_LEVEL, smoothstep};
 pub use imposters::Imposters;
+pub use landmarks::LandmarkKind;
 pub use rivers::{
     BIG_WIDTH as BIG_RIVER_WIDTH, Feature, Lake, RiverMap, RiverPath, RiverPoint,
     TILE as RIVER_TILE,

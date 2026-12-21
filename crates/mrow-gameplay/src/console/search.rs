@@ -9,8 +9,8 @@ use bevy::prelude::*;
 use super::pace::Pace;
 
 use crate::terrain::{
-    Biome, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RiverMap, Site, SiteKind, SiteMap, SummitMap,
-    TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
+    Biome, LandmarkKind, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RiverMap, Site, SiteKind,
+    SiteMap, SummitMap, TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
 };
 
 /// Spacing of the grid biomes are searched on, in metres.
@@ -163,6 +163,25 @@ pub(super) fn station(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option
     let out = (Quat::from_rotation_y(site.yaw) * Vec3::Z).xz();
     let at = site.center + out * (site.radius() - 1.0);
     Some((at, out.x.atan2(out.y)))
+}
+
+/// In front of the nearest landmark of `kind`, facing it.
+pub(super) fn landmark(
+    height: &TerrainHeight,
+    from: Vec2,
+    kind: LandmarkKind,
+    pace: &Pace,
+) -> Option<(Vec2, f32)> {
+    let home = (from / kind.cell()).floor().as_ivec2();
+    let found = (0..=12).find_map(|ring| {
+        ring_cells(ring)
+            .take_while(|_| pace.go_on())
+            .filter_map(|cell| height.landmarks.in_cell(height, kind, home + cell))
+            .min_by(|a, b| from.distance(a.at).total_cmp(&from.distance(b.at)))
+    })?;
+    let front = Vec2::new(found.yaw.sin(), found.yaw.cos());
+    let at = found.at + front * 25.0;
+    Some((at, (-front.x).atan2(-front.y)))
 }
 
 /// At the foot of the road up to the nearest forecast station, facing up.

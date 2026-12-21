@@ -22,7 +22,7 @@ use super::{
     furnishings,
     height::{TerrainHeight, in_tree_band},
     imposters::{Detail, Imposters},
-    plants,
+    landmarks, plants,
     prop_models::{Part, PropModels},
     rocks,
     swamp::{self, DEAD},
@@ -132,6 +132,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     props.extend(fixtures::placed(height, coord));
     props.extend(vegetation::placed(height, seed, coord));
     props.extend(rocks::placed(height, seed, coord));
+    props.extend(landmarks::placed(height, coord));
     props
 }
 

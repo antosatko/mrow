@@ -101,6 +101,7 @@ fn seat(
         || height.on_road(at)
         || height.near_water(at, 1.0)
         || in_field(height, at)
+        || !height.landmarks.clear(height, at)
     {
         return None;
     }

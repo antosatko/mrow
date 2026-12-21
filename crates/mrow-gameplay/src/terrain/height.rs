@@ -16,6 +16,7 @@ use super::{
     biome::{Biome, BiomeMap, BiomeParams, blend},
     erosion::Erosion,
     farmland::Farmland,
+    landmarks::LandmarkMap,
     rivers::{Feature, RiverMap, WaterSample},
     roads::{RoadMap, RoadSample},
     sites::{PAD_BLEND, Site, SiteMap},
@@ -62,6 +63,7 @@ pub struct TerrainHeight {
     pub roads: RoadMap,
     pub rivers: RiverMap,
     pub vegetation: Vegetation,
+    pub landmarks: LandmarkMap,
     /// Height of the flat start area (`start_height()`).
     start_height: OnceLock<f32>,
 }
@@ -96,6 +98,7 @@ impl TerrainHeight {
             roads: RoadMap::default(),
             rivers: RiverMap::new(seed),
             vegetation: Vegetation::new(seed),
+            landmarks: LandmarkMap::new(seed),
             start_height: OnceLock::new(),
         }
     }

@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    terrain::{Biome, MAP_SPAN, SiteKind, TownKind},
+    terrain::{Biome, LandmarkKind, MAP_SPAN, SiteKind, TownKind},
     utilities::Utility,
     weapons::Upgrade,
     weather::WeatherKind,
@@ -111,10 +111,12 @@ pub enum TeleportTarget {
     Mud,
     /// A way into the nearest town of this kind.
     Town(TownKind),
+    /// In front of the nearest landmark of this kind, facing it.
+    Landmark(LandmarkKind),
 }
 
 impl TeleportTarget {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 23] = [
         Self::Biome(Biome::Meadow),
         Self::Biome(Biome::Forest),
         Self::Biome(Biome::Rocky),
@@ -134,6 +136,10 @@ impl TeleportTarget {
         Self::Rest,
         Self::Climb,
         Self::Mud,
+        Self::Landmark(LandmarkKind::Lodge),
+        Self::Landmark(LandmarkKind::RadioMast),
+        Self::Landmark(LandmarkKind::HuntingStand),
+        Self::Landmark(LandmarkKind::Lookout),
     ];
 
     /// The word typed after `tp`.
@@ -158,6 +164,10 @@ impl TeleportTarget {
             Self::Rest => "rest",
             Self::Climb => "climb",
             Self::Mud => "mud",
+            Self::Landmark(LandmarkKind::Lodge) => "lodge",
+            Self::Landmark(LandmarkKind::RadioMast) => "mast",
+            Self::Landmark(LandmarkKind::HuntingStand) => "stand",
+            Self::Landmark(LandmarkKind::Lookout) => "lookout",
         }
     }
 }
