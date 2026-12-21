@@ -8,6 +8,7 @@
 
 use avian3d::prelude::*;
 use bevy::{
+    camera::ShadowLodOrigin,
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
     transform::TransformSystems,
@@ -150,6 +151,10 @@ fn spawn_camera(mut commands: Commands, settings: Res<PlayerSettings>) {
         Msaa::Off,
         Transform::from_xyz(0.0, 10.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
         GameplayCamera::default(),
+        // The HUD's camera also draws to the window; without this the sun's
+        // shadows could judge visibility ranges from it, at the world origin,
+        // and leave out every tree, fence and rock that fades with distance.
+        ShadowLodOrigin,
         DespawnOnExit::<AppState>(AppState::InGame),
     ));
 }
