@@ -19,3 +19,7 @@ ambientCG (https://ambientcg.com):
 | Town paving slabs | PavingStones126A |
 
 `clouds.png` is generated noise from the same script.
+
+`tools/pack_surfaces.py` packs `bridges/` from Poly Haven sets, also CC0
+(planks: brown_planks_03, stones: castle_wall_slates, cobbles:
+cobblestone_floor_04), and generates `water.png`.

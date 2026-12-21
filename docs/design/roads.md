@@ -58,7 +58,9 @@ wall roughened into rock ledges, and dips are filled with 39° embankments,
 none of which spill into the water beyond the shoulder (the road itself
 always stands, even beside a river channel). The surface is the asphalt
 ground kind with gravel shoulders, and props keep off it. `bridges.rs`
-builds each bridge (deck, rails, stone abutments into each bank, piers)
+builds each bridge (deck, rails, stone abutments into each bank, piers;
+planks for roads, stone and cobbles in towns, textured at real size by
+`bridges/shape.rs`)
 when the chunk under its middle loads. The console's `tp road` goes
 to the nearest road, and map exports draw roads and list them.
 

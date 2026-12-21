@@ -1,13 +1,21 @@
 //! Bridges where roads and town streets cross rivers: a deck with low
-//! rails, on piers down to the river bed; timber for roads, stone in towns. Where they stand comes from the terrain's roads
+//! rails, on piers down to the river bed; timber for roads, stone in towns (`shape.rs`). Where they stand comes
+//! from the terrain's roads
 //! (`terrain/roads/`); each is built when the chunk under its middle loads,
 //! as a child of that chunk, so it streams out with it.
+
+mod shape;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use mrow_core::state::AppState;
 
-use crate::terrain::{Bridge, ChunkCoord, DistanceFade, Terrain, TerrainChunk};
+use crate::{
+    assets::asset_exists,
+    terrain::{Bridge, ChunkCoord, DistanceFade, Terrain, TerrainChunk},
+    textures::Unfinished,
+};
+use shape::Blocks;
 
 /// Thickness of a deck.
 const DECK: f32 = 0.7;
@@ -31,28 +39,63 @@ impl Plugin for BridgesPlugin {
 
 #[derive(Resource)]
 struct BridgeAssets {
-    block: Handle<Mesh>,
-    deck: Handle<StandardMaterial>,
-    stone: Handle<StandardMaterial>,
+    planks: Handle<StandardMaterial>,
+    stones: Handle<StandardMaterial>,
+    cobbles: Handle<StandardMaterial>,
 }
 
 fn setup_bridge_assets(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
+    server: Res<AssetServer>,
+    mut textures: ResMut<Unfinished>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    // `plain` is the colour without the textures.
+    let mut material = |[color, normal, surface]: [&'static str; 3], plain: Color| {
+        let textured = [color, normal, surface].into_iter().all(asset_exists);
+        materials.add(if textured {
+            StandardMaterial {
+                base_color_texture: Some(textures.load(&server, color, true)),
+                normal_map_texture: Some(textures.load(&server, normal, false)),
+                metallic_roughness_texture: Some(textures.load(&server, surface, false)),
+                perceptual_roughness: 1.0,
+                reflectance: 0.3,
+                ..default()
+            }
+        } else {
+            StandardMaterial {
+                base_color: plain,
+                perceptual_roughness: 0.95,
+                ..default()
+            }
+        })
+    };
+    let stone = Color::srgb(0.5, 0.49, 0.46);
     commands.insert_resource(BridgeAssets {
-        block: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
-        deck: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.36, 0.27, 0.19),
-            perceptual_roughness: 0.9,
-            ..default()
-        }),
-        stone: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.5, 0.49, 0.46),
-            perceptual_roughness: 0.95,
-            ..default()
-        }),
+        planks: material(
+            [
+                "textures/bridges/planks_color.webp",
+                "textures/bridges/planks_normal.webp",
+                "textures/bridges/planks_surface.webp",
+            ],
+            Color::srgb(0.36, 0.27, 0.19),
+        ),
+        stones: material(
+            [
+                "textures/bridges/stones_color.webp",
+                "textures/bridges/stones_normal.webp",
+                "textures/bridges/stones_surface.webp",
+            ],
+            stone,
+        ),
+        cobbles: material(
+            [
+                "textures/bridges/cobbles_color.webp",
+                "textures/bridges/cobbles_normal.webp",
+                "textures/bridges/cobbles_surface.webp",
+            ],
+            stone,
+        ),
     });
 }
 
@@ -61,6 +104,7 @@ fn spawn_bridges(
     chunks: Query<(Entity, &TerrainChunk), Added<TerrainChunk>>,
     terrain: Res<Terrain>,
     assets: Res<BridgeAssets>,
+    mut meshes: ResMut<Assets<Mesh>>,
     mut commands: Commands,
 ) {
     for (entity, chunk) in &chunks {
@@ -68,13 +112,22 @@ fn spawn_bridges(
         let roads = terrain.height.roads.bridges(cell, &terrain.height);
         let towns = terrain.height.town_bridges(cell);
         for bridge in roads.iter().chain(&towns) {
-            spawn_bridge(&mut commands, &assets, &terrain, entity, chunk.0, bridge);
+            spawn_bridge(
+                &mut commands,
+                &mut meshes,
+                &assets,
+                &terrain,
+                entity,
+                chunk.0,
+                bridge,
+            );
         }
     }
 }
 
 fn spawn_bridge(
     commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
     assets: &BridgeAssets,
     terrain: &Terrain,
     chunk: Entity,
@@ -101,51 +154,41 @@ fn spawn_bridge(
         ))
         .id();
     let width = bridge.half_width * 2.0 + 1.0;
-    let deck = if bridge.stone {
-        &assets.stone
-    } else {
-        &assets.deck
-    };
-    let mut solid = |size: Vec3, center: Vec3, material: &Handle<StandardMaterial>| {
-        let body = commands
-            .spawn((
-                Transform::from_translation(center),
-                Visibility::default(),
-                Collider::cuboid(size.x, size.y, size.z),
-                ChildOf(root),
-            ))
-            .id();
+    let mut solid = |size: Vec3, center: Vec3| {
         commands.spawn((
-            Mesh3d(assets.block.clone()),
-            MeshMaterial3d(material.clone()),
-            DistanceFade,
-            Transform::from_scale(size),
-            ChildOf(body),
+            Transform::from_translation(center),
+            Collider::cuboid(size.x, size.y, size.z),
+            ChildOf(root),
         ));
     };
+    let mut wood = Blocks::default();
+    let mut stone = Blocks::default();
+    let mut paving = Blocks::default();
     // The deck's top is the road surface, a hair above the ground it rests
     // on at each end.
     solid(
         Vec3::new(width, DECK, length),
         Vec3::new(0.0, 0.05 - DECK / 2.0, 0.0),
-        deck,
     );
     for side in [-1.0, 1.0] {
         solid(
             Vec3::new(RAIL.1, RAIL.0, length),
             Vec3::new(side * (width - RAIL.1) / 2.0, RAIL.0 / 2.0, 0.0),
-            deck,
         );
+    }
+    if bridge.stone {
+        shape::stone_deck(&mut stone, &mut paving, width, length);
+    } else {
+        shape::timber_deck(&mut wood, width, length);
     }
     // Stone abutments under each end, down into the bank.
     for (end, local_z) in [(bridge.start, length / 2.0), (bridge.end, -length / 2.0)] {
         let bank = terrain.height.height(end.x, end.z);
         let tall = (end.y - DECK - bank).max(0.0) + 1.5;
-        solid(
-            Vec3::new(width, tall, 2.4),
-            Vec3::new(0.0, -DECK - tall / 2.0 + 0.05, local_z),
-            &assets.stone,
-        );
+        let size = Vec3::new(width, tall, 2.4);
+        let center = Vec3::new(0.0, -DECK - tall / 2.0 + 0.05, local_z);
+        solid(size, center);
+        stone.masonry(size, center);
     }
     // Piers, evenly spaced, down to the river bed.
     let spans = (length / PIER_SPACING).ceil().max(1.0) as usize;
@@ -160,10 +203,24 @@ fn spawn_bridge(
         let local_z = -length * (t - 0.5);
         // The deck may slope a little; piers stay upright, so measure them
         // in the bridge's frame from the deck's underside.
-        solid(
-            Vec3::new(width * 0.7, tall, 1.2),
-            Vec3::new(0.0, -DECK - tall / 2.0 + 0.05, local_z),
-            &assets.stone,
-        );
+        let size = Vec3::new(width * 0.7, tall, 1.2);
+        let center = Vec3::new(0.0, -DECK - tall / 2.0 + 0.05, local_z);
+        solid(size, center);
+        stone.masonry(size, center);
+    }
+    for (blocks, material) in [
+        (wood, &assets.planks),
+        (stone, &assets.stones),
+        (paving, &assets.cobbles),
+    ] {
+        if let Some(mesh) = blocks.mesh() {
+            commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material.clone()),
+                DistanceFade,
+                Transform::default(),
+                ChildOf(root),
+            ));
+        }
     }
 }

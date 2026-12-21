@@ -29,6 +29,7 @@ pub mod settings;
 pub mod shops;
 mod systems;
 pub mod terrain;
+mod textures;
 pub mod ui_stack;
 pub mod utilities;
 pub mod vehicle;
@@ -70,7 +71,7 @@ impl Plugin for GameplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             PhysicsPlugins::default().with_collision_hooks::<car::CarContactHooks>(),
-            terrain::TerrainPlugin,
+            (textures::TexturesPlugin, terrain::TerrainPlugin),
             car::CarPlugin,
             camera::CameraPlugin,
             praise::PraisePlugin,
