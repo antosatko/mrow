@@ -44,7 +44,8 @@ class Part:
     def _add(self, bm, surface, bevel=0.0, segments=2, smooth=40, matrix=None, round_=None, cuts=()):
         """Takes `bm` as one solid. `round_` is its radius if it is turned
         about Z, which wraps its texture round it. `cuts` are solids (bmesh,
-        in the same frame) taken out of it before bevelling."""
+        in the same frame) taken out of it before bevelling, leaving "dark"
+        walls."""
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         mesh = bpy.data.meshes.new(self.name)
         bm.to_mesh(mesh)
@@ -58,7 +59,7 @@ class Part:
         bpy.context.view_layer.objects.active = obj
         obj.select_set(True)
         for cut in cuts:
-            carve(obj, cut)
+            carve(obj, cut, self.names.index("dark"))
         if bevel > 0:
             mod = obj.modifiers.new("bevel", "BEVEL")
             mod.width, mod.segments = bevel, segments
@@ -202,10 +203,12 @@ class Part:
     def lathe(self, surface, start, axis, profile, sides=24, bevel=0.0, smooth=40):
         """A solid of revolution from `start` along `axis`: `profile` lists
         (distance, radius); a radius of 0 closes to a point. A profile that
-        turns back on itself makes a bore."""
+        turns back on itself makes a bore, and one that ends where it began a
+        ring, open in the middle."""
         bm = bmesh.new()
         rings = []
-        for along, radius in profile:
+        loop = profile[0] == profile[-1]
+        for along, radius in profile[:-1] if loop else profile:
             if radius <= 0:
                 rings.append([bm.verts.new((0, 0, along))])
             else:
@@ -213,14 +216,14 @@ class Part:
                     bm.verts.new((radius * math.cos(math.tau * i / sides), radius * math.sin(math.tau * i / sides), along))
                     for i in range(sides)
                 ])
-        for a, b in zip(rings, rings[1:]):
+        for a, b in zip(rings, (rings[1:] + rings[:1]) if loop else rings[1:]):
             for i in range(sides):
                 j = (i + 1) % sides
                 corners = [a[i % len(a)], a[j % len(a)], b[j % len(b)], b[i % len(b)]]
                 corners = list(dict.fromkeys(corners))
                 if len(corners) > 2:
                     bm.faces.new(corners)
-        for ring in (rings[0], rings[-1]):
+        for ring in () if loop else (rings[0], rings[-1]):
             if len(ring) > 2:
                 bm.faces.new(ring)
         self._add(bm, surface, bevel, 2, smooth, Matrix.Translation(start) @ _frame(axis), max(r for _, r in profile))
@@ -347,8 +350,10 @@ def solid(outline, axis, low, high):
     return bm
 
 
-def carve(obj, cut):
-    """Takes the bmesh `cut` out of `obj`, the active object."""
+def carve(obj, cut, slot):
+    """Takes the bmesh `cut` out of `obj`, the active object. The walls it
+    leaves take the material of `slot`."""
+    walls = BVHTree.FromBMesh(cut)
     mesh = bpy.data.meshes.new("cut")
     cut.to_mesh(mesh)
     cut.free()
@@ -358,6 +363,10 @@ def carve(obj, cut):
     mod.operation, mod.solver, mod.object = "DIFFERENCE", "EXACT", tool
     bpy.ops.object.modifier_apply(modifier=mod.name)
     bpy.data.objects.remove(tool)
+    for face in obj.data.polygons:
+        near = walls.find_nearest(face.center, 0.0005)
+        if near[0] is not None and abs(near[1].dot(face.normal)) > 0.99:
+            face.material_index = slot
 
 
 def finish_baked(parts, folder, size=1024, reach=0.12):

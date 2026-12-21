@@ -37,11 +37,7 @@ const DECK: f32 = 1.3;
 /// The rear starts where the ramp's top is already above the deck, so the
 /// deck's edge stays tucked under the ramp instead of standing up through it.
 const TRAILER: (f32, f32) = (-10.0, -21.0);
-/// The cab model's scale (mint.gg models come about 1.9 units long) and
-/// the half height of the model at that scale.
-const CAB_SCALE: f32 = 3.2;
-const CAB_LIFT: f32 = 0.57 * CAB_SCALE;
-/// The cab's half size, at `CAB_SCALE`, for its collider and stand-in box.
+/// The cab's half size, for its collider and stand-in box.
 const CAB_HALF: Vec3 = Vec3::new(1.35, 1.8, 3.04);
 /// How far the cab's rear reaches under the trailer's front.
 const CAB_OVERLAP: f32 = 1.5;
@@ -289,10 +285,8 @@ fn spawn_truck(
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
                 DistanceFade,
-                // The model's front faces +Z; turn it to face along -Z.
-                Transform::from_xyz(0.0, CAB_LIFT - CAB_HALF.y, 0.0)
-                    .with_rotation(Quat::from_rotation_y(std::f32::consts::PI))
-                    .with_scale(Vec3::splat(CAB_SCALE)),
+                // The model stands on its origin, facing -Z.
+                Transform::from_xyz(0.0, -CAB_HALF.y, 0.0),
                 ChildOf(body),
             ));
         }
