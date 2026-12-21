@@ -61,6 +61,7 @@ This file holds the rules every change follows. Feature designs live in
 | [landmarks.md](docs/design/landmarks.md) | Rare landmarks: forest lodges, radio masts, hunting stands, fire lookouts |
 | [towns.md](docs/design/towns.md) | Towns (old river cities and market towns): where they stand, how streets and houses are laid out, how they fit the world |
 | [ui.md](docs/design/ui.md) | Menus, settings, keybinds, saves, toasts, windows |
+| [dev-console.md](docs/design/dev-console.md) | Developer console modes, scripting runtime, API, safety, and script library |
 | [audio.md](docs/design/audio.md) | Sounds: cues, loops, volume, sound files |
 | [performance.md](docs/design/performance.md) | The benchmark report written on exit, the screenshot tour |
 
