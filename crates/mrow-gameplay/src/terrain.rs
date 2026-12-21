@@ -236,6 +236,7 @@ impl Plugin for TerrainPlugin {
         )
         .add_systems(OnExit(AppState::InGame), reset_chunks)
         .add_observer(fade_new_mesh)
+        .add_observer(fade_new_detail)
         .add_systems(
             Update,
             (
@@ -499,6 +500,28 @@ fn fade_new_mesh(
     let range = fade_range(
         settings.graphics.view_chunks(),
         levels.get(added.entity).ok(),
+        details.get(added.entity).ok(),
+    );
+    commands.entity(added.entity).try_insert(range);
+}
+
+/// Gives a mesh its handoff range when its `Detail` comes after its
+/// `DistanceFade`, as it does when spawning adds it in a second command:
+/// left at the plain fade, models and imposters would both draw out to the
+/// view distance.
+fn fade_new_detail(
+    added: On<Add<Detail>>,
+    settings: Res<PlayerSettings>,
+    faded: Query<Option<&GroundLevel>, With<DistanceFade>>,
+    details: Query<&Detail>,
+    mut commands: Commands,
+) {
+    let Ok(level) = faded.get(added.entity) else {
+        return;
+    };
+    let range = fade_range(
+        settings.graphics.view_chunks(),
+        level,
         details.get(added.entity).ok(),
     );
     commands.entity(added.entity).try_insert(range);
