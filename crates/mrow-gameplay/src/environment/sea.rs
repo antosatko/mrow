@@ -11,28 +11,35 @@ use bevy::{
     pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     prelude::*,
     render::render_resource::{
-        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+        AsBindGroup, Extent3d, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+        TextureDimension, TextureFormat,
     },
     shader::ShaderRef,
 };
 use mrow_core::state::AppState;
 
 use crate::{
+    assets::asset_exists,
     car::Car,
     settings::PlayerSettings,
     terrain::{WATER_LEVEL, visible_range},
+    textures::Unfinished,
 };
 
 const SHADER: &str = "embedded://mrow_gameplay/environment/sea.wesl";
 
 pub(crate) type SeaMaterial = ExtendedMaterial<StandardMaterial, SeaExtension>;
 
-#[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
+#[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub(crate) struct SeaExtension {
     /// Distances from the camera where the water starts to fade out and
     /// where it is gone, in `xy`; zero for no fade.
     #[uniform(100)]
     fade: Vec4,
+    /// A repeating tile of waves (`tools/pack_surfaces.py`).
+    #[texture(101)]
+    #[sampler(102)]
+    waves: Handle<Image>,
 }
 
 impl MaterialExtension for SeaExtension {
@@ -95,10 +102,38 @@ impl RiverWater {
     }
 }
 
-fn setup_river_water(mut commands: Commands, mut materials: ResMut<Assets<SeaMaterial>>) {
+const WAVES: &str = "textures/water.png";
+
+/// The tile of waves every water surface shares.
+#[derive(Resource)]
+pub(crate) struct Waves(Handle<Image>);
+
+fn setup_river_water(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    mut textures: ResMut<Unfinished>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<SeaMaterial>>,
+) {
+    let waves = if asset_exists(WAVES) {
+        textures.load(&server, WAVES, false)
+    } else {
+        // Level, and no foam: the swells are still there.
+        images.add(Image::new(
+            Extent3d::default(),
+            TextureDimension::D2,
+            vec![128, 128, 128, 0],
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::RENDER_WORLD,
+        ))
+    };
+    commands.insert_resource(Waves(waves.clone()));
     commands.insert_resource(RiverWater(materials.add(SeaMaterial {
         base: water_base(RIVER_ORDER),
-        extension: SeaExtension::default(),
+        extension: SeaExtension {
+            fade: Vec4::ZERO,
+            waves,
+        },
     })));
 }
 
@@ -113,6 +148,7 @@ pub(crate) fn spawn_sea(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
     settings: Res<PlayerSettings>,
+    waves: Res<Waves>,
 ) {
     let range = visible_range(settings.graphics.view_chunks());
     commands.spawn((
@@ -121,7 +157,10 @@ pub(crate) fn spawn_sea(
         Mesh3d(meshes.add(disc(range.x / range.y))),
         MeshMaterial3d(materials.add(SeaMaterial {
             base: water_base(SEA_ORDER),
-            extension: SeaExtension::default(),
+            extension: SeaExtension {
+                fade: Vec4::ZERO,
+                waves: waves.0.clone(),
+            },
         })),
         Transform::from_xyz(0.0, WATER_LEVEL, 0.0).with_scale(Vec3::new(range.y, 1.0, range.y)),
         DespawnOnExit::<AppState>(AppState::InGame),

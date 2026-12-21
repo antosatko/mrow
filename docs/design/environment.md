@@ -29,11 +29,13 @@ shadows. Clouds and haze are unlit, so their colours do not follow
 
 A disc at `WATER_LEVEL` that follows the car, fading (vertex alpha) to
 clear at the end of `visible_range`, like the land. `sea.wesl` bends the
-normal with two long swells and octaves of noise chop, each moving at
-deep-water speed (the finest fade with distance into roughness), reflects with water's
+normal with two long swells and three drifting layers of a wave tile
+(`assets/textures/water.png`, from `tools/pack_surfaces.py`; the finest fades
+with distance into roughness), stronger where gusts pass, brightens the
+crests, reflects with water's
 Fresnel (F0 0.02), absorbs light by the water's thickness from the depth
 prepass (red first, so shallows are clear and depths blue-green), and adds
-foam near the shore. Vertex green marks murky marsh water
+lacy foam near the shore and on the highest crests. Vertex green marks murky marsh water
 ([swamps.md](swamps.md)), which absorbs fast in brown, moves less, and has
 no foam. It blends with premultiplied alpha, so only light the
 water passes shows through.

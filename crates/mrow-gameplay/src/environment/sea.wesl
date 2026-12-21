@@ -1,14 +1,13 @@
 //! The sea surface. Water looks like water through four things a plain
 //! shiny material lacks:
-//! - waves: two long swells plus several octaves of noise chop, each moving
-//!   at deep-water speed for its wavelength, bend the surface normal so
-//!   reflections break up without a repeating pattern;
+//! - waves: two long swells plus three layers of a wave texture bend the
+//!   surface normal so reflections break up, more where gusts pass;
 //! - Fresnel: little reflection looking down into it, a mirror at a low
 //!   angle (`apply_pbr_lighting` with water's F0 of 0.02);
 //! - depth colour: light passing through water loses red first, so shallow
 //!   water is clear and deep water dark blue-green. The thickness comes
 //!   from the depth prepass behind the surface;
-//! - foam where the water meets the land.
+//! - foam where the water meets the land and on the highest crests.
 //! Vertex green is murk: marsh pools absorb fast in brown, with calm water
 //! and no foam.
 //! Output is premultiplied alpha: what shows through is only the light the
@@ -29,11 +28,15 @@ struct Water {
     fade: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> water: Water;
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var waves: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var waves_sampler: sampler;
 
 // Light lost per metre of water, red to blue.
 const ABSORPTION: vec3<f32> = vec3(0.45, 0.10, 0.06);
 // Colour of the light water scatters back.
 const SCATTER: vec3<f32> = vec3(0.015, 0.06, 0.07);
+// What sunlight coming through the crests of waves adds to it.
+const CREST: vec3<f32> = vec3(0.02, 0.085, 0.075);
 // The same for murky marsh water, stained brown by peat and silt: opaque
 // within half a metre.
 const MURKY_ABSORPTION: vec3<f32> = vec3(4.0, 4.6, 6.5);
@@ -81,26 +84,16 @@ fn swell(p: vec2<f32>, t: f32, direction: vec2<f32>, wavelength: f32, steepness:
     return d * steepness * cos(k * (dot(d, p) - speed * t));
 }
 
-// Slope of the wind chop: octaves of noise, each smaller, turned, and
-// drifting at its own deep-water speed, so nothing lines up or repeats.
-// `detail` fades the finest octaves out with distance.
-fn chop(p: vec2<f32>, t: f32, detail: f32) -> vec2<f32> {
-    var slope = vec2(0.0);
-    var wavelength = 7.0;
-    var angle = 0.4;
-    for (var octave = 0; octave < 5; octave++) {
-        let rotation = mat2x2<f32>(cos(angle), sin(angle), -sin(angle), cos(angle));
-        let frequency = 1.0 / wavelength;
-        let speed = sqrt(9.81 * wavelength / 6.2831853);
-        let q = rotation * p * frequency + vec2(speed * t * frequency, f32(octave) * 17.3);
-        let g = noise_gradient(q).yz;
-        // Steeper short waves, as wind chop is.
-        let steepness = 0.12 * mix(1.0, detail, f32(octave) / 4.0);
-        slope += transpose(rotation) * g * steepness;
-        wavelength *= 0.47;
-        angle += 1.7;
-    }
-    return slope;
+// The wave tile laid over the water, `size` metres wide, turned by `angle` and
+// drifting along its waves: slope along world x and z, height (-1 to 1), and
+// foam lace (0 to 1).
+fn wave_layer(p: vec2<f32>, t: f32, size: f32, angle: f32, speed: f32) -> vec4<f32> {
+    let c = cos(angle);
+    let s = sin(angle);
+    let uv = (vec2(c * p.x + s * p.y, c * p.y - s * p.x) - vec2(speed * t, 0.0)) / size;
+    let texel = textureSample(waves, waves_sampler, uv);
+    let slope = texel.xy * 2.0 - 1.0;
+    return vec4(c * slope.x - s * slope.y, s * slope.x + c * slope.y, texel.z * 2.0 - 1.0, texel.w);
 }
 
 @fragment
@@ -116,11 +109,27 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // surface gets rougher instead, which is what the eye sees of waves too
     // small to make out.
     let detail = 1.0 / (1.0 + distance / 40.0);
-    let waves = swell(p, t, vec2(1.0, 0.3), 23.0, 0.04)
+    // Three layers of the tile at sizes and angles that never line up, so it
+    // does not show that it repeats.
+    let broad = wave_layer(p, t, 31.0, 0.35, 2.2);
+    let middle = wave_layer(p, t, 11.3, -0.75, 1.3);
+    let fine = wave_layer(p, t, 3.7, 1.3, 0.7);
+    // Gusts roughen some stretches and leave others smooth.
+    let gust = smoothstep(0.25, 0.75, value_noise(p / 37.0 + t * 0.03) * 0.65 + value_noise(p / 13.0 - t * 0.05) * 0.35);
+    let still = 1.0 - 0.75 * murk;
+    let slope = (swell(p, t, vec2(1.0, 0.3), 23.0, 0.04)
         + swell(p, t, vec2(-0.5, 1.0), 14.0, 0.03)
-        + chop(p, t, detail);
-    let slope = waves * (1.0 - 0.75 * murk);
-    let normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+        + (broad.xy * 0.3 + middle.xy * 0.26 + fine.xy * 0.2 * detail) * mix(0.55, 1.2, gust)) * still;
+    let height = broad.z * 0.55 + middle.z * 0.45;
+    var normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+    // Seen at a low angle, the backs of waves would mirror what is below the
+    // horizon. Real ones hide behind the next wave, which mirrors the sky.
+    let to_eye = normalize(view.world_position - in.world_position.xyz);
+    let mirrored = reflect(-to_eye, normal);
+    if mirrored.y < 0.04 && to_eye.y > 0.0 {
+        let raised = normalize(vec3(mirrored.x, 0.04 - 0.4 * min(mirrored.y, 0.0), mirrored.z));
+        normal = normalize(to_eye + raised);
+    }
 
     // Water between the surface and what is behind it, along the view.
     var thickness = 100.0;
@@ -134,13 +143,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // Foam along the shore, broken up and drifting.
     let froth = value_noise(p * 1.7 + vec2(t * 0.3, t * 0.2)) * 0.6 + value_noise(p * 4.1 - t * 0.4) * 0.4;
-    let foam = (1.0 - smoothstep(0.0, FOAM_DEPTH, thickness)) * smoothstep(0.35, 0.65, froth) * (1.0 - murk);
+    let lace = max(wave_layer(p, t, 5.3, 0.9, 0.25).w, fine.w * 0.8);
+    let shore = (1.0 - smoothstep(0.0, FOAM_DEPTH * 2.0, thickness)) * smoothstep(0.3, 0.6, froth);
+    // And torn off the highest crests where the wind is up.
+    let caps = smoothstep(0.5, 0.95, height) * gust * 0.7;
+    let foam = clamp(shore * (0.2 + lace) + caps * lace, 0.0, 1.0) * (1.0 - murk);
 
-    let n_dot_v = clamp(dot(normal, normalize(view.world_position - in.world_position.xyz)), 0.0, 1.0);
+    let n_dot_v = clamp(dot(normal, to_eye), 0.0, 1.0);
     let fresnel = 0.02 + 0.98 * pow(1.0 - n_dot_v, 5.0);
 
     pbr_input.N = normal;
-    pbr_input.material.base_color = vec4(mix(mix(SCATTER, MURKY_SCATTER, murk) * (1.0 - passes), vec3(0.85), foam), 1.0);
+    pbr_input.material.base_color = vec4(mix(mix(SCATTER + CREST * smoothstep(-0.5, 1.0, height), MURKY_SCATTER, murk) * (1.0 - passes), vec3(0.85), foam), 1.0);
     let far_roughness = mix(pbr_input.material.perceptual_roughness, 0.22, 1.0 - detail);
     pbr_input.material.perceptual_roughness = mix(far_roughness, 0.8, foam);
     var lit = apply_pbr_lighting(pbr_input);
