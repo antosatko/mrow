@@ -55,7 +55,7 @@ struct PlaceAssets {
 
 /// A building whose model is yet to be drawn, once its file has loaded.
 #[derive(Component, Debug)]
-struct Undrawn(Building);
+struct Undrawn(Building, u8);
 
 impl PlaceAssets {
     fn building(&self, building: Building) -> &PropModels {
@@ -69,7 +69,7 @@ impl PlaceAssets {
             Shape::Roof => self.roof.clone(),
             Shape::Column => self.column.clone(),
             Shape::Dome => self.dome.clone(),
-            Shape::Model(_) => return None,
+            Shape::Model(..) => return None,
         })
     }
 }
@@ -125,12 +125,13 @@ fn draw_buildings(
             models.resolve(&gltfs, &gltf_meshes, &server);
         }
     }
-    for (entity, &Undrawn(building)) in &undrawn {
+    for (entity, &Undrawn(building, variant)) in &undrawn {
         let models = assets.building(building);
         if !models.ready() {
             continue;
         }
-        for (mesh, material, at) in models.variants.iter().take(1).flatten() {
+        let look = models.variants.iter().cycle().nth(variant.into());
+        for (mesh, material, at) in look.into_iter().flatten() {
             commands.spawn((
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
@@ -246,10 +247,10 @@ fn build(
         .id();
     for piece in pieces {
         let placed = Transform::from_translation(piece.center).with_rotation(piece.rotation);
-        if let Shape::Model(building) = piece.shape {
+        if let Shape::Model(building, variant) = piece.shape {
             if assets.building(building).found() {
                 commands.spawn((
-                    Undrawn(building),
+                    Undrawn(building, variant),
                     placed,
                     Visibility::default(),
                     ChildOf(root),

@@ -1,6 +1,7 @@
 """Shared modelling kit for the models this project builds from scratch
 (`blender_guns.py`, `blender_farm.py`, `blender_landmarks.py`,
-`blender_buildings.py`, `blender_vehicles.py`, `blender_gadgets.py`).
+`blender_buildings.py`, `blender_places.py`, `blender_vehicles.py`,
+`blender_gadgets.py`).
 
 A `Part` collects bevelled solids, each of one named `Surface`
 (`blender_surfaces.py`), and becomes one mesh: `finish_baked` gives a model

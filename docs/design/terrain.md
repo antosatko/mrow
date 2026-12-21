@@ -177,10 +177,10 @@ bigger towns are placed apart from these: see [towns.md](towns.md).
 of that chunk: `places/layout.rs` lists primitive pieces (boxes, gable
 prisms, columns, domes) laid out from the site's seed, shared unit
 meshes are scaled per piece, and solid pieces (walls, pillars, silo, bales)
-get static colliders; roofs, fences, and trim do not. A farm's barn,
-farmhouse and silo are models (`Building`, built by
-`tools/blender_buildings.py`); their pieces keep the colliders and are drawn
-only without the model.
+get static colliders; roofs, fences, and trim do not. Buildings are
+models (`Building` in `places/pieces.rs`, built by
+`tools/blender_buildings.py` and `tools/blender_places.py`); their pieces
+keep the colliders and are drawn only without the model.
 
 ## Chunks (`gameplay/terrain.rs`)
 

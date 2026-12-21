@@ -41,12 +41,12 @@ impl Builder<'_> {
         });
     }
 
-    /// Stands `building`'s model at `origin`; the pieces `parts` adds are its
-    /// colliders, and drawn when there is no model.
-    fn building(&mut self, building: Building, origin: Vec2, parts: impl FnOnce(&mut Self)) {
-        self.at(origin, 0.0);
+    /// Stands a variant of `building`'s model at the current origin; the
+    /// pieces `parts` adds are its colliders, and drawn when there is no
+    /// model.
+    fn building(&mut self, building: Building, variant: u8, parts: impl FnOnce(&mut Self)) {
         self.add(
-            Shape::Model(building),
+            Shape::Model(building, variant),
             Vec3::ZERO,
             Vec3::ONE,
             Paint::White,
@@ -131,7 +131,7 @@ pub fn layout(site: &Site) -> Vec<Piece> {
     let mut rng = SplitMix::from_key(site.seed);
     match site.kind {
         SiteKind::Warehouse => warehouse(&mut builder, &mut rng),
-        SiteKind::GasStation => gas_station(&mut builder),
+        SiteKind::GasStation => builder.building(Building::GasStation, 0, gas_station),
         SiteKind::Farm => farm(&mut builder),
         SiteKind::Station => station(&mut builder),
         // Built chunk by chunk with the terrain.
@@ -156,6 +156,21 @@ pub fn rest_site(ground: &dyn Fn(Vec2) -> f32) -> Vec<Piece> {
         b.line(Vec2::new(x, -6.5), Vec2::new(x, -11.1), 0.14);
     }
     b.at(Vec2::new(-16.0, -15.0), 0.0);
+    b.building(Building::RestShelter, 0, rest_shelter);
+    b.at(Vec2::new(26.0, -7.0), 0.0);
+    b.building(Building::ParkingSign, 0, parking_sign);
+    b.pieces
+}
+
+/// A gabled roof on four posts, over a table.
+fn rest_shelter(b: &mut Builder) {
+    b.add(
+        Shape::Block,
+        Vec3::Y * 0.38,
+        Vec3::new(1.9, 0.76, 1.5),
+        Paint::Wood,
+        true,
+    );
     for (x, z) in [(-1.8, -1.2), (-1.8, 1.2), (1.8, -1.2), (1.8, 1.2)] {
         b.add(
             Shape::Block,
@@ -172,8 +187,10 @@ pub fn rest_site(ground: &dyn Fn(Vec2) -> f32) -> Vec<Piece> {
         Paint::RoofDark,
         false,
     );
-    // A blue P, read from both ways along the road.
-    b.at(Vec2::new(26.0, -7.0), 0.0);
+}
+
+/// A blue P, read from both ways along the road.
+fn parking_sign(b: &mut Builder) {
     b.add(
         Shape::Column,
         Vec3::Y * 1.3,
@@ -204,7 +221,6 @@ pub fn rest_site(ground: &dyn Fn(Vec2) -> f32) -> Vec<Piece> {
         stroke(0.0, -0.03, 0.4, 0.14);
         stroke(0.2, 0.15, 0.14, 0.5);
     }
-    b.pieces
 }
 
 /// A long hall with loading docks and an office at its side, behind a paved
@@ -219,9 +235,37 @@ fn warehouse(b: &mut Builder, rng: &mut SplitMix) {
         Paint::Steel,
         Paint::Brick,
     ];
-    let mut pick = |paints: &[Paint]| paints[rng.next() as usize % paints.len()];
-    let (wall, trim) = (pick(&WALLS), pick(&TRIMS));
+    let look = rng.next() as usize % WALLS.len();
+    b.building(Building::Warehouse, look as u8, |b| {
+        hall(b, WALLS[look], TRIMS[look]);
+    });
 
+    // Containers, in rows along the yard's ends, some two high.
+    for (x, rows) in [(-37.0f32, 4u8), (35.0, 3)] {
+        for row in 0..rows {
+            let z = -13.0 - 3.4 * f32::from(row);
+            let high = 1 + rng.next() as u8 % 2;
+            for level in 0..high {
+                let look = rng.next() as usize % CRATES.len();
+                let askew = (rng.unit() - 0.5) * 0.06;
+                b.at(Vec2::new(x, z), askew);
+                b.origin.y += 2.62 * f32::from(level);
+                b.building(Building::Container, look as u8, |b| {
+                    b.add(
+                        Shape::Block,
+                        Vec3::Y * 1.3,
+                        Vec3::new(6.1, 2.6, 2.44),
+                        CRATES[look],
+                        true,
+                    );
+                });
+            }
+        }
+    }
+}
+
+/// The hall and its office, the lamps along the road, and the sign.
+fn hall(b: &mut Builder, wall: Paint, trim: Paint) {
     // The hall, its docks toward the road.
     let hall = Vec3::new(42.0, 8.0, 20.0);
     let (middle, front) = (Vec2::new(-5.0, -36.0), -26.0);
@@ -308,25 +352,6 @@ fn warehouse(b: &mut Builder, rng: &mut SplitMix) {
         trim,
         false,
     );
-
-    // Containers, in rows along the yard's ends, some two high.
-    for (x, rows) in [(-37.0f32, 4u8), (35.0, 3)] {
-        for row in 0..rows {
-            let z = -13.0 - 3.4 * f32::from(row);
-            let high = 1 + rng.next() as u8 % 2;
-            for level in 0..high {
-                let paint = CRATES[rng.next() as usize % CRATES.len()];
-                let askew = (rng.unit() - 0.5) * 0.06;
-                b.at(Vec2::new(x, z), askew).add(
-                    Shape::Block,
-                    Vec3::Y * (1.3 + 2.62 * f32::from(level)),
-                    Vec3::new(6.1, 2.6, 2.44),
-                    paint,
-                    true,
-                );
-            }
-        }
-    }
 
     // Lamps along the road, and the sign.
     for x in [-24.0, 24.0] {
@@ -460,10 +485,12 @@ fn gas_station(b: &mut Builder) {
 /// field on the other, its fence, and the hay are part of the terrain
 /// (`terrain/furnishings.rs`).
 fn farm(b: &mut Builder) {
-    b.building(Building::Barn, Vec2::new(10.0, -23.0), |b| {
+    b.at(Vec2::new(10.0, -23.0), 0.0);
+    b.building(Building::Barn, 0, |b| {
         b.house(Vec3::new(14.0, 6.0, 10.0), Paint::BarnRed, Paint::RoofDark);
     });
-    b.building(Building::Farmhouse, Vec2::new(-13.0, -24.0), |b| {
+    b.at(Vec2::new(-13.0, -24.0), 0.0);
+    b.building(Building::Farmhouse, 0, |b| {
         b.house(Vec3::new(8.0, 4.0, 7.0), Paint::Cream, Paint::RoofRed);
         // The porch.
         b.add(
@@ -474,7 +501,8 @@ fn farm(b: &mut Builder) {
             true,
         );
     });
-    b.building(Building::TallSilo, Vec2::new(21.0, -16.0), |b| {
+    b.at(Vec2::new(21.0, -16.0), 0.0);
+    b.building(Building::TallSilo, 0, |b| {
         b.add(
             Shape::Column,
             Vec3::Y * 5.5,
@@ -495,6 +523,20 @@ fn farm(b: &mut Builder) {
 /// A forecast station: a hut, a radar dome on its tower, and a striped mast
 /// with a lamp on top.
 fn station(b: &mut Builder) {
+    let mast = Vec3::new(-6.5, 0.0, 4.0);
+    b.building(Building::WeatherStation, 0, |b| instruments(b, mast));
+    b.at(Vec2::ZERO, 0.0);
+    b.add(
+        Shape::Dome,
+        mast + Vec3::Y * 15.2,
+        Vec3::splat(0.7),
+        Paint::Beacon,
+        false,
+    );
+}
+
+/// All of the station but the lamp on its mast.
+fn instruments(b: &mut Builder, mast: Vec3) {
     b.at(Vec2::new(-4.0, -3.5), 0.0)
         .house(Vec3::new(6.0, 3.0, 4.5), Paint::White, Paint::RoofRed);
     b.at(Vec2::ZERO, 0.0);
@@ -519,7 +561,6 @@ fn station(b: &mut Builder) {
         false,
     );
     // The mast.
-    let mast = Vec3::new(-6.5, 0.0, 4.0);
     for band in 0..6u8 {
         let paint = if band % 2 == 0 {
             Paint::BarnRed
@@ -534,13 +575,6 @@ fn station(b: &mut Builder) {
         mast + Vec3::Y * 13.2,
         Vec3::new(2.2, 0.12, 0.12),
         Paint::Steel,
-        false,
-    );
-    b.add(
-        Shape::Dome,
-        mast + Vec3::Y * 15.2,
-        Vec3::splat(0.7),
-        Paint::Beacon,
         false,
     );
     // A louvred box of thermometers on legs.

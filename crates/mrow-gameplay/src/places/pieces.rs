@@ -13,8 +13,9 @@ pub enum Shape {
     Column,
     /// A sphere, half sunk into what it sits on.
     Dome,
-    /// A building's model at its real size, standing on the piece's centre.
-    Model(Building),
+    /// A variant of a building's model at its real size, standing on the
+    /// piece's centre.
+    Model(Building, u8),
 }
 
 /// Buildings drawn from a model file when there is one.
@@ -23,10 +24,29 @@ pub enum Building {
     Barn,
     Farmhouse,
     TallSilo,
+    /// All of a warehouse but its containers, in the site's frame.
+    Warehouse,
+    Container,
+    /// All of a gas station, in the site's frame.
+    GasStation,
+    /// All of a forecast station but its lamp, in the site's frame.
+    WeatherStation,
+    RestShelter,
+    ParkingSign,
 }
 
 impl Building {
-    pub const ALL: [Self; 3] = [Self::Barn, Self::Farmhouse, Self::TallSilo];
+    pub const ALL: [Self; 9] = [
+        Self::Barn,
+        Self::Farmhouse,
+        Self::TallSilo,
+        Self::Warehouse,
+        Self::Container,
+        Self::GasStation,
+        Self::WeatherStation,
+        Self::RestShelter,
+        Self::ParkingSign,
+    ];
 
     /// The name of its file in `assets/props/`.
     pub const fn model_name(self) -> &'static str {
@@ -34,6 +54,12 @@ impl Building {
             Self::Barn => "barn",
             Self::Farmhouse => "farmhouse",
             Self::TallSilo => "tall-silo",
+            Self::Warehouse => "warehouse",
+            Self::Container => "container",
+            Self::GasStation => "gas-station",
+            Self::WeatherStation => "weather-station",
+            Self::RestShelter => "rest-shelter",
+            Self::ParkingSign => "parking-sign",
         }
     }
 }
