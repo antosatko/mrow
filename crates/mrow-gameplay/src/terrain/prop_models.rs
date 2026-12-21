@@ -23,17 +23,23 @@ fn model_paths(name: &str) -> Vec<String> {
 /// meshes and materials.
 #[derive(Default)]
 pub(super) struct PropModels {
-    files: Vec<Handle<Gltf>>,
+    /// Each file and its name (`tree-2` for `props/tree-2.glb`).
+    files: Vec<(String, Handle<Gltf>)>,
     pub(super) variants: Vec<Vec<Part>>,
+    /// The name of each variant's file, in `variants` order.
+    pub(super) names: Vec<String>,
 }
 
 impl PropModels {
     pub(super) fn load(name: Option<&str>, asset_server: &AssetServer) -> Self {
-        let files: Vec<Handle<Gltf>> = name
+        let files: Vec<(String, Handle<Gltf>)> = name
             .map(model_paths)
             .unwrap_or_default()
             .into_iter()
-            .map(|path| asset_server.load(path))
+            .map(|path| {
+                let stem = path.trim_start_matches("props/").trim_end_matches(".glb");
+                (stem.to_owned(), asset_server.load(path))
+            })
             .collect();
         if let (Some(name), false) = (name, files.is_empty()) {
             info!("Using {} model variants for {name} props", files.len());
@@ -41,6 +47,7 @@ impl PropModels {
         Self {
             files,
             variants: Vec::new(),
+            names: Vec::new(),
         }
     }
 
@@ -60,10 +67,10 @@ impl PropModels {
         // A file that fails to load is dropped instead of holding the
         // loading screen.
         self.files
-            .retain(|file| !matches!(server.load_state(file), LoadState::Failed(_)));
+            .retain(|(_, file)| !matches!(server.load_state(file), LoadState::Failed(_)));
         // Textures must be in too, since imposters are baked from them; one
         // that fails leaves its parts untextured rather than waiting.
-        let settled = |file: &Handle<Gltf>| {
+        let settled = |(_, file): &(String, Handle<Gltf>)| {
             matches!(
                 server.recursive_dependency_load_state(file),
                 RecursiveDependencyLoadState::Loaded | RecursiveDependencyLoadState::Failed(_)
@@ -75,11 +82,12 @@ impl PropModels {
         let Some(files) = self
             .files
             .iter()
-            .map(|file| gltfs.get(file))
+            .map(|(_, file)| gltfs.get(file))
             .collect::<Option<Vec<_>>>()
         else {
             return;
         };
+        self.names = self.files.iter().map(|(name, _)| name.clone()).collect();
         self.variants = files
             .into_iter()
             .map(|gltf| {

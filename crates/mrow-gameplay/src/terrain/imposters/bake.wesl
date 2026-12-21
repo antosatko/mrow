@@ -25,6 +25,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     var color = bake.color;
 @if(VERTEX_UVS_A)
     color *= textureSample(color_texture, color_sampler, in.uv);
+@if(VERTEX_COLORS)
+    color *= in.color;
     if color.a < bake.params.x {
         discard;
     }
