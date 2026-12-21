@@ -409,23 +409,30 @@ fn draw_shadows(
     }
 }
 
-/// The sky's reflection map, in pixels a side. The sky's own setup
-/// (`environment::sky`) gives it the High size; this keeps it as set.
+impl GraphicsSettings {
+    /// The sky's reflection map, in pixels a side.
+    pub(crate) fn reflection_side(&self) -> u32 {
+        match self.reflections {
+            Quality::Off | Quality::Low => 64,
+            Quality::Medium => 256,
+            Quality::High => 512,
+            Quality::Ultra => 1024,
+        }
+    }
+}
+
+/// Resizes the sky's reflection map when the setting changes. The sky's own
+/// setup (`environment::sky`) gives a new camera the set size, as Bevy
+/// fails if the map is resized in the frame it is first made.
 fn draw_reflections(
     settings: Res<PlayerSettings>,
-    added: Query<(), Added<GameplayCamera>>,
     cameras: Query<(Entity, &AtmosphereEnvironmentMapLight), With<GameplayCamera>>,
     mut commands: Commands,
 ) {
-    if !settings.is_changed() && added.is_empty() {
+    if !settings.is_changed() {
         return;
     }
-    let side = match settings.graphics.reflections {
-        Quality::Off | Quality::Low => 64,
-        Quality::Medium => 256,
-        Quality::High => 512,
-        Quality::Ultra => 1024,
-    };
+    let side = settings.graphics.reflection_side();
     for (camera, light) in &cameras {
         // Inserting it again rebuilds the map, so only when it changes.
         if light.size.x != side {

@@ -16,7 +16,7 @@ use bevy::{
 use mrow_core::state::AppState;
 
 use super::air::clear_air;
-use crate::camera::GameplayCamera;
+use crate::{camera::GameplayCamera, settings::PlayerSettings};
 
 /// Atmosphere metres per world metre. The loaded world ends a few hundred
 /// metres out, too close for real air to haze it; scaling the air keeps the
@@ -74,13 +74,18 @@ fn hazy_air() -> ScatteringMedium {
 }
 
 /// Gives the gameplay camera what renders the sky and lights by it.
-pub(crate) fn dress_camera(add: On<Add<GameplayCamera>>, mut commands: Commands) {
+pub(crate) fn dress_camera(
+    add: On<Add<GameplayCamera>>,
+    settings: Res<PlayerSettings>,
+    mut commands: Commands,
+) {
+    let side = settings.graphics.reflection_side();
     commands.entity(add.entity).insert((
         AtmosphereSettings::default(),
-        // The sky's reflection map; the default 128 px is too blurry for
-        // calm water, which mirrors it.
+        // The sky's reflection map at its set size; Bevy's default 128 px is
+        // too blurry for calm water, which mirrors it.
         AtmosphereEnvironmentMapLight {
-            size: UVec2::splat(512),
+            size: UVec2::splat(side),
             ..default()
         },
         clear_air(),
