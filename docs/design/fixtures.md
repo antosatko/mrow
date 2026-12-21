@@ -3,13 +3,16 @@
 Fixtures (`gameplay/terrain/fixtures.rs`) are props drawn only from models:
 electricity poles and their wires, utility boxes, concrete barriers and
 tyres along roads, and tractors, trailers, a silo, a wind pump, a farm stand,
-barrels, crates, sacks, gas bottles and generators on farms. Each kind
+barrels, crates, sacks, gas bottles and generators on farms, and the
+landmarks ([landmarks.md](landmarks.md)) with a lodge's fire pit, stumps
+and logs. Each kind
 stands only where `assets/props/<name>.glb` exists (variants `<name>-1.glb`,
 ... as for trees), so without the models the world is as plain as before.
 Like other props they are placed per chunk as a pure function of the world,
 and chunks wait until their models have loaded.
 
-Machines, poles, boxes, barriers, the silo, the wind pump and the stand are
+Machines, poles, boxes, barriers, the silo, the wind pump, the stand, the
+landmarks and fire pits are
 solid `Structure`s: the car stops against them and zen mode's car drives
 through. The rest are standing props (`PropKind::Fixture`) that the car or a
 weapon knocks over, as [terrain.md](terrain.md) describes. A fixture's

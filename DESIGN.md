@@ -58,6 +58,7 @@ This file holds the rules every change follows. Feature designs live in
 | [swamps.md](docs/design/swamps.md) | Swamp biome: where swamps are, marsh pools, their mud, how roads cross them |
 | [terrain.md](docs/design/terrain.md) | Height field, erosion, rivers and lakes, biomes and fjords, map export, places of interest, chunk streaming, ground material, grass, props and their imposters, Blender content |
 | [vegetation.md](docs/design/vegetation.md) | Wild trees and bushes: woods and their edges, species by site, bushes, plant looks |
+| [landmarks.md](docs/design/landmarks.md) | Rare landmarks: forest lodges, radio masts, hunting stands, fire lookouts |
 | [towns.md](docs/design/towns.md) | Towns (old river cities and market towns): where they stand, how streets and houses are laid out, how they fit the world |
 | [ui.md](docs/design/ui.md) | Menus, settings, keybinds, saves, toasts, windows |
 | [audio.md](docs/design/audio.md) | Sounds: cues, loops, volume, sound files |
