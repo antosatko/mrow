@@ -10,6 +10,8 @@ use bevy::{
     render::render_resource::TextureDataOrder,
 };
 
+use crate::assets::asset_exists;
+
 pub(crate) struct TexturesPlugin;
 
 impl Plugin for TexturesPlugin {
@@ -35,8 +37,36 @@ impl Unfinished {
         srgb: bool,
     ) -> Handle<Image> {
         let image = load_tiled(assets, path, srgb);
-        self.0.push(image.clone());
+        if !self.0.contains(&image) {
+            self.0.push(image.clone());
+        }
         image
+    }
+
+    /// A surface with the colour, normal and roughness textures at `paths`,
+    /// or just `plain` where the files are missing.
+    pub(crate) fn surface(
+        &mut self,
+        assets: &AssetServer,
+        paths: [&'static str; 3],
+        plain: Color,
+    ) -> StandardMaterial {
+        if !paths.into_iter().all(asset_exists) {
+            return StandardMaterial {
+                base_color: plain,
+                perceptual_roughness: 0.95,
+                ..default()
+            };
+        }
+        let [color, normal, surface] = paths;
+        StandardMaterial {
+            base_color_texture: Some(self.load(assets, color, true)),
+            normal_map_texture: Some(self.load(assets, normal, false)),
+            metallic_roughness_texture: Some(self.load(assets, surface, false)),
+            perceptual_roughness: 1.0,
+            reflectance: 0.3,
+            ..default()
+        }
     }
 }
 

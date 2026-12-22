@@ -11,7 +11,6 @@ use bevy::prelude::*;
 use mrow_core::state::AppState;
 
 use crate::{
-    assets::asset_exists,
     terrain::{Bridge, ChunkCoord, DistanceFade, Terrain, TerrainChunk},
     textures::Unfinished,
 };
@@ -50,26 +49,7 @@ fn setup_bridge_assets(
     mut textures: ResMut<Unfinished>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    // `plain` is the colour without the textures.
-    let mut material = |[color, normal, surface]: [&'static str; 3], plain: Color| {
-        let textured = [color, normal, surface].into_iter().all(asset_exists);
-        materials.add(if textured {
-            StandardMaterial {
-                base_color_texture: Some(textures.load(&server, color, true)),
-                normal_map_texture: Some(textures.load(&server, normal, false)),
-                metallic_roughness_texture: Some(textures.load(&server, surface, false)),
-                perceptual_roughness: 1.0,
-                reflectance: 0.3,
-                ..default()
-            }
-        } else {
-            StandardMaterial {
-                base_color: plain,
-                perceptual_roughness: 0.95,
-                ..default()
-            }
-        })
-    };
+    let mut material = |paths, plain| materials.add(textures.surface(&server, paths, plain));
     let stone = Color::srgb(0.5, 0.49, 0.46);
     commands.insert_resource(BridgeAssets {
         planks: material(
