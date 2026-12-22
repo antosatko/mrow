@@ -1,6 +1,6 @@
 """Builds the railway's models in assets/props/ from scratch: a diesel engine,
 a coach, a station, what a car knocks over on its platforms (lamps, a length of
-fence, a name board) and the sign at a level crossing. One mesh each. The
+fence, a name board) and the sign and post at a level crossing. One mesh each. The
 engine and the coach stand on the rails, middle at the origin, front towards
 +Y. The station's track runs along X, its town lies towards +Y, and the
 origin is on the track's bed; its sizes match the colliders in
@@ -312,6 +312,18 @@ def station_board():
     return part
 
 
+def crossing_post():
+    """A square white post with red bands and a reflector on both faces."""
+    part = Part("crossing-post", PALETTE)
+    part.box("white", (0, 0, 0.35), (0.13, 0.13, 1.5), 0.012)
+    for z in (0.3, 0.62, 0.94):
+        part.box("red", (0, 0, z), (0.134, 0.134, 0.16), 0.012)
+    part.hull("red", [(x, y, 1.1) for x in (-0.067, 0.067) for y in (-0.067, 0.067)] + [(0, 0, 1.15)], 0)
+    for s in (-1, 1):
+        part.box("lamp", (0, s * 0.068, 0.78), (0.07, 0.012, 0.1), 0.003)
+    return part
+
+
 def crossing_sign():
     """Crossed white boards with red ends over a pair of lamps."""
     part = Part("crossing-sign", PALETTE)
@@ -343,6 +355,7 @@ BUILDS = {
     "station-fence": station_fence,
     "station-board": station_board,
     "crossing-sign": crossing_sign,
+    "crossing-post": crossing_post,
 }
 
 

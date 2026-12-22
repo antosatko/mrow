@@ -87,6 +87,12 @@ fn shape(prop: StandingProp) -> Option<Shape> {
             crown: 0.0,
             give: 0.35,
         },
+        PropKind::Fixture(Fixture::CrossingPost) => Shape {
+            reach: 1.1,
+            thick: 0.07,
+            crown: 0.0,
+            give: 0.5,
+        },
         PropKind::Fixture(Fixture::StationLamp) => Shape {
             reach: 3.7,
             thick: 0.12,

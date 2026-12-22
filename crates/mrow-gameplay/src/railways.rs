@@ -1,9 +1,11 @@
 //! What stands on the railways the terrain lays (`terrain/railways/`): track
 //! on ballast, built chunk by chunk (`railways/track.rs`), and the trains
-//! that run along it (`railways/trains.rs`). Bridges and tunnels come from
-//! `bridges.rs` and `tunnels.rs`, stations from `places.rs`, and signs at
-//! crossings from the terrain's fixtures.
+//! that run along it (`railways/trains.rs`), and the panels and paint of
+//! level crossings (`railways/crossing.rs`). Bridges and tunnels come from
+//! `bridges.rs` and `tunnels.rs`, stations from `places.rs`, and signs and
+//! posts at crossings from the terrain's fixtures.
 
+mod crossing;
 mod track;
 mod trains;
 
@@ -15,7 +17,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     sheet::{Sheet, light_ramp, sheltered},
-    terrain::{DistanceFade, Line, Terrain, TerrainChunk},
+    terrain::{ChunkCoord, DistanceFade, Line, Terrain, TerrainChunk},
     textures::Unfinished,
 };
 pub(crate) use trains::Carriage;
@@ -31,7 +33,9 @@ impl Plugin for RailwaysPlugin {
             .add_systems(Startup, (setup_track_assets, trains::load))
             .add_systems(
                 Update,
-                (spawn_track, trains::stream).chain().run_if(playing),
+                ((spawn_track, spawn_crossings), trains::stream)
+                    .chain()
+                    .run_if(playing),
             )
             .add_systems(FixedUpdate, trains::run.run_if(in_state(AppState::InGame)));
     }
@@ -48,6 +52,9 @@ struct TrackAssets {
     rust: Handle<StandardMaterial>,
     /// The tops of the rails, polished by wheels.
     steel: Handle<StandardMaterial>,
+    /// The panels of a crossing, and the paint before it.
+    panels: Handle<StandardMaterial>,
+    paint: Handle<StandardMaterial>,
 }
 
 fn setup_track_assets(
@@ -102,12 +109,66 @@ fn setup_track_assets(
         },
         &ramp,
     ));
+    // Both lie on the ground, so they are drawn as if a little nearer.
+    let mut lying = |tint: LinearRgba, bias: f32| {
+        let concrete = materials.get(&sleepers).cloned().unwrap_or_default();
+        let base_color = if concrete.base_color_texture.is_some() {
+            tint
+        } else {
+            tint * 0.4
+        };
+        materials.add(StandardMaterial {
+            base_color: base_color.into(),
+            depth_bias: bias,
+            ..concrete
+        })
+    };
+    let panels = lying(LinearRgba::rgb(1.5, 1.52, 1.5), 20.0);
+    let paint = lying(LinearRgba::rgb(2.3, 2.3, 2.2), 30.0);
     commands.insert_resource(TrackAssets {
         ballast,
         sleepers,
         rust,
         steel,
+        panels,
+        paint,
     });
+}
+
+/// Marks the level crossings on each newly loaded chunk.
+fn spawn_crossings(
+    chunks: Query<(Entity, &TerrainChunk), Added<TerrainChunk>>,
+    terrain: Res<Terrain>,
+    assets: Res<TrackAssets>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut commands: Commands,
+) {
+    for (entity, chunk) in &chunks {
+        let origin = chunk.0.center().extend(0.0).xzy();
+        for crossing in terrain
+            .height
+            .railways
+            .crossings(chunk.0.0, &terrain.height)
+        {
+            if ChunkCoord::containing(crossing.at.extend(0.0).xzy()) != chunk.0 {
+                continue;
+            }
+            let sheets = crossing::lay(&crossing, origin, &terrain.height);
+            for (sheet, material) in sheets.into_iter().zip([&assets.panels, &assets.paint]) {
+                if sheet.positions.is_empty() {
+                    continue;
+                }
+                commands.spawn((
+                    Name::new("Level crossing"),
+                    Mesh3d(meshes.add(sheet.mesh())),
+                    MeshMaterial3d(material.clone()),
+                    DistanceFade,
+                    Transform::default(),
+                    ChildOf(entity),
+                ));
+            }
+        }
+    }
 }
 
 /// Lays the track on each newly loaded chunk.

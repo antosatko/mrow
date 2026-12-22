@@ -1,5 +1,5 @@
 //! Level crossings: roads rise or dip to the rails' height where they meet
-//! a line in the open. Under a viaduct they dip as far as they must, and
+//! a line in the open, and lean with it where it climbs. Under a viaduct they dip as far as they must, and
 //! over a tunnel they keep off its roof.
 
 use std::sync::Arc;
@@ -24,20 +24,18 @@ const SHORTEST: f32 = 34.0;
 
 /// Where a road crosses a line on its own level.
 #[derive(Clone, Copy, Debug)]
-pub(in crate::terrain) struct Crossing {
+pub(crate) struct Crossing {
     pub at: Vec2,
     /// Unit vectors along the road and along the line.
     pub road: Vec2,
     pub rails: Vec2,
+    /// How much the line climbs per metre.
+    pub climb: f32,
 }
 
 impl RailwayMap {
     /// The level crossings on the 64 m cell `cell` and just around it.
-    pub(in crate::terrain) fn crossings(
-        &self,
-        cell: IVec2,
-        height: &TerrainHeight,
-    ) -> Vec<Crossing> {
+    pub(crate) fn crossings(&self, cell: IVec2, height: &TerrainHeight) -> Vec<Crossing> {
         let mut found: Vec<Crossing> = Vec::new();
         let Some(rails) = self.on(cell, height) else {
             return found;
@@ -54,11 +52,14 @@ impl RailwayMap {
                 if known || pair[0].bridge || track.bridge || track.tunnel > 0.0 {
                     continue;
                 }
+                let [from, to] = rail.ends();
+                let long = from.position.distance(to.position).max(0.1);
                 let way = |[from, to]: [RoadPoint; 2]| (to.position - from.position).normalize();
                 found.push(Crossing {
                     at,
                     road: way(pair),
                     rails: way(rail.ends()),
+                    climb: (to.height - from.height) / long,
                 });
             }
         }
@@ -87,7 +88,7 @@ impl RailwayMap {
     /// Roads that share a trunk must agree on it, so what a crossing does
     /// depends only on the road around it.
     pub(in crate::terrain) fn level(&self, points: &mut [RoadPoint], height: &TerrainHeight) {
-        let mut crossings: Vec<(usize, f32, RoadPoint, f32)> = Vec::new();
+        let mut crossings: Vec<(usize, f32, RoadPoint, f32, [Vec2; 2])> = Vec::new();
         let mut last: Option<(IVec2, Option<Arc<RailCell>>)> = None;
         for (i, pair) in points.windows(2).enumerate() {
             let cell = (pair[0].position / CHUNK_SIZE).floor().as_ivec2();
@@ -104,7 +105,11 @@ impl RailwayMap {
                         .map(|[a, b]| (b.position - a.position).normalize_or_zero());
                     let slant = ways[0].perp_dot(ways[1]).abs();
                     let flat = (FLAT / slant.max(0.1)).min(LONGEST);
-                    crossings.push((i, t, rail, flat));
+                    // How the line climbs, along the road and across it.
+                    let long = ends[0].position.distance(ends[1].position).max(0.1);
+                    let climb = ways[1] * (ends[1].height - ends[0].height) / long;
+                    let onward = ways[0] * climb.dot(ways[0]);
+                    crossings.push((i, t, rail, flat, [onward, climb - onward]));
                 }
             }
         }
@@ -117,7 +122,7 @@ impl RailwayMap {
         }
         let end = along[points.len() - 1];
         let before: Vec<f32> = points.iter().map(|point| point.height).collect();
-        for (i, t, rails, flat) in crossings {
+        for (i, t, rails, flat, [onward, aside]) in crossings {
             let road = before[i] + (before[i + 1] - before[i]) * t;
             let moved = if rails.tunnel > 0.0 {
                 // Its roof stays under ground.
@@ -128,9 +133,10 @@ impl RailwayMap {
             } else {
                 rails.height + RAIL_TOP - road
             };
-            if points[i].bridge || moved == 0.0 {
+            if points[i].bridge || (moved == 0.0 && (rails.bridge || rails.tunnel > 0.0)) {
                 continue;
             }
+            let at = points[i].position.lerp(points[i + 1].position, t);
             let crossing = along[i] + (along[i + 1] - along[i]) * t;
             let reach = (moved.abs() * PER_METRE)
                 .max(SHORTEST + flat - FLAT)
@@ -142,8 +148,10 @@ impl RailwayMap {
                     point.height += moved * smoothstep(reach, flat, away);
                 }
                 if level && away < flat + FLAT {
-                    let top = rails.height + RAIL_TOP;
-                    point.height += (top - point.height) * smoothstep(flat + FLAT, flat, away);
+                    let top = rails.height + RAIL_TOP + onward.dot(point.position - at);
+                    let share = smoothstep(flat + FLAT, flat, away);
+                    point.height += (top - point.height) * share;
+                    point.tilt = point.tilt.lerp(aside, share);
                 }
             }
         }
@@ -164,5 +172,8 @@ fn meets(pair: &[RoadPoint], rails: [RoadPoint; 2]) -> Option<(f32, RoadPoint)> 
         return None;
     }
     let (t, u) = (start.perp_dot(along) / turn, start.perp_dot(way) / turn);
-    ((0.0..1.0).contains(&t) && (0.0..1.0).contains(&u)).then_some((t, rails[0]))
+    ((0.0..1.0).contains(&t) && (0.0..1.0).contains(&u)).then(|| {
+        let height = rails[0].height + (rails[1].height - rails[0].height) * u;
+        (t, RoadPoint { height, ..rails[0] })
+    })
 }

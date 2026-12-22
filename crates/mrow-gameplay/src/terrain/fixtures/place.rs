@@ -20,6 +20,10 @@ const BOXED: u64 = 6;
 /// that of the road.
 const SIGN_BEFORE: f32 = 6.6;
 const SIGN_BESIDE: f32 = 5.4;
+/// The posts there: how far before the rails and on which side, and how far
+/// from the middle of the road.
+const POSTS: [(f32, f32); 4] = [(5.0, -1.0), (5.0, 1.0), (8.4, -1.0), (8.4, 1.0)];
+const POST_BESIDE: f32 = 4.6;
 
 /// A farm's kit in its own frame, where the road runs along X and the
 /// buildings stand at negative Z (`places/layout.rs`): where it stands, how
@@ -100,7 +104,8 @@ impl Lot<'_> {
         }
     }
 
-    /// A sign on the right of the road each way, before the rails.
+    /// A sign on the right of the road each way, before the rails, and
+    /// striped posts on both sides.
     fn crossings(&mut self) {
         let height = self.height;
         for crossing in height.railways.crossings(self.coord.0, height) {
@@ -108,7 +113,15 @@ impl Lot<'_> {
             let slant = crossing.road.perp_dot(crossing.rails).abs().max(0.35);
             let beside = SIGN_BESIDE * crossing.road.dot(crossing.rails).abs();
             let before = ((SIGN_BEFORE + beside) / slant).min(26.0);
+            let edge = POST_BESIDE * crossing.road.dot(crossing.rails).abs();
             for ahead in [crossing.road, -crossing.road] {
+                for (before, side) in POSTS {
+                    let before = (before + edge) / slant;
+                    let at = crossing.at - ahead * before + ahead.perp() * side * POST_BESIDE;
+                    if !height.railways.near(at, 4.5, height) {
+                        self.stand(Fixture::CrossingPost, at, yaw_of(ahead.perp()), 0);
+                    }
+                }
                 let right = ahead.perp();
                 let at = crossing.at - ahead * before + right * SIGN_BESIDE;
                 if (at - crossing.at).perp_dot(crossing.rails).abs() > SIGN_BEFORE - 1.0 {

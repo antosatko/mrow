@@ -18,6 +18,7 @@ use std::{collections::HashMap, sync::Arc};
 use bevy::prelude::*;
 
 pub(super) use bed::Bed;
+pub(crate) use crossings::Crossing;
 pub use line::{Line, SIDE};
 pub use stops::{PLATFORM, PLATFORM_TOP, Stop};
 

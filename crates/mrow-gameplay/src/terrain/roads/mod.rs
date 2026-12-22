@@ -97,6 +97,9 @@ pub struct RoadPoint {
     /// Metres past the nearest tunnel portal, negative outside; `OPEN` or
     /// less where none is near.
     pub tunnel: f32,
+    /// How much the surface rises per metre away from the centre line, where
+    /// it leans to lie level with rails that climb across it.
+    pub tilt: Vec2,
 }
 
 /// A road from one site to another.
@@ -197,16 +200,19 @@ impl RoadSegment {
         let t =
             ((point - a.position).dot(along) / along.length_squared().max(1e-6)).clamp(0.0, 1.0);
         let position = a.position + along * t;
+        let tilt = a.tilt.lerp(b.tilt, t);
+        let aside = (point - position).clamp_length_max(HALF_WIDTH + SHOULDER);
         (
             point.distance(position),
             RoadPoint {
                 position,
-                height: a.height + (b.height - a.height) * t,
+                height: a.height + (b.height - a.height) * t + tilt.dot(aside),
                 bridge: a.bridge && b.bridge,
                 track: a.track + (b.track - a.track) * t,
                 canal: a.canal + (b.canal - a.canal) * t,
                 rest: a.rest + (b.rest - a.rest) * t,
                 tunnel: a.tunnel + (b.tunnel - a.tunnel) * t,
+                tilt,
             },
         )
     }

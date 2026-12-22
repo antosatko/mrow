@@ -110,6 +110,7 @@ fn follow_unchecked(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {
             canal: 0.0,
             rest: 0.0,
             tunnel: tunnels::OPEN,
+            tilt: Vec2::ZERO,
         });
     }
     joined
@@ -212,6 +213,7 @@ fn blend(own: RoadPoint, trunk: RoadPoint, toward: f32) -> RoadPoint {
         canal: 0.0,
         rest: 0.0,
         tunnel: tunnels::OPEN,
+        tilt: Vec2::ZERO,
     }
 }
 
@@ -237,6 +239,7 @@ fn nearest(trunk: &[RoadPoint], at: Vec2) -> (f32, usize, RoadPoint) {
                     canal: 0.0,
                     rest: 0.0,
                     tunnel: tunnels::OPEN,
+                    tilt: Vec2::ZERO,
                 },
             );
         }

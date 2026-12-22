@@ -1,5 +1,5 @@
 //! Model-only props: road furniture (electricity poles and the wires
-//! between them, signs at level crossings, lamps, fences and name boards on
+//! between them, signs and posts at level crossings, lamps, fences and name boards on
 //! station platforms, utility boxes, concrete barriers, old tyres) and farm kit
 //! (tractors, trailers, a silo, a wind pump, a farm stand, barrels, crates,
 //! sacks, gas bottles, generators, jerrycans), and the landmarks of the
@@ -39,6 +39,7 @@ pub enum Fixture {
     Barrier,
     Tyre,
     CrossingSign,
+    CrossingPost,
     // Railway stations.
     StationLamp,
     StationFence,
@@ -73,12 +74,13 @@ pub enum Fixture {
 }
 
 impl Fixture {
-    const ALL: [Self; 32] = [
+    const ALL: [Self; 33] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
         Self::Tyre,
         Self::CrossingSign,
+        Self::CrossingPost,
         Self::StationLamp,
         Self::StationFence,
         Self::StationBoard,
@@ -116,6 +118,7 @@ impl Fixture {
             Self::Barrier => "barrier",
             Self::Tyre => "tyre",
             Self::CrossingSign => "crossing-sign",
+            Self::CrossingPost => "crossing-post",
             Self::StationLamp => "station-lamp",
             Self::StationFence => "station-fence",
             Self::StationBoard => "station-board",
@@ -174,6 +177,7 @@ impl Fixture {
             Self::Pole => (300.0, 0.1),
             Self::Tyre => (12.0, 0.008),
             Self::CrossingSign => (90.0, 0.04),
+            Self::CrossingPost => (12.0, 0.006),
             Self::StationLamp => (90.0, 0.04),
             Self::StationFence => (35.0, 0.015),
             Self::StationBoard => (50.0, 0.025),

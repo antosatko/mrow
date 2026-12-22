@@ -63,6 +63,7 @@ pub use height::{MUD, TerrainHeight, WATER_LEVEL, smoothstep};
 pub use imposters::Imposters;
 pub use landmarks::LandmarkKind;
 pub(crate) use prop_models::PropModels;
+pub(crate) use railways::Crossing;
 pub use railways::{
     Line, PLATFORM, PLATFORM_TOP, RAIL_TOP, RailwayMap, SIDE as TRACK_SIDE, Stop as RailStop,
 };

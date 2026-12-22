@@ -101,6 +101,7 @@ impl Line {
                 canal: 0.0,
                 rest: 0.0,
                 tunnel: OPEN,
+                tilt: Vec2::ZERO,
             })
             .collect();
         bore(&mut points, height, |_, _| Vec::new());

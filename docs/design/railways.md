@@ -44,9 +44,13 @@ station's yard far dearer, so roads cross seldom. Heading along
 the track, or turning near it, costs far more than heading across, and
 `profile.rs` keeps the road straight where it crosses, so it does so at a wide
 angle. Railings stop short of the track. At a
-crossing the road comes to the height of the rails; under a viaduct it dips
+crossing the road comes to the height of the rails and leans with them where
+the line climbs (`RoadPoint::tilt`); under a viaduct it dips
 if it must, and over a tunnel it keeps off the roof. A sign stands on the
-right of the road each way (`terrain/fixtures/place.rs`). Crossings have no
+right of the road each way, and striped posts a car knocks over on both
+sides (`terrain/fixtures/place.rs`). `gameplay/railways/crossing.rs` lays
+concrete panels between and beside the rails, and paints a stop line, a
+solid middle line and a cross on the lane before them. Crossings have no
 barriers and their lamps do not flash.
 
 ## Track and trains (`gameplay/railways/`)

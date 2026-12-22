@@ -525,6 +525,7 @@ fn finish(
                 canal: 0.0,
                 rest: 0.0,
                 tunnel: tunnels::OPEN,
+                tilt: Vec2::ZERO,
             })
             .collect()
     })

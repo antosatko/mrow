@@ -210,6 +210,7 @@ fn track(
             canal: 0.0,
             rest: 0.0,
             tunnel: tunnels::OPEN,
+            tilt: Vec2::ZERO,
         };
         let steep = points.last().is_some_and(|last| {
             (surface - last.height).abs() > STEEPEST * last.position.distance(at).max(1.0) + 0.1
