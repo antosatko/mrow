@@ -518,10 +518,10 @@ fn utility_sounds(
     let at = car.translation;
     for UtilityUsed(utility) in used.read() {
         let (sfx, gain) = match utility {
-            Utility::Springs => (Sfx::Land, 0.9),
-            Utility::Mines => (Sfx::Rack, 0.8),
-            Utility::Pulse => (Sfx::Explosion, 0.6),
-            _ => (Sfx::Mortar, 0.9),
+            Utility::Springs => (Sfx::Springs, 0.9),
+            Utility::Mines => (Sfx::Deploy, 0.9),
+            Utility::Pulse => (Sfx::Pulse, 1.0),
+            _ => (Sfx::Pulse, 0.6),
         };
         commands.write_message(SoundCue::at(sfx, at).gain(gain));
     }
@@ -532,7 +532,7 @@ fn utility_sounds(
         Utility::Glider,
     ] {
         if slots.working(utility) && !before.working(utility) {
-            commands.write_message(SoundCue::at(Sfx::Steam, at).gain(0.7));
+            commands.write_message(SoundCue::at(Sfx::PowerUp, at).gain(0.9));
         }
     }
     *before = *slots;

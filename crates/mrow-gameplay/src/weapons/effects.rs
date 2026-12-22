@@ -323,8 +323,9 @@ pub(super) fn impact(
     let sound = match surface {
         Surface::Wood => Some(Sfx::HitWood),
         Surface::Stone => Some(Sfx::HitRock),
-        Surface::Ground => Some(Sfx::Land),
-        Surface::Water | Surface::Air => None,
+        Surface::Ground => Some(Sfx::HitDirt),
+        Surface::Water => Some(Sfx::Splash),
+        Surface::Air => None,
     };
     if let Some(sfx) = sound {
         commands.write_message(SoundCue::at(sfx, point).gain((0.2 + 0.25 * size).min(0.8)));

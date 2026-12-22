@@ -253,6 +253,11 @@ impl TerrainHeight {
         self.biomes.weights(point.x, point.y)[Biome::FARMLAND]
     }
 
+    /// Each biome's share of the land at `point`, in `Biome::ALL` order.
+    pub fn biome_weights(&self, point: Vec2) -> [f32; Biome::ALL.len()] {
+        self.biomes.weights(point.x, point.y)
+    }
+
     /// `land` where the water is already known.
     pub(super) fn land_with(&self, point: Vec2, water: WaterSample) -> Land {
         Land {

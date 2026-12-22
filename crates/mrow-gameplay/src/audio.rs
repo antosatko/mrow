@@ -1,112 +1,25 @@
-//! Sound: the bank of sound files (`assets/audio/`, built by
-//! `tools/make_sounds.py`), `SoundCue` messages that any system writes to
-//! play a one-shot, and the camera as the listener. Missing files are
-//! skipped, so the game runs silent without them.
+//! Sound: `SoundCue` messages that any system writes to play a one-shot, the
+//! mix they and the loops share, and the camera as the listener. What there
+//! is to play is in `audio/bank.rs`.
 
+mod ambience;
+mod bank;
 mod cues;
+mod engine;
 mod loops;
+mod tunnel;
 
+use avian3d::prelude::*;
 use bevy::{
-    audio::{DefaultSpatialScale, SpatialScale, Volume},
+    audio::{AddAudioSource, SpatialScale, Volume},
+    ecs::system::SystemParam,
     prelude::*,
 };
 use mrow_core::state::AppState;
 
 use crate::{GameplaySet, camera::GameplayCamera, settings::PlayerSettings};
-
-/// Every sound the game plays.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Sfx {
-    Engine,
-    Skid,
-    Wind,
-    RailCharge,
-    MachineGun,
-    Cannon,
-    Scattergun,
-    Mortar,
-    RailFire,
-    /// The scattergun's pump.
-    Rack,
-    /// A jammed machine gun venting.
-    Steam,
-    Explosion,
-    HitWood,
-    HitRock,
-    HitMetal,
-    /// The car taking a blow.
-    Crash,
-    /// Touching down after a jump.
-    Land,
-    Pickup,
-    UiClick,
-    Rain,
-    Thunder,
-}
-
-impl Sfx {
-    const ALL: [Self; 21] = [
-        Self::Engine,
-        Self::Skid,
-        Self::Wind,
-        Self::RailCharge,
-        Self::MachineGun,
-        Self::Cannon,
-        Self::Scattergun,
-        Self::Mortar,
-        Self::RailFire,
-        Self::Rack,
-        Self::Steam,
-        Self::Explosion,
-        Self::HitWood,
-        Self::HitRock,
-        Self::HitMetal,
-        Self::Crash,
-        Self::Land,
-        Self::Pickup,
-        Self::UiClick,
-        Self::Rain,
-        Self::Thunder,
-    ];
-
-    /// The file stem and number of variations: one file is `<stem>.ogg`,
-    /// several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-    const fn files(self) -> (&'static str, usize) {
-        match self {
-            Self::Engine => ("engine", loops::ENGINE_LAYERS.len()),
-            Self::Skid => ("skid", 1),
-            Self::Wind => ("wind", 1),
-            Self::RailCharge => ("rail-charge", 1),
-            Self::MachineGun => ("machine-gun", 3),
-            Self::Cannon => ("cannon", 2),
-            Self::Scattergun => ("scattergun", 2),
-            Self::Mortar => ("mortar", 2),
-            Self::RailFire => ("rail-fire", 5),
-            Self::Rack => ("rack", 5),
-            Self::Steam => ("steam", 1),
-            Self::Explosion => ("explosion", 4),
-            Self::HitWood => ("hit-wood", 3),
-            Self::HitRock => ("hit-rock", 2),
-            Self::HitMetal => ("hit-metal", 5),
-            Self::Crash => ("crash", 3),
-            Self::Land => ("land", 1),
-            Self::Pickup => ("pickup", 4),
-            Self::UiClick => ("ui-click", 5),
-            Self::Rain => ("rain", 1),
-            Self::Thunder => ("thunder", 3),
-        }
-    }
-
-    /// Most copies of this sound playing at once; more are dropped, so
-    /// rapid fire does not pile up into noise.
-    const fn max_voices(self) -> usize {
-        match self {
-            Self::MachineGun | Self::HitWood | Self::HitRock | Self::HitMetal => 8,
-            Self::Explosion => 6,
-            _ => 3,
-        }
-    }
-}
+pub use bank::Sfx;
+use bank::SoundBank;
 
 /// Play `sfx` once, at a point in the world (heard from the camera) or, with
 /// no point, straight to the speakers.
@@ -141,17 +54,6 @@ impl SoundCue {
     }
 }
 
-/// Loaded sounds by `Sfx`, in `Sfx::ALL` order.
-#[derive(Resource)]
-struct SoundBank(Vec<Vec<Handle<AudioSource>>>);
-
-impl SoundBank {
-    fn variants(&self, sfx: Sfx) -> &[Handle<AudioSource>] {
-        let index = Sfx::ALL.iter().position(|s| *s == sfx).unwrap_or(0);
-        &self.0[index]
-    }
-}
-
 /// Small generator for picking variations and pitch.
 #[derive(Resource)]
 struct SoundRng(u32);
@@ -169,6 +71,28 @@ impl SoundRng {
 #[derive(Component)]
 struct Voice(Sfx);
 
+/// A cue whose sound is still on its way through the air.
+struct Travelling {
+    cue: SoundCue,
+    wait: f32,
+}
+
+/// How far loud bangs push the loops down at the moment, 0 to 1.
+#[derive(Resource, Default)]
+struct Duck(f32);
+
+/// How much of a bang's loudness the loops give way by, and how fast they
+/// come back, per second.
+const DUCKING: f32 = 0.5;
+const DUCK_RECOVERY: f32 = 2.6;
+/// Speed of sound (m/s), and the distance under which its delay is skipped.
+const SOUND_SPEED: f32 = 343.0;
+const PROMPT: f32 = 40.0;
+/// Beyond this distance a bang plays its far-off version.
+const FAR: f32 = 110.0;
+/// One-shots that would be quieter than this are not played.
+const FAINT: f32 = 0.012;
+
 /// The master volume as an amplitude: the setting's percent on a squared
 /// curve, so the slider's low end stays usable.
 fn master(settings: &PlayerSettings) -> f32 {
@@ -176,33 +100,74 @@ fn master(settings: &PlayerSettings) -> f32 {
     share * share
 }
 
-/// Distance (m) within which world sounds play at full volume; beyond it
-/// they fall off with the square of the distance.
-const FULL_VOLUME_DISTANCE: f32 = 18.0;
+/// What every loop needs to follow the mix.
+#[derive(SystemParam)]
+struct Mix<'w> {
+    settings: Res<'w, PlayerSettings>,
+    duck: Res<'w, Duck>,
+    inside: Res<'w, tunnel::Inside>,
+    time: Res<'w, Time>,
+    physics: Res<'w, Time<Physics>>,
+}
+
+impl Mix<'_> {
+    /// What a loop's volume is multiplied by.
+    fn loops(&self) -> f32 {
+        master(&self.settings) * (1.0 - self.duck.0)
+    }
+
+    /// How far the listener is inside a tunnel, 0 to 1.
+    fn inside(&self) -> f32 {
+        self.inside.0
+    }
+
+    fn dt(&self) -> f32 {
+        self.time.delta_secs()
+    }
+
+    fn paused(&self) -> bool {
+        self.physics.is_paused()
+    }
+}
 
 pub(crate) struct AudioPlugin;
 
 impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<SoundCue>()
-            .insert_resource(DefaultSpatialScale(SpatialScale::new(
-                1.0 / FULL_VOLUME_DISTANCE,
-            )))
+            .add_audio_source::<engine::EngineSound>()
             .insert_resource(SoundRng(0x2545_f491))
-            .add_systems(Startup, load_sounds)
-            .add_systems(Update, (add_listener, play_cues))
+            .init_resource::<Duck>()
+            .init_resource::<engine::EngineLoops>()
+            .init_resource::<tunnel::Inside>()
+            .init_resource::<tunnel::EchoInbox>()
+            .add_audio_source::<tunnel::TunnelSound>()
+            .add_systems(Startup, (bank::load_sounds, engine::load_loops))
+            .add_systems(Update, (add_listener, engine::decode_loops, play_cues))
             .add_systems(
                 Update,
                 (
-                    loops::start_car_loops,
-                    loops::start_enemy_engines,
-                    loops::start_diesels,
-                    loops::drive_diesels,
-                    loops::drive_car_loops,
-                    loops::drive_enemy_engines,
-                    cues::car_cues,
-                    cues::enemy_cues,
-                    cues::notice_cues,
+                    (
+                        engine::start_player,
+                        engine::start_rivals,
+                        engine::start_trains,
+                        loops::start,
+                        ambience::start,
+                        tunnel::start,
+                        tunnel::listen,
+                    ),
+                    (
+                        engine::drive_player,
+                        engine::drive_rivals,
+                        engine::drive_trains,
+                        loops::drive,
+                        ambience::drive,
+                        cues::blows,
+                        cues::suspension,
+                        cues::water,
+                        cues::enemies,
+                        cues::notices,
+                    ),
                 )
                     .after(GameplaySet::Simulation)
                     .before(play_cues)
@@ -211,66 +176,99 @@ impl Plugin for AudioPlugin {
     }
 }
 
-fn load_sounds(mut commands: Commands, server: Res<AssetServer>) {
-    let bank = Sfx::ALL
-        .iter()
-        .map(|sfx| {
-            let (stem, count) = sfx.files();
-            let paths: Vec<String> = if count == 1 {
-                vec![format!("audio/{stem}.ogg")]
-            } else {
-                (0..count)
-                    .map(|i| format!("audio/{stem}-{i}.ogg"))
-                    .collect()
-            };
-            paths
-                .into_iter()
-                .filter(|path| crate::assets::asset_exists(path))
-                .map(|path| server.load(path))
-                .collect()
-        })
-        .collect();
-    commands.insert_resource(SoundBank(bank));
-}
-
-/// The camera hears the world; its ears sit a head's width apart.
+/// The camera hears the world. The gap between its ears is negative because
+/// rodio makes the farther ear the louder one, which would swap left and
+/// right.
 fn add_listener(mut commands: Commands, cameras: Query<Entity, Added<GameplayCamera>>) {
     for camera in &cameras {
-        commands.entity(camera).insert(SpatialListener::new(0.4));
+        commands.entity(camera).insert(SpatialListener::new(-0.4));
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn play_cues(
     mut commands: Commands,
+    time: Res<Time>,
     mut cues: MessageReader<SoundCue>,
     bank: Option<Res<SoundBank>>,
+    sources: Res<Assets<AudioSource>>,
+    (inside, echo): (Res<tunnel::Inside>, Res<tunnel::EchoInbox>),
     voices: Query<&Voice>,
+    ears: Query<&GlobalTransform, With<SpatialListener>>,
     settings: Res<PlayerSettings>,
     mut rng: ResMut<SoundRng>,
+    mut duck: ResMut<Duck>,
+    mut travelling: Local<Vec<Travelling>>,
 ) {
     let Some(bank) = bank else {
         cues.clear();
         return;
     };
+    let dt = time.delta_secs();
+    duck.0 *= (-DUCK_RECOVERY * dt).exp();
+    let ear = ears.iter().next().map(GlobalTransform::translation);
+    let distance = |cue: &SoundCue| match (cue.at, ear) {
+        (Some(at), Some(ear)) => at.distance(ear),
+        _ => 0.0,
+    };
+
+    let mut due = Vec::new();
+    travelling.retain_mut(|sound| {
+        sound.wait -= dt;
+        if sound.wait <= 0.0 {
+            due.push(sound.cue);
+        }
+        sound.wait > 0.0
+    });
+    for cue in cues.read() {
+        let distance = distance(cue);
+        if distance > PROMPT {
+            travelling.push(Travelling {
+                cue: *cue,
+                wait: distance / SOUND_SPEED,
+            });
+        } else {
+            due.push(*cue);
+        }
+    }
+
     let master = master(&settings);
     let mut playing: Vec<Sfx> = voices.iter().map(|voice| voice.0).collect();
-    for cue in cues.read() {
-        let variants = bank.variants(cue.sfx);
-        let voices = playing.iter().filter(|sfx| **sfx == cue.sfx).count();
-        if variants.is_empty() || master <= 0.0 || voices >= cue.sfx.max_voices() {
+    for cue in due {
+        let distance = distance(&cue);
+        let sfx = match cue.sfx.far() {
+            Some(far) if distance > FAR => far,
+            _ => cue.sfx,
+        };
+        let reach = sfx.reach();
+        let heard = cue.gain * (reach / distance.max(reach)).powi(2);
+        let variants = bank.variants(sfx);
+        let voices = playing.iter().filter(|other| **other == sfx).count();
+        if variants.is_empty() || heard * master < FAINT || voices >= sfx.max_voices() {
             continue;
         }
-        playing.push(cue.sfx);
+        playing.push(sfx);
+        if sfx.ducks() {
+            duck.0 = duck.0.max((heard * DUCKING).min(DUCKING));
+        }
         let pick = (rng.next() * variants.len() as f32) as usize % variants.len();
+        let speed = 1.0 + (rng.next() * 2.0 - 1.0) * sfx.pitch_spread();
+        if inside.0 > 0.0
+            && sfx.echoes()
+            && let Some(source) = sources.get(&variants[pick])
+        {
+            echo.send(source, heard * inside.0);
+        }
         let settings = PlaybackSettings::DESPAWN
             .with_volume(Volume::Linear(cue.gain * master))
-            .with_speed(0.93 + rng.next() * 0.14)
-            .with_spatial(cue.at.is_some());
+            .with_speed(speed)
+            .with_spatial(cue.at.is_some())
+            .with_spatial_scale(SpatialScale::new(1.0 / reach));
         commands.spawn((
             AudioPlayer::new(variants[pick].clone()),
             settings,
             Transform::from_translation(cue.at.unwrap_or_default()),
-            Voice(cue.sfx),
+            Voice(sfx),
         ));
     }
 }

@@ -26,7 +26,7 @@ use crate::{
     GameMode, GameplaySet,
     layers::GameLayer,
     mode::racing,
-    terrain::{Terrain, TerrainFocus, TerrainHeading},
+    terrain::{Footing, Terrain, TerrainFocus, TerrainHeading},
     vehicle::VehicleBuild,
 };
 use mrow_core::state::AppState;
@@ -184,6 +184,8 @@ pub struct Wheel {
     pub slip: f32,
     /// Whether the wheel touches the ground under water.
     pub in_water: bool,
+    /// The ground it last touched.
+    pub footing: Footing,
 }
 
 /// Where a new car is placed: from the save, a Blender `CarSpawn`, or the
@@ -385,6 +387,7 @@ fn build_car(commands: &mut Commands, car: Entity, tuning: &CarTuning, ai: bool)
                 normal: Vec3::Y,
                 slip: 0.0,
                 in_water: false,
+                footing: Footing::PAVED,
             },
             Transform::from_translation(mount),
             Visibility::default(),

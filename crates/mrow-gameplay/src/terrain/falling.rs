@@ -229,8 +229,8 @@ pub(super) fn fall(
                     PropKind::Tree | PropKind::Fixture(Fixture::Pole)
                 ) {
                     commands.write_message(
-                        SoundCue::at(Sfx::Land, falling.base)
-                            .gain((0.2 + 0.1 * falling.swing).min(0.7)),
+                        SoundCue::at(Sfx::TreeFall, falling.base)
+                            .gain((0.35 + 0.2 * falling.swing).min(1.0)),
                     );
                 }
                 falling.swing = -(falling.swing * 0.12).min(0.5);

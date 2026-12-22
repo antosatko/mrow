@@ -211,7 +211,7 @@ impl Fixture {
         match self {
             Self::Crate | Self::Stump | Self::Log => (Sfx::HitWood, 0.5),
             Self::Pole => (Sfx::HitWood, 0.9),
-            Self::Sacks | Self::Tyre => (Sfx::Land, 0.45),
+            Self::Sacks | Self::Tyre => (Sfx::HitDirt, 0.8),
             Self::MossRock => (Sfx::HitRock, 0.6),
             _ => (Sfx::HitMetal, 0.5),
         }

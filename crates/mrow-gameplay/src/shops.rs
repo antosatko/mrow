@@ -245,7 +245,6 @@ fn find_place(
 }
 
 fn repair_at_station(
-    mut commands: Commands,
     input: ActionInput,
     ui: Res<UiStack>,
     nearby: Res<NearbyPlace>,
@@ -265,7 +264,6 @@ fn repair_at_station(
         return;
     }
     damage.current = damage.max;
-    commands.write_message(SoundCue::flat(Sfx::Rack));
     notices.write(GameNotice::Repaired);
 }
 
@@ -309,6 +307,6 @@ fn buy_wares(
                 armory.stash.extend(left);
             }
         }
-        commands.write_message(SoundCue::flat(Sfx::Pickup));
+        commands.write_message(SoundCue::flat(Sfx::Purchase));
     }
 }

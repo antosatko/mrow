@@ -327,6 +327,7 @@ pub(super) fn drive(
             );
             forces.apply_force_at_point(forward * tire.forward + right * tire.side, contact);
             wheel.contact = contact;
+            wheel.footing = footing;
             wheel.normal = normal;
             wheel.in_water = contact.y < water.0 + 0.2;
             let locked = brake >= 1.0;

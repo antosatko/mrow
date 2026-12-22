@@ -377,6 +377,7 @@ fn damage_enemies(
         scrap.0 += (bounty * share) as u32;
         shake.add(0.08);
         commands.write_message(SoundCue::at(Sfx::Explosion, position.0));
+        commands.write_message(SoundCue::flat(Sfx::Kill));
         // The wreck is thrown up and over and rolls on undriven.
         let spin = Vec3::new(rng.signed(), rng.signed(), rng.signed()) * 3.0;
         velocity.0 += hit.push * 0.2 + Vec3::Y * 6.0;

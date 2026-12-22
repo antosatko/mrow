@@ -444,11 +444,11 @@ fn run_race(
             linear.z = 0.0;
             let next = left - dt;
             if next <= 0.0 {
-                commands.write_message(SoundCue::flat(Sfx::Pickup));
+                commands.write_message(SoundCue::flat(Sfx::Go));
                 race.phase = RacePhase::Running;
             } else {
                 if next.ceil() < left.ceil() {
-                    commands.write_message(SoundCue::flat(Sfx::Rack));
+                    commands.write_message(SoundCue::flat(Sfx::Countdown));
                 }
                 race.phase = RacePhase::Grid(next);
             }
@@ -473,7 +473,9 @@ fn run_race(
         gate.at.xz().distance(at.xz()) < gate.radius && (at.y - gate.at.y).abs() < GATE_HEIGHT;
     let out_of_time = race.left.is_some_and(|left| left <= 0.0);
     if passed {
-        commands.write_message(SoundCue::flat(Sfx::Pickup));
+        let last = race.next + 1 >= race.course.gates.len();
+        let sfx = if last { Sfx::Finish } else { Sfx::Checkpoint };
+        commands.write_message(SoundCue::flat(sfx));
         race.next += 1;
         race.along = gate.along;
         let top = entry.0.reference_speed();

@@ -1,0 +1,261 @@
+//! The bank of sound files (`assets/audio/`, built by `tools/make_sounds.py`)
+//! and how each sound behaves. Missing files are skipped, so the game runs
+//! without them.
+
+use bevy::{platform::collections::HashMap, prelude::*};
+
+/// Every sound the game plays from a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Sfx {
+    // Weapons and gadgets.
+    MachineGun,
+    Cannon,
+    Scattergun,
+    Mortar,
+    RailFire,
+    /// The scattergun's pump.
+    Rack,
+    /// A jammed machine gun venting.
+    Steam,
+    Explosion,
+    /// Explosions and big guns, and small arms, from far off.
+    FarBoom,
+    FarGun,
+    /// The shock pulse and the dash.
+    Pulse,
+    Springs,
+    /// Dropping a mine.
+    Deploy,
+    /// A gadget switching on.
+    PowerUp,
+    // Impacts.
+    HitWood,
+    HitRock,
+    HitMetal,
+    HitDirt,
+    /// A tree or pole meeting the ground.
+    TreeFall,
+    Foliage,
+    Splash,
+    /// The car taking a blow.
+    Crash,
+    /// Touching down after a jump.
+    Land,
+    /// The suspension taking up a bump.
+    Bump,
+    /// A gear change.
+    Shift,
+    // The world.
+    Thunder,
+    /// A train's horn.
+    Horn,
+    // Interface and rewards.
+    UiClick,
+    /// A round found an enemy, and an enemy wrecked.
+    HitMarker,
+    Kill,
+    Countdown,
+    Go,
+    Checkpoint,
+    Finish,
+    Pickup,
+    Praise,
+    Repair,
+    Purchase,
+    // Loops.
+    Charge,
+    Rocket,
+    Fan,
+    Shield,
+    RollAsphalt,
+    RollGravel,
+    RollGrass,
+    RollMud,
+    Squeal,
+    Slide,
+    Wind,
+    Rain,
+    Leaves,
+    Birds,
+    Insects,
+    Frogs,
+    Water,
+    Rails,
+}
+
+/// Each sound's file stem and number of variations: one file is
+/// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
+const FILES: [(Sfx, &str, usize); 56] = [
+    (Sfx::MachineGun, "machine-gun", 5),
+    (Sfx::Cannon, "cannon", 3),
+    (Sfx::Scattergun, "scattergun", 3),
+    (Sfx::Mortar, "mortar", 3),
+    (Sfx::RailFire, "rail-fire", 3),
+    (Sfx::Rack, "rack", 3),
+    (Sfx::Steam, "steam", 2),
+    (Sfx::Explosion, "explosion", 5),
+    (Sfx::FarBoom, "far-boom", 3),
+    (Sfx::FarGun, "far-gun", 3),
+    (Sfx::Pulse, "pulse", 2),
+    (Sfx::Springs, "springs", 2),
+    (Sfx::Deploy, "deploy", 2),
+    (Sfx::PowerUp, "power-up", 2),
+    (Sfx::HitWood, "hit-wood", 5),
+    (Sfx::HitRock, "hit-rock", 4),
+    (Sfx::HitMetal, "hit-metal", 5),
+    (Sfx::HitDirt, "hit-dirt", 4),
+    (Sfx::TreeFall, "tree-fall", 3),
+    (Sfx::Foliage, "foliage", 4),
+    (Sfx::Splash, "splash", 3),
+    (Sfx::Crash, "crash", 4),
+    (Sfx::Land, "land", 3),
+    (Sfx::Bump, "bump", 4),
+    (Sfx::Shift, "shift", 3),
+    (Sfx::Thunder, "thunder", 4),
+    (Sfx::Horn, "horn", 2),
+    (Sfx::UiClick, "ui-click", 3),
+    (Sfx::HitMarker, "hit-marker", 3),
+    (Sfx::Kill, "kill", 2),
+    (Sfx::Countdown, "countdown", 1),
+    (Sfx::Go, "go", 1),
+    (Sfx::Checkpoint, "checkpoint", 1),
+    (Sfx::Finish, "finish", 1),
+    (Sfx::Pickup, "pickup", 1),
+    (Sfx::Praise, "praise", 1),
+    (Sfx::Repair, "repair", 1),
+    (Sfx::Purchase, "purchase", 2),
+    (Sfx::Charge, "charge", 1),
+    (Sfx::Rocket, "rocket", 1),
+    (Sfx::Fan, "fan", 1),
+    (Sfx::Shield, "shield", 1),
+    (Sfx::RollAsphalt, "roll-asphalt", 1),
+    (Sfx::RollGravel, "roll-gravel", 1),
+    (Sfx::RollGrass, "roll-grass", 1),
+    (Sfx::RollMud, "roll-mud", 1),
+    (Sfx::Squeal, "squeal", 1),
+    (Sfx::Slide, "slide", 1),
+    (Sfx::Wind, "wind", 1),
+    (Sfx::Rain, "rain", 1),
+    (Sfx::Leaves, "leaves", 1),
+    (Sfx::Birds, "birds", 1),
+    (Sfx::Insects, "insects", 1),
+    (Sfx::Frogs, "frogs", 1),
+    (Sfx::Water, "water", 1),
+    (Sfx::Rails, "rails", 1),
+];
+
+impl Sfx {
+    /// Most copies of this sound playing at once; more are dropped, so
+    /// rapid fire does not pile up into noise.
+    pub(super) const fn max_voices(self) -> usize {
+        match self {
+            Self::MachineGun => 10,
+            Self::HitWood | Self::HitRock | Self::HitMetal | Self::HitDirt => 7,
+            Self::Explosion | Self::FarBoom | Self::FarGun => 5,
+            Self::Horn => 1,
+            _ => 3,
+        }
+    }
+
+    /// Distance (m) within which it plays at full volume; beyond it, it
+    /// falls off with the square of the distance.
+    pub(super) const fn reach(self) -> f32 {
+        match self {
+            Self::FarBoom => 95.0,
+            Self::FarGun | Self::Horn => 65.0,
+            Self::Explosion => 42.0,
+            Self::Cannon | Self::RailFire | Self::Mortar | Self::Scattergun => 30.0,
+            Self::MachineGun | Self::TreeFall => 24.0,
+            _ => 18.0,
+        }
+    }
+
+    /// What it sounds like from far off, where the air has taken its edge.
+    pub(super) const fn far(self) -> Option<Self> {
+        match self {
+            Self::Explosion | Self::Cannon | Self::RailFire | Self::Mortar => Some(Self::FarBoom),
+            Self::MachineGun | Self::Scattergun => Some(Self::FarGun),
+            _ => None,
+        }
+    }
+
+    /// How far the pitch strays each time. Tuned sounds stay in tune.
+    pub(super) const fn pitch_spread(self) -> f32 {
+        match self {
+            Self::Kill
+            | Self::Countdown
+            | Self::Go
+            | Self::Checkpoint
+            | Self::Finish
+            | Self::Pickup
+            | Self::Praise
+            | Self::Repair
+            | Self::Purchase
+            | Self::Horn => 0.0,
+            Self::UiClick | Self::HitMarker | Self::MachineGun => 0.04,
+            _ => 0.08,
+        }
+    }
+
+    /// Whether it happens in the world, and so rings in a tunnel.
+    pub(super) const fn echoes(self) -> bool {
+        !matches!(
+            self,
+            Self::Thunder
+                | Self::UiClick
+                | Self::HitMarker
+                | Self::Kill
+                | Self::Countdown
+                | Self::Go
+                | Self::Checkpoint
+                | Self::Finish
+                | Self::Pickup
+                | Self::Praise
+                | Self::Repair
+                | Self::Purchase
+        )
+    }
+
+    /// Whether the loops make room for it.
+    pub(super) const fn ducks(self) -> bool {
+        matches!(
+            self,
+            Self::Explosion
+                | Self::Cannon
+                | Self::Scattergun
+                | Self::RailFire
+                | Self::Pulse
+                | Self::Crash
+                | Self::Thunder
+        )
+    }
+}
+
+/// Loaded sounds.
+#[derive(Resource)]
+pub(super) struct SoundBank(HashMap<Sfx, Vec<Handle<AudioSource>>>);
+
+impl SoundBank {
+    pub fn variants(&self, sfx: Sfx) -> &[Handle<AudioSource>] {
+        self.0.get(&sfx).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn first(&self, sfx: Sfx) -> Option<Handle<AudioSource>> {
+        self.variants(sfx).first().cloned()
+    }
+}
+
+pub(super) fn load_sounds(mut commands: Commands, server: Res<AssetServer>) {
+    let load = |stem: &str, count: usize| {
+        let paths = (0..count).map(|i| match count {
+            1 => format!("audio/{stem}.ogg"),
+            _ => format!("audio/{stem}-{i}.ogg"),
+        });
+        paths
+            .filter(|path| crate::assets::asset_exists(path))
+            .map(|path| server.load(path))
+            .collect()
+    };
+    let bank = FILES.map(|(sfx, stem, count)| (sfx, load(stem, count)));
+    commands.insert_resource(SoundBank(bank.into_iter().collect()));
+}

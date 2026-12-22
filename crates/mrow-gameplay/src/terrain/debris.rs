@@ -154,8 +154,8 @@ pub(crate) fn topple(
         PropKind::Rock => (Sfx::HitRock, full),
         PropKind::Rail => (Sfx::HitMetal, full),
         PropKind::Fence | PropKind::Table => (Sfx::HitWood, 0.55),
-        PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => (Sfx::Land, 0.5),
-        PropKind::Reeds | PropKind::Bush => (Sfx::Land, 0.3),
+        PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => (Sfx::HitDirt, 0.8),
+        PropKind::Reeds | PropKind::Bush => (Sfx::Foliage, 0.8),
         PropKind::Fixture(fixture) => fixture.sound(),
     };
     commands.write_message(SoundCue::at(sfx, global.translation()).gain(gain));
