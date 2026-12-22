@@ -18,6 +18,7 @@ use bevy::{
 };
 
 use super::PropKind;
+use crate::settings::PlayerSettings;
 
 const SHADER: &str = "embedded://mrow_gameplay/terrain/imposters/imposter.wesl";
 const PREPASS_SHADER: &str = "embedded://mrow_gameplay/terrain/imposters/imposter_prepass.wesl";
@@ -229,8 +230,12 @@ fn quad(frame: Frame) -> Mesh {
 }
 
 /// A knocked-over prop keeps its model to the end: an upright imposter
-/// would stand back up as it passes the handoff.
+/// would stand back up as it passes the handoff. Its meshes get the plain fade
+/// rather than no range at all: Bevy keeps drawing a mesh with the crossfading
+/// pipeline it had, which hides whatever has lost its range.
 pub(super) fn drop_imposter(world: &mut World, root: Entity) {
+    let view = world.resource::<PlayerSettings>().graphics.view_chunks();
+    let fade = super::fade_range(view, None, None);
     let parts: Vec<Entity> = world
         .get::<Children>(root)
         .map(|children| children.iter().collect())
@@ -241,7 +246,7 @@ pub(super) fn drop_imposter(world: &mut World, root: Entity) {
         } else if let Ok(mut entity) = world.get_entity_mut(part)
             && entity.contains::<Detail>()
         {
-            entity.remove::<(Detail, VisibilityRange)>();
+            entity.remove::<Detail>().insert(fade.clone());
         }
     }
 }
