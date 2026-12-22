@@ -85,16 +85,21 @@ All input is ignored while an overlay is open.
 
 ## Camera (`gameplay/camera.rs`)
 
-Chase, far chase, and hood views (Change camera cycles them). The chase view
-follows the direction of travel, is smoothed, and stays above the terrain.
+Chase, far chase, and hood views (Change camera cycles them). The chase view's
+direction comes from the mouse alone, and the camera is placed from it
+around where the car is now: smoothing its position in the world would let it
+trail at speed and twist the view. Only its distance, its height over bumps,
+and how far the ground lifts it are smoothed, and none of them turns the view.
 While driving the cursor is captured and the mouse orbits the view (speed set in Settings); the
-wheel zooms. The chase view aims a little above the car, so the crosshair
+wheel zooms. Holding Aim (middle mouse, V) magnifies the view 2.5 times and
+slows the mouse to match. The chase view looks a little above the car, so the crosshair
 points past it. Looking up lowers the camera only so far (`EYE_LOWEST`);
 beyond that the view tilts upward, so the crosshair can aim well above the
 horizon. By default only the mouse turns the view; with the camera
 follow setting on, it turns with the car's direction of travel and swings
-back behind it once the mouse rests for 1.2 s while moving. Speed widens the field of view (62° to 80°),
-acceleration pulls the camera back, and `CameraShake` trauma (hard
+back behind it once the mouse rests for 1.2 s while moving, but holds still
+while the player aims or fires. Speed widens the field of view (62° to 80°),
+speed and acceleration pull the camera back, and `CameraShake` trauma (hard
 landings, knocked props) shakes it. The
 camera never goes below the sea surface. Sky, haze, and lighting are in
 [environment.md](environment.md). The camera renders with SSAO

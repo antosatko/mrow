@@ -26,6 +26,8 @@ pub enum InputAction {
     ResetCar,
     /// Cycles the chase, far chase, and hood cameras.
     CameraView,
+    /// Zooms in for precise aiming while held.
+    Aim,
     /// Fires the gun.
     FireMain,
     /// Works the front or side utility.
@@ -56,7 +58,7 @@ pub enum ActionContext {
 
 impl InputAction {
     /// Every action, in the order the keybinds menu lists them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Accelerate,
         Self::Brake,
         Self::SteerLeft,
@@ -64,6 +66,7 @@ impl InputAction {
         Self::Handbrake,
         Self::ResetCar,
         Self::CameraView,
+        Self::Aim,
         Self::FireMain,
         Self::UseFront,
         Self::UseBack,
@@ -96,6 +99,7 @@ impl InputAction {
             Self::Handbrake => "handbrake",
             Self::ResetCar => "reset-car",
             Self::CameraView => "camera-view",
+            Self::Aim => "aim",
             Self::FireMain => "fire-main",
             Self::UseFront => "use-front",
             Self::UseBack => "use-back",
@@ -132,6 +136,7 @@ impl InputAction {
             Self::Handbrake => [Some(Key(KeyCode::Space)), None],
             Self::ResetCar => [Some(Key(KeyCode::KeyR)), None],
             Self::CameraView => [Some(Key(KeyCode::KeyC)), None],
+            Self::Aim => [Some(Mouse(MouseButton::Middle)), Some(Key(KeyCode::KeyV))],
             Self::FireMain => [Some(Mouse(MouseButton::Left)), Some(Key(KeyCode::KeyF))],
             Self::UseFront => [Some(Key(KeyCode::ShiftLeft)), Some(Key(KeyCode::KeyQ))],
             Self::UseBack => [Some(Mouse(MouseButton::Right)), Some(Key(KeyCode::KeyG))],

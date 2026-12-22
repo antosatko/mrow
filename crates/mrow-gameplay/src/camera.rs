@@ -1,7 +1,9 @@
 //! The gameplay camera: chase, far chase, and hood views of the car. The
 //! mouse looks around (the cursor is captured while driving) and the wheel
-//! zooms. The chase view aims above the car, so the crosshair points past
-//! it. With the camera-follow setting on, the view also turns with the car
+//! zooms. The view's direction comes from the mouse alone, whatever the car
+//! and the ground do, and the camera's place follows from it. The chase view
+//! looks above the car, so the crosshair points past it, and holding the aim
+//! action magnifies it. With the camera-follow setting on, the view also turns with the car
 //! and swings back behind it once the mouse rests. Speed
 //! widens the field of view, acceleration pulls the camera back, and
 //! `CameraShake` shakes it on hard landings and impacts.
@@ -32,9 +34,14 @@ const LOOK_RETURN_DELAY: f32 = 1.2;
 /// How fast the view swings back, per second.
 const LOOK_RETURN: f32 = 3.0;
 const ZOOM_RANGE: (f32, f32) = (0.6, 2.2);
+/// How far below the horizon the chase view looks with the mouse at rest, and
+/// how far above the car's own level its camera sits, in radians. The camera
+/// looks over the car by the difference.
+const REST_DOWN: f32 = 0.14;
+const REST_HEIGHT: f32 = 0.28;
 /// Orbit pitch limits, in radians: up to `PITCH_RANGE.1` above the default
 /// view and down to `PITCH_RANGE.0` below it. Below `EYE_LOWEST` the camera
-/// stops sinking and tilts its view upward instead, so the crosshair can
+/// stops sinking and only tilts its view upward, so the crosshair can
 /// aim high above the horizon.
 const PITCH_RANGE: (f32, f32) = (-1.1, 1.2);
 const EYE_LOWEST: f32 = -0.3;
@@ -43,6 +50,18 @@ const ABOVE_WATER: f32 = 0.5;
 /// Degrees the field of view widens by from rest to `FOV_FULL_SPEED` m/s.
 const FOV_WIDENING: f32 = 18.0;
 const FOV_FULL_SPEED: f32 = 45.0;
+/// How many times aiming magnifies the view, how fast it does, per second,
+/// and the share of the chase distance and the extra height it moves to, so
+/// the car does not fill the view.
+const AIM_ZOOM: f32 = 2.5;
+const AIM_RATE: f32 = 12.0;
+const AIM_DISTANCE: f32 = 0.75;
+const AIM_HEIGHT: f32 = 0.6;
+/// Metres the camera drops back per m/s of speed, and the most it does.
+const TRAIL: f32 = 0.05;
+const LONGEST_TRAIL: f32 = 4.0;
+/// How far the camera's height may lag behind the car's, in metres.
+const HEIGHT_LAG: f32 = 1.5;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CameraView {
@@ -70,13 +89,24 @@ pub struct GameplayCamera {
     pub orbit_pitch: f32,
     /// Multiplier on the chase distance, from the mouse wheel.
     pub zoom: f32,
-    /// Seconds since the mouse last moved the view.
+    /// How far the view is zoomed in to aim, from 0 to 1.
+    aim: f32,
+    aiming: bool,
+    /// Seconds since the mouse last moved the view or the player shot or
+    /// aimed.
     idle: f32,
+    /// How far speed widens the view, from 0 to 1, smoothed.
+    widening: f32,
     /// Smoothed heading the chase view looks along.
     heading: Vec3,
     /// Smoothed forward acceleration, for the pull-back.
     acceleration: f32,
     last_forward_speed: f32,
+    /// Smoothed distance from the car, height of the car, and height the
+    /// ground lifts the camera by.
+    distance: f32,
+    height: f32,
+    lift: f32,
 }
 
 impl Default for GameplayCamera {
@@ -86,10 +116,16 @@ impl Default for GameplayCamera {
             orbit_yaw: 0.0,
             orbit_pitch: 0.0,
             zoom: 1.0,
+            aim: 0.0,
+            aiming: false,
             idle: 0.0,
+            widening: 0.0,
             heading: Vec3::ZERO,
             acceleration: 0.0,
             last_forward_speed: 0.0,
+            distance: 0.0,
+            height: 0.0,
+            lift: 0.0,
         }
     }
 }
@@ -186,13 +222,15 @@ fn camera_input(
         return;
     };
     // The cursor is free while a window is open; the view stays put.
+    camera.aiming = ui.is_empty() && input.pressed(InputAction::Aim);
     if !ui.is_empty() {
         return;
     }
     if input.just_pressed(InputAction::CameraView) {
         camera.view = camera.view.next();
     }
-    if scroll.delta.y != 0.0 {
+    // Holding the wheel down to aim easily turns it too.
+    if scroll.delta.y != 0.0 && !camera.aiming {
         camera.zoom =
             (camera.zoom * (1.0 - scroll.delta.y * 0.1)).clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
     }
@@ -200,7 +238,9 @@ fn camera_input(
     let dt = time.delta_secs();
     if motion.delta != Vec2::ZERO {
         camera.idle = 0.0;
-        let sensitivity = LOOK_SENSITIVITY * settings.mouse_sensitivity;
+        // Magnified, the same movement crosses the same part of the screen.
+        let sensitivity =
+            LOOK_SENSITIVITY * settings.mouse_sensitivity / 1.0_f32.lerp(AIM_ZOOM, camera.aim);
         camera.orbit_yaw -= motion.delta.x * sensitivity;
         camera.orbit_yaw = wrap_angle(camera.orbit_yaw);
         camera.orbit_pitch =
@@ -208,6 +248,9 @@ fn camera_input(
         return;
     }
     camera.idle += dt;
+    if camera.aiming || input.pressed(InputAction::FireMain) {
+        camera.idle = 0.0;
+    }
     // Swing back behind the car once the mouse rests, but only while
     // driving, so the car can be looked at standing still.
     let moving = cars
@@ -261,13 +304,16 @@ fn follow_car(
     camera.last_forward_speed = forward_speed;
     camera.acceleration += (raw_acceleration - camera.acceleration) * smoothing(3.0, dt);
     let speed_share = (velocity.0.length() / FOV_FULL_SPEED).clamp(0.0, 1.0);
+    let wanted_aim = if camera.aiming { 1.0 } else { 0.0 };
+    camera.aim += (wanted_aim - camera.aim) * smoothing(AIM_RATE, dt);
+    camera.widening += (speed_share * speed_share - camera.widening) * smoothing(4.0, dt);
     if let Projection::Perspective(perspective) = projection.as_mut() {
-        let rest = settings.graphics.field_of_view;
-        let fov = (rest + FOV_WIDENING * speed_share * speed_share).to_radians();
-        perspective.fov += (fov - perspective.fov) * smoothing(4.0, dt);
+        let wide = settings.graphics.field_of_view + FOV_WIDENING * camera.widening;
+        let zoom = 1.0_f32.lerp(AIM_ZOOM, camera.aim);
+        perspective.fov = 2.0 * ((wide.to_radians() / 2.0).tan() / zoom).atan();
     }
 
-    // Shake: trauma squared, as a small jitter of position and aim.
+    // Shake: trauma squared, as a small jitter of position.
     shake.trauma = (shake.trauma - dt * 1.6).max(0.0);
     let t = time.elapsed_secs();
     let amount = shake.trauma * shake.trauma;
@@ -283,8 +329,8 @@ fn follow_car(
 
     if camera.view == CameraView::Hood {
         let eye = car.translation + car.rotation * Vec3::new(0.0, 0.75, -0.6);
-        let look = Quat::from_rotation_y(camera.orbit_yaw)
-            * Quat::from_rotation_x(-camera.orbit_pitch * 0.5);
+        let look =
+            Quat::from_rotation_y(camera.orbit_yaw) * Quat::from_rotation_x(-camera.orbit_pitch);
         transform.translation =
             Vec3::new(eye.x, eye.y.max(WATER_LEVEL + ABOVE_WATER), eye.z) + jitter * 0.3;
         transform.rotation = car.rotation * look;
@@ -302,9 +348,9 @@ fn follow_car(
     if camera.heading == Vec3::ZERO {
         camera.heading = flat(car_forward);
     }
-    // Without camera follow the heading stays put and only the mouse turns
-    // the view.
-    let heading = if settings.camera_follow {
+    // Without camera follow, and while aiming, the heading stays put and only
+    // the mouse turns the view.
+    let heading = if settings.camera_follow && !camera.aiming {
         camera
             .heading
             .lerp(wanted, smoothing(4.0, dt))
@@ -321,26 +367,41 @@ fn follow_car(
         _ => settings.camera_distance,
     } * camera.zoom
         * surge;
-    let base_pitch = 0.28 + camera.orbit_pitch.max(EYE_LOWEST);
-    // Looking up past where the eye stops sinking tilts the view upward.
-    let look_up = (EYE_LOWEST - camera.orbit_pitch).max(0.0);
-    let behind = Quat::from_rotation_y(camera.orbit_yaw) * -heading;
-    let offset = (behind * base_pitch.cos() + Vec3::Y * base_pitch.sin()) * distance;
-    let target = car.translation + Vec3::Y * 1.2;
-    let mut eye = target + offset;
-    // Aim above the car so the screen centre (the crosshair) looks past it
-    // rather than at it.
-    let aim = target + Vec3::Y * (0.14 + look_up.tan()) * distance;
-    let ground = terrain.height.height(eye.x, eye.z) + 0.8;
-    eye.y = eye.y.max(ground);
+    let trail = (velocity.0.length() * TRAIL).min(LONGEST_TRAIL);
+    let distance = distance.lerp(distance * AIM_DISTANCE, camera.aim) + trail;
+    if camera.distance == 0.0 {
+        camera.distance = distance;
+        camera.height = car.translation.y;
+    }
+    camera.distance += (distance - camera.distance) * smoothing(8.0, dt);
+    // Bumps move the car in the view rather than the view.
+    let car_height = car.translation.y;
+    camera.height += (car_height - camera.height) * smoothing(12.0, dt);
+    camera.height = camera
+        .height
+        .clamp(car_height - HEIGHT_LAG, car_height + HEIGHT_LAG);
 
-    // Smooth horizontally, but snap up out of the water at once.
-    transform.translation = transform.translation.lerp(eye, smoothing(12.0, dt));
-    transform.translation.y = transform.translation.y.max(WATER_LEVEL + ABOVE_WATER);
+    let yaw = Quat::from_rotation_y((-heading.x).atan2(-heading.z) + camera.orbit_yaw);
+    let down = REST_DOWN + camera.orbit_pitch;
+    let above = REST_HEIGHT + camera.orbit_pitch.max(EYE_LOWEST);
+    let offset = yaw * Vec3::new(0.0, above.sin(), above.cos()) * camera.distance;
+    let pivot = car
+        .translation
+        .with_y(camera.height + 1.2 + AIM_HEIGHT * camera.aim);
+    let mut eye = pivot + offset;
 
-    let look_at = transform.looking_at(aim + jitter, Vec3::Y).rotation;
-    transform.rotation = look_at;
-    transform.translation += jitter;
+    // The ground lifts the camera without turning it: quickly, and gently
+    // back down, so rough ground does not shake the view.
+    let ground = terrain.height.height(eye.x, eye.z);
+    let lift = (ground + 0.8 - eye.y).max(0.0);
+    let rate = if lift > camera.lift { 20.0 } else { 4.0 };
+    camera.lift += (lift - camera.lift) * smoothing(rate, dt);
+    eye.y = (eye.y + camera.lift)
+        .max(ground + 0.3)
+        .max(WATER_LEVEL + ABOVE_WATER);
+
+    transform.translation = eye + jitter;
+    transform.rotation = yaw * Quat::from_rotation_x(-down);
 }
 
 fn flat(vector: Vec3) -> Vec3 {

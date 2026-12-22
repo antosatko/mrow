@@ -306,6 +306,7 @@
     "handbrake": "Handbrake",
     "reset-car": "Reset car",
     "camera-view": "Change camera",
+    "aim": "Aim (zoom in)",
     "fire-main": "Fire gun",
     "use-front": "Use front or side utility",
     "use-back": "Use back utility",
@@ -403,7 +404,7 @@
     "mph": "mph",
     "odometer": "{distance} km",
     "hint": {
-      "survival": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-fire-main} fire  {key-gun-building} gun and utilities  {key-navigate} find the way  {key-reset-car} reset  {key-camera-view} camera",
+      "survival": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-fire-main} fire  {key-aim} aim  {key-gun-building} gun and utilities  {key-navigate} find the way  {key-reset-car} reset  {key-camera-view} camera",
       "race": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-use-front} / {key-use-back} utilities  {key-reset-car} back to the course  {key-camera-view} camera",
       "zen": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-gun-building} utilities  {key-navigate} find the way  {key-reset-car} reset  {key-camera-view} camera"
     },
