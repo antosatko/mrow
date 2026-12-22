@@ -21,8 +21,12 @@ use std::{
 
 use avian3d::prelude::{AngularVelocity, LinearVelocity};
 use bevy::{
+    diagnostic::DiagnosticsStore,
     prelude::*,
-    render::view::screenshot::{Screenshot, save_to_disk},
+    render::{
+        diagnostic::RenderDiagnosticsPlugin,
+        view::screenshot::{Screenshot, save_to_disk},
+    },
 };
 use mrow_core::{state::AppState, storage::Storage};
 
@@ -73,6 +77,7 @@ impl Plugin for ScreenshotTourPlugin {
             since: None,
         })
         .add_systems(Update, (start, tour))
+        .add_plugins(RenderDiagnosticsPlugin)
         .add_systems(FixedLast, hold)
         .add_systems(
             PostUpdate,
@@ -149,6 +154,21 @@ fn aim(
     }
 }
 
+/// The passes that took the graphics card longest, in milliseconds.
+fn passes(timings: &DiagnosticsStore) -> String {
+    let mut passes: Vec<_> = (timings.iter())
+        .filter_map(|pass| {
+            let name = pass.path().as_str().strip_suffix("/elapsed_gpu")?;
+            Some((name.trim_start_matches("render/"), pass.average()?))
+        })
+        .collect();
+    passes.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let passes: Vec<_> = (passes.iter().take(14))
+        .map(|(name, time)| format!("{name} {time:.2}"))
+        .collect();
+    passes.join(", ")
+}
+
 /// Holds the car in place between teleports.
 fn hold(
     tour: Res<Tour>,
@@ -194,8 +214,14 @@ fn tour(
     mut folder: Local<Option<std::path::PathBuf>>,
     mut request: ResMut<ConsoleRequest>,
     mut exit: MessageWriter<AppExit>,
-    (log, hold, chunks): (Res<ConsoleLog>, Res<TeleportHold>, Res<TerrainChunks>),
+    (log, hold, chunks, timings): (
+        Res<ConsoleLog>,
+        Res<TeleportHold>,
+        Res<TerrainChunks>,
+        Res<DiagnosticsStore>,
+    ),
     cars: Query<&Transform, With<Car>>,
+    mut frames: Local<Vec<f32>>,
 ) {
     if *state.get() != AppState::InGame {
         return;
@@ -208,8 +234,10 @@ fn tour(
         || !(cars.iter()).all(|car| chunks.ready_around(car.translation, LAND));
     if busy {
         tour.since = Some(now);
+        frames.clear();
         return;
     }
+    frames.push(time.delta_secs() * 1000.0);
     let stop = tour.stops.get(index);
     let pause = match stop {
         Some(stop) if tour.orders.is_some() && stop.holds() => QUICK,
@@ -235,7 +263,13 @@ fn tour(
         }
         let name = tour.stops[index].target.replace([' ', '.', '&', '!'], "_");
         let path = folder.join(format!("{index}-{name}.png"));
-        info!("Screenshot tour: {}", path.display());
+        frames.sort_by(f32::total_cmp);
+        let usual = frames.get(frames.len() / 2).unwrap_or(&0.0);
+        info!(
+            "Screenshot tour: {}, frames took {usual:.1} ms",
+            path.display()
+        );
+        info!("Screenshot tour: {}", passes(&timings));
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
@@ -262,4 +296,5 @@ fn tour(
     }
     tour.step += 1;
     tour.since = Some(now);
+    frames.clear();
 }

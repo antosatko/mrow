@@ -52,7 +52,9 @@ With `MROW_ORDERS` set to a file the game stays open after the tour and takes
 further targets from that file whenever it appears; `quit` ends it. Together
 with the console's `tune <name> <value>`, which sets a number the renderer
 reads through `tuning::tune` until the game closes (`tune` alone lists them),
-looks can be compared without building again.
+looks can be compared without building again. Each picture logs how long a
+frame took, and the passes that took the graphics card longest: a window in
+the background may be capped at 60 frames per second, which hides costs.
 
 Every full-screen effect in `Core3d` needs a set order against every other:
 each hands on the picture as it runs, so two without one lose what came before.
