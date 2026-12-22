@@ -8,5 +8,6 @@ pub(super) use input::{
     pause_on_focus_loss,
 };
 pub(super) use projection::{
-    apply_ui_scale, cursor_projection, overlay_visibility_projection, ui_scale_slider_projection,
+    apply_ui_scale, cursor_projection, hud_visibility_projection, overlay_visibility_projection,
+    ui_scale_slider_projection,
 };

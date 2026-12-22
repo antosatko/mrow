@@ -7,11 +7,11 @@ use bevy::{
 };
 
 use crate::{
-    components::{OverlayRoot, UiScaleSlider},
+    components::{HudRoot, OverlayRoot, UiScaleSlider},
     screens::settings,
 };
 use mrow_core::state::AppState;
-use mrow_gameplay::{settings::PlayerSettings, ui_stack::UiStack};
+use mrow_gameplay::{camera::Freecam, settings::PlayerSettings, ui_stack::UiStack};
 
 /// Projection systems run every frame; writing only on change keeps Bevy from
 /// re-propagating visibility and re-running layout for unchanged UI.
@@ -34,6 +34,20 @@ pub fn overlay_visibility_projection(
     }
     for (root, mut visibility) in &mut roots {
         visibility.set_if_neq(shown(ui.contains(root.0)));
+    }
+}
+
+/// Hides the HUD while the camera flies free of the car.
+pub fn hud_visibility_projection(
+    freecam: Res<Freecam>,
+    mut roots: Query<&mut Visibility, With<HudRoot>>,
+) {
+    for mut visibility in &mut roots {
+        visibility.set_if_neq(if freecam.flying() {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
     }
 }
 

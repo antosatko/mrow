@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use mrow_ui::{CarbonText, CarbonTheme};
 
 use crate::{
+    components::HudRoot,
     hud::{DurabilityFill, EnergyFill, OdometerText, SpeedText, SpeedUnitText},
     minimap::MinimapFace,
     race_hud::RacePart,
@@ -35,11 +36,13 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
         bsn_list! { @race_status() -- @race_call() -- @minimap() },
     );
     bsn! {
+        HudRoot
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),
             height: percent(100),
         }
+        Visibility::Inherited
         Pickable::IGNORE
         DespawnOnExit::<AppState>(AppState::InGame)
         Children [

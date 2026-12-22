@@ -13,6 +13,8 @@
 use bevy::{ecs::system::SystemParam, input_focus::InputFocus, prelude::*, text::EditableText};
 use mrow_core::storage::{DataFile, Storage};
 
+use crate::camera::Freecam;
+
 /// A player action that can be bound to keys or mouse buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum InputAction {
@@ -26,6 +28,10 @@ pub enum InputAction {
     ResetCar,
     /// Cycles the chase, far chase, and hood cameras.
     CameraView,
+    /// Lets the camera fly free of the car, or puts it back.
+    Freecam,
+    /// Sinks the free camera; the handbrake raises it.
+    FreecamDown,
     /// Zooms in for precise aiming while held.
     Aim,
     /// Fires the gun.
@@ -58,7 +64,7 @@ pub enum ActionContext {
 
 impl InputAction {
     /// Every action, in the order the keybinds menu lists them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Accelerate,
         Self::Brake,
         Self::SteerLeft,
@@ -66,6 +72,8 @@ impl InputAction {
         Self::Handbrake,
         Self::ResetCar,
         Self::CameraView,
+        Self::Freecam,
+        Self::FreecamDown,
         Self::Aim,
         Self::FireMain,
         Self::UseFront,
@@ -99,6 +107,8 @@ impl InputAction {
             Self::Handbrake => "handbrake",
             Self::ResetCar => "reset-car",
             Self::CameraView => "camera-view",
+            Self::Freecam => "freecam",
+            Self::FreecamDown => "freecam-down",
             Self::Aim => "aim",
             Self::FireMain => "fire-main",
             Self::UseFront => "use-front",
@@ -111,6 +121,15 @@ impl InputAction {
             Self::Pause => "pause",
             Self::SaveAndQuit => "save-and-quit",
         }
+    }
+
+    /// Whether the player can still do it while the camera flies free; the
+    /// rest of the world's keys fly it (`camera/freecam.rs`).
+    const fn works_in_freecam(self) -> bool {
+        matches!(
+            self,
+            Self::Freecam | Self::Console | Self::Back | Self::Pause | Self::SaveAndQuit
+        )
     }
 
     const fn index(self) -> usize {
@@ -136,6 +155,8 @@ impl InputAction {
             Self::Handbrake => [Some(Key(KeyCode::Space)), None],
             Self::ResetCar => [Some(Key(KeyCode::KeyR)), None],
             Self::CameraView => [Some(Key(KeyCode::KeyC)), None],
+            Self::Freecam => [Some(Key(KeyCode::KeyH)), None],
+            Self::FreecamDown => [Some(Key(KeyCode::ControlLeft)), None],
             Self::Aim => [Some(Mouse(MouseButton::Middle)), Some(Key(KeyCode::KeyV))],
             Self::FireMain => [Some(Mouse(MouseButton::Left)), Some(Key(KeyCode::KeyF))],
             Self::UseFront => [Some(Key(KeyCode::ShiftLeft)), Some(Key(KeyCode::KeyQ))],
@@ -475,7 +496,7 @@ impl Keybinds {
 
 /// Reads input by action. Use this instead of `ButtonInput` for anything the
 /// player can rebind. Key bindings read as released while a text field has
-/// focus.
+/// focus, and driving actions while the camera flies free.
 #[derive(SystemParam)]
 pub struct ActionInput<'w, 's> {
     keys: Res<'w, ButtonInput<KeyCode>>,
@@ -483,6 +504,7 @@ pub struct ActionInput<'w, 's> {
     keybinds: Res<'w, Keybinds>,
     focus: Option<Res<'w, InputFocus>>,
     text_fields: Query<'w, 's, (), With<EditableText>>,
+    freecam: Res<'w, Freecam>,
 }
 
 impl ActionInput<'_, '_> {
@@ -515,7 +537,24 @@ impl ActionInput<'_, '_> {
         })
     }
 
+    /// Whether `action` is held to fly the free camera with.
+    pub(crate) fn flying(&self, action: InputAction) -> bool {
+        self.freecam.flying()
+            && self.bound(action, |keys, mouse, binding| match binding {
+                Binding::Key(key) => keys.pressed(key),
+                Binding::Mouse(button) => mouse.pressed(button),
+            })
+    }
+
     fn any(
+        &self,
+        action: InputAction,
+        test: impl Fn(&ButtonInput<KeyCode>, &ButtonInput<MouseButton>, Binding) -> bool,
+    ) -> bool {
+        (action.works_in_freecam() || !self.freecam.flying()) && self.bound(action, test)
+    }
+
+    fn bound(
         &self,
         action: InputAction,
         test: impl Fn(&ButtonInput<KeyCode>, &ButtonInput<MouseButton>, Binding) -> bool,

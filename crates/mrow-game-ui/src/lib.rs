@@ -234,6 +234,7 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     systems::overlay_visibility_projection,
+                    systems::hud_visibility_projection,
                     systems::ui_scale_slider_projection,
                     keybinds::sync_action_key_texts,
                     (

@@ -8,6 +8,8 @@
 //! widens the field of view, acceleration pulls the camera back, and
 //! `CameraShake` shakes it on hard landings and impacts.
 
+mod freecam;
+
 use avian3d::prelude::*;
 use bevy::{
     camera::ShadowLodOrigin,
@@ -24,6 +26,9 @@ use crate::{
     ui_stack::UiStack,
 };
 use mrow_core::state::AppState;
+
+pub(crate) use freecam::flying;
+pub use freecam::{Freecam, FreecamRequest};
 
 /// Background colour behind the menus, where no sky is rendered.
 pub const SKY_COLOR: Color = Color::srgb(0.62, 0.78, 0.92);
@@ -156,17 +161,24 @@ pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CameraShake>()
+        app.add_plugins(freecam::plugin)
+            .init_resource::<CameraShake>()
             // During loading, behind the loading screen, so the world's
             // shaders compile before play (`warmup`).
             .add_systems(OnEnter(AppState::Loading), spawn_camera)
             .add_systems(Update, view_start.run_if(in_state(AppState::Loading)))
-            .add_systems(Update, camera_input.run_if(in_state(AppState::InGame)))
+            .add_systems(
+                Update,
+                camera_input
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(not(freecam::flying)),
+            )
             .add_systems(
                 PostUpdate,
                 follow_car
                     .before(TransformSystems::Propagate)
-                    .run_if(in_state(AppState::InGame)),
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(not(freecam::flying)),
             );
     }
 }

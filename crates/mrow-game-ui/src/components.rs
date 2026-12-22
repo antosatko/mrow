@@ -9,6 +9,10 @@ use mrow_gameplay::ui_stack::UiLayer;
 #[derive(Component, Default, Clone, Copy)]
 pub(super) struct OverlayRoot(pub(super) UiLayer);
 
+/// Root of the HUD, hidden while the camera flies free.
+#[derive(Component, Default, Clone)]
+pub(super) struct HudRoot;
+
 /// The UI scale slider in Settings, in percent.
 #[derive(Component, Default, Clone)]
 pub(super) struct UiScaleSlider;

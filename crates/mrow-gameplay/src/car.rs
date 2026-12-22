@@ -260,7 +260,7 @@ impl Plugin for CarPlugin {
                     visual::spawn_car_visuals,
                     (lights::fit_lights, lights::shine).chain(),
                     visual::place_wheels,
-                    follow_car,
+                    follow_car.run_if(not(crate::camera::flying)),
                     effects::skid_marks,
                     effects::dust,
                     effects::splash,

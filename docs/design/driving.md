@@ -115,6 +115,14 @@ camera never goes below the sea surface. Sky, haze, and lighting are in
 (contact shadows under the car and props) and TAA to clean its noise; the
 sun's first shadow cascade is tight so the car's shadow stays sharp.
 
+### Free camera (`gameplay/camera/freecam.rs`)
+
+The Freecam action (H) or the console's `freecam` lets the camera fly on its
+own; the world runs on and the car rolls without a driver. `ActionInput`
+hides the driving actions while it flies and `ActionInput::flying` reads them
+for the flight. `TerrainFocus` follows the camera, and `TerrainAnchor` keeps
+land under the car. The HUD is hidden meanwhile.
+
 ## HUD (`ui/hud.rs`, `ui/screens/hud.rs`)
 
 Speed (km/h or mph, from Settings), distance driven, the durability and

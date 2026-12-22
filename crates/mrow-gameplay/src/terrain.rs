@@ -106,6 +106,8 @@ const MAX_TASKS: usize = 6;
 /// this many seconds, up to a distance in metres.
 const LEAD_TIME: f32 = 2.0;
 const LEAD: f32 = 5.0 * CHUNK_SIZE;
+/// Chunks kept around `TerrainAnchor`.
+const ANCHOR_RADIUS: i32 = 5;
 /// Chunks this close (in chunks) to the focus must exist before play.
 pub const READY_RADIUS: i32 = 1;
 
@@ -163,6 +165,15 @@ impl Terrain {
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct TerrainFocus(pub Vec3);
 
+/// The chunks under the focus and ahead of it, the view radius, and the
+/// chunk of `TerrainAnchor`: what decides which chunks are loaded.
+type ChunkKey = (ChunkCoord, ChunkCoord, i32, Option<ChunkCoord>);
+
+/// Where else land is kept, `ANCHOR_RADIUS` chunks around: the car, while the
+/// focus is elsewhere.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct TerrainAnchor(pub Option<Vec3>);
+
 /// How fast the focus moves, in m/s: chunks are also loaded ahead of it.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct TerrainHeading(pub Vec3);
@@ -192,7 +203,7 @@ pub struct TerrainChunks {
     /// The focus chunk, the one ahead, and the view radius whose every
     /// chunk has been asked
     /// for, so there is nothing to look for until one of them changes.
-    complete: Option<(ChunkCoord, ChunkCoord, i32)>,
+    complete: Option<ChunkKey>,
 }
 
 impl TerrainChunks {
@@ -238,6 +249,7 @@ impl Plugin for TerrainPlugin {
         ))
         .init_resource::<TerrainChunks>()
         .init_resource::<TerrainFocus>()
+        .init_resource::<TerrainAnchor>()
         .init_resource::<TerrainHeading>()
         .insert_resource(Terrain::new(0))
         .add_systems(Startup, scatter::setup_prop_assets)
@@ -311,12 +323,13 @@ pub fn wanted_chunks(center: ChunkCoord, radius: i32) -> Vec<ChunkCoord> {
 fn request_chunks(
     focus: Res<TerrainFocus>,
     heading: Res<TerrainHeading>,
+    anchor: Res<TerrainAnchor>,
     terrain: Res<Terrain>,
     settings: Res<PlayerSettings>,
     town_kit: Res<TownKit>,
     mut chunks: ResMut<TerrainChunks>,
     mut commands: Commands,
-    mut last: Local<Option<(ChunkCoord, ChunkCoord, i32)>>,
+    mut last: Local<Option<ChunkKey>>,
 ) {
     // Town buildings are put together from it.
     let Some(town_kit) = &town_kit.kit else {
@@ -326,7 +339,8 @@ fn request_chunks(
     let lead = (heading.0.with_y(0.0) * LEAD_TIME).clamp_length_max(LEAD);
     let ahead = ChunkCoord::containing(focus.0 + lead);
     let radius = settings.graphics.view_chunks() as i32;
-    let key = (center, ahead, radius);
+    let anchor = anchor.0.map(ChunkCoord::containing);
+    let key = (center, ahead, radius, anchor);
     if chunks.complete == Some(key) {
         return;
     }
@@ -344,6 +358,9 @@ fn request_chunks(
         [center, ahead]
             .iter()
             .any(|around| (coord.0 - around.0).length_squared() <= keep)
+            || anchor.is_some_and(|around| {
+                (coord.0 - around.0).length_squared() <= (ANCHOR_RADIUS + 1).pow(2)
+            })
     };
     chunks.loaded.retain(|coord, entity| {
         let inside = kept(coord);
@@ -358,6 +375,9 @@ fn request_chunks(
     let mut wanted = wanted_chunks(center, radius);
     if ahead != center {
         wanted.extend(wanted_chunks(ahead, radius));
+    }
+    if let Some(anchor) = anchor {
+        wanted.extend(wanted_chunks(anchor, ANCHOR_RADIUS));
     }
     for coord in wanted {
         if chunks.loaded.contains_key(&coord) || chunks.pending.contains_key(&coord) {
@@ -394,7 +414,7 @@ fn request_chunks(
         });
         chunks.pending.insert(coord, task);
     }
-    chunks.complete = Some((center, ahead, radius));
+    chunks.complete = Some(key);
 }
 
 fn finish_chunks(

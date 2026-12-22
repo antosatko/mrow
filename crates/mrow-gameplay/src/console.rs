@@ -25,6 +25,7 @@ use mrow_core::{state::AppState, storage::Storage};
 
 use crate::{
     GameMode, GameStartMode, GameplaySet,
+    camera::{Freecam, FreecamRequest},
     car::{Car, CarDamage, heading, upright},
     enemies::{Enemy, EnemyOrders},
     shops::Scrap,
@@ -148,6 +149,8 @@ pub enum ConsoleOutcome {
     NoEnemies,
     /// The command would decide the race.
     NotInRace,
+    /// Whether the camera now flies free.
+    Freecam(bool),
     /// The weather that will stay, or that it changes by itself again.
     Weather(Option<WeatherKind>),
 }
@@ -229,6 +232,8 @@ struct Game<'w, 's> {
     scrap: ResMut<'w, Scrap>,
     orders: ResMut<'w, EnemyOrders>,
     weather: ResMut<'w, Weather>,
+    freecam: Res<'w, Freecam>,
+    freecam_request: ResMut<'w, FreecamRequest>,
     time: ResMut<'w, Time<Virtual>>,
     start_mode: ResMut<'w, GameStartMode>,
     chosen_seed: ResMut<'w, ChosenSeed>,
@@ -385,6 +390,11 @@ impl Game<'_, '_> {
             Command::Weather(kind) => {
                 self.weather.forced = kind;
                 ConsoleOutcome::Weather(kind)
+            }
+            Command::Freecam(on) => {
+                let on = on.unwrap_or(!self.freecam.flying());
+                self.freecam_request.0 = Some(on);
+                ConsoleOutcome::Freecam(on)
             }
             Command::Kill => {
                 self.orders.kill = true;

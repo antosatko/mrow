@@ -212,6 +212,7 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
             plain("console.time", &[("scale", text(&scale.to_string()))])
         }
         ConsoleOutcome::Repaired => plain("console.repaired", &[]),
+        ConsoleOutcome::Freecam(on) => switched(*on, "freecam"),
         ConsoleOutcome::God(on) => switched(*on, "god"),
         ConsoleOutcome::Enemies(on) => switched(*on, "enemies"),
         ConsoleOutcome::Given { upgrade, count } => {

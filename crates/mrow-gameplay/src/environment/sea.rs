@@ -20,9 +20,8 @@ use mrow_core::state::AppState;
 
 use crate::{
     assets::asset_exists,
-    car::Car,
     settings::PlayerSettings,
-    terrain::{WATER_LEVEL, visible_range},
+    terrain::{TerrainFocus, WATER_LEVEL, visible_range},
     textures::Unfinished,
 };
 
@@ -211,22 +210,15 @@ fn disc(fade_start: f32) -> Mesh {
 
 /// Keeps the sea under the car and sized to the view distance.
 pub(crate) fn follow_sea(
-    cars: Query<&Transform, (With<Car>, Without<Sea>)>,
+    focus: Res<TerrainFocus>,
     mut seas: Query<&mut Transform, With<Sea>>,
     settings: Res<PlayerSettings>,
 ) {
-    let Ok(car) = cars.single() else {
-        return;
-    };
     let radius = visible_range(settings.graphics.view_chunks()).y;
     for mut sea in &mut seas {
         // Snap to whole metres so the surface does not visibly swim.
-        let next = Transform::from_xyz(
-            car.translation.x.round(),
-            WATER_LEVEL,
-            car.translation.z.round(),
-        )
-        .with_scale(Vec3::new(radius, 1.0, radius));
+        let next = Transform::from_xyz(focus.0.x.round(), WATER_LEVEL, focus.0.z.round())
+            .with_scale(Vec3::new(radius, 1.0, radius));
         if *sea != next {
             *sea = next;
         }
