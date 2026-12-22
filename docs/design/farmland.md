@@ -50,7 +50,8 @@ the field has full cover.
 - **Trees** (`roadside.rs`): a line on each side, one tree every 12 m, all of
   one kind per patch.
 - **Fences** (`roadside.rs`): on both sides, just short of the fields, with
-  gaps at other roads and tracks.
+  gaps at other roads and tracks. Fences, trees and electricity poles all
+  keep 9 m from the middle of a railway (`RAILWAY`).
 - **Dirt tracks** (`track.rs`): where a road crosses the line between two
   fields, or a hill's crest, a track (`RoadPoint::track` 1) leaves it both
   ways along that line for up to 320 m, or to the next road. A tile in

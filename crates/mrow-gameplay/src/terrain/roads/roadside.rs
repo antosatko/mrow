@@ -22,6 +22,8 @@ const FENCE: f32 = HALF_WIDTH + 9.0;
 /// Shortest and longest length of fence beside one step of the road; on a
 /// sharper bend there is a gap.
 const LENGTHS: std::ops::Range<f32> = 2.0..5.6;
+/// How far from the middle of a railway all of it keeps.
+pub(super) const RAILWAY: f32 = 9.0;
 /// Road points (4 m apart) from one tree to the next.
 const SPACING: usize = 3;
 
@@ -119,6 +121,7 @@ pub(super) fn along<'a>(
                     sample(at).is_none_or(|(_, _, road)| !road.clear())
                         && !height.on_site(at, 4.0)
                         && !height.near_water(at, 2.5)
+                        && !height.railways.near(at, RAILWAY, height)
                 });
                 if stands && LENGTHS.contains(&ends[0].distance(ends[1])) {
                     found.entry(index).or_default().fences.push(ends);
@@ -142,7 +145,11 @@ pub(super) fn along<'a>(
                 let Some((index, true, road)) = sample(at) else {
                     continue;
                 };
-                if !road.clear() && !height.on_site(at, 4.0) && !height.near_water(at, 2.5) {
+                if !road.clear()
+                    && !height.on_site(at, 4.0)
+                    && !height.near_water(at, 2.5)
+                    && !height.railways.near(at, RAILWAY, height)
+                {
                     found
                         .entry(index)
                         .or_default()

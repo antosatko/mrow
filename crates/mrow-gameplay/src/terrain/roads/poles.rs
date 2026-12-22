@@ -8,8 +8,10 @@ use std::{collections::HashMap, sync::Arc};
 use bevy::prelude::*;
 
 use super::{
-    HALF_WIDTH, Ramp, Road, RoadPoint, RoadSample, SHOULDER, railings::right, ramps::mix,
-    roadside::Roadside,
+    HALF_WIDTH, Ramp, Road, RoadPoint, RoadSample, SHOULDER,
+    railings::right,
+    ramps::mix,
+    roadside::{RAILWAY, Roadside},
 };
 use crate::terrain::TerrainHeight;
 
@@ -76,6 +78,7 @@ pub(super) fn line(
             && !shared(point.position)
             && !height.on_site(at, 3.0)
             && !height.near_water(at, 2.0)
+            && !height.railways.near(at, RAILWAY, height)
             && !on_ramp(ramps, at)
             && sample(at).is_none_or(|(_, _, nearest)| verge(&nearest))
             && (height.raw(at.x, at.y) - point.height).abs() < STEP;
