@@ -1,8 +1,8 @@
-"""Builds the textures of bridges, tunnels and water in assets/textures/.
+"""Builds the textures of bridges, tunnels, railways and water in assets/textures/.
 
-Usage: python tools/pack_surfaces.py [bridges] [tunnels] [water]
+Usage: python tools/pack_surfaces.py [bridges] [tunnels] [railways] [water]
 
-- bridges/ and tunnels/<name>_{color,normal,surface}.webp: CC0 sets downloaded
+- bridges/, tunnels/ and railways/<name>_{color,normal,surface}.webp: CC0 sets downloaded
   from Poly Haven ("ph") and ambientCG ("ac"). `surface` holds roughness in green, as glTF does.
 - water.png: a tile of wind waves made here from an ocean wave spectrum, so
   it repeats without a seam. Red and green are the surface's slope along X
@@ -27,6 +27,10 @@ BRIDGES = {
 TUNNELS = {
     "concrete": "ph/concrete_layers_02",
     "asphalt": "ac/Asphalt031",
+}
+RAILWAYS = {
+    "ballast": "ph/gravel_floor_02",
+    "rust": "ph/rusty_metal_02",
 }
 SIZE = 512
 
@@ -96,6 +100,7 @@ def main():
     makers = {
         "bridges": lambda: surfaces("bridges", BRIDGES),
         "tunnels": lambda: surfaces("tunnels", TUNNELS),
+        "railways": lambda: surfaces("railways", RAILWAYS),
         "water": water,
     }
     wanted = sys.argv[1:] or list(makers)
