@@ -302,7 +302,7 @@ def write(path, parts, images):
             {
                 "name": "leaves",
                 "pbrMetallicRoughness": {
-                    "baseColorFactor": [0.72, 0.74, 0.66, 1],
+                    "baseColorFactor": [0.36, 0.38, 0.33, 1],
                     "baseColorTexture": {"index": 2},
                     "metallicFactor": 0,
                     "roughnessFactor": 0.7,
