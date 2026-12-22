@@ -21,11 +21,6 @@ use crate::terrain::{
 use layout::{layout, rail_station, rest_site};
 use pieces::{Building, Paint, Piece, Shape};
 
-/// A solid piece of a place (a wall, a pump, a silo). Zen mode's car drives
-/// through these: neither its body nor its wheels touch them.
-#[derive(Component, Debug)]
-pub(crate) struct Structure;
-
 pub struct PlacesPlugin;
 
 impl Plugin for PlacesPlugin {
@@ -292,13 +287,7 @@ fn build(
             _ => Collider::cuboid(piece.size.x, piece.size.y, piece.size.z),
         };
         let body = commands
-            .spawn((
-                placed,
-                Visibility::default(),
-                collider,
-                Structure,
-                ChildOf(root),
-            ))
+            .spawn((placed, Visibility::default(), collider, ChildOf(root)))
             .id();
         if let Some(look) = look {
             commands.spawn((look, Transform::from_scale(piece.size), ChildOf(body)));

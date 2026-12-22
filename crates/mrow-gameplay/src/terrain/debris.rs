@@ -15,7 +15,6 @@ use super::{
     fixtures::{DownedPole, Fixture},
 };
 use crate::{
-    GameMode,
     audio::{Sfx, SoundCue},
     camera::CameraShake,
     car::{Car, CarHit},
@@ -83,7 +82,6 @@ pub(crate) fn knock_props(
     props: Query<(&StandingProp, &GlobalTransform)>,
     mut shake: ResMut<CameraShake>,
     mut hits: MessageWriter<CarHit>,
-    mode: Res<GameMode>,
     slots: Res<UtilitySlots>,
 ) {
     let Ok((car, mut car_velocity)) = cars.single_mut() else {
@@ -121,10 +119,6 @@ pub(crate) fn knock_props(
             *prop,
             velocity * 0.6 + Vec3::Y * 0.5,
         );
-        // Zen's car knocks props flying without feeling them.
-        if mode.is_zen() {
-            continue;
-        }
         let lost = speed * slowdown.min(0.5);
         car_velocity.0 *= 1.0 - slowdown.min(0.5);
         // Saplings and all that people put up brush past; big trees and

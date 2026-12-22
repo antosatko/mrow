@@ -455,7 +455,6 @@ fn finish_chunks(
                 Transform::default(),
                 RigidBody::Static,
                 town.collider,
-                crate::places::Structure,
                 ChildOf(entity),
             ));
         }

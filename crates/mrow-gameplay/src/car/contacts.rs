@@ -5,19 +5,14 @@
 //! suspension bottoms out on a hard landing, floor contacts act as a slick
 //! bump stop: they hold the body out of the ground with no friction or
 //! bounce, so the car keeps its speed. Hits on the front, back, and sides,
-//! and any contact while tipped over, collide as usual. In zen mode the
-//! car does not touch places' structures at all. A railing hit hard enough
+//! and any contact while tipped over, collide as usual. A railing hit hard enough
 //! to break is marked `Broken` and does not stop the car (`railings.rs`).
 
 use avian3d::prelude::*;
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{Car, CarTelemetry};
-use crate::{
-    GameMode,
-    places::Structure,
-    railings::{Broken, RailCrash, Railing, breaks},
-};
+use crate::railings::{Broken, RailCrash, Railing, breaks};
 
 /// Wheels that must be on the ground for floor scrapes to be ignored.
 const DRIVING_WHEELS: u8 = 3;
@@ -30,7 +25,6 @@ const FLOOR_CONTACT: f32 = 0.7;
 #[derive(SystemParam)]
 pub struct CarContactHooks<'w, 's> {
     telemetry: Res<'w, CarTelemetry>,
-    mode: Res<'w, GameMode>,
     cars: Query<
         'w,
         's,
@@ -44,7 +38,6 @@ pub struct CarContactHooks<'w, 's> {
     railings: Query<'w, 's, (&'static GlobalTransform, Has<Broken>), With<Railing>>,
     broken: Query<'w, 's, (), (With<Railing>, With<Broken>)>,
     crash: Res<'w, RailCrash>,
-    structures: Query<'w, 's, (), With<Structure>>,
 }
 
 impl CollisionHooks for CarContactHooks<'_, '_> {
@@ -58,9 +51,6 @@ impl CollisionHooks for CarContactHooks<'_, '_> {
         } else {
             return true;
         };
-        if self.mode.is_zen() && self.structures.contains(other) {
-            return false;
-        }
         let (rotation, velocity, mass) = car;
         if let Ok((railing, broken)) = self.railings.get(other) {
             if broken {
@@ -75,7 +65,7 @@ impl CollisionHooks for CarContactHooks<'_, '_> {
             let crash = self.crash.0 || !self.broken.is_empty();
             let normals = contacts.manifolds.iter().map(|manifold| manifold.normal);
             let hard = breaks(railing.rotation(), normals, velocity.0, mass.value(), crash);
-            if met && (hard || self.mode.is_zen()) {
+            if met && hard {
                 commands.entity(other).insert(Broken(velocity.0));
                 return false;
             }

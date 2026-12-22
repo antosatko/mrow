@@ -26,7 +26,7 @@ use super::{
     imposters::Detail,
     prop_models::{PropModels, bounds},
 };
-use crate::{audio::Sfx, layers::GameLayer, places::Structure};
+use crate::{audio::Sfx, layers::GameLayer};
 pub(super) use place::placed;
 pub(super) use wires::{DownedPole, Span, drag_wires, wires};
 
@@ -345,9 +345,7 @@ pub(super) fn spawn(
     let collider = super::scatter::body_collider(collider, place);
     // Ground cover has nothing to hit.
     if fixture.solid() {
-        commands
-            .entity(root)
-            .insert((RigidBody::Static, collider, Structure));
+        commands.entity(root).insert((RigidBody::Static, collider));
     } else if !fixture.cover() {
         commands.entity(root).insert((
             RigidBody::Static,

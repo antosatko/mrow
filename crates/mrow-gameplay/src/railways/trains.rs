@@ -15,7 +15,6 @@ use mrow_core::state::AppState;
 use super::{Track, track::HEAD};
 use crate::{
     car::Car,
-    places::Structure,
     settings::PlayerSettings,
     terrain::{DistanceFade, Line, PropModels, TRACK_SIDE, visible_range},
 };
@@ -263,7 +262,6 @@ fn spawn(commands: &mut Commands, assets: &TrainAssets, carriage: Carriage, cloc
                 Collider::cuboid(size.x, size.y, size.z),
             )]),
             TransformInterpolation,
-            Structure,
             DespawnOnExit::<AppState>(AppState::InGame),
         ))
         .id();

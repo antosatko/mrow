@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use mrow_core::state::AppState;
 
 use crate::{
-    GameMode, GameplaySet,
+    GameplaySet,
     camera::CameraShake,
     car::{Car, CarHit},
     layers::GameLayer,
@@ -198,7 +198,6 @@ fn spawn_railing(
 /// it takes out.
 fn break_railings(
     time: Res<Time>,
-    mode: Res<GameMode>,
     mut last: Local<f32>,
     mut crash: ResMut<RailCrash>,
     mut commands: Commands,
@@ -215,10 +214,6 @@ fn break_railings(
         };
         let push = broken.0 * 0.6 + Vec3::Y * 1.5;
         topple(&mut commands, railing, railing, global, *prop, push);
-        // Zen's car breaks through without feeling it.
-        if mode.is_zen() {
-            continue;
-        }
         let first = *last == 0.0 || now - *last > SAME_CRASH;
         *last = now;
         if let Ok(mut velocity) = cars.single_mut() {

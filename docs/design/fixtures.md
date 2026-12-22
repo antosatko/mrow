@@ -14,8 +14,7 @@ and chunks wait until their models have loaded.
 
 Machines, boxes, barriers, the silo, the wind pump, the stand, the
 landmarks and fire pits are
-solid `Structure`s: the car stops against them and zen mode's car drives
-through. The rest are standing props (`PropKind::Fixture`) that the car or a
+solid: the car stops against them. The rest are standing props (`PropKind::Fixture`) that the car or a
 weapon knocks over, as [terrain.md](terrain.md) describes. A fixture's
 collider is the box around its model; a pole's is a cylinder round its
 shaft.

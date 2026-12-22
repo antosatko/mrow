@@ -89,7 +89,7 @@ it. Houses in a terrace join only where they line up; at a bend
   stop at the edge of any asphalt street they join. A road between places
   running in keeps its own asphalt and no pavement crosses it.
 - `buildings.rs` merges a chunk's buildings into one vertex-coloured mesh and
-  one collider (marked `Structure`), built in the chunk's task.
+  one collider, built in the chunk's task.
 - `on_site` is true on streets, squares, and houses, so the biome's own trees
   grow in gardens beside the planted ones.
 - To the guide a town trades as a warehouse (`SiteKind::trades_as`): both

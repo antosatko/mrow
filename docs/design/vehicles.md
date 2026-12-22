@@ -29,9 +29,8 @@ systems ask it instead of testing for a mode. Survival has everything, and
 Zen is for free exploration. When it loads, the build is `maxed()` (every stat
 at level 10, past the model's ranges and budget), the car has no gun, the
 player owns every peaceful utility, and `CarTuning::zen` adds downforce, grip, and climbable slopes.
-No enemies spawn, no hit damages the car, knocked props do not slow it, and
-it passes through places' `Structure` colliders: the contact hook drops
-those contacts and the wheel rays skip them. The mode is saved with the
+No enemies spawn and no hit damages the car, but it collides with everything as
+in any other mode. The mode is saved with the
 game (`mode zen`), and loading re-maxes the build.
 
 The car's look is `assets/vehicles/<model key>.glb` when it exists

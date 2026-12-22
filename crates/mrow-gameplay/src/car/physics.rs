@@ -27,7 +27,6 @@ use crate::{
     GameMode,
     camera::CameraShake,
     layers::GameLayer,
-    places::Structure,
     railways::Carriage,
     terrain::{ChunkFooting, Footing, Terrain, smoothstep},
     utilities::{Utility, UtilitySlots},
@@ -158,7 +157,6 @@ pub(super) fn drive(
     mut wheels: Query<&mut Wheel>,
     children: Query<&Children>,
     mode: Res<GameMode>,
-    structures: Query<(), With<Structure>>,
     slots: Res<UtilitySlots>,
     weather: Res<Weather>,
     (footings, moving): (
@@ -254,12 +252,7 @@ pub(super) fn drive(
             let wheel_forward = wheel_rotation * Vec3::NEG_Z;
 
             let was_grounded = wheel.grounded;
-            // Zen's car drives through structures, so its wheels must not
-            // find them either (or it would climb onto roofs).
-            let solid = |entity: Entity| !(player && mode.is_zen() && structures.contains(entity));
-            let Some(hit) =
-                spatial.cast_ray_predicate(mount, down, ray_length, true, &filter, &solid)
-            else {
+            let Some(hit) = spatial.cast_ray(mount, down, ray_length, true, &filter) else {
                 wheel.grounded = false;
                 wheel.slip = 0.0;
                 wheel.length = tuning.rest_length;

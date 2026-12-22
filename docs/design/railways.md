@@ -57,7 +57,7 @@ with a stop at each end. Where one is depends only on the clock, so trains
 out of sight cost nothing: carriages are spawned as they come within the
 view distance. They are kinematic bodies given the speed that takes them to
 their place, so they shove the car aside, and a car on a train's roof
-drives relative to it. In zen mode the car passes through them.
+drives relative to it.
 
 ## Cost
 
