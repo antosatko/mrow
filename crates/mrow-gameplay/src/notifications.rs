@@ -43,6 +43,8 @@ pub enum Feat {
     Distance,
     /// Several trees and rocks knocked over in quick succession.
     Plough,
+    /// The same, in a town.
+    Rampage,
 }
 
 impl Feat {
@@ -53,6 +55,7 @@ impl Feat {
             Self::Speed => "speed",
             Self::Distance => "distance",
             Self::Plough => "plough",
+            Self::Rampage => "rampage",
         }
     }
 }

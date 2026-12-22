@@ -561,6 +561,11 @@
         "1": "Lumberjack mode! Good {who}.",
         "2": "The forest never stood a chance. Good {who}!",
         "3": "Timber! Good {who}."
+      },
+      "rampage": {
+        "1": "The council will send you a bill, good {who}.",
+        "2": "Street furniture is overrated. Good {who}!",
+        "3": "Redecorating the town, are we? Good {who}."
       }
     },
     "found": "Found {upgrade}. Press {key-gun-building} to fit it to a gun.",

@@ -1,5 +1,5 @@
 //! Occasional praise: watches for things done well (big air, long drifts,
-//! top speed, distance milestones, ploughing through a forest) and sends a
+//! top speed, distance milestones, ploughing through a forest or a town) and sends a
 //! `GameNotice::Praise`, worded for the player's pronouns. A cooldown keeps
 //! it occasional. Nothing in the menus mentions praise: the player finds it
 //! by playing.
@@ -12,7 +12,7 @@ use crate::{
     car::{AiWheel, Car, CarDamage, CarTelemetry, CarTuning, Wheel},
     notifications::{Feat, GameNotice, PRAISE_LINES},
     settings::{PlayerSettings, Pronouns},
-    terrain::{Debris, Fragment},
+    terrain::{Debris, Fragment, Terrain},
 };
 use mrow_core::state::AppState;
 
@@ -80,7 +80,8 @@ fn watch_feats(
     telemetry: Res<CarTelemetry>,
     tuning: Res<CarTuning>,
     damage: Res<CarDamage>,
-    cars: Query<&Rotation, With<Car>>,
+    terrain: Res<Terrain>,
+    cars: Query<(&Position, &Rotation), With<Car>>,
     wheels: Query<&Wheel, Without<AiWheel>>,
     knocked: Query<(), (Added<Debris>, Without<Fragment>)>,
     mut state: ResMut<PraiseState>,
@@ -89,7 +90,7 @@ fn watch_feats(
     if physics.is_paused() || damage.wrecked() {
         return;
     }
-    let Ok(rotation) = cars.single() else {
+    let Ok((position, rotation)) = cars.single() else {
         return;
     };
     let dt = time.delta_secs();
@@ -148,7 +149,11 @@ fn watch_feats(
     state.knocks.retain(|at| now - at <= PLOUGH_WINDOW);
     if state.knocks.len() >= PLOUGH_COUNT {
         state.knocks.clear();
-        feat = feat.or(Some(Feat::Plough));
+        let town = terrain.height.town_near(position.0.xz());
+        feat = feat.or(Some(match town {
+            Some(_) => Feat::Rampage,
+            None => Feat::Plough,
+        }));
     }
 
     // Distance milestones are praised whatever the cooldown.
