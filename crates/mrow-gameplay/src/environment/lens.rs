@@ -9,10 +9,9 @@ use bevy::{
     core_pipeline::{
         Core3dSystems,
         fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin},
-        tonemapping::tonemapping,
     },
     ecs::{schedule::ScheduleConfigs, system::BoxedSystem},
-    post_process::bloom::bloom,
+    post_process::{bloom::bloom, motion_blur::motion_blur},
     prelude::*,
     render::{RenderApp, extract_component::ExtractComponent, render_resource::ShaderType},
     shader::ShaderRef,
@@ -45,13 +44,15 @@ impl FullscreenMaterial for WetLens {
         SHADER.into()
     }
 
-    /// After motion blur and bloom, which otherwise may run after it and
-    /// smear the drops, which sit on the lens, along the world's motion.
+    /// After motion blur, which would smear the drops, which sit on the
+    /// lens, along the world's motion. Before bloom, as every other effect
+    /// comes after that: two effects without an order between them hand the
+    /// picture on wrongly, and what came before them is lost.
     fn schedule_configs(system: ScheduleConfigs<BoxedSystem>) -> ScheduleConfigs<BoxedSystem> {
         system
             .in_set(Core3dSystems::PostProcess)
-            .after(bloom)
-            .before(tonemapping)
+            .after(motion_blur)
+            .before(bloom)
     }
 }
 
