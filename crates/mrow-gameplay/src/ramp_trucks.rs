@@ -8,7 +8,6 @@
 
 use avian3d::prelude::*;
 use bevy::{
-    asset::RenderAssetUsages,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
@@ -77,17 +76,14 @@ fn setup_truck_assets(
     asset_server: Res<AssetServer>,
 ) {
     let (positions, triangles) = ramp_shape();
-    let ramp = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    )
-    .with_inserted_attribute(
-        Mesh::ATTRIBUTE_POSITION,
-        positions.iter().map(|p| p.to_array()).collect::<Vec<_>>(),
-    )
-    .with_inserted_indices(Indices::U32(triangles.iter().flatten().copied().collect()))
-    .with_duplicated_vertices()
-    .with_computed_flat_normals();
+    let ramp = Mesh::new(PrimitiveTopology::TriangleList, crate::graphics::BUILT_MESH)
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            positions.iter().map(|p| p.to_array()).collect::<Vec<_>>(),
+        )
+        .with_inserted_indices(Indices::U32(triangles.iter().flatten().copied().collect()))
+        .with_duplicated_vertices()
+        .with_computed_flat_normals();
     let cab = asset_exists(CAB_MODEL).then(|| {
         (
             asset_server.load(

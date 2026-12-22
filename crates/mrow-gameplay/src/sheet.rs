@@ -139,15 +139,12 @@ impl Sheet {
     }
 
     pub(crate) fn mesh(self) -> Mesh {
-        let mut mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.skies)
-        .with_inserted_indices(Indices::U32(self.indices));
+        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, crate::graphics::BUILT_MESH)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.skies)
+            .with_inserted_indices(Indices::U32(self.indices));
         if let Err(error) = mesh.generate_tangents() {
             warn!("A surface has no tangents, so it looks flat: {error}");
         }

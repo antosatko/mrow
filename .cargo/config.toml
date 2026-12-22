@@ -3,6 +3,8 @@
 play = "run --release --no-default-features --features tools"
 # The same without link-time optimisation: sooner built, a little slower.
 quick = "run --profile quick --no-default-features --features tools"
+# The quick build with raytracing (see the feature in Cargo.toml).
+cinematic = "run --profile quick --no-default-features --features tools,raytracing"
 # The build players get: no development tools, fat link-time optimisation.
 # The C runtime is built in, so nothing needs installing first.
 dist = [
@@ -18,3 +20,6 @@ jobs = 4
 [env]
 # Run at most this many tests at once, for the same reason.
 RUST_TEST_THREADS = "2"
+# Where the raytracing build finds NVIDIA's DLSS SDK 310.9.1: beside this
+# repository. A variable set outside wins.
+DLSS_SDK = { value = "../dlss-sdk-310.9.1", relative = true }

@@ -2,7 +2,6 @@
 //! flat faces laid out in metres and copies of the kit's parts.
 
 use bevy::{
-    asset::RenderAssetUsages,
     math::Affine3A,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
@@ -201,16 +200,13 @@ impl Canvas {
         (Surface::ALL.into_iter().zip(self.0))
             .filter(|(_, sheet)| !sheet.indices.is_empty())
             .map(|(surface, sheet)| {
-                let mesh = Mesh::new(
-                    PrimitiveTopology::TriangleList,
-                    RenderAssetUsages::RENDER_WORLD,
-                )
-                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, sheet.positions)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, sheet.normals)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, sheet.tangents)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, sheet.uvs)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, sheet.colors)
-                .with_inserted_indices(Indices::U32(sheet.indices));
+                let mesh = Mesh::new(PrimitiveTopology::TriangleList, crate::graphics::BUILT_MESH)
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, sheet.positions)
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, sheet.normals)
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, sheet.tangents)
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, sheet.uvs)
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, sheet.colors)
+                    .with_inserted_indices(Indices::U32(sheet.indices));
                 (surface, mesh)
             })
     }

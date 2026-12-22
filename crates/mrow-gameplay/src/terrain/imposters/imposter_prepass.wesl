@@ -105,7 +105,11 @@ fn vertex(vertex_in: Vertex) -> VertexOutput {
     var out: VertexOutput;
     let vertex = decompress_vertex(vertex_in, vertex_in.instance_index);
     let world_from_local = mesh_functions::get_world_from_local(vertex_in.instance_index);
-    let b = billboard(vertex.position, world_from_local);
+    var b = billboard(vertex.position, world_from_local);
+// Drawn deferred, for raytracing, the quad stands before the prop and not
+// amid it, where the copy that rays hit would keep it in the shade.
+@if(DEFERRED_PREPASS)
+    b.world += b.facing * abs(vertex.position.x) * length(world_from_local[1].xyz);
     out.world_position = vec4(b.world, 1.0);
     out.position = position_world_to_clip(b.world);
 @if(UNCLIPPED_DEPTH_ORTHO_EMULATION) {

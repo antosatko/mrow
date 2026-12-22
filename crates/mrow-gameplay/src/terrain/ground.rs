@@ -87,6 +87,10 @@ impl MaterialExtension for GroundExtension {
     fn prepass_fragment_shader() -> ShaderRef {
         PREPASS_SHADER.into()
     }
+
+    fn deferred_fragment_shader() -> ShaderRef {
+        SHADER.into()
+    }
 }
 
 /// The ground material, one per level of detail (alike but for where each

@@ -71,6 +71,11 @@ tools = ["mrow-core/benchmark", "bevy_skein/presets"]
 # Times every system for the benchmark report and heatmap (Bevy's `trace`).
 # Adds a little overhead per system, so leave it off for normal play.
 profile = ["tools", "bevy/trace"]
+# Raytraced light for the cinematic preset (Bevy's Solari), cleaned up by
+# NVIDIA's DLSS Ray Reconstruction. Needs an RTX card to run, and to build
+# the Vulkan SDK, clang and the DLSS SDK (`DLSS_SDK` in .cargo/config.toml),
+# whose licence covers what it adds.
+raytracing = ["mrow-gameplay/raytracing"]
 
 # Enable a small amount of optimization in the dev profile.
 [profile.dev]

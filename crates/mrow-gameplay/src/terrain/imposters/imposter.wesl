@@ -5,11 +5,22 @@
 //! `imposter_prepass.wesl` repeats `billboard`, `sample_sheet` and `turn`.
 
 import bevy_pbr::render::{
-    forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     mesh_functions,
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
     pbr_fragment::pbr_input_from_standard_material,
+};
+
+// Drawn deferred, for raytracing, only the fragment shader here is used, in
+// the prepass, and the lighting comes later.
+@if(PREPASS_PIPELINE)
+import bevy_pbr::{
+    prepass::io::{VertexOutput, FragmentOutput},
+    deferred::functions::deferred_output,
+};
+@else
+import bevy_pbr::render::{
+    forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 };
 
@@ -108,6 +119,7 @@ fn turn(n: vec3<f32>, yaw: f32) -> vec3<f32> {
     return vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
 }
 
+@if(!PREPASS_PIPELINE)
 @vertex
 fn vertex(vertex_in: Vertex) -> VertexOutput {
     var out: VertexOutput;
@@ -140,7 +152,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     pbr_input.material.base_color = vec4(texel.albedo.rgb, 1.0);
     pbr_input.world_normal = n;
     pbr_input.N = n;
+@if(PREPASS_PIPELINE)
+    return deferred_output(in, pbr_input);
+@else {
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr_input, apply_pbr_lighting(pbr_input));
     return out;
+}
 }

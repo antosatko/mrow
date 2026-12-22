@@ -91,6 +91,21 @@ makes up for a third of what the picture is brighter or darker than usual, so
 storms stay dark. The free camera also focuses, on what is in the middle of
 the picture; driving keeps everything sharp.
 
+With the `raytracing` feature (`cargo cinematic`) and a card that can, the
+Cinematic preset lights the world by rays instead (`graphics/raytracing.rs`):
+Bevy's Solari traces sunlight, bounced light and reflections, and DLSS Ray
+Reconstruction takes the noise off. Building it needs NVIDIA's DLSS SDK
+(`DLSS_SDK` in `.cargo/config.toml`), the Vulkan SDK and LLVM. While it is on,
+opaque materials draw deferred, so a custom material must write the G-buffer
+too. Rays hit a simpler scene of their own (`raytracing/scene.rs`): copies of
+the nearest chunks' meshes in flat colours, made from what carries
+`RaySource`. Grass is not in it, and the nearest lamps enter it as glowing
+balls (`raytracing/lamps.rs`), since Solari knows no point lights and picks
+among its lights evenly, so many lamps would starve the sun. Two of Solari's
+shaders are mended as they load (`raytracing/shader.rs`). Every camera that
+draws into the window's HDR picture must have the same
+`CameraMainTextureUsages` (`share_picture`), or they stop sharing it.
+
 Render scale (`render_scale.rs`, also left alone by presets) draws the 3D
 view below 100 % into an image at that share of the window's pixels, which a
 sprite stretches over the window under the interface; the interface camera

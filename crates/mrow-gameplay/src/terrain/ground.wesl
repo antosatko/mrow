@@ -20,9 +20,20 @@
 
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
+    mesh_view_bindings::view,
+};
+
+// Drawn deferred, for raytracing, this runs in the prepass and leaves the
+// lighting to later.
+@if(PREPASS_PIPELINE)
+import bevy_pbr::{
+    prepass::io::{VertexOutput, FragmentOutput},
+    deferred::functions::deferred_output,
+};
+@else
+import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
-    mesh_view_bindings::view,
 };
 
 struct Ground {
@@ -408,7 +419,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Standing water lies flat over the bumps.
     pbr_input.N = normalize(mix(normalize(normal), n, sheen * 0.8));
 
+@if(PREPASS_PIPELINE)
+    return deferred_output(in, pbr_input);
+@else {
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(pbr_input, apply_pbr_lighting(pbr_input));
     return out;
+}
 }

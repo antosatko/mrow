@@ -2,7 +2,6 @@
 //! textures keep their real size, however long the bridge is.
 
 use bevy::{
-    asset::RenderAssetUsages,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
@@ -99,14 +98,11 @@ impl Blocks {
         if self.positions.is_empty() {
             return None;
         }
-        let mut mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
-        .with_inserted_indices(Indices::U32(self.indices));
+        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, crate::graphics::BUILT_MESH)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
+            .with_inserted_indices(Indices::U32(self.indices));
         if let Err(error) = mesh.generate_tangents() {
             warn!("A bridge has no tangents, so it looks flat: {error}");
         }

@@ -2,6 +2,8 @@
 //! that apply it to the camera, the sun's shadows, the grass and the window.
 
 mod cinematic;
+#[cfg(feature = "raytracing")]
+mod raytracing;
 
 use std::ops::RangeInclusive;
 
@@ -12,6 +14,7 @@ use bevy::{
         smaa::{Smaa, SmaaPreset},
         taa::TemporalAntiAliasing,
     },
+    asset::RenderAssetUsages,
     camera::Exposure,
     light::{
         AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
@@ -25,6 +28,19 @@ use bevy::{
 };
 
 use crate::{camera::GameplayCamera, environment::Sun, settings::PlayerSettings};
+
+#[cfg(feature = "raytracing")]
+pub use raytracing::prepare as prepare_raytracing;
+#[cfg(feature = "raytracing")]
+pub(crate) use raytracing::{RaySource, flat_mesh};
+
+/// Where meshes built in code are kept: on the graphics card, and for
+/// raytracing also here, where they are copied from.
+pub(crate) const BUILT_MESH: RenderAssetUsages = if cfg!(feature = "raytracing") {
+    RenderAssetUsages::all()
+} else {
+    RenderAssetUsages::RENDER_WORLD
+};
 
 /// How many terrain chunks are kept around the car in each direction.
 pub const VIEW_DISTANCE_RANGE: RangeInclusive<f32> = 3.0..=12.0;
@@ -286,6 +302,8 @@ impl GraphicsSettings {
 }
 
 pub(super) fn plugin(app: &mut App) {
+    #[cfg(feature = "raytracing")]
+    app.add_plugins(raytracing::plugin);
     app.add_systems(PreUpdate, retune);
     app.add_plugins(cinematic::plugin).add_systems(
         Update,

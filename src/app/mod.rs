@@ -20,6 +20,8 @@ use mrow_ui::CarbonPlugin;
 /// Builds and runs the Bevy application.
 pub fn run() {
     let mut app = App::new();
+    #[cfg(feature = "raytracing")]
+    mrow_gameplay::graphics::prepare_raytracing(&mut app);
     app
         // Closing the window during play saves first
         // (`mrow_gameplay::systems::exit_on_window_close`).

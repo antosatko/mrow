@@ -42,7 +42,7 @@ const FOCUS_EASE: f32 = 5.0;
 
 /// The air around the camera that sunbeams show in.
 #[derive(Component)]
-struct Beams;
+pub(super) struct Beams;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins(AutoExposurePlugin).add_systems(
@@ -54,7 +54,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Gives the camera, the sun and the air the look, or takes it off them.
-fn dress(
+pub(super) fn dress(
     settings: Res<PlayerSettings>,
     added: Query<(), Or<(Added<GameplayCamera>, Added<Sun>)>>,
     cameras: Query<Entity, With<GameplayCamera>>,

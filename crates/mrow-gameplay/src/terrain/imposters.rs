@@ -92,6 +92,14 @@ impl MaterialExtension for ImposterExtension {
     fn prepass_fragment_shader() -> ShaderRef {
         PREPASS_SHADER.into()
     }
+
+    fn deferred_vertex_shader() -> ShaderRef {
+        PREPASS_SHADER.into()
+    }
+
+    fn deferred_fragment_shader() -> ShaderRef {
+        SHADER.into()
+    }
 }
 
 /// Which side of the handoff a mesh under a prop draws: the model up close,

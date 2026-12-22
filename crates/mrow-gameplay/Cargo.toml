@@ -12,3 +12,7 @@ wgpu-types = { workspace = true }
 mrow-core = { workspace = true }
 noise = { workspace = true }
 serde = { workspace = true }
+
+[features]
+# See the feature of the same name in the workspace's Cargo.toml.
+raytracing = ["bevy/bevy_solari", "bevy/dlss"]
