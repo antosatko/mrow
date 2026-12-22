@@ -36,8 +36,8 @@ pub struct ChunkData {
     pub(super) footing: Vec<Footing>,
     /// How much grass grows at each vertex, 0 to 1.
     grass: Vec<f32>,
-    /// The same for wheat and for greens.
-    crops: [Vec<f32>; 2],
+    /// The same for wheat, for greens, and for a town's mown lawns.
+    crops: [Vec<f32>; 3],
     /// Collider heights, by x and then z as the heightfield shape stores them.
     heights: Vec<f32>,
     /// Where tunnels' portals leave the ground open.
@@ -56,7 +56,7 @@ impl ChunkData {
         let mut fields = Vec::with_capacity(verts * verts);
         let mut footing = Vec::with_capacity(verts * verts);
         let mut grass = Vec::with_capacity(verts * verts);
-        let mut crops = [const { Vec::new() }; 2];
+        let mut crops = [const { Vec::new() }; 3];
         let mut heights = vec![0.0; verts * verts];
         let patch = Patch::new(height, coord);
         let openings = Openings::new(height, coord);
@@ -83,8 +83,10 @@ impl ChunkData {
                 let grassy = smoothstep(0.4, 0.85, w[GRASS]) * grown;
                 // Alpha carries the asphalt weight, or the wild flowers'
                 // negated: they never share ground (`ground.wesl`).
-                let flowers =
-                    grassy * height.flowers(world.x, world.y, biome.moisture, built.road.as_ref());
+                let mown = (built.town.as_ref()).map_or(0.0, |town| town.mown(world));
+                let flowers = grassy
+                    * (1.0 - 0.85 * mown)
+                    * height.flowers(world.x, world.y, biome.moisture, built.road.as_ref());
                 let alpha = if w[ASPHALT] > 0.0 {
                     w[ASPHALT]
                 } else {
@@ -93,7 +95,8 @@ impl ChunkData {
                 colors.push(ground.tint.extend(alpha).to_array());
                 weights_a.push([w[GRASS], w[DIRT]]);
                 weights_b.push([w[ROCK], w[SAND]]);
-                grass.push(grassy);
+                grass.push(grassy * (1.0 - mown));
+                crops[2].push(smoothstep(0.55, 0.9, w[GRASS]) * mown * f32::from(!bare));
                 footing.push(Footing::blend(&w));
                 let crop = ground.field.map(|field| field.crop);
                 // Mud and soil share w: mud never lies on a field's soil.
@@ -179,9 +182,9 @@ impl ChunkData {
         self.resample(|index| self.positions[index][1], texels)
     }
 
-    /// Crop density at each grass texel: wheat, then greens.
-    pub fn crop_density(&self, texels: usize) -> [Vec<f32>; 2] {
-        [0, 1].map(|crop| self.resample(|index| self.crops[crop][index], texels))
+    /// Density at each grass texel of wheat, then greens, then lawns.
+    pub fn crop_density(&self, texels: usize) -> [Vec<f32>; 3] {
+        [0, 1, 2].map(|crop| self.resample(|index| self.crops[crop][index], texels))
     }
 
     /// Grass density at each grass texel.

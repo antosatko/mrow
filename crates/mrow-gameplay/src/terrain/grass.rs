@@ -4,7 +4,8 @@
 //! rock, sand, snow, or bare soil). Blades share one colour everywhere: a
 //! field takes only one tint, which would step at chunk borders, so the
 //! biome shows in the ground between blades instead. Wheat and low greens
-//! stand on farmland's fields, as further fields on the same chunks. The car's wheels press
+//! stand on farmland's fields, and mown lawns in towns, as further fields on
+//! the same chunks. The car's wheels press
 //! it flat (`car`), so its tracks show where it went.
 
 use bevy::{
@@ -37,18 +38,18 @@ const MAX_ENTRIES: usize = 256;
 /// Grass map texels per chunk side: half a metre each.
 const TEXELS: usize = 128;
 
-/// The styles every chunk shares: the grass, and the crops in the order
+/// The styles every chunk shares: the grass, and the crops and lawns in the order
 /// `ChunkData::crop_density` gives them.
 #[derive(Resource)]
 pub(super) struct GrassLook {
     grass: Handle<GrassStyle>,
-    crops: [Handle<GrassStyle>; 2],
+    crops: [Handle<GrassStyle>; 3],
     /// Table entries a field of each style takes: the grass, then the crops.
-    entries: [usize; 3],
+    entries: [usize; 4],
 }
 
 impl GrassLook {
-    /// The style of layer `slot`: 0 the grass, 1 and 2 the crops.
+    /// The style of layer `slot`: 0 the grass, 1 to 3 the crops and lawns.
     fn style(&self, slot: usize) -> &Handle<GrassStyle> {
         match slot {
             0 => &self.grass,
@@ -61,7 +62,7 @@ impl GrassLook {
 pub(super) struct ChunkGrass {
     heights: Image,
     grass: Option<Image>,
-    crops: [Option<Image>; 2],
+    crops: [Option<Image>; 3],
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -181,12 +182,32 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
             bare_share: 0.0,
             ..meadow.variation
         },
+        ..meadow.clone()
+    };
+    // A lawn mown short: many fine blades of one even green.
+    let lawn = GrassStyle {
+        blade: GrassBlade {
+            height: Vec2::new(0.07, 0.12),
+            width: 0.016,
+            root_color: Color::srgb(0.21, 0.33, 0.11),
+            tip_color: Color::srgb(0.42, 0.60, 0.22),
+            root_occlusion: 0.2,
+            ..meadow.blade
+        },
+        density: 260.0,
+        variation: GrassVariation {
+            patch_amount: 0.1,
+            dry_tips: 0.0,
+            dead_share: 0.0,
+            bare_share: 0.0,
+            ..meadow.variation
+        },
         ..meadow
     };
-    let entries = [&style, &wheat, &greens].map(|style| 1 + style.species.len());
+    let entries = [&style, &wheat, &greens, &lawn].map(|style| 1 + style.species.len());
     commands.insert_resource(GrassLook {
         grass: styles.add(style),
-        crops: [wheat, greens].map(|crop| styles.add(crop)),
+        crops: [wheat, greens, lawn].map(|crop| styles.add(crop)),
         entries,
     });
 }
@@ -263,7 +284,7 @@ fn map(data: Vec<u8>, format: TextureFormat) -> Image {
 pub(super) struct GrassMaps {
     heights: Handle<Image>,
     grass: Option<Layer>,
-    crops: [Option<Layer>; 2],
+    crops: [Option<Layer>; 3],
 }
 
 /// One kind of plant on a chunk: where it grows, and its field while the
@@ -274,7 +295,7 @@ struct Layer {
 }
 
 impl GrassMaps {
-    /// Layer `slot`: 0 the grass, 1 and 2 the crops.
+    /// Layer `slot`: 0 the grass, 1 to 3 the crops and lawns.
     fn layer(&self, slot: usize) -> Option<&Layer> {
         match slot {
             0 => self.grass.as_ref(),
@@ -331,7 +352,7 @@ fn stream_grass(
             let gap = ((focus - coord.0.center()).abs() - CHUNK_SIZE / 2.0)
                 .max(Vec2::ZERO)
                 .length();
-            for slot in 0..3 {
+            for slot in 0..4 {
                 let Some(layer) = maps.layer(slot) else {
                     continue;
                 };
@@ -363,7 +384,7 @@ fn stream_grass(
     }
 
     for (chunk, _, mut maps) in &mut chunks {
-        for slot in 0..3 {
+        for slot in 0..4 {
             let show = shown.contains(&(chunk, slot));
             // Look first, so only chunks that change are marked changed.
             if maps

@@ -231,6 +231,8 @@ impl TerrainHeight {
         // A town's streets and paving, over the end of any road into it.
         let mut paving = None;
         if let Some(town) = &built.town {
+            // Kept lawns have no bare patches.
+            cover(GRASS, town.mown(point) * 0.95);
             let town = town.cover(point);
             let paved = town.pavement.max(town.street);
             cover(ASPHALT, paved);
