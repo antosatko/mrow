@@ -23,7 +23,7 @@ the car wrecked, enemy hits, pickups), and `ui/sounds.rs` (a click on every
 ## Loops
 
 `audio/loops.rs` runs the player's engine, tyre, wind, rain, and railgun-charge
-loops and one spatial engine loop per enemy car. Engine pitch comes from a
+loops and one spatial engine loop per enemy car and per train engine. Engine pitch comes from a
 simulated five-speed gearbox over the share of top speed, and revs freely
 in the air; volume rises with throttle. Pitch and volume ease toward their
 targets, and loops pause while physics is paused.

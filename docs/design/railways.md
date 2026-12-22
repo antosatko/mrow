@@ -1,0 +1,64 @@
+# Railways
+
+Double-tracked lines join neighbouring towns. The terrain lays them before
+its roads (`gameplay/terrain/railways/`); `gameplay/railways.rs` builds the
+track and runs the trains.
+
+## Which towns (`network.rs`)
+
+Each town cell's town goes on to one in a neighbouring cell by a fixed rule,
+passing over at most one cell without a town, so lines form chains. Before
+that, a cheap scout over the broad land alone rules out pairs the sea or
+mountains keep apart. A town left with neither a line in nor one on asks
+its neighbours for a free end. Most towns get a line; some stay without one
+because every way out is out of proportion.
+
+## Stations (`stops.rs`)
+
+A station stands on level, dry ground just outside its town, away from the
+roads into it, turned the way its lines run, and only where a line can
+leave it. Its yard is levelled. `gameplay/places/layout/rail_station.rs`
+holds its colliders, which match the model of `tools/blender_railway.py`.
+
+## Finding the way (`route.rs`, `line.rs`)
+
+An A* search on a 32 m lattice with 16 headings carries the height of the
+rails along. They climb at most 3 %, so the search knows the bank or cut
+each metre needs; earthworks, viaducts, tunnels, rivers and the sea are
+dear, and a line that costs more than four times its length is given up.
+It turns one heading at a time and runs straight in between; smoothed, no
+curve is tighter than about 260 m. `line.rs` evens out the heights, puts
+decks over water and wherever the rails lie over 9 m above the land, and
+bores tunnels as for roads.
+
+A line is made of road points, so `bed.rs` shapes the ground under it as
+under a road. `RailwayMap::on` gives what is on a 64 m cell.
+
+## Meeting roads (`crossings.rs`)
+
+Roads are routed after the lines. Being close to one is dear and a
+station's yard far dearer, so roads cross seldom and straight. At a
+crossing the road comes to the height of the rails; under a viaduct it dips
+if it must, and over a tunnel it keeps off the roof. A sign stands on the
+right of the road each way (`terrain/fixtures/place.rs`). Crossings have no
+barriers and their lamps do not flash.
+
+## Track and trains (`gameplay/railways/`)
+
+`track.rs` sweeps ballast, sleepers and rails along the line, chunk by
+chunk; only the ballast and the buffers at a line's end are solid.
+Viaducts come from `bridges.rs` and tunnels from `tunnels.rs`.
+
+Two trains run on each line (`trains.rs`), one per track, back and forth
+with a stop at each end. Where one is depends only on the clock, so trains
+out of sight cost nothing: carriages are spawned as they come within the
+view distance. They are kinematic bodies given the speed that takes them to
+their place, so they shove the car aside, and a car on a train's roof
+drives relative to it. In zen mode the car passes through them.
+
+## Cost
+
+Everything is found on demand and kept. The survey on the loading screen
+(`terrain/survey.rs`) lays out the towns lines may ask about side by side,
+as those take far longer than the searches. `tp railway` goes to the nearest
+station, and map exports draw lines as black and white dashes.

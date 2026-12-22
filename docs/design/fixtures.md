@@ -1,7 +1,7 @@
 # Fixtures: road furniture and farm kit
 
 Fixtures (`gameplay/terrain/fixtures.rs`) are props drawn only from models:
-electricity poles and their wires, utility boxes, concrete barriers and
+electricity poles and their wires, signs at level crossings, utility boxes, concrete barriers and
 tyres along roads, and tractors, trailers, a silo, a wind pump, a farm stand,
 barrels, crates, sacks, gas bottles and generators on farms, and the
 landmarks ([landmarks.md](landmarks.md)) with a lodge's fire pit, stumps
