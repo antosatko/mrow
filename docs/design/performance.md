@@ -47,3 +47,12 @@ untouched, and lower the volume there for silent runs.
 car and up, degrees turned left and up; `.` takes another look from the same
 stop, and `!speed 90` runs that
 console line instead of teleporting.
+
+With `MROW_ORDERS` set to a file the game stays open after the tour and takes
+further targets from that file whenever it appears; `quit` ends it. Together
+with the console's `tune <name> <value>`, which sets a number the renderer
+reads through `tuning::tune` until the game closes (`tune` alone lists them),
+looks can be compared without building again.
+
+Every full-screen effect in `Core3d` needs a set order against every other:
+each hands on the picture as it runs, so two without one lose what came before.

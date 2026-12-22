@@ -8,9 +8,18 @@
 //! car and turns it by those degrees from the car's heading; `.` as the target
 //! stays put for another look. A target after `!` is a console line to run
 //! instead, such as `!speed 90` to drive into something.
+//!
+//! With `MROW_ORDERS` set to a file, the tour does not quit: it goes on with
+//! what is written there, in the same form, whenever the file is there, and
+//! deletes it. `quit` ends it. The car is held where its last teleport put it,
+//! so pictures can be compared, and waits are short.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
+use avian3d::prelude::{AngularVelocity, LinearVelocity};
 use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
@@ -27,10 +36,14 @@ use crate::{
 
 /// Variable naming the tour's `tp` targets.
 const TARGETS_VARIABLE: &str = "MROW_SHOTS";
+/// Variable naming the file further targets come from.
+const ORDERS_VARIABLE: &str = "MROW_ORDERS";
 /// Seconds to let everything settle once the land around the car is there,
 /// after a teleport and after only turning the camera.
 const SETTLE: f32 = 5.0;
 const GLANCE: f32 = 1.5;
+/// The same for everything but a teleport while orders come from a file.
+const QUICK: f32 = 1.0;
 /// Chunks around the car that must be there for a picture.
 const LAND: i32 = 4;
 
@@ -53,18 +66,25 @@ impl Plugin for ScreenshotTourPlugin {
             window.focused = false;
             window.resolution = (1600, 900).into();
         }
-        let stops = targets.split(',').map(str::trim);
         app.insert_resource(Tour {
-            stops: (stops.filter(|stop| !stop.is_empty()).map(Stop::new)).collect(),
+            stops: stops(&targets).collect(),
+            orders: std::env::var_os(ORDERS_VARIABLE).map(PathBuf::from),
             step: 0,
             since: None,
         })
         .add_systems(Update, (start, tour))
+        .add_systems(FixedLast, hold)
         .add_systems(
             PostUpdate,
             aim.after(follow_car).before(TransformSystems::Propagate),
         );
     }
+}
+
+fn stops(targets: &str) -> impl Iterator<Item = Stop> {
+    (targets.split(',').map(str::trim))
+        .filter(|stop| !stop.is_empty())
+        .map(Stop::new)
 }
 
 struct Stop {
@@ -88,11 +108,18 @@ impl Stop {
     fn stays(&self) -> bool {
         self.target == "."
     }
+
+    /// Whether the car stays where it is.
+    fn holds(&self) -> bool {
+        self.stays() || self.target.starts_with('!')
+    }
 }
 
 #[derive(Resource)]
 struct Tour {
     stops: Vec<Stop>,
+    /// Where further ones come from.
+    orders: Option<PathBuf>,
     /// Even steps go to a stop, odd ones photograph it.
     step: usize,
     /// When there was last something to wait for.
@@ -119,6 +146,27 @@ fn aim(
         camera.rotation = level
             * Quat::from_rotation_y(yaw.to_radians())
             * Quat::from_rotation_x(pitch.to_radians());
+    }
+}
+
+/// Holds the car in place between teleports.
+fn hold(
+    tour: Res<Tour>,
+    teleport: Res<TeleportHold>,
+    mut place: Local<Option<Transform>>,
+    mut cars: Query<(&mut Transform, &mut LinearVelocity, &mut AngularVelocity), With<Car>>,
+) {
+    let holds = tour.orders.is_some()
+        && !teleport.waiting()
+        && (tour.stops.get(tour.step / 2)).is_none_or(|stop| stop.holds());
+    for (mut car, mut speed, mut spin) in &mut cars {
+        if !holds {
+            *place = None;
+            continue;
+        }
+        *car = *place.get_or_insert(*car);
+        speed.0 = Vec3::ZERO;
+        spin.0 = Vec3::ZERO;
     }
 }
 
@@ -162,8 +210,14 @@ fn tour(
         tour.since = Some(now);
         return;
     }
-    let glance = tour.step % 2 == 1 && tour.stops[index].stays();
-    if now - *tour.since.get_or_insert(now) < if glance { GLANCE } else { SETTLE } {
+    let stop = tour.stops.get(index);
+    let pause = match stop {
+        Some(stop) if tour.orders.is_some() && stop.holds() => QUICK,
+        Some(stop) if tour.step % 2 == 1 && stop.stays() => GLANCE,
+        None if tour.orders.is_some() => 0.0,
+        _ => SETTLE,
+    };
+    if now - *tour.since.get_or_insert(now) < pause {
         return;
     }
     if tour.step % 2 == 1 {
@@ -192,6 +246,17 @@ fn tour(
                 None => format!("&tp {}", stop.target),
             });
         }
+    } else if let Some(orders) = &tour.orders {
+        if let Ok(targets) = std::fs::read_to_string(orders) {
+            if let Err(error) = std::fs::remove_file(orders) {
+                error!("Could not delete {}: {error}", orders.display());
+                exit.write(AppExit::error());
+            } else if targets.trim() == "quit" {
+                exit.write(AppExit::Success);
+            }
+            tour.stops.extend(stops(&targets));
+        }
+        return;
     } else {
         exit.write(AppExit::Success);
     }

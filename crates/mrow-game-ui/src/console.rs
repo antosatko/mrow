@@ -213,6 +213,12 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
         }
         ConsoleOutcome::Repaired => plain("console.repaired", &[]),
         ConsoleOutcome::Freecam(on) => switched(*on, "freecam"),
+        ConsoleOutcome::Tuned(values) => {
+            let values: Vec<_> = (values.iter())
+                .map(|(name, value)| format!("{name} {value}"))
+                .collect();
+            plain("console.tuned", &[("values", text(&values.join(", ")))])
+        }
         ConsoleOutcome::God(on) => switched(*on, "god"),
         ConsoleOutcome::Enemies(on) => switched(*on, "enemies"),
         ConsoleOutcome::Given { upgrade, count } => {

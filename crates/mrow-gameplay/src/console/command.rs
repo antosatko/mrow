@@ -44,12 +44,13 @@ pub enum CommandName {
     Kill,
     Weather,
     Freecam,
+    Tune,
     Stop,
     Clear,
 }
 
 impl CommandName {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -67,6 +68,7 @@ impl CommandName {
         Self::Kill,
         Self::Weather,
         Self::Freecam,
+        Self::Tune,
         Self::Stop,
         Self::Clear,
     ];
@@ -91,6 +93,7 @@ impl CommandName {
             Self::Kill => "kill",
             Self::Weather => "weather",
             Self::Freecam => "freecam",
+            Self::Tune => "tune",
             Self::Stop => "stop",
             Self::Clear => "clear",
         }
@@ -223,6 +226,8 @@ pub(super) enum Command {
     Weather(Option<WeatherKind>),
     /// `None` switches it over.
     Freecam(Option<bool>),
+    /// Renderer numbers to set (`tuning.rs`), or none to list them.
+    Tune(Vec<(String, f32)>),
     /// Stop what runs in the background.
     Stop,
     Clear,
@@ -364,6 +369,15 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
             ),
         }),
         CommandName::Freecam => Command::Freecam(switch()?),
+        CommandName::Tune => Command::Tune(
+            rest.chunks(2)
+                .map(|pair| match pair {
+                    [name, value] => Some((name.clone(), number(value)?)),
+                    _ => None,
+                })
+                .collect::<Option<_>>()
+                .ok_or_else(usage)?,
+        ),
         CommandName::Stop => Command::Stop,
         CommandName::Clear => Command::Clear,
     })

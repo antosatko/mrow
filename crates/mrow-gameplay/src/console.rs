@@ -32,6 +32,7 @@ use crate::{
     terrain::{
         Biome, MapRequest, SiteKind, Terrain, TerrainChunks, TerrainHeight, WATER_LEVEL, export_map,
     },
+    tuning,
     utilities::{Utilities, Utility},
     weapons::{Armory, Upgrade},
     weather::{Weather, WeatherKind},
@@ -151,6 +152,8 @@ pub enum ConsoleOutcome {
     NotInRace,
     /// Whether the camera now flies free.
     Freecam(bool),
+    /// Renderer numbers and what they are now.
+    Tuned(Vec<(String, f32)>),
     /// The weather that will stay, or that it changes by itself again.
     Weather(Option<WeatherKind>),
 }
@@ -390,6 +393,16 @@ impl Game<'_, '_> {
             Command::Weather(kind) => {
                 self.weather.forced = kind;
                 ConsoleOutcome::Weather(kind)
+            }
+            Command::Tune(values) => {
+                for (name, value) in &values {
+                    tuning::set(name, *value);
+                }
+                ConsoleOutcome::Tuned(if values.is_empty() {
+                    tuning::list()
+                } else {
+                    values
+                })
             }
             Command::Freecam(on) => {
                 let on = on.unwrap_or(!self.freecam.flying());

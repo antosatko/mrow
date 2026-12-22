@@ -902,6 +902,7 @@
       "spawn": "spawn or spawn <count> - sends enemies right away.",
       "kill": "kill - wrecks every enemy.",
       "freecam": "freecam, freecam on, or freecam off - flies the camera free of the car.",
+      "tune": "tune or tune <name> <number> - lists the numbers of the Cinematic look, or changes one until the game closes.",
       "weather": "weather clear, cloudy, fog, rain, or storm - keeps that weather. weather auto lets it change by itself again.",
       "stop": "stop - stops a tp started with & that is still searching.",
       "clear": "clear - empties this log."
@@ -917,6 +918,7 @@
     "repaired": "The car is as good as new.",
     "freecam_on": "The camera flies free. {key-accelerate}, {key-steer-left}, {key-brake}, {key-steer-right} and the mouse fly it, {key-handbrake} and {key-freecam-down} go up and down, {key-use-front} is faster, the wheel sets the speed, and {key-freecam} ends it.",
     "freecam_off": "The camera is back with the car.",
+    "tuned": "Now: {values}.",
     "god_on": "Nothing damages the car now.",
     "god_off": "The car can be damaged again.",
     "enemies_on": "Enemies arrive by themselves again.",
