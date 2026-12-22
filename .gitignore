@@ -3,3 +3,5 @@
 /user-data
 /portable
 __pycache__/
+/recordings
+/assets/audio/*.ogg

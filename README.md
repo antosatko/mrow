@@ -6,8 +6,10 @@ across it.
 
 Built as an experiment in agentic coding. Vehicles, turrets, farm machines and
 landmarks are modelled by Blender scripts with CC0 textures, trees are
-generated with EZ-Tree, rocks are Poly Haven scans, and the sounds are CC0
-recordings (Freesound, the Free Firearm Sound Library, Kenney). See the
+generated with EZ-Tree, rocks are Poly Haven scans, and the sounds are built
+from recordings (Sonniss GDC bundles, the Free Firearm Sound Library). Their
+licence keeps the sound files out of this repository, so a clone is silent;
+the released game has them. See the
 `CREDITS.md` files under `assets/` and the build scripts in `tools/`.
 
 ## Playing
