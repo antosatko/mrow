@@ -12,7 +12,7 @@ use crate::{
 };
 use mrow_gameplay::{
     shops::{BuyRequests, NearbyPlace, Scrap, SoldWares, Ware},
-    terrain::SiteKind,
+    terrain::{SiteKind, Trade},
     utilities::{Activation, Utilities, Utility, UtilitySlot},
     weapons::{Armory, Loadout},
 };
@@ -163,9 +163,11 @@ pub(crate) fn sync_shop_view_model(
         })
         .collect();
     view_model.set_if_neq(ShopViewModel {
-        place: strings.text(match place.kind {
-            SiteKind::Farm => "shop.farm",
-            SiteKind::Town => "shop.town",
+        place: strings.text(match (place.trade, place.kind) {
+            (Some(Trade::Outfitter), _) => "shop.outfitter",
+            (Some(_), _) => "shop.gunsmith",
+            (_, SiteKind::Farm) => "shop.farm",
+            (_, SiteKind::Town) => "shop.town",
             _ => "shop.warehouse",
         }),
         scrap: strings.plain("hud.scrap", &[("scrap", number(scrap.0))]),

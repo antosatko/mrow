@@ -1,6 +1,8 @@
 //! Places of interest as stops: farms sell utilities, warehouses and
-//! towns sell gun upgrades and sometimes a gun, gas stations repair the car for free, and
-//! forecast stations tell the weather (`weather.rs`).
+//! towns' markets sell gun upgrades and sometimes a gun, gas stations repair the
+//! car for free, and forecast stations tell the weather (`weather.rs`). A town
+//! also has gunsmiths, outfitters (utilities) and garages (repairs) of its
+//! own along its streets (`terrain/towns/trades.rs`).
 //! Each place's stock comes from the world's seed; `SoldWares` remembers
 //! what is gone and is saved with the game. Wares cost `Scrap`, which
 //! wrecked enemies pay. Zen drives have no shops.
@@ -17,7 +19,7 @@ use crate::{
     controls::{ActionInput, InputAction},
     mode::with_trade,
     notifications::GameNotice,
-    terrain::{Site, SiteKind, SiteMap, SummitMap, Terrain},
+    terrain::{Site, SiteKind, SiteMap, SummitMap, Terrain, Trade},
     ui_stack::UiStack,
     utilities::{Utilities, Utility, UtilitySlot},
     weapons::{Armory, Loadout, TurretKind, Upgrade},
@@ -34,6 +36,11 @@ const GUN_CHANCE: f32 = 0.5;
 const INFLATION: f32 = 0.05;
 /// The most wares one place has.
 pub const MAX_WARES: usize = 5;
+/// Numbers `SoldWares` sets aside for each shop of a region; saved games
+/// hold them.
+const SHELF: u8 = 16;
+/// Upgrades a town's gunsmith has beside a gun, and utilities an outfitter.
+const GUNSMITH_UPGRADES: u32 = 4;
 
 /// The player's money, from wrecked enemies.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,14 +91,30 @@ pub struct SoldWares(pub BTreeSet<(i32, i32, u8)>);
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
     pub kind: SiteKind,
+    /// In one of a town's own shops, what it deals in.
+    pub trade: Option<Trade>,
     region: IVec2,
+    /// Which of the region's shops it is: a place's own first, then a
+    /// town's others.
+    shop: u8,
     /// What it sells. Positions stay the same as things are sold.
     pub stock: Vec<Ware>,
 }
 
 impl Place {
+    /// Whether the car is mended here, for free.
+    pub fn repairs(&self) -> bool {
+        self.kind == SiteKind::GasStation || self.trade == Some(Trade::Garage)
+    }
+
     pub fn sold(&self, sold: &SoldWares, ware: usize) -> bool {
-        sold.0.contains(&(self.region.x, self.region.y, ware as u8))
+        sold.0.contains(&self.key(ware))
+    }
+
+    /// What `SoldWares` calls a ware. Each shop has `SHELF` numbers.
+    fn key(&self, ware: usize) -> (i32, i32, u8) {
+        let index = self.shop * SHELF + ware as u8;
+        (self.region.x, self.region.y, index)
     }
 }
 
@@ -121,9 +144,7 @@ impl Plugin for ShopsPlugin {
             .add_systems(
                 Update,
                 (
-                    repair_at_station
-                        .in_set(GameplaySet::Input)
-                        .run_if(with_trade),
+                    repair.in_set(GameplaySet::Input).run_if(with_trade),
                     (find_place, buy_wares.run_if(with_trade))
                         .chain()
                         .in_set(GameplaySet::Simulation),
@@ -149,26 +170,7 @@ fn hash(seed: u32, region: IVec2, salt: u32) -> u32 {
 fn stock(seed: u32, region: IVec2, kind: SiteKind) -> Vec<Ware> {
     match kind {
         SiteKind::GasStation | SiteKind::Station => Vec::new(),
-        SiteKind::Farm => {
-            // Each from what is left, and always one for either slot.
-            let mut left = Utility::ALL.to_vec();
-            let mut draw = |salt: u32, slot: Option<UtilitySlot>| {
-                let fitting: Vec<Utility> = left
-                    .iter()
-                    .copied()
-                    .filter(|utility| slot.is_none_or(|slot| utility.slot() == slot))
-                    .collect();
-                let pick = fitting[hash(seed, region, salt) as usize % fitting.len()];
-                left.retain(|utility| *utility != pick);
-                Ware::Utility(pick)
-            };
-            [Some(UtilitySlot::Front), Some(UtilitySlot::Back), None]
-                .into_iter()
-                .zip(0..)
-                .map(|(slot, salt)| draw(salt, slot))
-                .take(FARM_STOCK)
-                .collect()
-        }
+        SiteKind::Farm => utilities(seed, region, 0),
         SiteKind::Warehouse | SiteKind::Town => {
             let mut wares: Vec<Ware> = (0..TOWN_UPGRADES)
                 .map(|salt| Ware::Upgrade(Upgrade::drawn(hash(seed, region, salt))))
@@ -178,6 +180,43 @@ fn stock(seed: u32, region: IVec2, kind: SiteKind) -> Vec<Ware> {
                 wares.push(Ware::Gun(TurretKind::ALL[pick]));
             }
             wares
+        }
+    }
+}
+
+/// Different utilities, always one for either slot.
+fn utilities(seed: u32, region: IVec2, first_salt: u32) -> Vec<Ware> {
+    let mut left = Utility::ALL.to_vec();
+    let mut draw = |salt: u32, slot: Option<UtilitySlot>| {
+        let fitting: Vec<Utility> = left
+            .iter()
+            .copied()
+            .filter(|utility| slot.is_none_or(|slot| utility.slot() == slot))
+            .collect();
+        let pick = fitting[hash(seed, region, salt) as usize % fitting.len()];
+        left.retain(|utility| *utility != pick);
+        Ware::Utility(pick)
+    };
+    [Some(UtilitySlot::Front), Some(UtilitySlot::Back), None]
+        .into_iter()
+        .zip(first_salt..)
+        .map(|(slot, salt)| draw(salt, slot))
+        .take(FARM_STOCK)
+        .collect()
+}
+
+/// What shop number `shop` of the town in `region` sells.
+fn trade_stock(seed: u32, region: IVec2, shop: u8, trade: Trade) -> Vec<Ware> {
+    let salt = 100 * shop as u32;
+    match trade {
+        Trade::Garage => Vec::new(),
+        Trade::Outfitter => utilities(seed, region, salt),
+        Trade::Gunsmith => {
+            let gun = hash(seed, region, salt + 91) as usize % TurretKind::ALL.len();
+            (0..GUNSMITH_UPGRADES)
+                .map(|i| Ware::Upgrade(Upgrade::drawn(hash(seed, region, salt + i))))
+                .chain([Ware::Gun(TurretKind::ALL[gun])])
+                .collect()
         }
     }
 }
@@ -217,6 +256,25 @@ fn find_place(
         nearby.set_if_neq(NearbyPlace(None));
         return;
     }
+    // A town's shops, each at its bay, before the market.
+    let serving = (terrain.height.town_near(at))
+        .filter(|_| mode.has_trade())
+        .and_then(|town| Some((town.center(), town.serving(at)?)));
+    if let Some((center, (index, trade))) = serving {
+        let region = SiteMap::region_of(center);
+        let shop = index as u8 + 1;
+        let same = |place: &Place| place.region == region && place.shop == shop;
+        if !nearby.0.as_ref().is_some_and(same) {
+            nearby.0 = Some(Place {
+                kind: SiteKind::Town,
+                trade: Some(trade),
+                region,
+                shop,
+                stock: trade_stock(terrain.seed, region, shop, trade),
+            });
+        }
+        return;
+    }
     // Without trade there is only the weather to ask about.
     let site = terrain
         .height
@@ -234,28 +292,26 @@ fn find_place(
     if nearby
         .0
         .as_ref()
-        .is_none_or(|place| place.region != region || place.kind != kind)
+        .is_none_or(|place| place.region != region || place.kind != kind || place.shop != 0)
     {
         nearby.0 = Some(Place {
             kind,
+            trade: None,
             region,
+            shop: 0,
             stock: stock(terrain.seed, region, kind),
         });
     }
 }
 
-fn repair_at_station(
+fn repair(
     input: ActionInput,
     ui: Res<UiStack>,
     nearby: Res<NearbyPlace>,
     mut damage: ResMut<CarDamage>,
     mut notices: MessageWriter<GameNotice>,
 ) {
-    let at_station = nearby
-        .0
-        .as_ref()
-        .is_some_and(|place| place.kind == SiteKind::GasStation);
-    if !at_station
+    if !nearby.0.as_ref().is_some_and(Place::repairs)
         || !ui.is_empty()
         || !input.just_pressed(InputAction::Interact)
         || damage.wrecked()
@@ -298,7 +354,7 @@ fn buy_wares(
             continue;
         }
         scrap.0 -= ware.price(&sold);
-        sold.0.insert((place.region.x, place.region.y, index as u8));
+        sold.0.insert(place.key(index));
         match ware {
             Ware::Utility(utility) => utilities.add(utility),
             Ware::Upgrade(upgrade) => armory.stash.push(upgrade),

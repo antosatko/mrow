@@ -52,6 +52,10 @@ in `NearbyPlace`, with its stock drawn from the seed and the place's region:
   the car's (`Loadout::swap_gun`): upgrades that fit move over, the rest go
   to the stash.
 - **Gas station**: no stock. The interact key repairs the car for free.
+- **A town's own shops** ([towns.md](towns.md#shops-that-serve-the-player)),
+  each at its bay: a gunsmith has four upgrades and a gun, an outfitter three
+  utilities, a garage repairs. `SoldWares` numbers each shop's wares from
+  `SHELF` times the shop's number, the place's own stock being shop 0.
 
 The HUD shows a prompt there. `Interact` (E) opens `UiLayer::Shop` where
 there is stock; the window (`ui/shop.rs`, `ui/screens/shop.rs`) queues

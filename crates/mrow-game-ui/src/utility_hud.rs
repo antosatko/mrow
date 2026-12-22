@@ -14,7 +14,7 @@ use mrow_gameplay::{
     car::CarDamage,
     navigation::{GuideState, Navigation},
     shops::{NearbyPlace, Scrap},
-    terrain::{SiteKind, Terrain},
+    terrain::{SiteKind, Terrain, Trade},
     ui_stack::UiStack,
     utilities::{Activation, Utilities, UtilitySlot, UtilitySlots},
     weather::Weather,
@@ -140,11 +140,14 @@ pub(crate) fn sync_utility_hud_view_model(
     let open = ui.is_empty();
     let prompt = nearby.0.as_ref().filter(|_| open).map(|place| {
         let key = match place.kind {
+            _ if place.repairs() && damage.current < damage.max => "hud.prompt.gas",
+            _ if place.repairs() => "hud.prompt.gas_full",
+            _ if place.trade == Some(Trade::Gunsmith) => "hud.prompt.gunsmith",
+            _ if place.trade == Some(Trade::Outfitter) => "hud.prompt.outfitter",
             SiteKind::Farm => "hud.prompt.farm",
             SiteKind::Warehouse => "hud.prompt.warehouse",
             SiteKind::Town => "hud.prompt.town",
-            SiteKind::GasStation if damage.current < damage.max => "hud.prompt.gas",
-            SiteKind::GasStation => "hud.prompt.gas_full",
+            SiteKind::GasStation => "hud.prompt.gas",
             SiteKind::Station => "hud.prompt.station",
         };
         strings.plain(key, &[])
