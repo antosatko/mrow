@@ -216,8 +216,9 @@
     "view_distance": "View distance (chunks)",
     "view_distance_tip": "How many 64 m terrain chunks are kept around the car in each direction. Higher shows more land but costs more to generate and draw.",
     "preset": "Preset",
-    "preset_tip": "Sets everything on this page at once. High is how the game was designed to look; pick a lower one for more frames per second. Changing a setting below makes it Custom.",
+    "preset_tip": "Sets everything on this page at once. High is how the game was designed to look; pick a lower one for more frames per second. Cinematic is for looking around and taking pictures, and slow on any computer. Changing a setting below makes it Custom.",
     "preset_option": {
+      "cinematic": "Cinematic",
       "custom": "Custom"
     },
     "quality": {
@@ -268,6 +269,8 @@
     "sharpening_tip": "Brings out fine detail, which TAA softens.",
     "motion_blur": "Motion blur (%)",
     "motion_blur_tip": "Smears what moves fast across the screen.",
+    "cinematic": "Cinematic effects",
+    "cinematic_tip": "Sunbeams, contact shadows, a picture that adapts to light and dark, and the look of a film lens. The free camera focuses on what is in the middle.",
     "raindrops": "Raindrops on the lens",
     "raindrops_tip": "Drops run down the picture while it rains.",
     "field_of_view": "Field of view (°)",

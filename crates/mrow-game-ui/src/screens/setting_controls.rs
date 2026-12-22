@@ -127,6 +127,7 @@ pub(crate) enum ToggleSetting {
     Bloom,
     Grass,
     GrassShadows,
+    Cinematic,
     Raindrops,
     Fullscreen,
     Vsync,
@@ -140,6 +141,7 @@ impl ToggleSetting {
             Self::Bloom => ("settings.bloom", "settings.bloom_tip"),
             Self::Grass => ("settings.grass", "settings.grass_tip"),
             Self::GrassShadows => ("settings.grass_shadows", "settings.grass_shadows_tip"),
+            Self::Cinematic => ("settings.cinematic", "settings.cinematic_tip"),
             Self::Raindrops => ("settings.raindrops", "settings.raindrops_tip"),
             Self::Fullscreen => ("settings.fullscreen", "settings.fullscreen_tip"),
             Self::Vsync => ("settings.vsync", "settings.vsync_tip"),
@@ -154,6 +156,7 @@ impl ToggleSetting {
             Self::Bloom => graphics.bloom,
             Self::Grass => graphics.grass,
             Self::GrassShadows => graphics.grass_shadows,
+            Self::Cinematic => graphics.cinematic,
             Self::Raindrops => graphics.raindrops,
             Self::Fullscreen => graphics.fullscreen,
             Self::Vsync => graphics.vsync,
@@ -174,6 +177,7 @@ impl ToggleSetting {
             Self::Bloom => graphics.bloom = on,
             Self::Grass => graphics.grass = on,
             Self::GrassShadows => graphics.grass_shadows = on,
+            Self::Cinematic => graphics.cinematic = on,
             Self::Raindrops => graphics.raindrops = on,
             Self::Fullscreen => graphics.fullscreen = on,
             Self::Vsync => graphics.vsync = on,
@@ -283,6 +287,7 @@ const fn preset_label(preset: Preset) -> &'static str {
         Preset::Medium => "settings.quality.medium",
         Preset::High => "settings.quality.high",
         Preset::Ultra => "settings.quality.ultra",
+        Preset::Cinematic => "settings.preset_option.cinematic",
     }
 }
 

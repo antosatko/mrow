@@ -84,6 +84,13 @@ left alone by presets, as is whether there is grass at all, and the colour contr
 Systems there write them to the camera, the sun and the window when they
 change; the terrain reads its own. Rain in the air and on the
 lens is fainter without TAA (`rain_strength`), which otherwise blends it.
+The Cinematic preset is Ultra seeing as far as it can, plus the `cinematic`
+setting (`graphics/cinematic.rs`): sunbeams in a box of air around the
+camera, contact shadows, a lens's fringes and dark corners, and exposure that
+makes up for a third of what the picture is brighter or darker than usual, so
+storms stay dark. The free camera also focuses, on what is in the middle of
+the picture; driving keeps everything sharp.
+
 Render scale (`render_scale.rs`, also left alone by presets) draws the 3D
 view below 100 % into an image at that share of the window's pixels, which a
 sprite stretches over the window under the interface; the interface camera

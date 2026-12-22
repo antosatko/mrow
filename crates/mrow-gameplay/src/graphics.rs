@@ -1,6 +1,8 @@
 //! `GraphicsSettings`: how the picture is drawn, its presets, and the systems
 //! that apply it to the camera, the sun's shadows, the grass and the window.
 
+mod cinematic;
+
 use std::ops::RangeInclusive;
 
 use bevy::{
@@ -106,10 +108,18 @@ pub enum Preset {
     Medium,
     High,
     Ultra,
+    /// For looking at, not for speed.
+    Cinematic,
 }
 
 impl Preset {
-    pub const ALL: [Self; 4] = [Self::Low, Self::Medium, Self::High, Self::Ultra];
+    pub const ALL: [Self; 5] = [
+        Self::Low,
+        Self::Medium,
+        Self::High,
+        Self::Ultra,
+        Self::Cinematic,
+    ];
 
     pub const fn key(self) -> &'static str {
         match self {
@@ -117,6 +127,7 @@ impl Preset {
             Self::Medium => "medium",
             Self::High => "high",
             Self::Ultra => "ultra",
+            Self::Cinematic => "cinematic",
         }
     }
 }
@@ -137,6 +148,9 @@ pub struct GraphicsSettings {
     /// How fine the sky's reflection map is, which also lights the scene.
     /// It is drawn again every frame. Never `Off`.
     pub reflections: Quality,
+    /// Sunbeams, adapting exposure and a film camera's lens
+    /// (`graphics/cinematic.rs`).
+    pub cinematic: bool,
     // What is a matter of taste or of the screen.
     pub raindrops: bool,
     pub sharpening: f32,
@@ -166,6 +180,7 @@ impl Default for GraphicsSettings {
             grass_density: 70.0,
             grass_shadows: true,
             reflections: Quality::High,
+            cinematic: false,
             raindrops: true,
             sharpening: 20.0,
             motion_blur: 10.0,
@@ -195,7 +210,16 @@ impl GraphicsSettings {
             grass_density: 100.0,
             grass_shadows: true,
             reflections: Quality::High,
+            cinematic: false,
             ..self
+        };
+        let ultra = Self {
+            ambient_occlusion: Quality::Ultra,
+            shadows: Quality::Ultra,
+            view_distance: 10.0,
+            grass_distance: 325.0,
+            reflections: Quality::Ultra,
+            ..high
         };
         match preset {
             Preset::Low => Self {
@@ -221,13 +245,14 @@ impl GraphicsSettings {
                 ..high
             },
             Preset::High => high,
-            Preset::Ultra => Self {
-                ambient_occlusion: Quality::Ultra,
-                shadows: Quality::Ultra,
-                view_distance: 10.0,
-                grass_distance: 325.0,
-                reflections: Quality::Ultra,
-                ..high
+            Preset::Ultra => ultra,
+            Preset::Cinematic => Self {
+                view_distance: *VIEW_DISTANCE_RANGE.end(),
+                grass_distance: *GRASS_DISTANCE_RANGE.end(),
+                // Denser grass looks no different and costs frames.
+                grass_density: 40.0,
+                cinematic: true,
+                ..ultra
             },
         }
     }
@@ -261,7 +286,8 @@ impl GraphicsSettings {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(
+    app.add_systems(PreUpdate, retune);
+    app.add_plugins(cinematic::plugin).add_systems(
         Update,
         (
             draw_camera,
@@ -326,7 +352,7 @@ fn draw_camera(
         if graphics.bloom {
             // Only what is brighter than white glows: the sun and its glints.
             camera.insert(Bloom {
-                intensity: 0.08,
+                intensity: if graphics.cinematic { 0.14 } else { 0.08 },
                 ..Bloom::NATURAL
             });
         } else {
@@ -358,7 +384,12 @@ fn colors(graphics: &GraphicsSettings) -> ColorGrading {
     let saturation = graphics.saturation / 100.0;
     let section = ColorGradingSection {
         saturation: SATURATION.0,
-        contrast: graphics.contrast / 100.0,
+        contrast: graphics.contrast / 100.0
+            * if graphics.cinematic {
+                crate::tuning::tune("contrast", 1.0)
+            } else {
+                1.0
+            },
         gamma: graphics.gamma / 100.0,
         ..default()
     };
@@ -474,4 +505,13 @@ fn show_window(
         PresentMode::AutoNoVsync
     };
     *last = Some((fullscreen, vsync));
+}
+
+/// Has everything set up anew after the console changed a number.
+fn retune(mut seen: Local<u32>, mut settings: ResMut<PlayerSettings>) {
+    let changes = crate::tuning::changes();
+    if *seen != changes {
+        *seen = changes;
+        settings.set_changed();
+    }
 }

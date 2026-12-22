@@ -167,6 +167,8 @@ fn settings_contents() -> impl SceneList {
                 @toggle_setting(ToggleSetting::GrassShadows)
                 --
                 @toggle_setting(ToggleSetting::Bloom)
+                --
+                @toggle_setting(ToggleSetting::Cinematic)
             })
             --
             @page(SettingsTab::Audio, bsn_list! {
