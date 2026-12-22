@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use super::pace::Pace;
 
 use crate::terrain::{
-    Biome, LandmarkKind, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RailStop, RiverMap, Site,
+    Biome, LandmarkKind, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RailStop, RiverMap, Sight, Site,
     SiteKind, SiteMap, SummitMap, TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
 };
 
@@ -154,6 +154,38 @@ pub(super) fn place_entrance(
         }
     }
     best.map(|(_, at, yaw)| (at, yaw))
+}
+
+/// Where to see `sight` in the nearest town that has it.
+pub(super) fn town_sight(
+    height: &TerrainHeight,
+    from: Vec2,
+    sight: Sight,
+    pace: &Pace,
+) -> Option<(Vec2, f32)> {
+    let home = SiteMap::region_of(from);
+    let mut best: Option<(f32, Vec2, Vec2)> = None;
+    for ring in 0..=PLACE_RINGS {
+        // A town reaches into the next region.
+        if best.is_some_and(|(distance, ..)| distance < (ring - 2) as f32 * REGION) {
+            break;
+        }
+        for cell in ring_cells(ring) {
+            if !pace.go_on() {
+                return None;
+            }
+            let town = (height.site_in_region(home + cell))
+                .filter(|site| site.kind == SiteKind::Town)
+                .and_then(|site| height.town_near(site.center));
+            if let Some((at, look)) = town.and_then(|town| town.viewpoint(sight)) {
+                let distance = from.distance(at);
+                if best.is_none_or(|(nearest, ..)| distance < nearest) {
+                    best = Some((distance, at, look));
+                }
+            }
+        }
+    }
+    best.map(|(_, at, look)| (at, (-look.x).atan2(-look.y)))
 }
 
 /// Beside the nearest forecast station, facing it.

@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    terrain::{Biome, LandmarkKind, MAP_SPAN, SiteKind, TownKind},
+    terrain::{Biome, LandmarkKind, MAP_SPAN, Sight, SiteKind, TownKind, Trade},
     utilities::Utility,
     weapons::Upgrade,
     weather::WeatherKind,
@@ -115,12 +115,14 @@ pub enum TeleportTarget {
     Mud,
     /// A way into the nearest town of this kind.
     Town(TownKind),
+    /// Something in the nearest town that has it.
+    Sight(Sight),
     /// In front of the nearest landmark of this kind, facing it.
     Landmark(LandmarkKind),
 }
 
 impl TeleportTarget {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 30] = [
         Self::Biome(Biome::Meadow),
         Self::Biome(Biome::Forest),
         Self::Biome(Biome::Rocky),
@@ -131,6 +133,11 @@ impl TeleportTarget {
         Self::Place(SiteKind::Town),
         Self::Town(TownKind::RiverCity),
         Self::Town(TownKind::MarketTown),
+        Self::Sight(Sight::Square),
+        Self::Sight(Sight::Park),
+        Self::Sight(Sight::Trade(Trade::Gunsmith)),
+        Self::Sight(Sight::Trade(Trade::Outfitter)),
+        Self::Sight(Sight::Trade(Trade::Garage)),
         Self::Place(SiteKind::GasStation),
         Self::Place(SiteKind::Farm),
         Self::Place(SiteKind::Station),
@@ -161,6 +168,11 @@ impl TeleportTarget {
             Self::Place(SiteKind::Town) => "town",
             Self::Town(TownKind::RiverCity) => "rivercity",
             Self::Town(TownKind::MarketTown) => "market",
+            Self::Sight(Sight::Square) => "square",
+            Self::Sight(Sight::Park) => "park",
+            Self::Sight(Sight::Trade(Trade::Gunsmith)) => "gunsmith",
+            Self::Sight(Sight::Trade(Trade::Outfitter)) => "outfitter",
+            Self::Sight(Sight::Trade(Trade::Garage)) => "garage",
             Self::Place(SiteKind::GasStation) => "gas",
             Self::Place(SiteKind::Farm) => "farm",
             Self::Place(SiteKind::Station) => "station",

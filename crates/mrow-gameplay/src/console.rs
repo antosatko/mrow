@@ -490,6 +490,7 @@ fn find(
         TeleportTarget::Town(kind) => {
             search::place_entrance(height, from, SiteKind::Town, Some(kind), pace)
         }
+        TeleportTarget::Sight(sight) => search::town_sight(height, from, sight, pace),
         TeleportTarget::River => search::river_bank(height, from, pace),
         TeleportTarget::Railway => search::rail_station(height, from, pace),
         TeleportTarget::Climb => search::climb(height, from, pace),
