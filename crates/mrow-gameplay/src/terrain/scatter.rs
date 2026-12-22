@@ -225,7 +225,7 @@ fn roadside_trees(
             yaw: rng.unit() * std::f32::consts::TAU,
             pitch: 0.0,
             scale: 1.1 + rng.unit() * 0.2,
-            variant,
+            variant: variant & !DEAD,
         }
     });
     trees.collect()

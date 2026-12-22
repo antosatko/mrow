@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::{SplitMix, TerrainHeight, biome::Biome};
+use super::{SplitMix, TerrainHeight, biome::Biome, swamp::DEAD};
 
 /// Side of the cell that holds at most one line, and the chance it does.
 const CELL: f32 = 340.0;
@@ -94,7 +94,7 @@ fn line(seed: u32, cell: IVec2) -> Line {
     } else {
         &[0.0]
     };
-    let kind = rng.next() as u32;
+    let kind = rng.next() as u32 & !DEAD;
     // The line's point `along` metres from its middle, and its direction.
     let course = |along: f32| {
         // Along the chord of the arc from the middle to here.

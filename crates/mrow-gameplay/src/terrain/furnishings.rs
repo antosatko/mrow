@@ -223,7 +223,7 @@ impl Yard<'_> {
                 if let Some(tree) = self.props.last_mut()
                     && tree.kind == PropKind::Tree
                 {
-                    tree.variant = key;
+                    tree.variant = key & !super::swamp::DEAD;
                 }
             }
         }
