@@ -6,14 +6,24 @@ use std::{collections::HashSet, sync::Arc};
 
 use bevy::{platform::collections::HashMap, prelude::*};
 
-use super::drainage::{Base, Drainage, View, around, beside, cells_of, index_of, tile_of};
-use crate::terrain::{SplitMix, WATER_LEVEL, once_map::OnceMap};
+use super::drainage::{
+    Base, Drainage, View, around, beside, cells_of, index_of, start_hill, tile_of,
+};
+use crate::terrain::{SplitMix, WATER_LEVEL, once_map::OnceMap, smoothstep};
 
 /// Lattice cells (256 m² each) a hollow must flood to surely hold a lake,
 /// and those from which it does by chance.
 const LAKE_CELLS: usize = 70;
 const POND_CELLS: usize = 16;
 const POND_CHANCE: f32 = 0.12;
+/// The same between these heights and up, where streams run from one
+/// mountain lake down to the next.
+const TARN_CHANCE: f32 = 0.55;
+const TARNS: (f32, f32) = (12.0, 30.0);
+/// Cells from which a lake may feed a stream however little rain it gets,
+/// and the share of such lakes that do.
+const FEEDS: usize = 36;
+const FEEDING: f32 = 0.8;
 /// Least depth of a lake at its deepest, in metres.
 const LAKE_DEPTH: f32 = 1.5;
 /// How far below its pass a lake stands: a share of its depth, within these.
@@ -52,20 +62,31 @@ pub(super) struct LevelMap {
 }
 
 impl LevelMap {
+    fn outlet(&self, pit: IVec2, seed: u32, drainage: &Drainage, base: Base) -> Arc<Outlet> {
+        (self.outlets).get_or_init(pit, || {
+            Arc::new(outlet(pit, seed, &mut drainage.view(base)))
+        })
+    }
+
+    /// Whether the hollow at `pit` holds a lake wide enough to feed a stream.
+    pub fn feeds(&self, pit: IVec2, seed: u32, drainage: &Drainage, base: Base) -> bool {
+        let outlet = self.outlet(pit, seed, drainage, base);
+        let cells = outlet.lake.as_ref().map_or(0, |(_, cells)| cells.len());
+        cells >= FEEDS && SplitMix::new(seed ^ 0x0FEE_D001, pit).unit() < FEEDING
+    }
+
     pub fn tile(&self, tile: IVec2, seed: u32, drainage: &Drainage, base: Base) -> Arc<Levels> {
         self.tiles.get_or_init(tile, || {
             let mut view = drainage.view(base);
             let mut levels = Levels {
                 ground: (cells_of(tile))
-                    .map(|cell| view.height(cell).max(WATER_LEVEL))
+                    .map(|cell| view.land(cell).max(WATER_LEVEL))
                     .collect(),
                 lakes: vec![f32::NEG_INFINITY; cells_of(tile).count()],
             };
             for near in beside(tile) {
                 for pit in view.pits(near) {
-                    let outlet = (self.outlets).get_or_init(pit, || {
-                        Arc::new(outlet(pit, seed, &mut drainage.view(base)))
-                    });
+                    let outlet = self.outlet(pit, seed, drainage, base);
                     for &cell in outlet.way.iter().filter(|cell| tile_of(**cell) == tile) {
                         let ground = &mut levels.ground[index_of(cell)];
                         *ground = ground.min(outlet.cut);
@@ -166,12 +187,16 @@ fn outlet(pit: IVec2, seed: u32, view: &mut View) -> Outlet {
         // A hollow too wide to fill to the brim holds less.
         while level > bottom + LAKE_DEPTH * 0.7 {
             if let Some(cells) = flood(view, pit, level) {
-                let least = if chance < POND_CHANCE {
+                let ponds = POND_CHANCE
+                    + (TARN_CHANCE - POND_CHANCE) * smoothstep(TARNS.0, TARNS.1, bottom);
+                let least = if chance < ponds {
                     POND_CELLS
                 } else {
                     LAKE_CELLS
                 };
-                lake = (cells.len() >= least).then_some((level, cells));
+                // None on the hill that is not there.
+                let real = cells.iter().all(|cell| start_hill(*cell) == 0.0);
+                lake = (real && cells.len() >= least).then_some((level, cells));
                 break;
             }
             level -= 1.5;

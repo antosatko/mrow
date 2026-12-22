@@ -22,15 +22,18 @@ The start counts as a hill, so rivers go round it.
 
 ## Lakes and cuts (`levels.rs`, `lake.rs`)
 
-A hollow wide enough holds a lake to just under its pass; smaller ones do now
-and then. Any other is drained by a cut through the pass, at most
+A hollow wide enough holds a lake to just under its pass; smaller ones do
+now and then, and often in the hills, where streams run from one mountain
+lake down to the next. Any other is drained by a cut through the pass, at most
 `DEEPEST_CUT` deep. A lake's shore is the land's own contour at its level,
 kept as a field of distances so any point finds how far it is from the water.
 
 ## How much water (`runoff.rs`)
 
-Rain falls on every 64 m square, more where the land is moist, and is
-followed down the drainage. What passes a cell is its catchment. Rain counts
+Rain falls on every 64 m square, more where the land is moist and most on
+high ground, so that streams spring in the hills. Most lakes also feed the
+stream that leaves them (`LevelMap::feeds`), so they spill on toward the sea
+however little rain they get. All of it is followed down the drainage. What passes a cell is its catchment. Rain counts
 less after 2.8 km and not at all after 4 km along its way, which bounds how
 far a tile has to look.
 
@@ -66,6 +69,12 @@ into foam.
 ## In play
 
 - A current carries cars along (`WaterLine::current`, [driving.md](driving.md)).
+- `TerrainHeight::shore` says what a stretch of shore is like: stony where the
+  water rushes and in patches elsewhere, or overgrown. Grass grows down to a
+  ragged strand of mud, or of rock and gravel where it is stony
+  (`height/cover.rs`); tall sedge stands on overgrown stretches (`grass.rs`),
+  with more scrub, ferns and weeds; stones lie on stony ones (`shores.rs`).
+- Willows stand in groves on low banks ([vegetation.md](vegetation.md)).
 - Reeds stand in patches along lakes and slow rivers (`terrain/shores.rs`).
 - Swamps have marsh pools of their own, clear of rivers ([swamps.md](swamps.md)).
 - `tp river`, `tp bigriver` and `tp lake` go to the nearest.

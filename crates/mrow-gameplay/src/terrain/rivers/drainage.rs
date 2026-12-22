@@ -24,7 +24,7 @@ pub(super) const SIDE: i32 = (TILE / GRID) as i32;
 const MOST_BASINS: usize = 1500;
 /// The land around the start is taken to be a hill this high, so rivers go
 /// round it: full within the first distance, none beyond the second.
-const START_HILL: f32 = 30.0;
+const START_HILL: f32 = 14.0;
 const START_CLEAR: (f32, f32) = (120.0, 270.0);
 
 /// The broad ground height water is worked out on.
@@ -182,6 +182,11 @@ impl View<'_> {
                 .heights
                 .get_or_init(tile, || sample(drainage.seed, tile, base))
         })[index_of(cell)]
+    }
+
+    /// The height the land really has at `cell`, without the start's hill.
+    pub fn land(&mut self, cell: IVec2) -> f32 {
+        self.height(cell) - start_hill(cell)
     }
 
     pub fn is_sea(&mut self, cell: IVec2) -> bool {
@@ -363,6 +368,11 @@ impl View<'_> {
     }
 }
 
+/// How much `cell` is raised to keep rivers away from the start.
+pub(super) fn start_hill(cell: IVec2) -> f32 {
+    START_HILL * smoothstep(START_CLEAR.1, START_CLEAR.0, point_of(cell).length())
+}
+
 /// The heights of `tile`'s cells.
 fn sample(seed: u32, tile: IVec2, base: Base) -> Arc<[f32]> {
     // Too little to see: keeps slopes that are even from draining in ruler
@@ -376,8 +386,7 @@ fn sample(seed: u32, tile: IVec2, base: Base) -> Arc<[f32]> {
             if height < WATER_LEVEL {
                 return height;
             }
-            let hill = smoothstep(START_CLEAR.1, START_CLEAR.0, at.length());
-            height + rough + START_HILL * hill
+            height + rough + start_hill(cell)
         })
         .collect()
 }

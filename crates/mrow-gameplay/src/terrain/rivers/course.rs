@@ -19,14 +19,14 @@ use crate::terrain::{WATER_LEVEL, smoothstep};
 
 /// Catchment, in square kilometres of ordinary rain, from which water runs
 /// as a stream.
-const SPRING: f32 = 0.16;
+const SPRING: f32 = 0.12;
 /// Half a river's width in metres for a catchment of 1 km²; it grows with
 /// the root of the catchment, as rivers' do. And the most it grows to.
-const WIDTH: f32 = 7.6;
-const WIDEST: f32 = 28.0;
+const WIDTH: f32 = 9.5;
+const WIDEST: f32 = 34.0;
 /// Main rivers are wider still, by up to this share, between these
 /// catchments: land here is too small for them to grow great otherwise.
-const MAIN: (f32, f32, f32) = (0.6, 0.5, 1.6);
+const MAIN: (f32, f32, f32) = (0.7, 0.4, 1.4);
 /// Cells downstream the water's height is averaged over, so it runs down
 /// steps in the land rather than over them, and the most that lowers it.
 const EVEN: usize = 4;

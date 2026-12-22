@@ -131,13 +131,16 @@ impl RiverMap {
 
     /// Works out ahead of time what the rivers around `tile` need of it.
     pub(super) fn prepare(&self, tile: IVec2, base: Base) {
-        (self.runoff).spread(tile, &self.drainage, &self.biomes, base);
+        let feeds = |pit| self.levels.feeds(pit, self.seed, &self.drainage, base);
+        (self.runoff).spread(tile, &self.drainage, &self.biomes, base, &feeds);
     }
 
     /// The water of `tile`.
     fn net(&self, tile: IVec2, base: Base) -> Arc<Net> {
         self.nets.get_or_init(tile, || {
-            let runoff = |tile: IVec2| (self.runoff).tile(tile, &self.drainage, &self.biomes, base);
+            let feeds = |pit| self.levels.feeds(pit, self.seed, &self.drainage, base);
+            let runoff =
+                |tile: IVec2| (self.runoff).tile(tile, &self.drainage, &self.biomes, base, &feeds);
             let mut courses = Courses {
                 view: self.drainage.view(base),
                 levels: LevelView::new(&self.levels, self.seed, &self.drainage, base),

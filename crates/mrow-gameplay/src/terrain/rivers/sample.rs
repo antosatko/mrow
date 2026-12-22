@@ -41,11 +41,13 @@ impl Feature {
                 let mix = |a: f32, b: f32| a + (b - a) * t;
                 let width = mix(a.width, b.width);
                 let surface = mix(a.surface, b.surface);
-                let fall = mix(a.fall, b.fall);
+                let steep = (a.surface - b.surface).max(0.0) / along.length().max(1.0);
+                let fall = mix(a.fall, b.fall).max(steep);
                 let outside = distance - width;
                 let ground = if outside < 0.0 {
                     // Shelving at the edges, flat in the middle.
-                    let depth = 0.3 + 0.1 * width;
+                    // A fall wears its bed down, or rock would show through.
+                    let depth = 0.3 + 0.1 * width + 1.2 * smoothstep(0.1, 0.35, fall);
                     surface - depth * (1.0 - (distance / width).powi(3))
                 } else {
                     surface + bank(outside, width)
@@ -193,6 +195,19 @@ impl WaterSample {
         sample
     }
 
+    /// How high a surface drawn a little past the water's edge stands at
+    /// `point`: outside the water as low as the lowest beside it, so that it
+    /// goes under the bank even where a lake stands high above its outlet.
+    pub(super) fn edge(&self, features: &[Feature], point: Vec2) -> f32 {
+        if self.outside < 0.0 {
+            return self.surface;
+        }
+        (features.iter().map(|feature| feature.near(point)))
+            .filter(|near| near.outside < 6.0)
+            .map(|near| near.surface)
+            .fold(self.surface, f32::min)
+    }
+
     /// Strength of the erosion filter here: none in the water and on its
     /// strand, full a little way up the bank.
     pub fn erosion(&self) -> f32 {
@@ -214,16 +229,6 @@ impl WaterSample {
         // under the water; round further up.
         let round = 0.2 + 5.0 * smoothstep(0.0, 25.0, self.outside);
         smooth_min(held, self.carve, round)
-    }
-
-    /// How much of the ground here is the gravel of a bed or shore; marsh
-    /// pools have none.
-    pub fn gravel(&self) -> f32 {
-        if self.marsh {
-            0.0
-        } else {
-            smoothstep(2.0, -0.3, self.outside)
-        }
     }
 
     /// The height of the water's surface at the point, if it is in water.

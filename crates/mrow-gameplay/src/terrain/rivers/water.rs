@@ -11,7 +11,7 @@ use bevy::{
 };
 
 use super::{Feature, WaterSample};
-use crate::terrain::{CHUNK_SIZE, ChunkCoord, WATER_LEVEL, roads::Channel};
+use crate::terrain::{CHUNK_SIZE, ChunkCoord, WATER_LEVEL, roads::Channel, smoothstep};
 
 /// How far a surface reaches past the water's edge, under the bank.
 const OVERLAP: f32 = 0.8;
@@ -23,8 +23,8 @@ const SQUARES: usize = 32;
 #[derive(Default)]
 pub struct WaterData {
     positions: Vec<[f32; 3]>,
-    /// What the shader needs to know (`sea.wesl`): 1 for water that is not
-    /// the sea's, how murky it is, how white, and 1.
+    /// What the shader needs to know (`sea.wesl`): 0 for the sea's water
+    /// and 1 for water above it, how murky it is, how white, and 1.
     looks: Vec<[f32; 4]>,
     /// The current, in metres per second along X and Z.
     currents: Vec<[f32; 2]>,
@@ -79,10 +79,11 @@ impl WaterData {
                 *vertices[i].get_or_insert_with(|| {
                     let sample = &samples[i];
                     let at = local(i) - CHUNK_SIZE / 2.0;
+                    let inland = smoothstep(WATER_LEVEL, WATER_LEVEL + 1.2, sample.surface);
                     let murk = if sample.marsh { 1.0 } else { 0.0 };
                     self.vertex(
-                        Vec3::new(at.x, sample.surface, at.y),
-                        [1.0, murk, sample.white, 1.0],
+                        Vec3::new(at.x, sample.edge(features, corner + local(i)), at.y),
+                        [inland, murk, sample.white, 1.0],
                         sample.current,
                     )
                 })

@@ -395,6 +395,7 @@ fn dry_spot(height: &TerrainHeight, near: Vec2) -> Option<Vec2> {
             .find(|at| {
                 let ground = height.height(at.x, at.y);
                 ground > WATER_LEVEL + 1.5
+                    && !height.near_water(*at, 2.0)
                     && height.normal(at.x, at.y, 1.0).y > 0.9
                     && !height.on_site(*at, 4.0)
             })
