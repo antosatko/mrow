@@ -125,7 +125,9 @@ pub(crate) fn knock_props(
         // rocks hurt.
         let hard = matches!(
             prop.kind,
-            PropKind::Tree | PropKind::Rock | PropKind::Fixture(Fixture::MossRock | Fixture::Pole)
+            PropKind::Tree
+                | PropKind::Rock
+                | PropKind::Fixture(Fixture::MossRock | Fixture::Pole | Fixture::ParkedCar)
         );
         if hard {
             hits.write(CarHit {

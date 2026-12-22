@@ -40,6 +40,8 @@ round its shaft.
   canopy, and two name boards a side.
 - **Farms**: a fixed kit in the farm's own frame (`FARM_KIT`), in the yard
   between the road and the buildings of `places/layout.rs`.
+- **Towns**: street furniture, parked cars, garden fences and park pieces,
+  listed by the town itself (`Town::things_in`, [towns.md](towns.md#streets)).
 - **Rest sites**: two pairs of concrete barriers between the parking and the
   tables, and a barrel as a bin.
 
@@ -47,6 +49,7 @@ round its shaft.
 
 `tools/blender_farm.py` and `tools/blender_landmarks.py` model the farm
 machines, smaller farm structures and landmarks from scratch, with CC0 textures.
+`tools/blender_street.py` models what stands in towns.
 `tools/blender_props.py` builds the other fixtures from Poly Haven scans
 (sources in `assets/props/CREDITS.md`): it joins, decimates (800 to 6000
 triangles), turns, stands on the origin, scales to size and caps textures at

@@ -81,8 +81,8 @@ pub use scatter::{PropKind, PropPlacement, placements};
 pub use sites::{REGION, Site, SiteKind, SiteMap};
 pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
-pub use towns::{Town, TownKind, TownMap};
-use towns::{TownChunk, TownMaterial, town_chunk};
+pub use towns::{Sight, Town, TownKind, TownMap, Trade};
+use towns::{TownChunk, TownKit, TownMaterials, town_chunk};
 
 pub(crate) use grass::set_grass;
 use grass::{ChunkGrass, chunk_grass, store_grass};
@@ -311,10 +311,15 @@ fn request_chunks(
     heading: Res<TerrainHeading>,
     terrain: Res<Terrain>,
     settings: Res<PlayerSettings>,
+    town_kit: Res<TownKit>,
     mut chunks: ResMut<TerrainChunks>,
     mut commands: Commands,
     mut last: Local<Option<(ChunkCoord, ChunkCoord, i32)>>,
 ) {
+    // Town buildings are put together from it.
+    if !town_kit.ready() {
+        return;
+    }
     let center = ChunkCoord::containing(focus.0);
     let lead = (heading.0.with_y(0.0) * LEAD_TIME).clamp_length_max(LEAD);
     let ahead = ChunkCoord::containing(focus.0 + lead);
@@ -361,6 +366,7 @@ fn request_chunks(
         }
         let height = terrain.height.clone();
         let seed = terrain.seed;
+        let kit = town_kit.kit.clone();
         let task = pool.spawn(async move {
             let data = ChunkData::generate(&height, coord);
             let grass = chunk_grass(&data);
@@ -381,7 +387,7 @@ fn request_chunks(
                 wires: fixtures::wires(&height, coord),
                 town: height
                     .town_in_cell(TownMap::cell_of(coord.center()))
-                    .and_then(|town| town_chunk(&town, coord)),
+                    .and_then(|town| town_chunk(&town, coord, kit.as_deref())),
             }
         });
         chunks.pending.insert(coord, task);
@@ -398,7 +404,7 @@ fn finish_chunks(
     imposters: Res<Imposters>,
     mut images: ResMut<Assets<Image>>,
     water: Option<Res<crate::environment::RiverWater>>,
-    town_material: Res<TownMaterial>,
+    town_materials: Res<TownMaterials>,
 ) {
     // Hold finished chunks until the prop models load and their imposters
     // are baked, so none falls back to primitive props or goes without.
@@ -450,16 +456,7 @@ fn finish_chunks(
             store_grass(&mut commands, &mut images, entity, grass);
         }
         if let Some(town) = result.town {
-            commands.spawn((
-                Name::new("Town"),
-                Mesh3d(meshes.add(town.mesh)),
-                MeshMaterial3d(town_material.0.clone()),
-                DistanceFade,
-                Transform::default(),
-                RigidBody::Static,
-                town.collider,
-                ChildOf(entity),
-            ));
+            towns::spawn(&mut commands, &mut meshes, &town_materials, entity, town);
         }
         let wired = props.fixtures.has(fixtures::Fixture::Pole);
         for (wires, span) in result.wires.into_iter().filter(|_| wired) {

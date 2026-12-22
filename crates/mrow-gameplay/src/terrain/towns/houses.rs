@@ -1,22 +1,28 @@
 //! Blocks and the houses on them: each block's streets are walked and lined
 //! with houses whose width, depth, gaps and height follow the district and
 //! the kind of town. The block nearest the centre stays open as the market,
-//! with a fountain, stalls, and a church by it.
+//! with a fountain, stalls, and a church by it; a few become parks.
 
 use bevy::prelude::*;
 
 use super::{
     Layout, TownKind,
     districts::{District, Districts, survey},
+    gardens::{self, Strip},
     geometry::{Corner, OrientedBox, area, centroid, crossing, inset, inside, segment_distance},
     graph::{EdgeKind, Graph},
+    market::{church, market_stalls},
+    parks::{self, Centre},
     stream,
+    things::Thing,
 };
 use crate::terrain::SplitMix;
 
 /// Width of the paved strip between a street and the houses.
 pub(super) const PAVEMENT: f32 = 2.0;
 const PARKS: f32 = 0.07;
+/// Least height of a house with a shop: it and a floor above.
+const SHOP_HEIGHT: f32 = 6.8;
 
 /// How a building looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +39,38 @@ pub(crate) enum Style {
     Parapet,
 }
 
+/// What a shop that serves the player deals in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trade {
+    /// Upgrades for guns.
+    Gunsmith,
+    /// Utilities for the car.
+    Outfitter,
+    /// Repairs.
+    Garage,
+}
+
+/// What is behind a building's front door.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Front {
+    /// Homes, or nothing in particular.
+    #[default]
+    Home,
+    /// A shop to look at.
+    Shop,
+    /// A shop that serves the player.
+    Trade(Trade),
+    /// The town hall: a clock turret over it.
+    Hall,
+}
+
+impl Front {
+    /// Whether the ground floor is a shop.
+    pub fn is_shop(self) -> bool {
+        matches!(self, Self::Shop | Self::Trade(_))
+    }
+}
+
 /// A box with an optional gable roof.
 #[derive(Clone, Debug)]
 pub(crate) struct Building {
@@ -44,12 +82,18 @@ pub(crate) struct Building {
     /// Rise of the roof per metre of half its span; 0 for a flat one.
     pub pitch: f32,
     pub style: Style,
-    /// Whether its ground floor is a shop with an awning over the street.
-    pub shop: bool,
+    pub front: Front,
 }
 
 impl Building {
-    fn new(center: Vec2, along: Vec2, size: Vec2, height: f32, pitch: f32, style: Style) -> Self {
+    pub fn new(
+        center: Vec2,
+        along: Vec2,
+        size: Vec2,
+        height: f32,
+        pitch: f32,
+        style: Style,
+    ) -> Self {
         let (u, v) = (along * size.x / 2.0, along.perp() * size.y / 2.0);
         Self {
             corners: [
@@ -61,7 +105,7 @@ impl Building {
             height,
             pitch,
             style,
-            shop: false,
+            front: Front::Home,
         }
     }
 
@@ -108,7 +152,7 @@ impl Building {
         axis(self).dot(axis(other)).abs() > 0.99
     }
 
-    fn within(&self, outline: &[Vec2]) -> bool {
+    pub fn within(&self, outline: &[Vec2]) -> bool {
         let center = self.center();
         self.corners.iter().all(|corner| {
             let inward = (center - corner).normalize_or_zero() * 0.9;
@@ -123,8 +167,31 @@ pub(super) struct Block {
     pub plot: Vec<Vec2>,
     /// Whether that ground is paved rather than garden.
     pub paved: bool,
+    /// Paved paths and rounds in a park.
+    pub paths: Vec<Vec<Vec2>>,
+    /// Kept lawns, where nothing grows wild.
+    pub lawns: Vec<Vec<Vec2>>,
+    /// Garden paths and drives.
+    pub strips: Vec<Strip>,
     pub buildings: Vec<Building>,
-    pub trees: Vec<Vec2>,
+    /// Trees, and the look some have been given (`Species::mark`).
+    pub trees: Vec<(Vec2, Option<u32>)>,
+    pub things: Vec<Thing>,
+}
+
+impl Block {
+    pub fn new(plot: Vec<Vec2>, paved: bool) -> Self {
+        Self {
+            plot,
+            paved,
+            paths: Vec::new(),
+            lawns: Vec::new(),
+            strips: Vec::new(),
+            buildings: Vec::new(),
+            trees: Vec::new(),
+            things: Vec::new(),
+        }
+    }
 }
 
 struct Habit {
@@ -199,6 +266,7 @@ pub(super) fn build(layout: &Layout, graph: &Graph, districts: &Districts) -> (V
         corners: Vec<Corner>,
         block: Block,
         free: bool,
+        park: bool,
     }
     let mut plans: Vec<Plan> = Vec::new();
     for face in 0..graph.faces.len() {
@@ -246,17 +314,19 @@ pub(super) fn build(layout: &Layout, graph: &Graph, districts: &Districts) -> (V
         let park = district != District::OldTown
             && size > 2500.0
             && stream(layout.seed, 52, middle).unit() < PARKS;
+        let mut block = Block::new(plot, district != District::Suburb && !park);
+        if block.paved {
+            // Right up to the middles of its streets, so paving leaves no
+            // hole at a crooked corner.
+            block.paths.push(outline);
+        }
         plans.push(Plan {
             middle,
             district,
             corners,
-            block: Block {
-                plot,
-                paved: district != District::Suburb && !park,
-                buildings: Vec::new(),
-                trees: Vec::new(),
-            },
+            block,
             free: !park,
+            park,
         });
     }
     let mut central: Vec<usize> = (0..plans.len())
@@ -300,6 +370,31 @@ pub(super) fn build(layout: &Layout, graph: &Graph, districts: &Districts) -> (V
             church(&mut plans[beside].block);
         }
     }
+    // Two parks at least near the middle, on different sides of it.
+    let mut parks: Vec<Vec2> = Vec::new();
+    for _ in 0..2 {
+        let fits = |plan: &Plan| {
+            let size = area(&plan.block.plot);
+            let way = plan.middle.normalize_or_zero();
+            plan.free
+                && (1700.0..9000.0).contains(&size)
+                && plan.middle.length() < layout.radius * 0.8
+                && parks
+                    .iter()
+                    .all(|other| other.normalize_or_zero().dot(way) < 0.3)
+        };
+        let nearest = (plans.iter().enumerate())
+            .filter(|(_, plan)| fits(plan))
+            .min_by(|(_, a), (_, b)| a.middle.length().total_cmp(&b.middle.length()))
+            .map(|(i, _)| i);
+        if let Some(i) = nearest {
+            let plan = &mut plans[i];
+            (plan.free, plan.park, plan.block.paved) = (false, true, false);
+            plan.block.paths.clear();
+            parks.push(plan.middle);
+        }
+    }
+    let mut designed = 0;
     let blocks = plans
         .into_iter()
         .map(|mut plan| {
@@ -312,6 +407,13 @@ pub(super) fn build(layout: &Layout, graph: &Graph, districts: &Districts) -> (V
                     &mut rng,
                 );
             }
+            if plan.park {
+                let turn = (layout.seed as usize).wrapping_add(designed);
+                let centre = Centre::ALL[turn % Centre::ALL.len()];
+                designed += 1;
+                parks::design(&mut plan.block, &plan.corners, centre, &mut rng);
+                return plan.block;
+            }
             let per_tree = match (plan.free, plan.district) {
                 (true, District::Suburb) => 450.0,
                 (true, District::Inner) => 700.0,
@@ -320,109 +422,13 @@ pub(super) fn build(layout: &Layout, graph: &Graph, districts: &Districts) -> (V
                 (false, _) => f32::INFINITY,
             };
             plant(&mut plan.block, per_tree, &mut rng);
+            if plan.free && plan.district == District::Suburb {
+                gardens::fence(&mut plan.block, &plan.corners, &mut rng);
+            }
             plan.block
         })
         .collect();
     (blocks, market)
-}
-
-fn church(block: &mut Block) {
-    let Some(bounds) = OrientedBox::around(&block.plot) else {
-        return;
-    };
-    let along = bounds.along;
-    let length = (bounds.size.x * 0.6).min(36.0);
-    let width = (length * 0.4).min(bounds.size.y * 0.42);
-    let middle = centroid(&block.plot);
-    let tower = middle - along * (length / 2.0 + width * 0.3);
-    let nave = Vec2::new(length, width);
-    let buildings = [
-        Building::new(middle, along, nave, 13.0, 1.3, Style::Church),
-        Building::new(
-            tower,
-            along,
-            Vec2::splat(width * 0.7),
-            32.0,
-            2.6,
-            Style::Tower,
-        ),
-    ];
-    block
-        .buildings
-        .extend(buildings.into_iter().filter(|b| b.within(&block.plot)));
-}
-
-/// Rows of stalls over the market place, clear of its fountain and edges.
-fn market_stalls(block: &mut Block, fountain: Vec2, most: usize, rng: &mut SplitMix) {
-    const STALL: Vec2 = Vec2::new(3.4, 2.2);
-    const SPACING: Vec2 = Vec2::new(5.0, 8.0);
-    let Some(bounds) = OrientedBox::around(&block.plot) else {
-        return;
-    };
-    let (columns, rows) = ((bounds.size / SPACING).floor().as_uvec2()).into();
-    let mut placed = 0;
-    for row in 1..rows {
-        for column in 1..columns {
-            let share = Vec2::new(column as f32, row as f32) * SPACING / bounds.size;
-            let at = bounds.at(share.x, share.y);
-            if placed == most || at.distance(fountain) < 9.0 || rng.unit() > 0.75 {
-                continue;
-            }
-            // Facing one way or the other down the row.
-            let along = if rng.unit() < 0.5 {
-                bounds.along
-            } else {
-                -bounds.along
-            };
-            let stall = Building::new(at, along, STALL, 2.3, 0.35, Style::Stall);
-            let room = block.plot.iter().all(|corner| corner.distance(at) > 4.0);
-            if room && inset_within(&stall, &block.plot, 3.0) {
-                block.buildings.push(stall);
-                placed += 1;
-            }
-        }
-    }
-}
-
-/// Whether `building` stands at least `margin` inside `outline`.
-fn inset_within(building: &Building, outline: &[Vec2], margin: f32) -> bool {
-    let center = building.center();
-    building.corners.iter().all(|corner| {
-        let out = (*corner - center).normalize_or_zero() * margin;
-        inside(outline, *corner + out)
-    })
-}
-
-/// The low walls along the top of the embankments, one piece per stretch
-/// of bank so neighbours meet end to end, open where a bridge leaves.
-pub(super) fn parapets(layout: &Layout, bridges: &[(Vec2, Vec2, f32)]) -> Block {
-    let mut buildings = Vec::new();
-    let runs = (layout.river.as_ref()).map_or_else(Vec::new, |r| r.embankments(&layout.outline));
-    for run in runs {
-        for pair in run.windows(2) {
-            let (from, to) = (pair[0], pair[1]);
-            let length = from.distance(to);
-            if length < 0.5 {
-                continue;
-            }
-            let middle = (from + to) / 2.0;
-            let onto_bridge = (bridges.iter())
-                .any(|&(a, b, half)| segment_distance(middle, a, b) < half + length / 2.0 + 0.5);
-            if onto_bridge {
-                continue;
-            }
-            // A little longer than the stretch, so bends close up.
-            let size = Vec2::new(length + 0.5, 0.5);
-            let along = (to - from) / length;
-            buildings.push(Building::new(middle, along, size, 0.9, 0.0, Style::Parapet));
-        }
-    }
-    Block {
-        plot: Vec::new(),
-        paved: false,
-        buildings,
-        trees: Vec::new(),
-    }
 }
 
 fn plant(block: &mut Block, per_tree: f32, rng: &mut SplitMix) {
@@ -434,9 +440,11 @@ fn plant(block: &mut Block, per_tree: f32, rng: &mut SplitMix) {
         let at = bounds.at(rng.unit(), rng.unit());
         if inside(&block.plot, at)
             && block.buildings.iter().all(|b| b.distance(at) > 2.5)
-            && block.trees.iter().all(|tree| tree.distance(at) > 5.0)
+            && (block.strips.iter())
+                .all(|strip| segment_distance(at, strip.from, strip.to) > strip.half + 1.2)
+            && block.trees.iter().all(|(tree, _)| tree.distance(at) > 5.0)
         {
-            block.trees.push(at);
+            block.trees.push((at, None));
         }
     }
 }
@@ -547,7 +555,10 @@ fn line(block: &mut Block, corners: &[Corner], habit: &Habit, rng: &mut SplitMix
                     pitch,
                     habit.style,
                 );
-                house.shop = rng.unit() < habit.shops;
+                if rng.unit() < habit.shops {
+                    house.front = Front::Shop;
+                    house.height = house.height.max(SHOP_HEIGHT);
+                }
                 // Terraced houses may join up, but only in line: turned
                 // to each other at a bend, their walls and roofs would cut
                 // through one another.

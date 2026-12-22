@@ -1,8 +1,8 @@
 //! Where fixtures stand: electricity poles along roads (`roads/roadside.rs`
 //! lays the lines), now and then with a utility box at the foot; signs at
 //! level crossings; lamps, fences and name boards on station platforms; machines
-//! and clutter around each farm's yard; and concrete barriers and a bin at
-//! rest sites.
+//! and clutter around each farm's yard; concrete barriers and a bin at rest
+//! sites; and what towns say stands in them.
 
 use std::f32::consts::PI;
 
@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use super::Fixture;
 use crate::terrain::{
     CHUNK_SIZE, ChunkCoord, PLATFORM, PLATFORM_TOP, PropKind, PropPlacement, Site, SiteKind,
-    TerrainHeight,
+    TerrainHeight, TownMap,
 };
 
 /// One pole in this many has a utility box at its foot.
@@ -131,6 +131,18 @@ impl Lot<'_> {
         }
     }
 
+    /// The streets, gardens and parks of towns.
+    fn towns(&mut self) {
+        let half = Vec2::splat(CHUNK_SIZE / 2.0);
+        let middle = self.coord.center();
+        let Some(town) = self.height.town_in_cell(TownMap::cell_of(middle)) else {
+            return;
+        };
+        for thing in town.things_in(middle - half, middle + half) {
+            self.stand(thing.fixture, thing.at, yaw_of(thing.along), thing.variant);
+        }
+    }
+
     /// What a car can knock over on the platforms of a railway station; the
     /// rest of it is in `places/layout/rail_station.rs`.
     fn stations(&mut self) {
@@ -211,5 +223,6 @@ pub(in crate::terrain) fn placed(height: &TerrainHeight, coord: ChunkCoord) -> V
         lot.farm(&site);
     }
     lot.rests();
+    lot.towns();
     lot.props
 }

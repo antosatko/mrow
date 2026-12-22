@@ -111,6 +111,30 @@ fn shape(prop: StandingProp) -> Option<Shape> {
             crown: 0.0,
             give: 0.35,
         },
+        PropKind::Fixture(Fixture::StreetLamp) => Shape {
+            reach: 4.4,
+            thick: 0.2,
+            crown: 0.04,
+            give: 0.28,
+        },
+        PropKind::Fixture(Fixture::Signpost) => Shape {
+            reach: 3.0,
+            thick: 0.12,
+            crown: 0.0,
+            give: 0.35,
+        },
+        PropKind::Fixture(Fixture::GardenFence | Fixture::ParkFence | Fixture::Hedge) => Shape {
+            reach: 1.1,
+            thick: 0.12,
+            crown: 0.0,
+            give: 0.45,
+        },
+        PropKind::Fixture(Fixture::Bollard | Fixture::PostBox) => Shape {
+            reach: 1.0,
+            thick: 0.14,
+            crown: 0.0,
+            give: 0.45,
+        },
         _ => return None,
     })
 }
@@ -123,9 +147,14 @@ impl Falling {
         let push = velocity.with_y(0.0);
         // Something long can only fall across its length.
         let along = match prop.kind {
-            PropKind::Fence | PropKind::Fixture(Fixture::StationFence | Fixture::StationBoard) => {
-                Some(place.rotation * Vec3::X)
-            }
+            PropKind::Fence
+            | PropKind::Fixture(
+                Fixture::StationFence
+                | Fixture::StationBoard
+                | Fixture::GardenFence
+                | Fixture::ParkFence
+                | Fixture::Hedge,
+            ) => Some(place.rotation * Vec3::X),
             PropKind::Rail => Some(place.rotation * Vec3::Z),
             _ => None,
         };

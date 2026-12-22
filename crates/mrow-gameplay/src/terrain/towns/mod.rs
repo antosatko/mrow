@@ -5,26 +5,43 @@
 //! the layout; `town.rs` answers what is at a point.
 
 mod buildings;
+mod canvas;
 mod districts;
+mod facades;
+mod gardens;
 mod geometry;
 mod graph;
 mod houses;
+mod kit;
 mod land;
+mod landmarks;
 mod main_streets;
+mod market;
 mod outline;
+mod palette;
+mod parks;
+mod paving;
+mod plain;
 mod river;
+mod roofs;
 mod streets;
+mod streetscape;
+mod things;
 mod town;
+mod trades;
 
 use std::{collections::BTreeSet, sync::Arc};
 
-use bevy::prelude::*;
+use avian3d::prelude::*;
+use bevy::{light::NotShadowCaster, prelude::*};
 
 use super::{
-    REGION, RiverPoint, SplitMix,
+    DistanceFade, REGION, RiverPoint, SplitMix,
+    imposters::Detail,
     once_map::OnceMap,
     sites::{Entrance, PAD_BLEND, Site, SiteKind},
 };
+use buildings::Layer;
 use districts::Districts;
 use graph::{EdgeKind, Graph};
 use land::Land;
@@ -32,27 +49,58 @@ use outline::Outline;
 use river::River;
 
 pub(super) use buildings::{TownChunk, town_chunk};
+pub use houses::Trade;
+pub(super) use kit::{TownKit, TownMaterials};
 pub use town::{Town, TownKind};
-
-/// What every town's buildings are drawn with; their colours are in
-/// the mesh.
-#[derive(Resource)]
-pub(super) struct TownMaterial(pub Handle<StandardMaterial>);
+pub use trades::Sight;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(
-        Startup,
-        |mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>| {
-            let material = materials.add(StandardMaterial {
-                perceptual_roughness: 0.88,
-                // Eaves are seen from below.
-                cull_mode: None,
-                double_sided: true,
-                ..default()
-            });
-            commands.insert_resource(TownMaterial(material));
-        },
-    );
+    kit::plugin(app);
+}
+
+/// How far from the middle of a chunk its buildings' windows and doors are
+/// modelled rather than flat.
+const DRESSED: f32 = 120.0;
+
+/// Spawns the buildings of the chunk entity `chunk`.
+pub(super) fn spawn(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &TownMaterials,
+    chunk: Entity,
+    town: TownChunk,
+) {
+    let root = commands
+        .spawn((
+            Name::new("Town"),
+            Transform::default(),
+            Visibility::default(),
+            ChildOf(chunk),
+        ))
+        .id();
+    if let Some(collider) = town.collider {
+        commands.entity(root).insert((RigidBody::Static, collider));
+    }
+    for (layer, mesh) in town.meshes {
+        let material = match layer {
+            Layer::Plain => &materials.plain,
+            Layer::Shell(surface) | Layer::Near(surface) | Layer::Far(surface) => {
+                &materials.surfaces[surface as usize]
+            }
+        };
+        let mut part = commands.spawn((
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(material.clone()),
+            DistanceFade,
+            Transform::default(),
+            ChildOf(root),
+        ));
+        match layer {
+            Layer::Near(_) => part.insert(Detail::Model(DRESSED)),
+            Layer::Far(_) => part.insert((Detail::Imposter(DRESSED), NotShadowCaster)),
+            _ => &mut part,
+        };
+    }
 }
 
 /// Regions along a side of the cell that holds at most one town.
@@ -235,7 +283,7 @@ fn lay_out(
         .collect();
     graph.find_faces();
     let (mut blocks, market) = houses::build(&layout, &graph, &districts);
-    blocks.push(houses::parapets(&layout, &bridges));
+    blocks.push(market::parapets(&layout, &bridges));
     for entrance in &mut entrances {
         entrance.inner += center;
     }
@@ -247,7 +295,7 @@ fn lay_out(
         seed,
         shop: center + market,
     };
-    Some(Town::new(
+    let mut town = Town::new(
         site,
         kind,
         land,
@@ -256,7 +304,9 @@ fn lay_out(
         (layout.river.clone(), bridges),
         &graph,
         blocks,
-    ))
+    );
+    town.furnish(&graph, market);
+    Some(town)
 }
 
 impl TownKind {

@@ -63,10 +63,16 @@ the country outside the rim.
 3. `streets.rs`: blocks are cut in two along the field until they suit their
    district; then some streets are closed and the rim is opened to the fields.
 4. `houses.rs`: houses line each block's streets. The block nearest the
-   middle is the market place, with a fountain, stalls, and a church beside
-it. Houses in a terrace join only where they line up; at a bend
+   middle is the market place, with a fountain, stalls, and a church in its
+   yard beside it. Houses in a terrace join only where they line up; at a bend
    they keep apart, so walls never cut through each other.
-   `houses::parapets` walls the embankments (`River::embankments`).
+   `market::parapets` walls the embankments (`River::embankments`).
+5. `parks.rs`: two blocks near the middle, on different sides of it, and a few
+   others become parks. `gardens.rs`: villas get a fence, wall or hedge of
+   their own, a path to the door, and some a drive with a car.
+6. `Town::furnish`, once the town stands: `trades.rs` finds houses for the
+   shops that serve the player and the town hall, then `streetscape.rs`
+   furnishes and paints the streets around them.
 
 `graph.rs` keeps the streets as a planar graph whose faces are the blocks.
 
@@ -88,10 +94,51 @@ it. Houses in a terrace join only where they line up; at a bend
   of blending: the kerb, the paving against grass, and the cobbles, which
   stop at the edge of any asphalt street they join. A road between places
   running in keeps its own asphalt and no pavement crosses it.
-- `buildings.rs` merges a chunk's buildings into one vertex-coloured mesh and
-  one collider, built in the chunk's task.
+- `buildings.rs` merges a chunk's buildings into one collider and one mesh per
+  surface (`canvas::Surface`: plaster, brick, tiles, ...), built in the
+  chunk's task. See [Buildings](#buildings).
 - `on_site` is true on streets, squares, and houses, so the biome's own trees
   grow in gardens beside the planted ones.
 - To the guide a town trades as a warehouse (`SiteKind::trades_as`): both
   sell guns and upgrades. Its shop is the market place. The guide follows its streets (`Town::way`).
-- The console's `tp town` goes to the nearest one.
+- The console's `tp town` goes to the nearest one; `tp square`, `park`,
+  `gunsmith`, `outfitter` and `garage` to a sight in one (`Town::viewpoint`).
+
+## Buildings
+
+`facades.rs` sizes walls and roofs itself and dresses them with copies of the
+parts in `props/town-kit.glb` (`kit.rs`): windows, doors, shopfronts, awnings,
+hanging signs, dormers, chimneys, cornices, gutters. Landmarks
+(`landmarks.rs`: church, fountain, stalls, quay walls) come from the same
+kit. A part's materials name a surface and a role, and the house gives each
+role its colour (`canvas::Dress`), so one window serves every house. Chunks
+wait for the kit; without the file `plain.rs` draws flat vertex-coloured
+houses instead.
+
+Three layers per chunk (`buildings::Layer`): the shell of walls and roofs at
+every distance, the modelled parts up to `DRESSED` metres from the chunk's
+middle, and flat panels standing in for them beyond. Shops have a ground
+floor of `SHOPFRONT` metres. The front door is level with the street, the
+stone plinth takes up the slope. Old-town houses may be timber-framed.
+
+## Streets
+
+- `things.rs`: what stands about is a list of fixtures
+  ([fixtures.md](fixtures.md)), all knocked over by a car except gate posts,
+  bandstands and statues. The `Placer` keeps them off streets, walls,
+  crossings, shop bays, and each other.
+- Lamps stand along every street, two-armed on main streets. They give no
+  light.
+- Zebra crossings go on the arms of junctions of asphalt streets, with
+  bollards at the kerbs; centre lines run between. Paint and garden paths are
+  draped over the ground (`paving.rs`) and drawn as far as the modelled parts.
+- Grass is mown short in parks, churchyards and round houses (`Town::mown`),
+  a grass field of its own beside the wild grass (`grass.rs`).
+- Cars park along main streets on both sides, along collectors on one.
+
+## Shops that serve the player
+
+Up to two gunsmiths, outfitters and garages (`houses::Trade`) per town, in
+houses on asphalt streets and well apart. Each has a big hanging sign and a
+painted bay in its colour: red, blue, green. Stopping in the bay is being at
+the shop; what each sells is in [utilities.md](utilities.md).

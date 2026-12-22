@@ -190,15 +190,20 @@ fn town_trees(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> 
     let Some(town) = height.town_in_cell(TownMap::cell_of(coord.center())) else {
         return Vec::new();
     };
-    let trees = town.trees_in(low, high).into_iter().map(|at| {
+    let trees = town.trees_in(low, high).into_iter().map(|(at, look)| {
         let local = at - coord.center();
         PropPlacement {
             kind: PropKind::Tree,
             position: Vec3::new(local.x, height.height(at.x, at.y), local.y),
             yaw: rng.unit() * std::f32::consts::TAU,
             pitch: 0.0,
-            scale: 0.6 + rng.unit() * 0.4,
-            variant: rng.next() as u32,
+            scale: match look {
+                // Planted in one year.
+                Some(_) => 1.15 + rng.unit() * 0.2,
+                None => 0.6 + rng.unit() * 0.4,
+            },
+            // Dead ones are felled.
+            variant: look.unwrap_or(rng.next() as u32) & !DEAD,
         }
     });
     trees.collect()

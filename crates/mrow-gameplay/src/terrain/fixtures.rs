@@ -71,10 +71,33 @@ pub enum Fixture {
     Flowers,
     Branches,
     MossRock,
+    // Towns (`towns/streetscape.rs`, `parks.rs`, `gardens.rs`).
+    StreetLamp,
+    TownBench,
+    LitterBin,
+    Bollard,
+    Planter,
+    FlowerBed,
+    GardenFence,
+    ParkFence,
+    Hedge,
+    GatePost,
+    Bandstand,
+    Statue,
+    Swings,
+    Slide,
+    BusShelter,
+    PhoneBox,
+    PostBox,
+    CafeTable,
+    BikeRack,
+    Signpost,
+    Topiary,
+    ParkedCar,
 }
 
 impl Fixture {
-    const ALL: [Self; 33] = [
+    const ALL: [Self; 55] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
@@ -108,6 +131,28 @@ impl Fixture {
         Self::Flowers,
         Self::Branches,
         Self::MossRock,
+        Self::StreetLamp,
+        Self::TownBench,
+        Self::LitterBin,
+        Self::Bollard,
+        Self::Planter,
+        Self::FlowerBed,
+        Self::GardenFence,
+        Self::ParkFence,
+        Self::Hedge,
+        Self::GatePost,
+        Self::Bandstand,
+        Self::Statue,
+        Self::Swings,
+        Self::Slide,
+        Self::BusShelter,
+        Self::PhoneBox,
+        Self::PostBox,
+        Self::CafeTable,
+        Self::BikeRack,
+        Self::Signpost,
+        Self::Topiary,
+        Self::ParkedCar,
     ];
 
     /// The name of its model files (see `assets/props/CREDITS.md`).
@@ -146,6 +191,28 @@ impl Fixture {
             Self::Flowers => "flowers",
             Self::Branches => "branches",
             Self::MossRock => "moss-rock",
+            Self::StreetLamp => "street-lamp",
+            Self::TownBench => "town-bench",
+            Self::LitterBin => "litter-bin",
+            Self::Bollard => "bollard",
+            Self::Planter => "planter",
+            Self::FlowerBed => "flower-bed",
+            Self::GardenFence => "garden-fence",
+            Self::ParkFence => "park-fence",
+            Self::Hedge => "hedge",
+            Self::GatePost => "gate-post",
+            Self::Bandstand => "bandstand",
+            Self::Statue => "statue",
+            Self::Swings => "swings",
+            Self::Slide => "slide",
+            Self::BusShelter => "bus-shelter",
+            Self::PhoneBox => "phone-box",
+            Self::PostBox => "post-box",
+            Self::CafeTable => "cafe-table",
+            Self::BikeRack => "bike-rack",
+            Self::Signpost => "signpost",
+            Self::Topiary => "topiary",
+            Self::ParkedCar => "parked-car",
         }
     }
 
@@ -167,6 +234,9 @@ impl Fixture {
                 | Self::RadioMast
                 | Self::HuntingStand
                 | Self::Lookout
+                | Self::Bandstand
+                | Self::Statue
+                | Self::GatePost
         )
     }
 
@@ -190,6 +260,20 @@ impl Fixture {
             Self::Stump => (150.0, 0.05),
             Self::Log => (90.0, 0.03),
             Self::MossRock => (400.0, 0.15),
+            Self::StreetLamp => (110.0, 0.04),
+            Self::TownBench => (45.0, 0.015),
+            Self::LitterBin | Self::Bollard => (30.0, 0.01),
+            Self::Planter | Self::FlowerBed => (160.0, 0.04),
+            Self::GardenFence => (35.0, 0.012),
+            Self::ParkFence => (60.0, 0.02),
+            Self::Hedge => (60.0, 0.02),
+            Self::Swings | Self::Slide => (130.0, 0.05),
+            Self::BusShelter => (260.0, 0.09),
+            Self::PhoneBox => (220.0, 0.07),
+            Self::PostBox => (90.0, 0.03),
+            Self::CafeTable => (25.0, 0.008),
+            Self::BikeRack | Self::Topiary | Self::Signpost => (45.0, 0.018),
+            Self::ParkedCar => (1100.0, 0.3),
             _ => (1000.0, 0.0),
         }
     }
@@ -200,7 +284,9 @@ impl Fixture {
             Self::Barrel | Self::Generator | Self::Sacks => 10.0,
             Self::MossRock => 60.0,
             Self::Pole => 25.0,
-            Self::CrossingSign | Self::StationLamp => 15.0,
+            Self::CrossingSign | Self::StationLamp | Self::StreetLamp => 15.0,
+            Self::ParkedCar => 60.0,
+            Self::BusShelter | Self::PhoneBox => 25.0,
             Self::StationFence | Self::StationBoard => 8.0,
             _ => 5.0,
         }
@@ -209,7 +295,11 @@ impl Fixture {
     /// The sound of knocking it over, and its loudness.
     pub(super) fn sound(self) -> (Sfx, f32) {
         match self {
-            Self::Crate | Self::Stump | Self::Log => (Sfx::HitWood, 0.5),
+            Self::Crate | Self::Stump | Self::Log | Self::TownBench | Self::GardenFence => {
+                (Sfx::HitWood, 0.5)
+            }
+            Self::Hedge | Self::Topiary | Self::FlowerBed => (Sfx::Foliage, 0.8),
+            Self::ParkedCar | Self::BusShelter => (Sfx::HitMetal, 1.0),
             Self::Pole => (Sfx::HitWood, 0.9),
             Self::Sacks | Self::Tyre => (Sfx::HitDirt, 0.8),
             Self::MossRock => (Sfx::HitRock, 0.6),
@@ -229,6 +319,8 @@ impl Fixture {
                 | Self::Log
                 | Self::HuntingStand
                 | Self::Lookout
+                | Self::TownBench
+                | Self::GardenFence
         )
     }
 
@@ -245,6 +337,11 @@ impl Fixture {
         match self {
             Self::MossRock => Some(70.0),
             _ if self.cover() => Some(45.0),
+            Self::Bollard | Self::LitterBin | Self::CafeTable | Self::BikeRack => Some(90.0),
+            Self::PostBox | Self::Signpost | Self::Planter | Self::Topiary => Some(110.0),
+            Self::TownBench | Self::FlowerBed | Self::Swings | Self::Slide => Some(130.0),
+            Self::GardenFence | Self::ParkFence | Self::Hedge => Some(150.0),
+            Self::StreetLamp | Self::ParkedCar | Self::BusShelter | Self::PhoneBox => Some(220.0),
             _ => None,
         }
     }
@@ -323,7 +420,11 @@ impl FixtureAssets {
 fn shape(fixture: Fixture, bounds: Option<(Vec3, Vec3)>) -> (Collider, Transform) {
     let (low, high) = bounds.unwrap_or((Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 0.6, 0.3)));
     let size = (high - low).max(Vec3::splat(0.05));
-    if matches!(fixture, Fixture::Pole | Fixture::StationLamp) {
+    let post = matches!(
+        fixture,
+        Fixture::Pole | Fixture::StationLamp | Fixture::StreetLamp | Fixture::Signpost
+    );
+    if post {
         return (
             Collider::cylinder(0.16, size.y),
             Transform::from_xyz(0.0, low.y + size.y / 2.0, 0.0),

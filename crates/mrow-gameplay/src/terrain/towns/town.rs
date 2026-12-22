@@ -6,15 +6,20 @@ use std::{cmp::Reverse, collections::BinaryHeap, sync::Arc};
 use bevy::prelude::*;
 
 use super::{
+    gardens::Strip,
     geometry::{depth, inside, segment_distance},
     graph::{EdgeKind, Graph},
-    houses::{Block, Building, PAVEMENT},
+    houses::{Block, Building, PAVEMENT, Trade},
     land::Land,
     outline::Outline,
     river::{River, WALL},
+    streetscape::{self, Mark},
+    things::Thing,
+    trades::{self, Serving, Sight},
 };
 use crate::terrain::{
     Bridge,
+    fixtures::Fixture,
     sites::{Entrance, PAD_BLEND, Site},
     smoothstep,
 };
@@ -38,7 +43,8 @@ struct Square {
     streets: Vec<u32>,
     plots: Vec<u32>,
     buildings: Vec<u32>,
-    trees: Vec<u32>,
+    lawns: Vec<u32>,
+    strips: Vec<u32>,
 }
 
 /// What a town grew as, which its place decides (`TownKind::for_outline`).
@@ -77,8 +83,14 @@ pub struct Town {
     streets: Vec<Street>,
     /// Paved grounds between streets.
     plots: Vec<Vec<Vec2>>,
-    buildings: Vec<Building>,
-    trees: Vec<Vec2>,
+    pub(super) buildings: Vec<Building>,
+    trees: Vec<(Vec2, Option<u32>)>,
+    /// Parks and churchyards, where nothing grows wild.
+    lawns: Vec<Vec<Vec2>>,
+    strips: Vec<Strip>,
+    things: Vec<Thing>,
+    marks: Vec<Mark>,
+    pub(super) servings: Vec<Serving>,
     squares: Vec<Square>,
     side: i32,
     /// The street net, for finding the way.
@@ -110,6 +122,11 @@ impl Town {
             plots: Vec::new(),
             buildings: Vec::new(),
             trees: Vec::new(),
+            lawns: Vec::new(),
+            strips: Vec::new(),
+            things: Vec::new(),
+            marks: Vec::new(),
+            servings: Vec::new(),
             squares: vec![Square::default(); (side * side) as usize],
             side,
             nodes: Vec::new(),
@@ -148,26 +165,39 @@ impl Town {
             }
         }
         for block in blocks {
-            if block.paved {
+            let plot = block.paved.then_some(block.plot);
+            for plot in plot.into_iter().chain(block.paths) {
                 let id = town.plots.len() as u32;
-                for square in town.squares_around(&block.plot, 0.0) {
+                for square in town.squares_around(&plot, 1.0) {
                     square.plots.push(id);
                 }
-                town.plots.push(block.plot);
+                town.plots.push(plot);
             }
+            for lawn in block.lawns {
+                let id = town.lawns.len() as u32;
+                for square in town.squares_around(&lawn, 0.0) {
+                    square.lawns.push(id);
+                }
+                town.lawns.push(lawn);
+            }
+            for strip in block.strips {
+                let id = town.strips.len() as u32;
+                for square in town.squares_around(&[strip.from, strip.to], strip.half + 1.0) {
+                    square.strips.push(id);
+                }
+                town.strips.push(strip);
+            }
+            // Nothing stands in the river or on its embankment.
+            let dry =
+                |at: Vec2| (town.river.as_ref()).is_none_or(|river| river.outside(at) > WALL + 0.8);
+            (town.trees).extend(block.trees.into_iter().filter(|(at, _)| dry(*at)));
+            (town.things).extend(block.things.into_iter().filter(|thing| dry(thing.at)));
             for building in block.buildings {
                 let id = town.buildings.len() as u32;
                 for square in town.squares_around(&building.corners, REACH) {
                     square.buildings.push(id);
                 }
                 town.buildings.push(building);
-            }
-            for tree in block.trees {
-                let id = town.trees.len() as u32;
-                for square in town.squares_around(&[tree], 0.0) {
-                    square.trees.push(id);
-                }
-                town.trees.push(tree);
             }
         }
         town.nodes = (graph.nodes.iter().enumerate())
@@ -178,6 +208,14 @@ impl Town {
             })
             .collect();
         town
+    }
+
+    /// Finds houses for the shops and puts up what stands in the streets.
+    pub(super) fn furnish(&mut self, graph: &Graph, market: Vec2) {
+        trades::settle(self, market);
+        let (things, marks) = streetscape::furnish(self, graph, market);
+        self.things.extend(things);
+        self.marks = marks;
     }
 
     /// The squares that come within `margin` of the box around `points`.
@@ -283,8 +321,13 @@ impl Town {
         let (off, cobbles) = self.nearest_street(local, square);
         // Linear in distance across each edge, so that the ground's
         // vertices, a metre apart, carry straight edges to its shader.
+        let strips = (square.strips.iter()).map(|&id| {
+            let strip = &self.strips[id as usize];
+            strip.half - segment_distance(local, strip.from, strip.to)
+        });
         let plot = (square.plots.iter())
             .map(|&id| depth(&self.plots[id as usize], local))
+            .chain(strips)
             .fold(-REACH, f32::max);
         TownCover {
             street: (0.5 - off).clamp(0.0, 1.0),
@@ -292,6 +335,22 @@ impl Town {
             off,
             pavement: (0.5 + (PAVEMENT - off).max(plot)).clamp(0.0, 1.0),
         }
+    }
+
+    /// How far the grass at a world point is kept short, 0 to 1: in parks,
+    /// and in the gardens round houses.
+    pub(in crate::terrain) fn mown(&self, world: Vec2) -> f32 {
+        let local = world - self.site.center;
+        let Some(square) = self.square(local) else {
+            return 0.0;
+        };
+        if (square.lawns.iter()).any(|&id| inside(&self.lawns[id as usize], local)) {
+            return 1.0;
+        }
+        let house = (square.buildings.iter())
+            .map(|&id| self.buildings[id as usize].distance(local))
+            .fold(REACH, f32::min);
+        ((REACH - 1.0 - house) / 2.0).clamp(0.0, 1.0)
     }
 
     /// What a map shows at a point of the town, if it is not open ground.
@@ -338,18 +397,118 @@ impl Town {
         self.square(local).is_some_and(|square| {
             self.from_street(local, square) < PAVEMENT.max(margin)
                 || (square.plots.iter()).any(|&id| inside(&self.plots[id as usize], local))
+                || (square.lawns.iter()).any(|&id| inside(&self.lawns[id as usize], local))
                 || (square.buildings.iter())
                     .any(|&id| self.buildings[id as usize].distance(local) < margin)
         })
     }
 
-    /// The planted trees in the square world area from `low` to `high`.
-    pub(in crate::terrain) fn trees_in(&self, low: Vec2, high: Vec2) -> Vec<Vec2> {
+    /// The planted trees in the square world area from `low` to `high`,
+    /// and the look those of a row share.
+    pub(in crate::terrain) fn trees_in(&self, low: Vec2, high: Vec2) -> Vec<(Vec2, Option<u32>)> {
         let center = self.site.center;
         (self.trees.iter())
-            .map(|tree| *tree + center)
-            .filter(|at| at.cmpge(low).all() && at.cmplt(high).all())
+            .map(|(tree, look)| (*tree + center, *look))
+            .filter(|(at, _)| at.cmpge(low).all() && at.cmplt(high).all())
             .collect()
+    }
+
+    /// What stands about in the square world area from `low` to `high`, at
+    /// world points.
+    pub(in crate::terrain) fn things_in(
+        &self,
+        low: Vec2,
+        high: Vec2,
+    ) -> impl Iterator<Item = Thing> {
+        let center = self.site.center;
+        (self.things.iter())
+            .map(move |thing| Thing {
+                at: thing.at + center,
+                ..*thing
+            })
+            .filter(move |thing| thing.at.cmpge(low).all() && thing.at.cmplt(high).all())
+    }
+
+    /// The paint on the streets in the square area from `low` to `high`
+    /// around the town's centre, and the garden paths that start there.
+    pub(super) fn paving_in(&self, low: Vec2, high: Vec2) -> (Vec<Mark>, Vec<Strip>) {
+        let within = |at: Vec2| at.cmpge(low).all() && at.cmplt(high).all();
+        let marks = self.marks.iter().filter(|mark| within(mark.at));
+        let strips = self.strips.iter().filter(|strip| within(strip.from));
+        (marks.copied().collect(), strips.copied().collect())
+    }
+
+    /// The shop serving a car at a world point, and which of the town's it
+    /// is.
+    pub fn serving(&self, world: Vec2) -> Option<(usize, Trade)> {
+        let local = world - self.site.center;
+        (self.servings.iter())
+            .position(|serving| serving.reaches(local))
+            .map(|i| (i, self.servings[i].trade))
+    }
+
+    pub fn center(&self) -> Vec2 {
+        self.site.center
+    }
+
+    /// Where to stand in the world to see `sight`, and which way to look:
+    /// in a shop's bay, or on the street nearest a park or the market.
+    pub fn viewpoint(&self, sight: Sight) -> Option<(Vec2, Vec2)> {
+        let center = self.site.center;
+        let look = |target: Vec2| {
+            let at = (self.nodes.iter())
+                .filter(|(_, next)| !next.is_empty())
+                .map(|(at, _)| *at)
+                .min_by(|a, b| a.distance(target).total_cmp(&b.distance(target)))?;
+            Some((at + center, (target - at).normalize_or(Vec2::X)))
+        };
+        match sight {
+            Sight::Trade(trade) => (self.servings.iter())
+                .find(|serving| serving.trade == trade)
+                .map(|serving| (serving.bay + center, serving.along)),
+            Sight::Square => look(self.site.shop - center),
+            Sight::Park => (self.things.iter())
+                .find(|thing| matches!(thing.fixture, Fixture::Bandstand | Fixture::Statue))
+                .and_then(|thing| look(thing.at)),
+        }
+    }
+
+    /// How far a point is off the nearest street, `REACH` at most.
+    pub(super) fn off_street(&self, local: Vec2) -> f32 {
+        self.square(local)
+            .map_or(REACH, |square| self.from_street(local, square))
+    }
+
+    pub(super) fn built_within(&self, local: Vec2, distance: f32) -> bool {
+        self.square(local).is_some_and(|square| {
+            (square.buildings.iter())
+                .any(|&id| self.buildings[id as usize].distance(local) < distance)
+        })
+    }
+
+    /// The ends of the asphalt street whose edge is within `reach`, if it is
+    /// the nearest street.
+    pub(super) fn wide_street(&self, local: Vec2, reach: f32) -> Option<(Vec2, Vec2)> {
+        let square = self.square(local)?;
+        let off =
+            |street: &Street| segment_distance(local, street.from, street.to) - street.half_width;
+        (square.streets.iter())
+            .map(|&id| &self.streets[id as usize])
+            .min_by(|a, b| off(a).total_cmp(&off(b)))
+            .filter(|street| street.cobbles < 0.5 && off(street) < reach)
+            .map(|street| (street.from, street.to))
+    }
+
+    /// Whether the street between two nodes goes over the river.
+    pub(super) fn bridged(&self, from: Vec2, to: Vec2) -> bool {
+        (self.river.as_ref()).is_some_and(|river| river.bridge(from, to).is_some())
+    }
+
+    /// The paved ground around a point.
+    pub(super) fn plot_at(&self, local: Vec2) -> Option<&[Vec2]> {
+        (self.plots.iter())
+            .find(|plot| inside(plot, local))
+            .map(Vec::as_slice)
     }
 
     /// The buildings whose middle is in the square world area from `low` to
@@ -359,6 +518,15 @@ impl Town {
         self.buildings.iter().filter(move |building| {
             let at = building.center();
             at.cmpge(low).all() && at.cmplt(high).all()
+        })
+    }
+
+    /// Whether another building stands against wall `side` of `building`.
+    pub(super) fn walled(&self, building: &Building, side: usize) -> bool {
+        let (a, b) = (building.corners[side], building.corners[(side + 1) % 4]);
+        let at = (a + b) / 2.0 - (b - a).normalize_or_zero().perp();
+        self.square(at).is_some_and(|square| {
+            (square.buildings.iter()).any(|&id| self.buildings[id as usize].distance(at) < 0.4)
         })
     }
 
