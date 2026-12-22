@@ -7,6 +7,7 @@ mod contacts;
 mod damage;
 mod effects;
 mod input;
+mod lights;
 mod physics;
 mod skim;
 mod visual;
@@ -225,7 +226,7 @@ impl Plugin for CarPlugin {
             .add_message::<CarWrecked>()
             .add_message::<CarHit>()
             .add_message::<CarSkipped>()
-            .add_systems(Startup, effects::setup_effects)
+            .add_systems(Startup, (effects::setup_effects, lights::setup_lights))
             .add_systems(OnExit(AppState::InGame), effects::clear_effects)
             .init_resource::<CarTelemetry>()
             .add_systems(OnEnter(AppState::InGame), spawn_car)
@@ -257,6 +258,7 @@ impl Plugin for CarPlugin {
                 (
                     // Every frame, so cars spawned in play get their meshes.
                     visual::spawn_car_visuals,
+                    (lights::fit_lights, lights::shine).chain(),
                     visual::place_wheels,
                     follow_car,
                     effects::skid_marks,

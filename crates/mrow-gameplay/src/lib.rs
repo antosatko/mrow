@@ -10,6 +10,7 @@ pub mod controls;
 mod enemies;
 mod environment;
 pub mod graphics;
+mod lamps;
 pub mod layers;
 pub mod loading;
 mod mode;
@@ -90,7 +91,7 @@ impl Plugin for GameplayPlugin {
             ),
             places::PlacesPlugin,
             (
-                (graphics::plugin, render_scale::plugin),
+                (graphics::plugin, render_scale::plugin, lamps::plugin),
                 bridges::BridgesPlugin,
                 tunnels::TunnelsPlugin,
                 railings::RailingsPlugin,

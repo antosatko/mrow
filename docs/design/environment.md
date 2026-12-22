@@ -56,6 +56,18 @@ tile size; shadow cascades use only its rotation. Light textures need the
 `pbr_light_textures` and `pbr_clustered_decals` Bevy features. Without the
 noise texture there are no clouds.
 
+## Lamps (`gameplay/lamps.rs`)
+
+The sun never sets, so lamps come on with the weather: `LampLevel` rises with
+the gloom and haze of `Weather::look`, fully on in fog, rain and storms. A
+`Lamp` is a point light that shines only near the camera; `LampGlass` marks a
+mesh whose material glows at any distance (street and station lamps, the
+lamps of warehouses and gas stations, cars' lights). Which model part is glass
+is listed by part index (`Fixture::lamp`, `Building::lamps`), so those models
+must keep their part order. A knocked-over `LampPost` goes dark. Beacons on
+masts and the lamps in tunnels are always on. `car/lights.rs` fits every car
+with lenses placed as in `tools/blender_vehicles.py` and one beam.
+
 ## Graphics settings (`gameplay/graphics.rs`)
 
 `GraphicsSettings` (in `PlayerSettings`) holds what the player can change. A

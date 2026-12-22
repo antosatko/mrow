@@ -11,14 +11,11 @@ use bevy::prelude::*;
 use mrow_core::state::AppState;
 
 use crate::{
+    lamps::{LAMP_COLOR, LAMP_GLOW, LAMPLIGHT},
     sheet::{Sheet, light_ramp, sheltered},
     terrain::{DistanceFade, Terrain, TerrainChunk, Tunnel},
     textures::Unfinished,
 };
-
-/// Lumens of each pair of lamps: enough to see by with eyes, and an
-/// exposure, set for daylight.
-const LAMPLIGHT: f32 = 4.5e6;
 
 pub struct TunnelsPlugin;
 
@@ -85,7 +82,7 @@ fn setup_tunnel_assets(
         stones: materials.add(stones),
         lamps: materials.add(StandardMaterial {
             base_color: Color::BLACK,
-            emissive: LinearRgba::rgb(3.2, 2.5, 1.6),
+            emissive: LAMP_GLOW,
             // As bright on screen by day as under clouds.
             emissive_exposure_weight: 0.0,
             ..default()
@@ -148,7 +145,7 @@ fn spawn_tunnel(
     for light in parts.lights {
         commands.spawn((
             PointLight {
-                color: Color::srgb(1.0, 0.87, 0.68),
+                color: LAMP_COLOR,
                 intensity: LAMPLIGHT,
                 range: 20.0,
                 ..default()

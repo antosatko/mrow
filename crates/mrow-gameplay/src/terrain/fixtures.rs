@@ -28,7 +28,11 @@ use super::{
     parked,
     prop_models::{PropModels, bounds},
 };
-use crate::{audio::Sfx, layers::GameLayer};
+use crate::{
+    audio::Sfx,
+    lamps::{BEACON, BEACON_COLOR, LAMP_COLOR, LAMPLIGHT, Lamp, LampGlass, LampPost, lamp_light},
+    layers::GameLayer,
+};
 pub(super) use place::placed;
 pub(super) use wires::{DownedPole, Span, drag_wires, wires};
 
@@ -349,6 +353,17 @@ impl Fixture {
     fn index(self) -> usize {
         self as usize
     }
+
+    /// Where its lamp shines from, just clear of the glass, and which part
+    /// of its models the glass is.
+    const fn lamp(self) -> Option<(Vec3, usize)> {
+        match self {
+            Self::StationLamp => Some((Vec3::new(0.0, 3.2, 0.68), 0)),
+            Self::StreetLamp => Some((Vec3::new(0.0, 4.1, 0.0), 2)),
+            Self::RadioMast => Some((Vec3::new(0.0, 24.1, 0.0), 5)),
+            _ => None,
+        }
+    }
 }
 
 /// Every fixture's model variants and the collider of each, and the
@@ -489,7 +504,23 @@ pub(super) fn spawn(
             CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
         ));
     }
-    for (mesh, material, place) in &looks[variant] {
+    let lamp = fixture.lamp();
+    let (light, color, glass) = if fixture == Fixture::RadioMast {
+        (BEACON, BEACON_COLOR, LampGlass::BEACON)
+    } else {
+        let lumens = LAMPLIGHT;
+        let always = false;
+        (Lamp { lumens, always }, LAMP_COLOR, LampGlass::WARM)
+    };
+    if let Some((at, _)) = lamp {
+        commands.entity(root).insert(LampPost);
+        commands.spawn((
+            lamp_light(light, color, 18.0),
+            Transform::from_translation(at),
+            ChildOf(root),
+        ));
+    }
+    for (index, (mesh, material, place)) in looks[variant].iter().enumerate() {
         let mut part = commands.spawn((
             Mesh3d(mesh.clone()),
             DistanceFade,
@@ -499,6 +530,9 @@ pub(super) fn spawn(
         ));
         if let Some(reach) = fixture.reach() {
             part.insert(Detail::Model(reach));
+        }
+        if lamp.is_some_and(|(_, part)| part == index) {
+            part.insert(glass);
         }
     }
 }

@@ -15,8 +15,11 @@ use bevy::{
 };
 use mrow_core::state::AppState;
 
-use crate::terrain::{
-    ChunkCoord, DistanceFade, PropModels, Site, SiteMap, SummitMap, Terrain, TerrainChunk,
+use crate::{
+    lamps::{BEACON, BEACON_COLOR, LAMP_COLOR, LAMPLIGHT, Lamp, LampGlass, lamp_light},
+    terrain::{
+        ChunkCoord, DistanceFade, PropModels, Site, SiteMap, SummitMap, Terrain, TerrainChunk,
+    },
 };
 use layout::{layout, rail_station, rest_site};
 use pieces::{Building, Paint, Piece, Shape};
@@ -126,12 +129,27 @@ fn draw_buildings(
             continue;
         }
         let look = models.variants.iter().cycle().nth(variant.into());
-        for (mesh, material, at) in look.into_iter().flatten() {
-            commands.spawn((
+        let lamps = building.lamps();
+        for (index, (mesh, material, at)) in look.into_iter().flatten().enumerate() {
+            let mut part = commands.spawn((
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
                 *at,
                 DistanceFade,
+                ChildOf(entity),
+            ));
+            if lamps.is_some_and(|(_, glass)| glass == index) {
+                part.insert(LampGlass::WARM);
+            }
+        }
+        for &at in lamps.iter().flat_map(|(places, _)| *places) {
+            let lamp = Lamp {
+                lumens: LAMPLIGHT * 5.0,
+                always: false,
+            };
+            commands.spawn((
+                lamp_light(lamp, LAMP_COLOR, 28.0),
+                Transform::from_translation(at),
                 ChildOf(entity),
             ));
         }
@@ -274,6 +292,14 @@ fn build(
                 DistanceFade,
             )
         });
+        if piece.paint == Paint::Beacon {
+            let above = piece.center + Vec3::Y * piece.size.y;
+            commands.spawn((
+                lamp_light(BEACON, BEACON_COLOR, 18.0),
+                Transform::from_translation(above),
+                ChildOf(root),
+            ));
+        }
         if !piece.solid {
             if let Some(look) = look {
                 commands.spawn((look, placed.with_scale(piece.size), ChildOf(root)));

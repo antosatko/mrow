@@ -68,6 +68,25 @@ impl Building {
     }
 }
 
+impl Building {
+    /// Where its lamps shine from, in its model's frame, and which part of
+    /// the model their glass is.
+    pub const fn lamps(self) -> Option<(&'static [Vec3], usize)> {
+        match self {
+            Self::Warehouse => Some((
+                const { &[Vec3::new(-24.0, 7.9, -9.4), Vec3::new(24.0, 7.9, -9.4)] },
+                12,
+            )),
+            // Eight lamps under the canopy, lit as two.
+            Self::GasStation => Some((
+                const { &[Vec3::new(-2.7, 4.4, -11.0), Vec3::new(2.7, 4.4, -11.0)] },
+                12,
+            )),
+            _ => None,
+        }
+    }
+}
+
 /// Surface colours, in `Paint::ALL` order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Paint {
