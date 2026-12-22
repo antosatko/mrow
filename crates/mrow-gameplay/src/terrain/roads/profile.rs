@@ -41,7 +41,7 @@ pub(super) fn profile(
 ) -> Road {
     // The driveways stay as they are: straight, and clear of buildings.
     let mut path = route.leave.to_vec();
-    path.extend(simplified(&route.run));
+    path.extend(course(&route.run, height));
     path.extend(route.arrive);
     let line = resample(&rounded(&path));
     let mut ground = Vec::with_capacity(line.len());
@@ -210,6 +210,30 @@ pub(super) fn profile(
 
 /// The grid route with points dropped while the line stays within a few
 /// metres of it (Douglas–Peucker), so straight runs lose the grid's steps.
+/// `run` simplified, but straight for a few steps where it crosses a
+/// railway, so that rounding its bends leaves the angle it crosses at.
+fn course(run: &[Vec2], height: &TerrainHeight) -> Vec<Vec2> {
+    let mut path = vec![run[0]];
+    let mut from = 0;
+    for i in 1..run.len() - 1 {
+        if i <= from || !height.railways.crossed(run[i - 1], run[i], height) {
+            continue;
+        }
+        let (first, last) = (
+            (i - 1).saturating_sub(1).max(from),
+            (i + 1).min(run.len() - 1),
+        );
+        if first > from {
+            path.extend(&simplified(&run[from..=first])[1..]);
+        }
+        // Rounding starts halfway to the next point.
+        path.extend([0.2, 0.8, 1.0].map(|t| run[first].lerp(run[last], t)));
+        from = last;
+    }
+    path.extend(&simplified(&run[from..])[1..]);
+    path
+}
+
 fn simplified(path: &[Vec2]) -> Vec<Vec2> {
     const TOLERANCE: f32 = 9.0;
     fn keep(path: &[Vec2], kept: &mut Vec<Vec2>) {

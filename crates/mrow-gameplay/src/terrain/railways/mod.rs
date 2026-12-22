@@ -272,6 +272,18 @@ impl RailwayMap {
         })
     }
 
+    /// Which way the nearest track runs, a unit vector, if there is any in
+    /// the open within `margin` metres of `point`; for less than 60 m.
+    pub(super) fn heading(&self, point: Vec2, margin: f32, height: &TerrainHeight) -> Option<Vec2> {
+        let cell = self.at(point, height)?;
+        let (distance, segment) = (cell.segments.iter())
+            .map(|segment| (segment.distance(point), segment))
+            .min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let [from, to] = segment.ends();
+        (distance < margin && from.tunnel <= 0.0)
+            .then(|| (to.position - from.position).normalize_or_zero())
+    }
+
     /// Whether `point` is in a station's yard, or at its edge.
     pub(super) fn in_yard(&self, point: Vec2, height: &TerrainHeight) -> bool {
         self.bed(point, height)

@@ -37,7 +37,10 @@ under a road. `RailwayMap::on` gives what is on a 64 m cell.
 ## Meeting roads (`crossings.rs`)
 
 Roads are routed after the lines. Being close to one is dear and a
-station's yard far dearer, so roads cross seldom and straight. At a
+station's yard far dearer, so roads cross seldom. Heading along
+the track, or turning near it, costs far more than heading across, and
+`profile.rs` keeps the road straight where it crosses, so it does so at a wide
+angle. Railings stop short of the track. At a
 crossing the road comes to the height of the rails; under a viaduct it dips
 if it must, and over a tunnel it keeps off the roof. A sign stands on the
 right of the road each way (`terrain/fixtures/place.rs`). Crossings have no

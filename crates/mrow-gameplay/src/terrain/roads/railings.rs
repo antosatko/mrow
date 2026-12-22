@@ -23,6 +23,8 @@ const BESIDE: f32 = 9.0;
 /// Land this far below the road makes it raised; this far above, cut in.
 const RAISED: f32 = 2.0;
 const CUT: f32 = 0.6;
+/// How far from the middle of a railway a railing keeps.
+const RAILWAY: f32 = 8.0;
 /// Breaks in a stretch up to this many points are closed.
 const GAP: usize = 4;
 /// Points a railing runs on past the stretch that needs it.
@@ -70,7 +72,9 @@ pub(super) fn wanted(
             }
             let beside = here.position + right(points, i) * sign * BESIDE;
             let drop = here.height - height.raw(beside.x, beside.y);
-            barred[i] = drop < -CUT;
+            // Nor across a railway.
+            let edge = here.position + right(points, i) * sign * OFFSET;
+            barred[i] = drop < -CUT || height.railways.near(edge, RAILWAY, height);
             raised[i] = drop > RAISED;
             let (into, out) = (
                 here.position - before.position,

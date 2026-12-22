@@ -185,6 +185,10 @@ impl RoadSegment {
         [self.0, self.1]
     }
 
+    pub(super) fn distance(&self, point: Vec2) -> f32 {
+        self.nearest(point).0
+    }
+
     /// Distance from `point` to this segment, and the road there.
     fn nearest(&self, point: Vec2) -> (f32, RoadPoint) {
         let (a, b) = (self.0, self.1);

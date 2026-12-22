@@ -40,9 +40,15 @@ const CROSSING: f32 = 350.0;
 /// costs on top.
 const AVOID: (f32, f32) = (30.0, 8.0);
 /// How near a railway is too near, in metres, and what a metre of road there
-/// costs on top: it is best crossed straight and once. A metre in a station's
-/// yard costs far more.
-const RAILS: (f32, f32) = (26.0, 6.0);
+/// costs on top where it heads across the track, and where it runs more along
+/// it: it is best crossed once and square. `SQUARE` is the sine of the least
+/// angle that is across, which two of the eight headings always pass. A turn
+/// there costs more too, and a metre in a station's yard far more.
+const RAILS: f32 = 26.0;
+const ACROSS: f32 = 6.0;
+const ALONG: f32 = 45.0;
+const SQUARE: f32 = 0.7;
+const RAILS_TURN: f32 = 400.0;
 const YARD: f32 = 60.0;
 /// Grade that costs twice as much as flat road.
 const GRADE: f32 = 0.08;
@@ -78,8 +84,10 @@ struct Spot {
     turn: f32,
     /// Near a point to avoid.
     avoid: bool,
-    /// What a metre costs on top for a railway close by.
-    rails: f32,
+    /// Which way a railway close by runs.
+    rails: Option<Vec2>,
+    /// In a station's yard.
+    yard: bool,
 }
 
 /// An open node: estimated total cost, then index.
@@ -268,13 +276,8 @@ pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Rout
                     || blocked(point),
                 river: water.outside < 1.0,
                 bank: water.outside < 14.0,
-                rails: if height.railways.in_yard(point, height) {
-                    YARD
-                } else if height.railways.near(point, RAILS.0, height) {
-                    RAILS.1
-                } else {
-                    0.0
-                },
+                rails: height.railways.heading(point, RAILS, height),
+                yard: height.railways.in_yard(point, height),
                 avoid: avoid.iter().any(|to| to.distance(point) < AVOID.0),
             }
         })
@@ -369,7 +372,15 @@ pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Rout
             } else if there.bank {
                 step += length * 2.0;
             }
-            step += length * there.rails;
+            if there.yard {
+                step += length * YARD;
+            } else if let Some(rails) = there.rails {
+                let across = Vec2::new(dx as f32, dz as f32).normalize().perp_dot(rails);
+                step += length * if across.abs() > SQUARE { ACROSS } else { ALONG };
+                if turn != 0 {
+                    step += RAILS_TURN;
+                }
+            }
             if there.avoid {
                 step += length * AVOID.1;
             }

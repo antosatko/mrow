@@ -65,6 +65,22 @@ impl RailwayMap {
         found
     }
 
+    /// Whether a road from `from` to `to`, at most 60 m apart, would cross
+    /// track in the open.
+    pub(in crate::terrain) fn crossed(&self, from: Vec2, to: Vec2, height: &TerrainHeight) -> bool {
+        let middle = from.midpoint(to);
+        let Some(rails) = self.on((middle / CHUNK_SIZE).floor().as_ivec2(), height) else {
+            return false;
+        };
+        rails.segments.iter().any(|segment| {
+            let [a, b] = segment.ends();
+            let side = |at: Vec2, from: Vec2, to: Vec2| (to - from).perp_dot(at - from) > 0.0;
+            a.tunnel <= 0.0
+                && side(a.position, from, to) != side(b.position, from, to)
+                && side(from, a.position, b.position) != side(to, a.position, b.position)
+        })
+    }
+
     /// Brings `points`, those of a road, to a height at which it can cross
     /// each line it meets.
     ///
