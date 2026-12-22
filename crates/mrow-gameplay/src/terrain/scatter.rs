@@ -214,7 +214,7 @@ fn town_trees(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> 
                 None => 0.6 + rng.unit() * 0.4,
             },
             // Dead ones are felled.
-            variant: look.unwrap_or(rng.next() as u32) & !DEAD,
+            variant: look.unwrap_or(Species::any(rng.next() as u32)) & !DEAD,
         }
     });
     trees.collect()
@@ -236,7 +236,7 @@ fn roadside_trees(
             yaw: rng.unit() * std::f32::consts::TAU,
             pitch: 0.0,
             scale: 1.1 + rng.unit() * 0.2,
-            variant: variant & !DEAD,
+            variant: Species::any(variant) & !DEAD,
         }
     });
     trees.collect()

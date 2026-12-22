@@ -228,8 +228,8 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
     // clumps with gaps between them.
     let sedge = GrassStyle {
         blade: GrassBlade {
-            height: Vec2::new(0.85, 1.55),
-            width: 0.034,
+            height: Vec2::new(0.8, 1.65),
+            width: 0.036,
             lean: 0.35,
             droop: 0.45,
             root_color: Color::srgb(0.15, 0.23, 0.08),
@@ -237,11 +237,11 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
             root_occlusion: 0.45,
             ..meadow.blade
         },
-        density: 62.0,
+        density: 130.0,
         variation: GrassVariation {
             patch_amount: 0.45,
             dry_tips: 0.3,
-            bare_share: 0.12,
+            bare_share: 0.05,
             ..meadow.variation
         },
         ..meadow

@@ -1,9 +1,8 @@
 //! Where wild trees and bushes grow, and which kind: woods in patches with
 //! clearings, a mantle of young trees and scrub at their edges, the species
 //! that suits each spot (conifers high and dry, broadleaves low and moist,
-//! birch and aspen at edges and by water, willows in groves along the
-//! shores), shrinking trees toward the tree
-//! line, the odd snag in old woods, and bushes by water, on dry slopes and in
+//! birch and aspen at edges and by water, willows in groves around
+//! lakes), shrinking trees toward the tree line, the odd snag in old woods, and bushes by water, on dry slopes and in
 //! clumps over open land. Pure functions of the seed and the chunk.
 
 use std::f32::consts::TAU;
@@ -26,6 +25,8 @@ use super::{
 const TREE_CELL: f32 = 8.0;
 /// Bushes tried per chunk, at random points.
 const BUSH_ATTEMPTS: u32 = 48;
+/// Bushes tried besides in a chunk with water, which only grow on its shores.
+const SHORE_BUSHES: u32 = 200;
 /// No plants this close to the world origin, where the car starts.
 const CLEAR_START_RADIUS: f32 = 35.0;
 
@@ -43,7 +44,7 @@ pub enum Species {
     Conifer,
     /// Aspen and birch: forest edges, clearings and the water's edge.
     Pioneer,
-    /// Weeping willow: only on the shores of lakes and slow rivers.
+    /// Weeping willow: on the shores of lakes, hardly ever by a river.
     Willow,
 }
 
@@ -68,6 +69,12 @@ impl Species {
     /// `variant` marked as this species.
     pub fn mark(self, variant: u32) -> u32 {
         (variant & !SPECIES_MASK) | ((self as u32 + 1) << SPECIES_SHIFT)
+    }
+
+    /// `variant`, random bits, made safe for a tree whose species does not
+    /// matter: it may turn out any kind but a willow, which only `mark` gives.
+    pub fn any(variant: u32) -> u32 {
+        variant & !(0b100 << SPECIES_SHIFT)
     }
 
     /// The species a tree's variant carries, if any.
@@ -197,14 +204,16 @@ impl Vegetation {
         }
     }
 
-    /// How likely a willow is at `world`: in groves on the low banks of lakes
-    /// and of rivers that do not rush.
+    /// How likely a willow is at `world`: in groves on the low banks of
+    /// lakes, and once in a long while alone by a river.
     fn willows(&self, world: Vec2, water: &WaterSample) -> f32 {
         if water.marsh || water.white > 0.15 || !(1.5..9.5).contains(&water.outside) {
             return 0.0;
         }
-        let groves = smoothstep(-0.25, 0.2, self.stand(world, 77.7));
-        groves * if water.lake < 12.0 { 0.62 } else { 0.4 }
+        if water.lake > 12.0 {
+            return 0.004;
+        }
+        0.62 * smoothstep(-0.25, 0.2, self.stand(world, 77.7))
     }
 
     /// How likely a bush is at `world`, before the ground is looked at:
@@ -353,7 +362,8 @@ fn bushes(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<
     let center = coord.center();
     let watered = !height.water_features(coord.0).is_empty();
     let mut bushes = Vec::new();
-    for _ in 0..BUSH_ATTEMPTS {
+    let extra = if watered { SHORE_BUSHES } else { 0 };
+    for attempt in 0..BUSH_ATTEMPTS + extra {
         let local = Vec2::new(rng.unit() - 0.5, rng.unit() - 0.5) * CHUNK_SIZE;
         let (keep, yaw, size, roll) = (rng.unit(), rng.unit() * TAU, rng.unit(), rng.unit());
         let world = center + local;
@@ -367,11 +377,12 @@ fn bushes(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<
         } else {
             0.0
         };
-        if keep
-            >= vegetation
-                .bush_chance(world, canopy, rocky)
-                .max(0.75 * shore)
-        {
+        let inland = if attempt < BUSH_ATTEMPTS {
+            vegetation.bush_chance(world, canopy, rocky)
+        } else {
+            0.0
+        };
+        if keep >= inland.max(0.75 * shore) {
             continue;
         }
         if kept_clear(height, world, 1.5) {

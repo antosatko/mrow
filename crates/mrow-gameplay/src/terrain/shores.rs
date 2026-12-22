@@ -10,11 +10,11 @@ use bevy::prelude::*;
 use super::{CHUNK_SIZE, ChunkCoord, PropKind, PropPlacement, SplitMix, TerrainHeight};
 
 /// Spots tried per chunk with water near it; few of them fall on a shore.
-const ATTEMPTS: u32 = 260;
+const ATTEMPTS: u32 = 900;
 /// Side of the squares that have reeds along their shores or none, and the
-/// share that have.
+/// share that have, along rivers and around lakes.
 const BED: f32 = 28.0;
-const BEDS: f32 = 0.4;
+const BEDS: [f32; 2] = [0.3, 0.85];
 /// Fastest current reeds stand in, in metres per second.
 const SLOW: f32 = 1.1;
 
@@ -30,11 +30,14 @@ pub(super) fn reeds(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec
         let (yaw, scale, variant) = (rng.unit() * TAU, rng.unit(), rng.next() as u32);
         let world = coord.center() + local;
         let bed = (world / BED).floor().as_ivec2();
-        if SplitMix::new(seed ^ 0x0BED_2EED, bed).unit() >= BEDS {
+        let roll = SplitMix::new(seed ^ 0x0BED_2EED, bed).unit();
+        if roll >= BEDS[1] {
             continue;
         }
         let water = height.water(world);
-        if water.marsh
+        let share = BEDS[usize::from(water.lake < 3.0)];
+        if roll >= share
+            || water.marsh
             || !(-2.5..0.6).contains(&water.outside)
             || water.current.length() > SLOW
             || height.on_road(world)

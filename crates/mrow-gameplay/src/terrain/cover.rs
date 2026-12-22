@@ -95,6 +95,7 @@ fn choose(
         let shore = height.shore(world, &water);
         let near = smoothstep(SHORE, 3.0, water.outside);
         let lush = shore.overgrown * near;
+        let lush = lush * if water.lake < SHORE { 1.7 } else { 1.0 };
         chances[0].1 += 0.22 * lush;
         chances[2].1 += 0.3 * shore.stony * smoothstep(7.0, 1.0, water.outside);
         chances[3].1 += 0.28 * lush;

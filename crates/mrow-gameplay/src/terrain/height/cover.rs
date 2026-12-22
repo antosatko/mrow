@@ -106,7 +106,11 @@ impl TerrainHeight {
         };
         let rush = water.white + 0.2 * smoothstep(1.4, 3.0, water.current.length());
         let stony = smoothstep(0.12, 0.42, noise(37.0, 211.0) + rush);
-        let overgrown = smoothstep(-0.2, 0.15, noise(29.0, -83.0)) * (1.0 - 0.8 * stony);
+        let overgrown = {
+            // Nearly all around a lake, in patches along a river.
+            let least = -0.2 - 0.35 * smoothstep(SHORE + 4.0, SHORE - 4.0, water.lake);
+            smoothstep(least, least + 0.35, noise(29.0, -83.0)) * (1.0 - 0.8 * stony)
+        };
         Shore { stony, overgrown }
     }
 
@@ -236,9 +240,11 @@ impl TerrainHeight {
                 strand * shore.stony * (0.6 + 0.5 * ragged).clamp(0.2, 0.9),
             );
             cover(SAND, strand * shore.stony * 0.3);
+            // How far from the water the tall grass reaches.
+            let reach = 9.0 + 5.0 * smoothstep(SHORE + 4.0, SHORE - 4.0, land.water.lake);
             sedge = shore.overgrown
                 * smoothstep(-0.6, 0.3, outside)
-                * smoothstep(9.0 + 5.0 * ragged, 3.0, outside)
+                * smoothstep(reach + 5.0 * ragged, 3.0, outside)
                 * unfarmed;
         }
         // Farmyards and ploughed fields.

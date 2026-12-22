@@ -74,7 +74,7 @@ into foam.
   ragged strand of mud, or of rock and gravel where it is stony
   (`height/cover.rs`); tall sedge stands on overgrown stretches (`grass.rs`),
   with more scrub, ferns and weeds; stones lie on stony ones (`shores.rs`).
-- Willows stand in groves on low banks ([vegetation.md](vegetation.md)).
+- Willows stand in groves around lakes, hardly ever by rivers ([vegetation.md](vegetation.md)).
 - Reeds stand in patches along lakes and slow rivers (`terrain/shores.rs`).
 - Swamps have marsh pools of their own, clear of rivers ([swamps.md](swamps.md)).
 - `tp river`, `tp bigriver` and `tp lake` go to the nearest.

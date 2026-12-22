@@ -11,7 +11,7 @@ one, out in the open a few stand alone. A wood's edge (its mantle) has young
 trees and the thickest bushes. Each tree takes a species: conifers on high,
 dry, rocky, steep ground and at the tree line, broadleaves on low, moist
 ground, birch and aspen at wood edges and by water, willows only in
-groves on the shores of lakes and slow rivers; a slow stand noise per
+groves around lakes (one by a river is a rare find); a slow stand noise per
 species makes neighbours mostly alike. Toward the tree line trees thin and
 shrink, and old woods have a few snags. The species rides in bits 28–30 of
 the variant (`Species::mark`); tree models are sorted into species by file
