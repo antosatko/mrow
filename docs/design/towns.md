@@ -75,6 +75,9 @@ the country outside the rim.
    furnishes and paints the streets around them.
 
 `graph.rs` keeps the streets as a planar graph whose faces are the blocks.
+After the main streets are laid and again after the last cut, `close_loops`
+draws blocks too small to build on, and junctions within 14 m of each other,
+into one junction.
 
 ## In the world
 

@@ -221,6 +221,72 @@ impl Graph {
         }
     }
 
+    /// Draws each face too small to build on, with streets all round, and
+    /// each pair of junctions too close to tell apart into one junction, and
+    /// finds the faces afresh. Nodes in `pinned` stay where they are.
+    pub fn close_loops(&mut self, pinned: impl Fn(&Self, usize) -> bool) {
+        self.find_faces();
+        while let Some((nodes, middle)) = self.cramped(&pinned) {
+            let junction = self.add_node(middle);
+            for &node in &nodes {
+                for next in self.nodes[node].next.clone() {
+                    let kind = self.kind(node, next);
+                    self.drop_edge(node, next);
+                    if !nodes.contains(&next) {
+                        self.add_edge(junction, next, kind);
+                    }
+                }
+            }
+            self.find_faces();
+        }
+    }
+
+    /// Nodes that ought to be one junction, and where.
+    fn cramped(&self, pinned: &impl Fn(&Self, usize) -> bool) -> Option<(Vec<usize>, Vec2)> {
+        /// Least area of a block, how far from its middle a node may be
+        /// drawn in, and the least length of a street, in metres.
+        const LEAST: f32 = 1200.0;
+        const DRAWN: f32 = 35.0;
+        const SHORTEST: f32 = 14.0;
+        let joined = |nodes: Vec<usize>| {
+            let fixed: Vec<usize> = (nodes.iter().copied())
+                .filter(|&node| pinned(self, node))
+                .collect();
+            let middle = match fixed[..] {
+                [] => nodes.iter().map(|&n| self.nodes[n].at).sum::<Vec2>() / nodes.len() as f32,
+                [only] => self.nodes[only].at,
+                _ => return None,
+            };
+            (nodes.iter())
+                .all(|&node| self.nodes[node].at.distance(middle) < DRAWN)
+                .then_some((nodes, middle))
+        };
+        let small = (0..self.faces.len()).find_map(|face| {
+            let nodes = self.faces[face].clone()?;
+            let ways = nodes.iter().zip(nodes.iter().cycle().skip(1));
+            let streets = ways.clone().all(|(&a, &b)| self.kind(a, b).is_street());
+            (streets && area(&self.outline(face)) < LEAST)
+                .then(|| joined(nodes))
+                .flatten()
+        });
+        small.or_else(|| {
+            let junction = |node: usize| {
+                let ways = &self.nodes[node].next;
+                (ways.iter())
+                    .filter(|&&next| self.kind(node, next).is_street())
+                    .count()
+                    > 2
+            };
+            (self.edges.iter())
+                .filter(|(_, kind)| kind.is_street())
+                .filter(|&(&(a, b), _)| {
+                    let long = self.nodes[a].at.distance(self.nodes[b].at);
+                    long < SHORTEST && junction(a) && junction(b)
+                })
+                .find_map(|(&(a, b), _)| joined(vec![a, b]))
+        })
+    }
+
     /// Finds the faces afresh.
     pub fn find_faces(&mut self) {
         // Arriving at a node, a face goes on along the edge just clockwise.

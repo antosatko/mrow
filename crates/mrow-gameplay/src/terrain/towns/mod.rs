@@ -42,7 +42,7 @@ use super::{
 };
 use buildings::Layer;
 use districts::Districts;
-use graph::{EdgeKind, Graph};
+use graph::{EdgeKind, Graph, Node};
 use land::Land;
 use outline::Outline;
 use river::River;
@@ -260,10 +260,19 @@ fn lay_out(
     let mut graph = Graph::arrange(&lines);
     graph.prune();
     quays(&layout, &mut graph);
-    graph.find_faces();
+    // The rim, the water's edge and the straight ways out stay put.
+    let pinned = |graph: &Graph, node: usize| {
+        let Node { at, next } = &graph.nodes[node];
+        let straight = layout.radius * main_streets::STRAIGHT - 1.0;
+        (next.iter()).any(|&next| matches!(graph.kind(node, next), EdgeKind::Rim | EdgeKind::Quay))
+            || (main.gates.iter())
+                .any(|out| at.perp_dot(*out).abs() < 1.0 && at.dot(*out) > straight)
+    };
+    graph.close_loops(pinned);
     let districts = Districts::new(&layout, &land, &main.villages, &graph);
     let built = streets::cut_streets(&layout, &mut graph, &districts);
     streets::finish_streets(&layout, &mut graph, &built);
+    graph.close_loops(pinned);
     let mut entrances = ways_out(&layout, &mut graph, &main.gates);
     if entrances.len() < 2 {
         return None;
