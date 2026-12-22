@@ -1,8 +1,13 @@
 //! The screenshot tour, a developer tool: with `MROW_SHOTS` set to
 //! comma-separated `tp` targets (`meadow,farmland,forest`), the game
-//! continues the autosave, teleports to each in turn, waits for the land and
-//! grass to settle, saves a screenshot of the window to
+//! continues the autosave, teleports to each in turn, waits for the land to
+//! load and the grass to settle, saves a screenshot of the window to
 //! `screenshots/<unix time>/` in the data folder, and quits.
+//!
+//! `target@forward:height:yaw:pitch` puts the camera that many metres from the
+//! car and turns it by those degrees from the car's heading; `.` as the target
+//! stays put for another look. A target after `!` is a console line to run
+//! instead, such as `!speed 90` to drive into something.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -12,13 +17,22 @@ use bevy::{
 };
 use mrow_core::{state::AppState, storage::Storage};
 
-use crate::{GameStartMode, SaveSlot, console::ConsoleRequest};
+use crate::{
+    GameStartMode, SaveSlot,
+    camera::{GameplayCamera, follow_car},
+    car::Car,
+    console::{ConsoleLog, ConsoleRequest, TeleportHold},
+    terrain::TerrainChunks,
+};
 
 /// Variable naming the tour's `tp` targets.
 const TARGETS_VARIABLE: &str = "MROW_SHOTS";
-/// Seconds to let the land and grass settle after the game starts and after
-/// each teleport.
-const SETTLE: f32 = 12.0;
+/// Seconds to let everything settle once the land around the car is there,
+/// after a teleport and after only turning the camera.
+const SETTLE: f32 = 5.0;
+const GLANCE: f32 = 1.5;
+/// Chunks around the car that must be there for a picture.
+const LAND: i32 = 4;
 
 /// Adds the tour when `MROW_SHOTS` is set.
 pub struct ScreenshotTourPlugin;
@@ -28,28 +42,73 @@ impl Plugin for ScreenshotTourPlugin {
         let Some(targets) = std::env::var(TARGETS_VARIABLE).ok() else {
             return;
         };
-        let targets = targets
-            .split(',')
-            .map(str::trim)
-            .filter(|target| !target.is_empty())
-            .map(str::to_owned)
-            .collect();
+        let stops = targets.split(',').map(str::trim);
         app.insert_resource(Tour {
-            targets,
+            stops: (stops.filter(|stop| !stop.is_empty()).map(Stop::new)).collect(),
             step: 0,
             since: None,
         })
-        .add_systems(Update, (start, tour));
+        .add_systems(Update, (start, tour))
+        .add_systems(
+            PostUpdate,
+            aim.after(follow_car).before(TransformSystems::Propagate),
+        );
+    }
+}
+
+struct Stop {
+    target: String,
+    /// Forward, up, and the turns left and up in degrees.
+    camera: Option<[f32; 4]>,
+}
+
+impl Stop {
+    fn new(line: &str) -> Self {
+        let (target, camera) = line.split_once('@').unwrap_or((line, ""));
+        let numbers: Vec<f32> = (camera.split(':'))
+            .filter_map(|number| number.parse().ok())
+            .collect();
+        Self {
+            target: target.to_owned(),
+            camera: numbers.try_into().ok(),
+        }
+    }
+
+    fn stays(&self) -> bool {
+        self.target == "."
     }
 }
 
 #[derive(Resource)]
 struct Tour {
-    targets: Vec<String>,
-    /// Even steps teleport to a target, odd ones photograph it.
+    stops: Vec<Stop>,
+    /// Even steps go to a stop, odd ones photograph it.
     step: usize,
-    /// When the current step began, once in play.
+    /// When there was last something to wait for.
     since: Option<f32>,
+}
+
+/// Holds the camera where the stop asks for it.
+fn aim(
+    tour: Res<Tour>,
+    cars: Query<&Transform, (With<Car>, Without<GameplayCamera>)>,
+    mut cameras: Query<&mut Transform, With<GameplayCamera>>,
+) {
+    let stop = tour
+        .step
+        .checked_sub(1)
+        .and_then(|step| tour.stops.get(step / 2));
+    let Some([forward, up, yaw, pitch]) = stop.and_then(|stop| stop.camera) else {
+        return;
+    };
+    if let (Ok(car), Ok(mut camera)) = (cars.single(), cameras.single_mut()) {
+        let (heading, ..) = car.rotation.to_euler(EulerRot::YXZ);
+        let level = Quat::from_rotation_y(heading);
+        camera.translation = car.translation + level * Vec3::new(0.0, up, -forward);
+        camera.rotation = level
+            * Quat::from_rotation_y(yaw.to_radians())
+            * Quat::from_rotation_x(pitch.to_radians());
+    }
 }
 
 /// Continues the autosave from the main menu.
@@ -76,16 +135,30 @@ fn tour(
     mut folder: Local<Option<std::path::PathBuf>>,
     mut request: ResMut<ConsoleRequest>,
     mut exit: MessageWriter<AppExit>,
+    (log, hold, chunks): (Res<ConsoleLog>, Res<TeleportHold>, Res<TerrainChunks>),
+    cars: Query<&Transform, With<Car>>,
 ) {
     if *state.get() != AppState::InGame {
         return;
     }
     let now = time.elapsed_secs();
-    if now - *tour.since.get_or_insert(now) < SETTLE {
+    let index = tour.step / 2;
+    let busy = request.0.is_some()
+        || log.running.is_some()
+        || hold.waiting()
+        || !(cars.iter()).all(|car| chunks.ready_around(car.translation, LAND));
+    if busy {
+        tour.since = Some(now);
         return;
     }
-    let index = tour.step / 2;
+    let glance = tour.step % 2 == 1 && tour.stops[index].stays();
+    if now - *tour.since.get_or_insert(now) < if glance { GLANCE } else { SETTLE } {
+        return;
+    }
     if tour.step % 2 == 1 {
+        if let Some(entry) = log.entries.last() {
+            info!("Screenshot tour: {entry:?}");
+        }
         let folder = folder.get_or_insert_with(|| {
             let seconds = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -95,14 +168,19 @@ fn tour(
         if let Err(error) = std::fs::create_dir_all(&*folder) {
             error!("Could not make {}: {error}", folder.display());
         }
-        let name = tour.targets[index].replace(' ', "_");
+        let name = tour.stops[index].target.replace([' ', '.', '&', '!'], "_");
         let path = folder.join(format!("{index}-{name}.png"));
         info!("Screenshot tour: {}", path.display());
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
-    } else if let Some(target) = tour.targets.get(index) {
-        request.0 = Some(format!("tp {target}"));
+    } else if let Some(stop) = tour.stops.get(index) {
+        if !stop.stays() {
+            request.0 = Some(match stop.target.strip_prefix('!') {
+                Some(line) => line.to_owned(),
+                None => format!("&tp {}", stop.target),
+            });
+        }
     } else {
         exit.write(AppExit::Success);
     }

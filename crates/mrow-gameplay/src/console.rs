@@ -182,7 +182,14 @@ impl ConsoleLog {
 /// Where a teleported car is held until the chunks around it have loaded,
 /// so it does not fall through ground that has no collider yet.
 #[derive(Resource, Debug, Default)]
-struct TeleportHold(Option<Transform>);
+pub(crate) struct TeleportHold(Option<Transform>);
+
+impl TeleportHold {
+    /// Whether a car is still held for its destination to load.
+    pub fn waiting(&self) -> bool {
+        self.0.is_some()
+    }
+}
 
 fn reset_console(
     mut log: ResMut<ConsoleLog>,

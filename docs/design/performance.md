@@ -39,7 +39,11 @@ Measure in release: `cargo run --release --features profile`.
 Also part of `tools`: with `MROW_SHOTS` set to comma-separated `tp` targets
 (for example `meadow,farmland,forest`), `ScreenshotTourPlugin`
 (`gameplay/screenshots.rs`) continues the autosave, teleports to each target,
-waits 12 s for the land and grass to settle, saves the window as
+waits for the land to load and the grass to settle, saves the window as
 `screenshots/<unix time>/<n>-<target>.png` in the data folder, and quits. Set
 `MROW_DATA` to a scratch folder to keep the player's settings and saves
 untouched, and lower the volume there for silent runs.
+`park@-20:30:0:-25,.@0:3:90:0` also places the camera: metres forward of the
+car and up, degrees turned left and up; `.` takes another look from the same
+stop, and `!speed 90` runs that
+console line instead of teleporting.
