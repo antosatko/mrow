@@ -143,7 +143,7 @@ pub(super) fn push_car(
         let landing = position + velocity * LOOK_AHEAD;
         let ground = terrain.height.normal(landing.x, landing.z, 2.0);
         // High up, plain level; near the ground, along the slope.
-        let high = position.y - terrain.height.height(position.x, position.z);
+        let high = position.y - terrain.height.floor(position);
         let target = ground.lerp(Vec3::Y, (high / 15.0).clamp(0.0, 1.0));
         let mut turn = level(up, target.normalize_or(Vec3::Y), forward, spin);
         // The nose turns to where the car is going.

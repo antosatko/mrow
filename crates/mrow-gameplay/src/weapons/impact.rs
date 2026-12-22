@@ -238,7 +238,7 @@ pub(super) fn shed_embers(
         return;
     }
     let point = from.lerp(to, rng.next());
-    let ground = targets.terrain.height.height(point.x, point.z);
+    let ground = targets.terrain.height.floor(point);
     if ground > WATER_LEVEL && point.y - ground < EMBER_HEIGHT {
         burn::ignite(commands, Vec3::new(point.x, ground, point.z));
     }

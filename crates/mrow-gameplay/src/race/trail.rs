@@ -76,7 +76,7 @@ pub(super) fn mark_trail(
             along,
         }
     } else {
-        let ground = terrain.height.height(at.x, at.z);
+        let ground = terrain.height.floor(at);
         let floats = [Utility::Propeller, Utility::FloatRing]
             .into_iter()
             .any(|utility| utilities.has_fitted(utility));

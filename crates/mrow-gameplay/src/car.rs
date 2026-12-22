@@ -280,12 +280,13 @@ const BODY_ROUNDING: f32 = 0.15;
 const DROP_HEIGHT: f32 = 1.2;
 
 pub fn spawn_position(terrain: &Terrain, pose: StartPose) -> Vec3 {
-    let ground = terrain.height.height(pose.position.x, pose.position.z);
     if pose.exact {
+        let ground = terrain.height.floor(pose.position);
         // A save from an older version may lie under this version's land.
         let y = pose.position.y.max(ground) + 0.6;
         Vec3::new(pose.position.x, y, pose.position.z)
     } else {
+        let ground = terrain.height.height(pose.position.x, pose.position.z);
         Vec3::new(pose.position.x, ground + DROP_HEIGHT, pose.position.z)
     }
 }
@@ -430,7 +431,7 @@ pub(crate) fn reset_car(
     angular: &mut AngularVelocity,
     terrain: &Terrain,
 ) {
-    let ground = terrain.height.height(position.0.x, position.0.z);
+    let ground = terrain.height.floor(position.0);
     position.0.y = position.0.y.max(ground) + DROP_HEIGHT;
     rotation.0 = upright(heading(rotation.0));
     linear.0 = Vec3::ZERO;

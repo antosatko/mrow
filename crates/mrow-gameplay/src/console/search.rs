@@ -256,12 +256,12 @@ pub(super) fn mud(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<Vec
         })
 }
 
-/// The nearest point on a road (off its bridges), facing along it.
+/// The nearest point on a road (off its bridges and out of its tunnels), facing along it.
 pub(super) fn road(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
     let mut best: Option<(f32, Vec2, f32)> = None;
     for road in height.roads.roads_near(from, 3000.0, height) {
         for pair in road.points.windows(2) {
-            if pair[0].bridge || pair[1].bridge {
+            if pair[0].bridge || pair[1].bridge || pair[0].tunnel > 0.0 {
                 continue;
             }
             let distance = from.distance(pair[0].position);
@@ -291,6 +291,27 @@ pub(super) fn ramp(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
     let lane = ROAD_HALF_WIDTH / 2.0;
     let beside = ramp.foot.xz() - right * (ROAD_HALF_WIDTH + 1.5 - TRUCK_WIDTH / 2.0 - lane);
     Some((beside - ahead * 120.0, (-ahead.x).atan2(-ahead.y)))
+}
+
+/// On the road short of the nearest tunnel, facing it.
+pub(super) fn tunnel(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
+    const RUN_UP: f32 = 60.0;
+    let roads = height.roads.roads_near(from, 4000.0, height);
+    let ends = roads.iter().flat_map(|road| {
+        let points = &road.points;
+        (1..points.len()).filter_map(move |i| {
+            let (a, b) = (points[i - 1], points[i]);
+            // Up to a tunnel the depth rises, whichever way the road is listed.
+            let (short, ahead) = if a.tunnel < b.tunnel { (a, b) } else { (b, a) };
+            (short.tunnel <= -RUN_UP && ahead.tunnel > -RUN_UP)
+                .then_some((short.position, ahead.position))
+        })
+    });
+    ends.min_by(|a, b| from.distance(a.0).total_cmp(&from.distance(b.0)))
+        .map(|(at, ahead)| {
+            let ahead = ahead - at;
+            (at, (-ahead.x).atan2(-ahead.y))
+        })
 }
 
 /// On the road short of the nearest rest site, facing it.

@@ -9,7 +9,8 @@
 //! the forecast stations (`climb.rs`), and through farmland dirt tracks
 //! branch off across country (`track.rs`) between canals and lines of trees
 //! (`canal.rs`, `channel.rs`, `roadside.rs`). Some roads have a rest site
-//! (`rests.rs`). Sampling a point gives the nearest
+//! (`rests.rs`), and the longest, deepest cuts are
+//! tunnels (`tunnels.rs`). Sampling a point gives the nearest
 //! road (`sample.rs`); the height field cuts the road into hillsides, with a rocky wall
 //! on the uphill side, and raises it on embankments over dips.
 
@@ -30,6 +31,7 @@ mod scout;
 mod strip;
 mod track;
 mod trunk;
+mod tunnels;
 mod way;
 
 pub(super) use canal::Canal;
@@ -42,6 +44,9 @@ pub use ramps::{Ramp, TRUCK_WIDTH};
 pub use rests::{LayBy, Rest};
 pub(super) use roadside::Roadside;
 pub use sample::RoadSample;
+pub(super) use tunnels::opens;
+pub use tunnels::{Bore, TUNNEL_CROWN, TUNNEL_HALF_WIDTH, TUNNEL_SPRING, Tunnel, vault};
+pub(crate) use tunnels::{HEADWALL, LINING};
 
 use std::{
     collections::HashMap,
@@ -87,6 +92,9 @@ pub struct RoadPoint {
     pub canal: f32,
     /// How much of a rest site's lay-by lies beside it, in the same way.
     pub rest: f32,
+    /// Metres past the nearest tunnel portal, negative outside; `OPEN` or
+    /// less where none is near.
+    pub tunnel: f32,
 }
 
 /// A road from one site to another.
@@ -173,6 +181,7 @@ impl RoadSegment {
                 track: a.track + (b.track - a.track) * t,
                 canal: a.canal + (b.canal - a.canal) * t,
                 rest: a.rest + (b.rest - a.rest) * t,
+                tunnel: a.tunnel + (b.tunnel - a.tunnel) * t,
             },
         )
     }
@@ -215,11 +224,15 @@ fn lay(height: &TerrainHeight, a: &Site, b: &Site) -> Option<Road> {
 #[derive(Default)]
 pub struct RoadMap {
     routed: OnceMap<(IVec2, IVec2), Option<Arc<Road>>>,
+    /// The points of each road once it shares trunks, before anything is
+    /// laid along it.
+    courses: OnceMap<(IVec2, IVec2), Option<Arc<[RoadPoint]>>>,
     roads: OnceMap<(IVec2, IVec2), Option<Arc<Road>>>,
     /// The tiles `index_tile` has sorted into the maps below.
     indexed: OnceMap<IVec2, ()>,
     cells: RwLock<HashMap<IVec2, Arc<[RoadSegment]>>>,
     bridges: RwLock<HashMap<IVec2, Arc<[Bridge]>>>,
+    tunnels: RwLock<HashMap<IVec2, Arc<[Tunnel]>>>,
     ramps: RwLock<HashMap<IVec2, Arc<[Ramp]>>>,
     rails: RwLock<HashMap<IVec2, Arc<[Rail]>>>,
     rests: RwLock<HashMap<IVec2, Arc<[Rest]>>>,
@@ -254,48 +267,52 @@ impl RoadMap {
             .unwrap_or_else(|| Arc::from([]))
     }
 
+    /// What `lists` holds for `cell`, once its tile is indexed.
+    fn listed<T>(
+        &self,
+        lists: &RwLock<HashMap<IVec2, Arc<[T]>>>,
+        cell: IVec2,
+        height: &TerrainHeight,
+    ) -> Arc<[T]> {
+        self.segments(cell, height);
+        let lists = lists.read().unwrap_or_else(PoisonError::into_inner);
+        lists.get(&cell).cloned().unwrap_or_else(|| Arc::from([]))
+    }
+
     /// The bridges whose middle is in the 64 m cell `cell`.
     pub fn bridges(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Bridge]> {
-        self.segments(cell, height);
-        self.bridges
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-            .cloned()
-            .unwrap_or_else(|| Arc::from([]))
+        self.listed(&self.bridges, cell, height)
+    }
+
+    /// The tunnels whose middle is in the 64 m cell `cell`.
+    pub fn tunnels(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Tunnel]> {
+        self.listed(&self.tunnels, cell, height)
+    }
+
+    /// Where `point` is beside a tunnel, if the road nearest it has one.
+    pub fn bore(&self, point: Vec2, height: &TerrainHeight) -> Option<Bore> {
+        let cell = (point / CELL).floor().as_ivec2();
+        Bore::among(&self.segments(cell, height), point)
+    }
+
+    /// Whether a tunnel is under or near the 64 m cell `cell`.
+    pub(super) fn bored(&self, cell: IVec2, height: &TerrainHeight) -> bool {
+        self.segments(cell, height).iter().any(RoadSegment::bored)
     }
 
     /// The ramp trucks whose ramp foot is in the 64 m cell `cell`.
     pub fn ramps(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Ramp]> {
-        self.segments(cell, height);
-        self.ramps
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-            .cloned()
-            .unwrap_or_else(|| Arc::from([]))
+        self.listed(&self.ramps, cell, height)
     }
 
     /// The lengths of railing whose middle is in the 64 m cell `cell`.
     pub fn rails(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Rail]> {
-        self.segments(cell, height);
-        self.rails
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-            .cloned()
-            .unwrap_or_else(|| Arc::from([]))
+        self.listed(&self.rails, cell, height)
     }
 
     /// The rest sites that reach into the 64 m cell `cell`.
     pub fn rests(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Rest]> {
-        self.segments(cell, height);
-        self.rests
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&cell)
-            .cloned()
-            .unwrap_or_else(|| Arc::from([]))
+        self.listed(&self.rests, cell, height)
     }
 
     /// What lines the roads in the 64 m cell `cell`.
@@ -367,13 +384,17 @@ impl RoadMap {
         b: &(IVec2, Site),
         height: &TerrainHeight,
     ) -> Option<Arc<Road>> {
-        self.own(a, b, height).map(|_| {
-            let mut points = self.branch(a, b, height);
-            points.reverse();
-            points = self.branch_points(b, a, points, height);
-            points.reverse();
-            // Joins can leave two points in one place: drop the repeat.
-            points.dedup_by(|next, kept| kept.position.distance(next.position) < 0.5);
+        self.course(a, b, height).map(|course| {
+            let mut points = course.to_vec();
+            tunnels::bore(&mut points, height, |low, high| {
+                pairs_near(low, high, height)
+                    .iter()
+                    .filter_map(|(a, b)| {
+                        let (a, b) = ordered(a, b);
+                        self.course(a, b, height).map(|course| course.to_vec())
+                    })
+                    .collect()
+            });
             canal::lay(&mut points, &[&a.1, &b.1], height);
             let rails = railings::wanted(&points, &[&a.1, &b.1], height, RAILED, railings::BEND);
             let mut road = Road {
@@ -384,6 +405,26 @@ impl RoadMap {
             let ramp = road.ramp().map(|ramp| ramp.foot.xz());
             road.rest = rests::lay(&mut road.points, &[&a.1, &b.1], ramp, height);
             Arc::new(road)
+        })
+    }
+
+    /// The points of the road joining two sites in key order, sharing
+    /// trunks (`road`), cached.
+    fn course(
+        &self,
+        a: &(IVec2, Site),
+        b: &(IVec2, Site),
+        height: &TerrainHeight,
+    ) -> Option<Arc<[RoadPoint]>> {
+        self.courses.get_or_init((a.0, b.0), || {
+            self.own(a, b, height)?;
+            let mut points = self.branch(a, b, height);
+            points.reverse();
+            points = self.branch_points(b, a, points, height);
+            points.reverse();
+            // Joins can leave two points in one place: drop the repeat.
+            points.dedup_by(|next, kept| kept.position.distance(next.position) < 0.5);
+            Some(points.into())
         })
     }
 
@@ -550,6 +591,16 @@ impl RoadMap {
                 decks[slot].push(bridge);
             }
         }
+        let mut bores: Vec<Vec<Tunnel>> = vec![Vec::new(); (per_tile * per_tile) as usize];
+        for tunnel in near.iter().flat_map(|road| road.tunnels(height)) {
+            // Roads sharing a trunk share its tunnels, either way along.
+            if let Some(slot) = slot(tunnel.middle().xz())
+                && (bores.iter().flatten())
+                    .all(|other| other.middle().distance(tunnel.middle()) > 20.0)
+            {
+                bores[slot].push(tunnel);
+            }
+        }
         // Of two that would overlap on a shared trunk, one.
         let mut rests: Vec<Rest> = Vec::new();
         for rest in near.iter().filter_map(|road| road.rest) {
@@ -605,6 +656,7 @@ impl RoadMap {
         drop(stops);
         let mut cells = self.cells.write().unwrap_or_else(PoisonError::into_inner);
         let mut bridges = self.bridges.write().unwrap_or_else(PoisonError::into_inner);
+        let mut tunnels = self.tunnels.write().unwrap_or_else(PoisonError::into_inner);
         let mut ramps = self.ramps.write().unwrap_or_else(PoisonError::into_inner);
         let mut rails = self.rails.write().unwrap_or_else(PoisonError::into_inner);
         let mut roadsides = self
@@ -615,6 +667,11 @@ impl RoadMap {
             let index = index as i32;
             let key = first + IVec2::new(index % per_tile, index / per_tile);
             roadsides.entry(key).or_insert_with(|| Arc::new(side));
+        }
+        for (index, bore) in bores.into_iter().enumerate() {
+            let index = index as i32;
+            let key = first + IVec2::new(index % per_tile, index / per_tile);
+            tunnels.entry(key).or_insert_with(|| Arc::from(bore));
         }
         let found = lists.into_iter().zip(decks).zip(trucks).zip(lengths);
         for (index, (((list, deck), truck), length)) in found.enumerate() {

@@ -64,6 +64,30 @@ planks for roads, stone and cobbles in towns, textured at real size by
 when the chunk under its middle loads. The console's `tp road` goes
 to the nearest road, and map exports draw roads and list them.
 
+## Tunnels (`terrain/roads/tunnels.rs`, `terrain/openings.rs`, `gameplay/tunnels.rs`)
+
+A cut becomes a tunnel only where the hill stands at least 7.4 m over the
+road for 48 m or more and 10 m somewhere; every lesser cut stays open. None is
+bored in water, in a town, on a place's levelled ground (the tunnel starts
+past it) or within 45 m of a road that does not run along it, so forks and
+crossings stay in the open. `RoadPoint::tunnel` is the distance past the
+nearest portal, negative on the run-up, where ramp trucks, rest sites,
+junctions and tracks keep away and the cut widens to the tunnel's width.
+
+The tube is 13 m wide inside, against 10 m between the walls of an open cut,
+to make up for the shorter view. The ground over it is the natural hill:
+`RoadSample::among` finds no road there. `Openings` leaves the cells in a
+portal out of the ground's collider and of every level of detail, which
+keeps the finest cells around them. The headwall is deep enough to cover the
+edges of that hole.
+
+Since the land's height over a tunnel is the hill's, anything that may be
+inside asks `TerrainHeight::floor` with its own height instead. The camera is
+held inside the walls and vault (`camera.rs`, `in_tunnel`), and rain is
+hidden. The sky's light is shut out by occlusion in the lining's second UV,
+so the lamps' point lights light the car and the road alike. `tp tunnel`
+puts the car 60 m short of the nearest one, facing it.
+
 ## Links (`terrain/roads/links.rs`)
 
 Every way out of a town that no road above uses gets a link, searched

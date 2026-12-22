@@ -191,6 +191,7 @@ fn flat(stretch: &[RoadPoint]) -> bool {
             let along = offset.dot(chord) / (length * length);
             !point.bridge
                 && point.canal == 0.0
+                && point.in_the_open()
                 && (offset.perp_dot(chord) / length).abs() < STRAY
                 && (point.height - first.height - rise * along).abs() < BUMP
         })

@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 
-use super::RoadPoint;
+use super::{RoadPoint, tunnels};
 use crate::terrain::smoothstep;
 
 /// How close a road must run to a trunk to join it, in metres.
@@ -104,6 +104,7 @@ fn follow_unchecked(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {
             track: 0.0,
             canal: 0.0,
             rest: 0.0,
+            tunnel: tunnels::OPEN,
         });
     }
     joined
@@ -198,6 +199,7 @@ fn blend(own: RoadPoint, trunk: RoadPoint, toward: f32) -> RoadPoint {
         track: 0.0,
         canal: 0.0,
         rest: 0.0,
+        tunnel: tunnels::OPEN,
     }
 }
 
@@ -222,6 +224,7 @@ fn nearest(trunk: &[RoadPoint], at: Vec2) -> (f32, usize, RoadPoint) {
                     track: 0.0,
                     canal: 0.0,
                     rest: 0.0,
+                    tunnel: tunnels::OPEN,
                 },
             );
         }

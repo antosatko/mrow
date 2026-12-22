@@ -22,4 +22,5 @@ ambientCG (https://ambientcg.com):
 
 `tools/pack_surfaces.py` packs `bridges/` from Poly Haven sets, also CC0
 (planks: brown_planks_03, stones: castle_wall_slates, cobbles:
-cobblestone_floor_04), and generates `water.png`.
+cobblestone_floor_04) and `tunnels/` from Poly Haven's concrete_layers_02 and
+ambientCG's Asphalt031, and generates `water.png`.

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 
-use super::{HALF_WIDTH, Road, RoadPoint, SHOULDER};
+use super::{HALF_WIDTH, Road, RoadPoint, SHOULDER, tunnels};
 use crate::terrain::{TerrainHeight, farmland::Edge, height::smoothstep, sites::PAD_BLEND};
 
 /// How far a track runs from its road, in metres.
@@ -121,7 +121,10 @@ fn crossings(
                 let at = points[0].position.lerp(points[1].position, t);
                 let around =
                     i.saturating_sub(FROM_BRIDGE)..(i + FROM_BRIDGE).min(road.points.len());
-                let built = points[0].track > 0.1 || road.points[around].iter().any(|p| p.bridge);
+                let built = points[0].track > 0.1
+                    || road.points[around]
+                        .iter()
+                        .any(|p| p.bridge || !p.in_the_open());
                 let clear = height
                     .site_near(at)
                     .is_none_or(|site| site.center.distance(at) > site.radius() + PAD_BLEND);
@@ -206,6 +209,7 @@ fn track(
             track: smoothstep(HALF_WIDTH, HALF_WIDTH + 5.0, from_road),
             canal: 0.0,
             rest: 0.0,
+            tunnel: tunnels::OPEN,
         };
         let steep = points.last().is_some_and(|last| {
             (surface - last.height).abs() > STEEPEST * last.position.distance(at).max(1.0) + 0.1

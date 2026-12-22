@@ -47,13 +47,14 @@ pub(super) fn ramp(road: &Road) -> Option<Ramp> {
         let stretch = &points[index - STRAIGHT..=index + STRAIGHT];
         let (a, b) = (stretch[0].position, stretch[stretch.len() - 1].position);
         let chord = (b - a).normalize_or_zero();
-        stretch
-            .iter()
-            .all(|point| !point.bridge && (point.position - a).perp_dot(chord).abs() < STRAY)
-            && stretch.windows(2).all(|pair| {
-                (pair[1].height - pair[0].height).abs()
-                    < GRADE * pair[0].position.distance(pair[1].position)
-            })
+        stretch.iter().all(|point| {
+            !point.bridge
+                && point.in_the_open()
+                && (point.position - a).perp_dot(chord).abs() < STRAY
+        }) && stretch.windows(2).all(|pair| {
+            (pair[1].height - pair[0].height).abs()
+                < GRADE * pair[0].position.distance(pair[1].position)
+        })
     };
     let candidates: Vec<usize> = (END_CLEAR + STRAIGHT..points.len() - END_CLEAR - STRAIGHT)
         .filter(|&index| fits(index))

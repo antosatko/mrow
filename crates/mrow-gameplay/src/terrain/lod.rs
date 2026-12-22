@@ -1,6 +1,8 @@
 //! Levels of detail for the ground: each chunk's mesh at a vertex every 1,
 //! 2, 4 and 8 cells, the distances each level draws at, and the skirts that
 //! hide the cracks between neighbouring chunks drawn at different levels.
+//! Around a tunnel's portal every level keeps the finest cells, less those
+//! the portal opens.
 //! Levels crossfade per pixel, by each pixel's distance from the camera
 //! (`band`, in `ground.wesl`), so a handoff is a thin dithered ring around
 //! the camera rather than whole chunks fading.
@@ -126,6 +128,10 @@ impl ChunkData {
         let mut indices = Vec::with_capacity((side - 1) * (side - 1) * 6 + 4 * side * 12);
         for z in 0..side - 1 {
             for x in 0..side - 1 {
+                if self.openings.near_block(x * step, z * step, step) {
+                    self.push_opened(&mut out, &mut indices, [x, z], step);
+                    continue;
+                }
                 let a = (z * side + x) as u32;
                 let b = a + 1;
                 let c = a + side as u32;
@@ -145,9 +151,17 @@ impl ChunkData {
         for edge in edges {
             let base = out.positions.len() as u32;
             for &vertex in &edge {
-                out.push_lowered(vertex, skirt);
+                let (x, z) = (vertex % side * step, vertex / side * step);
+                let low = out.positions[vertex][1] - skirt;
+                out.push_moved(vertex, self.openings.above_roof(x, z, low));
             }
             for i in 0..edge.len() - 1 {
+                // `push_opened` hangs its own.
+                let block = |vertex: usize| (vertex % side).min(side - 2) * step;
+                let row = |vertex: usize| (vertex / side).min(side - 2) * step;
+                if self.openings.near_block(block(edge[i]), row(edge[i]), step) {
+                    continue;
+                }
                 let (a, b) = (edge[i] as u32, edge[i + 1] as u32);
                 let (c, d) = (base + i as u32, base + i as u32 + 1);
                 indices.extend_from_slice(&[a, c, b, b, c, d, a, b, c, b, d, c]);
@@ -162,6 +176,74 @@ impl ChunkData {
             out.into_mesh(indices),
             (reach / REACH_STEP).ceil() * REACH_STEP,
         )
+    }
+
+    /// The block of `step` cells a side at `block` (in blocks) as its finest
+    /// cells, but for the open ones, closed against coarser blocks beside it
+    /// and hung with skirts along the chunk's edge.
+    fn push_opened(
+        &self,
+        out: &mut Attributes,
+        indices: &mut Vec<u32>,
+        block: [usize; 2],
+        step: usize,
+    ) {
+        let [x, z] = block.map(|at| at * step);
+        let base = out.positions.len();
+        let at = |i: usize, j: usize| base + j * (step + 1) + i;
+        for j in 0..=step {
+            for i in 0..=step {
+                out.push_averaged(self, x + i, z + j, 1);
+            }
+        }
+        for j in 0..step {
+            for i in 0..step {
+                if !self.openings.open((x + i) as i32, (z + j) as i32) {
+                    let [a, b] = [at(i, j) as u32, at(i + 1, j) as u32];
+                    let [c, d] = [at(i, j + 1) as u32, at(i + 1, j + 1) as u32];
+                    indices.extend_from_slice(&[a, c, b, b, c, d]);
+                }
+            }
+        }
+        let skirt = self.skirt_depth();
+        for (along_x, far) in [(true, false), (true, true), (false, false), (false, true)] {
+            let across = if far { step } else { 0 };
+            let edge = |k: usize| if along_x { (k, across) } else { (across, k) };
+            let line = if along_x { z } else { x } + across;
+            let rim = line == 0 || line == CHUNK_CELLS;
+            if !rim {
+                let toward = if far { step as i32 } else { -(step as i32) };
+                let beside = if along_x { (0, toward) } else { (toward, 0) };
+                let [x, z] = [x as i32 + beside.0, z as i32 + beside.1];
+                if step == 1 || self.openings.near_block(x as usize, z as usize, step) {
+                    continue;
+                }
+            }
+            let vertex = |k: usize| at(edge(k).0, edge(k).1);
+            let [first, last] = [vertex(0), vertex(step)].map(|v| out.positions[v][1]);
+            let hung = out.positions.len() as u32;
+            for k in 0..=step {
+                let (i, j) = edge(k);
+                let y = if rim {
+                    let low = out.positions[vertex(k)][1] - skirt;
+                    self.openings.above_roof(x + i, z + j, low)
+                } else {
+                    first + (last - first) * k as f32 / step as f32
+                };
+                out.push_moved(vertex(k), y);
+            }
+            for k in 0..step {
+                let (i, j) = edge(k);
+                let (x, z) = ((x + i) as i32, (z + j) as i32);
+                let other = if along_x { (x, z - 1) } else { (x - 1, z) };
+                if self.openings.open(x, z) || self.openings.open(other.0, other.1) {
+                    continue;
+                }
+                let (a, b) = (vertex(k) as u32, vertex(k + 1) as u32);
+                let (c, d) = (hung + k as u32, hung + k as u32 + 1);
+                indices.extend_from_slice(&[a, c, b, b, c, d, a, b, c, b, d, c]);
+            }
+        }
     }
 }
 
@@ -224,10 +306,10 @@ impl Attributes {
             .push([field[0], field[1], field[2], soil / count]);
     }
 
-    /// A copy of vertex `index` lowered by `depth`, for a skirt.
-    fn push_lowered(&mut self, index: usize, depth: f32) {
-        let [x, y, z] = self.positions[index];
-        self.positions.push([x, y - depth, z]);
+    /// A copy of vertex `index` at height `y`, for a skirt.
+    fn push_moved(&mut self, index: usize, y: f32) {
+        let [x, _, z] = self.positions[index];
+        self.positions.push([x, y, z]);
         self.normals.push(self.normals[index]);
         self.colors.push(self.colors[index]);
         self.weights_a.push(self.weights_a[index]);

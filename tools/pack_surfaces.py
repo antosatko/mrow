@@ -1,9 +1,9 @@
-"""Builds the textures of bridges and water in assets/textures/.
+"""Builds the textures of bridges, tunnels and water in assets/textures/.
 
-Usage: python tools/pack_surfaces.py [bridges] [water]
+Usage: python tools/pack_surfaces.py [bridges] [tunnels] [water]
 
-- bridges/<name>_{color,normal,surface}.webp: CC0 sets downloaded from Poly
-  Haven. `surface` holds roughness in green, as glTF does.
+- bridges/ and tunnels/<name>_{color,normal,surface}.webp: CC0 sets downloaded
+  from Poly Haven ("ph") and ambientCG ("ac"). `surface` holds roughness in green, as glTF does.
 - water.png: a tile of wind waves made here from an ocean wave spectrum, so
   it repeats without a seam. Red and green are the surface's slope along X
   and Z (0.5 is level), blue its height, alpha a net of foam.
@@ -16,22 +16,28 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from fetch_textures import poly_haven
+from fetch_textures import ambient_cg, poly_haven
 
 OUT = Path(__file__).resolve().parent.parent / "assets" / "textures"
 BRIDGES = {
-    "planks": "brown_planks_03",
-    "stones": "castle_wall_slates",
-    "cobbles": "cobblestone_floor_04",
+    "planks": "ph/brown_planks_03",
+    "stones": "ph/castle_wall_slates",
+    "cobbles": "ph/cobblestone_floor_04",
+}
+TUNNELS = {
+    "concrete": "ph/concrete_layers_02",
+    "asphalt": "ac/Asphalt031",
 }
 SIZE = 512
 
 
-def bridges():
-    folder = OUT / "bridges"
+def surfaces(kind, sources):
+    folder = OUT / kind
     folder.mkdir(parents=True, exist_ok=True)
-    for name, source in BRIDGES.items():
-        maps = {kind: Image.open(io.BytesIO(data)) for kind, data in poly_haven(source).items()}
+    for name, source in sources.items():
+        site, asset = source.split("/")
+        found = (poly_haven if site == "ph" else ambient_cg)(asset)
+        maps = {kind: Image.open(io.BytesIO(data)) for kind, data in found.items()}
         rough = maps["rough"].convert("L")
         surface = Image.merge("RGB", (Image.new("L", rough.size, 255), rough, Image.new("L", rough.size, 0)))
         for kind, image in (("color", maps["color"]), ("normal", maps["normal"]), ("surface", surface)):
@@ -87,7 +93,11 @@ def water():
 
 
 def main():
-    makers = {"bridges": bridges, "water": water}
+    makers = {
+        "bridges": lambda: surfaces("bridges", BRIDGES),
+        "tunnels": lambda: surfaces("tunnels", TUNNELS),
+        "water": water,
+    }
     wanted = sys.argv[1:] or list(makers)
     if any(name not in makers for name in wanted):
         sys.exit(__doc__)

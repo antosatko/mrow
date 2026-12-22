@@ -442,9 +442,22 @@ impl TerrainHeight {
         self.roads.sample(point, self)
     }
 
-    /// Whether props must keep off world `point` for a road.
+    /// Whether props must keep off world `point` for a road or a portal.
     pub fn on_road(&self, point: Vec2) -> bool {
         self.road(point).is_some_and(|road| road.clear())
+            || self
+                .roads
+                .bore(point, self)
+                .is_some_and(|bore| bore.at_portal())
+    }
+
+    /// The ground under something at `at`: the road where that is in a
+    /// tunnel, else the land.
+    pub fn floor(&self, at: Vec3) -> f32 {
+        match self.roads.bore(at.xz(), self) {
+            Some(bore) if bore.holds(at.y) => bore.height,
+            _ => self.height(at.x, at.z),
+        }
     }
 
     /// Every stage of the height at world `x`, `z`, for the map export.

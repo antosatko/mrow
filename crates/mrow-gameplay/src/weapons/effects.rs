@@ -553,7 +553,7 @@ pub(super) fn age_effects(
                 landed,
             } => {
                 let at = transform.translation;
-                let rest = (!landed).then(|| terrain.height.height(at.x, at.z) + 0.02);
+                let rest = (!landed).then(|| terrain.height.floor(at) + 0.02);
                 if let Some(rest) = rest
                     && at.y > rest
                 {

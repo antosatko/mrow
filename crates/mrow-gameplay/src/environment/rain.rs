@@ -22,7 +22,7 @@ use super::{air::haze_color, lightning::Lightning};
 use crate::{
     camera::GameplayCamera,
     settings::PlayerSettings,
-    terrain::{SNOW_LINE, SplitMix, smoothstep},
+    terrain::{SNOW_LINE, SplitMix, Terrain, smoothstep},
     weather::Weather,
 };
 
@@ -152,6 +152,7 @@ pub(super) fn fall(
     weather: Res<Weather>,
     settings: Res<PlayerSettings>,
     lightning: Res<Lightning>,
+    terrain: Res<Terrain>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
     mut rains: Query<
         (
@@ -170,13 +171,17 @@ pub(super) fn fall(
         return;
     };
     let look = weather.look();
-    let shown = if look.rain > 0.0 {
+    let at = camera.translation();
+    // None falls under a hill.
+    let sheltered = look.rain > 0.0
+        && (terrain.height.roads.bore(at.xz(), &terrain.height))
+            .is_some_and(|bore| bore.inside > 0.0 && bore.holds(at.y));
+    let shown = if look.rain > 0.0 && !sheltered {
         Visibility::Visible
     } else {
         Visibility::Hidden
     };
     visibility.set_if_neq(shown);
-    let at = camera.translation();
     let dt = time.delta_secs();
     // Paused drops hang in the air.
     if dt <= 0.0 || physics.is_paused() {

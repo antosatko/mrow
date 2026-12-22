@@ -273,7 +273,7 @@ fn fuse(targets: &Targets, round: &Round, start: Vec3, end: Vec3) -> Option<f32>
     if round.blast <= 0.0 {
         return None;
     }
-    let ground = targets.terrain.height.height(end.x, end.z);
+    let ground = targets.terrain.height.floor(end);
     if round.effects.airburst && round.velocity.y < 0.0 && end.y - ground < AIRBURST_HEIGHT {
         return Some(round.blast * AIRBURST_SCALE);
     }
@@ -393,7 +393,7 @@ fn burst(
             let angle =
                 (index as f32 + rng.next() * 0.5) / NAPALM_FIRES as f32 * std::f32::consts::TAU;
             let spot = point.xz() + Vec2::from_angle(angle) * radius * (0.5 + 0.4 * rng.next());
-            let ground = targets.terrain.height.height(spot.x, spot.y);
+            let ground = targets.terrain.height.floor(spot.extend(point.y).xzy());
             burn::ignite(commands, Vec3::new(spot.x, ground, spot.y));
         }
     }

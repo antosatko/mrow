@@ -20,6 +20,7 @@ use bevy::prelude::*;
 
 use super::{
     INFLUENCE, Placed, Road, RoadMap, RoadPoint, RoadSegment, pairs_near, railings, sites_within,
+    tunnels,
 };
 use crate::terrain::{Site, SummitMap, TerrainHeight, WATER_LEVEL, smoothstep};
 
@@ -241,7 +242,7 @@ fn find(
                 && i + END_CLEAR < count
                 && !road.points[i - 5..=i + 5]
                     .iter()
-                    .any(|p| p.bridge || p.rest != 0.0)
+                    .any(|p| p.bridge || p.rest != 0.0 || !p.in_the_open())
                 && ramp.is_none_or(|foot| foot.distance(point.position) > RAMP_CLEAR);
             for offset in
                 (-2..=2).flat_map(|x| (-2..=2).map(move |z| Vec2::new(x as f32, z as f32)))
@@ -522,6 +523,7 @@ fn finish(
                 track,
                 canal: 0.0,
                 rest: 0.0,
+                tunnel: tunnels::OPEN,
             })
             .collect()
     })

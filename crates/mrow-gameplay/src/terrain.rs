@@ -24,6 +24,7 @@ mod leaf_normals;
 mod lod;
 mod mesh;
 mod once_map;
+mod openings;
 mod patch;
 mod plants;
 mod prop_models;
@@ -66,8 +67,10 @@ pub use rivers::{
     TILE as RIVER_TILE,
 };
 pub use roads::{
-    Bridge, HALF_WIDTH as ROAD_HALF_WIDTH, Rail, Ramp, Road, RoadPoint, RoadSample, TRUCK_WIDTH,
+    Bore, Bridge, HALF_WIDTH as ROAD_HALF_WIDTH, Rail, Ramp, Road, RoadPoint, RoadSample,
+    TRUCK_WIDTH, TUNNEL_CROWN, TUNNEL_HALF_WIDTH, TUNNEL_SPRING, Tunnel, vault,
 };
+pub(crate) use roads::{HEADWALL, LINING};
 pub(crate) use scatter::SplitMix;
 pub use scatter::{PropKind, PropPlacement, placements};
 pub use sites::{REGION, Site, SiteKind, SiteMap};

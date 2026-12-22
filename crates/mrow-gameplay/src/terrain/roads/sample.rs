@@ -3,7 +3,9 @@
 
 use bevy::prelude::*;
 
-use super::{Canal, HALF_WIDTH, INFLUENCE, LayBy, RoadSegment, SHOULDER, smoothstep};
+use super::{
+    Canal, HALF_WIDTH, INFLUENCE, LayBy, RoadSegment, SHOULDER, smoothstep, tunnels::flare,
+};
 
 /// Rise of a cut wall per metre out from the shoulder, beside asphalt (a
 /// steep rock face) and beside a track (a worn bank).
@@ -29,6 +31,10 @@ pub struct RoadSample {
     pub bridge: bool,
     /// How much it is a rough track rather than asphalt, 0 to 1.
     pub track: f32,
+    /// Extra flat ground beside it, running up to a tunnel, in metres.
+    flare: f32,
+    /// Whether the point is on the hill over a tunnel.
+    buried: bool,
     /// The highest and lowest the land may lie here for every road near,
     /// such as the next leg of a climb.
     pub(super) below: f32,
@@ -41,7 +47,7 @@ pub struct RoadSample {
 
 impl RoadSample {
     /// The nearest road to `point` among `segments`, those of the cell it is
-    /// in, if one reaches it.
+    /// in, if one reaches it. On the hill over a tunnel none does.
     pub(in crate::terrain) fn among(segments: &[RoadSegment], point: Vec2) -> Option<Self> {
         let mut best: Option<RoadSample> = None;
         let (mut below, mut above) = (f32::INFINITY, f32::NEG_INFINITY);
@@ -50,8 +56,9 @@ impl RoadSample {
             let (distance, road) = segment.nearest(point);
             canals |= road.canal != 0.0 && distance < Canal::REACH;
             rests |= road.rest != 0.0 && distance < LayBy::REACH;
-            if !road.bridge && distance < INFLUENCE {
-                let out = (distance - HALF_WIDTH - SHOULDER).max(0.0);
+            let flare = flare(road.tunnel);
+            if !road.bridge && road.tunnel <= 0.0 && distance < INFLUENCE {
+                let out = (distance - HALF_WIDTH - SHOULDER - flare).max(0.0);
                 let fade = smoothstep(INFLUENCE * 0.7, INFLUENCE, distance) * 1000.0;
                 let (cut, fill) = slopes(road.track);
                 below = below.min(road.height + out * cut + fade);
@@ -63,6 +70,8 @@ impl RoadSample {
                     height: road.height,
                     bridge: road.bridge,
                     track: road.track,
+                    flare,
+                    buried: road.tunnel > 0.0,
                     below,
                     above,
                     canal: None,
@@ -70,7 +79,7 @@ impl RoadSample {
                 });
             }
         }
-        best.map(|best| RoadSample {
+        best.filter(|best| !best.buried).map(|best| RoadSample {
             below,
             above,
             canal: canals.then(|| Canal::among(segments, point)).flatten(),
@@ -138,7 +147,7 @@ impl RoadSample {
         if self.bridge {
             return ground;
         }
-        let out = (self.distance - HALF_WIDTH - SHOULDER).max(0.0);
+        let out = (self.distance - HALF_WIDTH - SHOULDER - self.flare).max(0.0);
         // Past the road's reach the bounds open up, smoothly.
         let fade = smoothstep(INFLUENCE * 0.85, INFLUENCE, self.distance) * 1000.0;
         let ledges = rock * (2.5 - 1.3 * self.track) * smoothstep(0.5, 4.0, out);

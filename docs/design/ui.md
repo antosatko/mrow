@@ -51,7 +51,7 @@ documents the widget library.
   lists the commands; each one's text is `console.commands.<id>`. To add one,
   extend `CommandName`, `Command`, `parse`, and `Game::run`.
   - `tp <target>` goes to the nearest biome, place, river bank, road, or
-    run-up to a ramp truck or a rest site; `tp <x> <z>` to a point. The car is held there
+    run-up to a ramp truck, a rest site or a tunnel; `tp <x> <z>` to a point. The car is held there
     until the chunks around it load.
   - A line started with `&` may finish in the background
     (`gameplay/console/background.rs`). Only `tp <target>` uses this: its

@@ -47,6 +47,8 @@ struct Pixel {
     stages: Stages,
     biomes: [f32; Biome::ALL.len()],
     road: Option<super::RoadSample>,
+    /// Whether that runs in a tunnel here.
+    tunnel: bool,
     /// Height of the water, in a canal that holds some.
     canal: Option<f32>,
     field: Option<Field>,
@@ -141,6 +143,9 @@ fn sample(
                                 stages,
                                 biomes,
                                 road,
+                                tunnel: height.roads.bore(at, height).is_some_and(|bore| {
+                                    bore.inside > 0.0 && bore.distance < super::ROAD_HALF_WIDTH
+                                }),
                                 field: height.field_at(at),
                                 canal: height.roads.canal_water(at, height),
                             });
@@ -182,6 +187,10 @@ fn relief(height: &TerrainHeight, pixels: &[Pixel], normals: &[Vec3], step: f32)
         .zip(normals)
         .map(|(pixel, &normal)| {
             let y = pixel.stages.height;
+            // A road under a hill shows faintly through it.
+            if pixel.tunnel {
+                return [0.66, 0.6, 0.56];
+            }
             if let Some(road) = pixel.road
                 && road.distance < super::ROAD_HALF_WIDTH.max(step * 0.75)
             {
@@ -439,7 +448,7 @@ fn info(
 
     let _ = writeln!(
         out,
-        "\nroads with a site in the square: from -> to, length, bridges, height range"
+        "\nroads with a site in the square: from -> to, length, bridges, tunnels, height range"
     );
     for road in height.roads.roads_near(request.center, half * 1.42, height) {
         let (Some(first), Some(last)) = (road.points.first(), road.points.last()) else {
@@ -450,13 +459,14 @@ fn info(
         });
         let _ = writeln!(
             out,
-            "  ({:.0}, {:.0}) -> ({:.0}, {:.0}), {:.0} m, {} bridges, {low:.1} to {high:.1}",
+            "  ({:.0}, {:.0}) -> ({:.0}, {:.0}), {:.0} m, {} bridges, {} tunnels, {low:.1} to {high:.1}",
             first.position.x,
             first.position.y,
             last.position.x,
             last.position.y,
             (road.points.len() - 1) as f32 * 4.0,
-            road.bridges().len()
+            road.bridges().len(),
+            road.tunnels(height).len()
         );
         for bridge in road.bridges() {
             let _ = writeln!(

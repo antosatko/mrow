@@ -30,6 +30,7 @@ pub mod shops;
 mod systems;
 pub mod terrain;
 mod textures;
+mod tunnels;
 pub mod ui_stack;
 pub mod utilities;
 pub mod vehicle;
@@ -89,6 +90,7 @@ impl Plugin for GameplayPlugin {
             (
                 (graphics::plugin, render_scale::plugin),
                 bridges::BridgesPlugin,
+                tunnels::TunnelsPlugin,
                 railings::RailingsPlugin,
                 ramp_trucks::RampTrucksPlugin,
             ),

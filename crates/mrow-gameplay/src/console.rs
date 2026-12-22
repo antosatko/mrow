@@ -491,6 +491,7 @@ fn find(
         TeleportTarget::Road => pace.go_on().then(|| search::road(height, from))?,
         TeleportTarget::Ramp => pace.go_on().then(|| search::ramp(height, from))?,
         TeleportTarget::Rest => pace.go_on().then(|| search::rest(height, from))?,
+        TeleportTarget::Tunnel => pace.go_on().then(|| search::tunnel(height, from))?,
     }
 }
 

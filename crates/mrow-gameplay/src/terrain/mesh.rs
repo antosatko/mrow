@@ -3,7 +3,7 @@
 
 use avian3d::{
     parry::{
-        shape::{HeightFieldFlags, SharedShape},
+        shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags, SharedShape},
         utils::Array2,
     },
     prelude::Collider,
@@ -15,6 +15,7 @@ use super::{
     farmland::Crop,
     footing::Footing,
     height::{ASPHALT, DIRT, GRASS, MUD, ROCK, SAND, SOIL, TerrainHeight},
+    openings::Openings,
     patch::{Patch, STEP},
     smoothstep,
 };
@@ -39,6 +40,8 @@ pub struct ChunkData {
     crops: [Vec<f32>; 2],
     /// Collider heights, by x and then z as the heightfield shape stores them.
     heights: Vec<f32>,
+    /// Where tunnels' portals leave the ground open.
+    pub(super) openings: Openings,
 }
 
 impl ChunkData {
@@ -56,6 +59,7 @@ impl ChunkData {
         let mut crops = [const { Vec::new() }; 2];
         let mut heights = vec![0.0; verts * verts];
         let patch = Patch::new(height, coord);
+        let openings = Openings::new(height, coord);
 
         // Row-major in z, then x.
         for iz in 0..verts {
@@ -74,7 +78,9 @@ impl ChunkData {
                 // and only where the ground is mostly grass.
                 let lush = smoothstep(0.05, 0.45, biome.moisture);
                 let shade = 1.0 - 0.45 * smoothstep(0.6, 0.9, biome.moisture);
-                let grassy = smoothstep(0.4, 0.85, w[GRASS]) * lush * shade;
+                let bare = openings.bare(ix, iz);
+                let grown = if bare { 0.0 } else { lush * shade };
+                let grassy = smoothstep(0.4, 0.85, w[GRASS]) * grown;
                 // Alpha carries the asphalt weight, or the wild flowers'
                 // negated: they never share ground (`ground.wesl`).
                 let flowers =
@@ -136,13 +142,14 @@ impl ChunkData {
             grass,
             crops,
             heights,
+            openings,
         }
     }
 
     /// The chunk's render meshes, finest first (`lod.rs`), and collider.
     pub fn build(self) -> (Vec<(Mesh, super::lod::GroundLevel)>, Collider) {
         let meshes = self.level_meshes();
-        (meshes, ground_collider(self.heights))
+        (meshes, ground_collider(self.heights, &self.openings))
     }
 
     /// A per-vertex value sampled bilinearly at the centre of each of
@@ -185,12 +192,21 @@ impl ChunkData {
 
 /// The collider for a chunk's `heights`, with parry's internal-edge fix so
 /// wheels and the body slide across cell edges instead of catching on them.
-fn ground_collider(heights: Vec<f32>) -> Collider {
+fn ground_collider(heights: Vec<f32>, openings: &Openings) -> Collider {
     const VERTS: usize = CHUNK_CELLS + 1;
-    SharedShape::heightfield_with_flags(
+    let mut field = HeightField::with_flags(
         Array2::new(VERTS, VERTS, heights),
         Vec3::new(CHUNK_SIZE, 1.0, CHUNK_SIZE),
         HeightFieldFlags::FIX_INTERNAL_EDGES,
-    )
-    .into()
+    );
+    if !openings.is_empty() {
+        for z in 0..CHUNK_CELLS {
+            for x in 0..CHUNK_CELLS {
+                if openings.open(x as i32, z as i32) {
+                    field.set_cell_status(z, x, HeightFieldCellStatus::CELL_REMOVED);
+                }
+            }
+        }
+    }
+    SharedShape::new(field).into()
 }

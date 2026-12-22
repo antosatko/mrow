@@ -20,7 +20,7 @@ use crate::{
     car::Car,
     controls::{ActionInput, InputAction},
     settings::PlayerSettings,
-    terrain::{Terrain, WATER_LEVEL},
+    terrain::{TUNNEL_CROWN, TUNNEL_HALF_WIDTH, Terrain, WATER_LEVEL, vault},
     ui_stack::UiStack,
 };
 use mrow_core::state::AppState;
@@ -45,6 +45,8 @@ const REST_HEIGHT: f32 = 0.28;
 /// aim high above the horizon.
 const PITCH_RANGE: (f32, f32) = (-1.1, 1.2);
 const EYE_LOWEST: f32 = -0.3;
+/// How far the camera keeps from a tunnel's walls and vault, in metres.
+const WALL_ROOM: f32 = 0.5;
 /// The camera never goes below the sea surface plus this, in metres.
 const ABOVE_WATER: f32 = 0.5;
 /// Degrees the field of view widens by from rest to `FOV_FULL_SPEED` m/s.
@@ -392,7 +394,14 @@ fn follow_car(
 
     // The ground lifts the camera without turning it: quickly, and gently
     // back down, so rough ground does not shake the view.
-    let ground = terrain.height.height(eye.x, eye.z);
+    // In a tunnel its walls and vault hold the camera instead.
+    let kept = in_tunnel(&terrain, car.translation, eye);
+    let ground = if let Some((kept, road)) = kept {
+        eye = kept;
+        road
+    } else {
+        terrain.height.height(eye.x, eye.z)
+    };
     let lift = (ground + 0.8 - eye.y).max(0.0);
     let rate = if lift > camera.lift { 20.0 } else { 4.0 };
     camera.lift += (lift - camera.lift) * smoothing(rate, dt);
@@ -402,6 +411,26 @@ fn follow_car(
 
     transform.translation = eye + jitter;
     transform.rotation = yaw * Quat::from_rotation_x(-down);
+}
+
+/// Where the camera stays inside the tunnel the car at `car` drives in, for
+/// one that wants to be at `eye`, and the road's height there. `None` where
+/// the camera is in the open.
+fn in_tunnel(terrain: &Terrain, car: Vec3, eye: Vec3) -> Option<(Vec3, f32)> {
+    let roads = &terrain.height.roads;
+    let around = roads.bore(car.xz(), &terrain.height)?;
+    let below = car.y < around.height + TUNNEL_CROWN;
+    if !below || around.distance > TUNNEL_HALF_WIDTH {
+        return None;
+    }
+    let bore = roads.bore(eye.xz(), &terrain.height)?;
+    if bore.inside <= 0.0 {
+        return None;
+    }
+    let off = eye.xz() - bore.road;
+    let at = bore.road + off.clamp_length_max(TUNNEL_HALF_WIDTH - WALL_ROOM);
+    let vault = bore.height + vault(at.distance(bore.road)) - WALL_ROOM;
+    Some((at.extend(eye.y.min(vault)).xzy(), bore.height))
 }
 
 fn flat(vector: Vec3) -> Vec3 {

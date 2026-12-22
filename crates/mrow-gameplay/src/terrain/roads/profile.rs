@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 
-use super::{Road, RoadPoint, route::Route};
+use super::{Road, RoadPoint, route::Route, tunnels};
 use crate::terrain::{Site, SiteKind, TerrainHeight, sites::PAD_BLEND, smoothstep};
 
 /// Spacing of a road's points, in metres.
@@ -199,6 +199,7 @@ pub(super) fn profile(
                 track: 0.0,
                 canal: 0.0,
                 rest: 0.0,
+                tunnel: tunnels::OPEN,
             })
             .collect(),
         rails: default(),
