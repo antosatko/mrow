@@ -41,7 +41,8 @@ under a road. `RailwayMap::on` gives what is on a 64 m cell.
 
 Roads are routed after the lines. Being close to one is dear and a
 station's yard far dearer, so roads cross seldom. Heading along
-the track, or turning near it, costs far more than heading across, and
+the track, turning near it, or meeting it beside a river costs far more than
+heading squarely across on dry ground, and
 `profile.rs` keeps the road straight where it crosses, so it does so at a wide
 angle. Railings stop short of the track. At a
 crossing the road comes to the height of the rails and leans with them where

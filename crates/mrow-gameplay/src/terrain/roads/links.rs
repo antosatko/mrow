@@ -192,11 +192,11 @@ impl RoadMap {
                 .flat_map(|road| road.points.iter().step_by(2))
                 .flat_map(|point| near_cells(point.position))
                 .collect();
-            let find = |start: Door, avoid: &[Vec2]| {
+            let find = |starts: &[Door], avoid: &[Vec2]| {
                 let plan = Plan {
                     low,
                     high,
-                    starts: &[start],
+                    starts,
                     goals: &doors,
                     blocked: &|at| built.contains(&cell_of(at)) || !own_land(at),
                     avoid,
@@ -205,9 +205,9 @@ impl RoadMap {
             };
             let lay = |avoid: &[Vec2]| {
                 let door = || Door::of(&home.1, &gate, 0.0);
-                let (goal, route) = match find(door(), avoid)? {
+                let (goal, route) = match find(&door().either(), avoid)? {
                     (_, route) if route.loops() => {
-                        find(door().near(), avoid).filter(|(_, route)| !route.loops())?
+                        find(&[door().near()], avoid).filter(|(_, route)| !route.loops())?
                     }
                     found => found,
                 };

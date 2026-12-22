@@ -30,6 +30,8 @@ const SITE_CLEAR: f32 = 20.0;
 const CIRCLE: f32 = 5.0;
 /// Cost of using a driveway meant for another road, in metres of road.
 const OTHER_DOOR: f32 = 500.0;
+/// Cost of turning close by a place instead of past the driveway.
+const SOONER: f32 = 300.0;
 /// Grid spacing, in metres.
 const STEP: f32 = 16.0;
 /// How far from a lake's shore roads keep.
@@ -40,14 +42,15 @@ const CROSSING: f32 = 350.0;
 /// costs on top.
 const AVOID: (f32, f32) = (30.0, 8.0);
 /// How near a railway is too near, in metres, and what a metre of road there
-/// costs on top where it heads across the track, and where it runs more along
-/// it: it is best crossed once and square. `SQUARE` is the sine of the least
-/// angle that is across, which two of the eight headings always pass. A turn
+/// costs on top where it heads across the track on dry ground, and where it
+/// runs more along it or by a river, whose bridge would start on the rails: it
+/// is best crossed once and square. `SQUARE` is the sine of the least angle
+/// that is across, which one of the eight headings always passes. A turn
 /// there costs more too, and a metre in a station's yard far more.
 const RAILS: f32 = 26.0;
 const ACROSS: f32 = 6.0;
 const ALONG: f32 = 45.0;
-const SQUARE: f32 = 0.7;
+const SQUARE: f32 = 0.9;
 const RAILS_TURN: f32 = 400.0;
 const YARD: f32 = 60.0;
 /// Grade that costs twice as much as flat road.
@@ -142,6 +145,7 @@ impl Route {
 
 /// Where a road may start or end: straight from `inner` by `edge` to `gate`,
 /// where it is free to turn.
+#[derive(Clone, Copy)]
 pub(super) struct Door {
     pub inner: Vec2,
     pub edge: Vec2,
@@ -159,6 +163,19 @@ impl Door {
             gate: self.edge + self.out * (DRIVEWAY * 0.25),
             ..self
         }
+    }
+
+    /// Both ways to use it: turning past the whole driveway, or for `SOONER`
+    /// more close by, where the land ahead leaves no room.
+    pub fn either(self) -> [Self; 2] {
+        let near = self.near();
+        [
+            self,
+            Self {
+                cost: near.cost + SOONER,
+                ..near
+            },
+        ]
     }
 
     /// The driveway of `site` at `entrance`.
@@ -203,13 +220,13 @@ pub(super) fn route(
         // `links.rs` sees to the ways out of a town that are left.
         let best = (site.kind != SiteKind::Town).then(|| assigned(height, site, other, &entrances));
         (entrances.iter().enumerate())
-            .map(|(i, entrance)| {
+            .flat_map(|(i, entrance)| {
                 let cost = if best.is_none_or(|best| best == i) {
                     0.0
                 } else {
                     OTHER_DOOR
                 };
-                Door::of(site, entrance, cost)
+                Door::of(site, entrance, cost).either()
             })
             .collect()
     };
@@ -376,7 +393,8 @@ pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Rout
                 step += length * YARD;
             } else if let Some(rails) = there.rails {
                 let across = Vec2::new(dx as f32, dz as f32).normalize().perp_dot(rails);
-                step += length * if across.abs() > SQUARE { ACROSS } else { ALONG };
+                let clear = across.abs() > SQUARE && !there.river && !there.bank;
+                step += length * if clear { ACROSS } else { ALONG };
                 if turn != 0 {
                     step += RAILS_TURN;
                 }

@@ -19,7 +19,8 @@ A road runs straight through a place along its local X axis, and the
 buildings stand beside it. Roads come in from either side
 (`TerrainHeight::entrances`) and meet in the middle; a town's
 come in along its main streets, and a station is the top of its climb. A
-road is straight until 40 m past the place's edge and keeps off the rest of
+road is straight until 40 m past the place's edge (10 m where it pays to turn
+sooner, `Door::either`) and keeps off the rest of
 the place. `scout.rs` first looks roughly for the way between two places, and
 `network::facing` turns each place to the ways its roads will set out. Its
 roads are shared out over the two sides (`assigned`); using the other costs
