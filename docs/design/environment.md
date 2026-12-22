@@ -40,6 +40,14 @@ lacy foam near the shore and on the highest crests. Vertex green marks murky mar
 no foam. It blends with premultiplied alpha, so only light the
 water passes shows through.
 
+From Medium reflections up, water also mirrors what is on the screen: the
+camera's `ScreenSpaceTransmission` has Bevy draw water after copying the
+picture without it, and `sea.wesl` marches the mirrored ray through the depth
+prepass with Bevy's `ssr::raymarch` and looks it up in that copy. What it does
+not find comes from the sky's reflection map. Bevy's own
+`ScreenSpaceReflections` would only mirror what is drawn deferred. DLSS below
+full resolution misplaces the water, as Bevy's pass ignores the smaller size.
+
 Water draws before every other transparent mesh (`SEA_ORDER`, `RIVER_ORDER`):
 sorted by its centre, under the car, the sea would cover smoke and glows in
 front of it. River water fades per pixel over `visible_range`, like the ground.

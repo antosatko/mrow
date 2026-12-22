@@ -20,7 +20,10 @@ use bevy::{
         AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
         DirectionalLightShadowMap,
     },
-    pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
+    pbr::{
+        ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel,
+        ScreenSpaceTransmission,
+    },
     post_process::{bloom::Bloom, motion_blur::MotionBlur},
     prelude::*,
     render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
@@ -311,6 +314,7 @@ pub(super) fn plugin(app: &mut App) {
             draw_camera,
             draw_shadows,
             draw_reflections,
+            mirror_in_water,
             show_window,
             crate::terrain::set_grass,
         ),
@@ -491,6 +495,26 @@ fn draw_reflections(
                     size: UVec2::splat(side),
                     ..*light
                 });
+        }
+    }
+}
+
+/// Has water mirror the world, not only the sky (`environment/sea.wesl`).
+fn mirror_in_water(
+    settings: Res<PlayerSettings>,
+    added: Query<(), Added<GameplayCamera>>,
+    cameras: Query<Entity, With<GameplayCamera>>,
+    mut commands: Commands,
+) {
+    if !settings.is_changed() && added.is_empty() {
+        return;
+    }
+    for camera in &cameras {
+        let mut camera = commands.entity(camera);
+        if matches!(settings.graphics.reflections, Quality::Off | Quality::Low) {
+            camera.remove::<ScreenSpaceTransmission>();
+        } else {
+            camera.insert(ScreenSpaceTransmission::default());
         }
     }
 }

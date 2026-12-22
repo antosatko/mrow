@@ -8,6 +8,9 @@
 //!   water is clear and deep water dark blue-green. The thickness comes
 //!   from the depth prepass behind the surface;
 //! - foam where the water meets the land and on the highest crests.
+//! Where the camera has a copy of the picture without water
+//! (`ScreenSpaceTransmission`), reflections of the world are looked up in it
+//! (`mirrored_picture`); the sky's come from the environment map.
 //! Vertex green is murk: marsh pools absorb fast in brown, with calm water
 //! and no foam.
 //! Output is premultiplied alpha: what shows through is only the light the
@@ -18,10 +21,14 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     mesh_view_bindings::{view, globals},
-    view_transformations::depth_ndc_to_view_z,
+    view_transformations::{depth_ndc_to_view_z, position_world_to_ndc},
 };
 @if(DEPTH_PREPASS)
 import bevy_pbr::prepass::utils::prepass_depth;
+@if(VIEW_TRANSMISSION_TEXTURE)
+import bevy_pbr::render::mesh_view_bindings::{view_transmission_texture, view_transmission_sampler};
+@if(VIEW_TRANSMISSION_TEXTURE)
+import bevy_pbr::{render::utils::interleaved_gradient_noise, ssr::raymarch};
 
 struct Water {
     // x, y: distances where the water starts to fade out and is gone.
@@ -96,6 +103,30 @@ fn wave_layer(p: vec2<f32>, t: f32, size: f32, angle: f32, speed: f32) -> vec4<f
     return vec4(c * slope.x - s * slope.y, s * slope.x + c * slope.y, texel.z * 2.0 - 1.0, texel.w);
 }
 
+// What a ray from `start` along `direction` meets of the picture without
+// water, and in `w` how sure that is: 0 where it meets the sky or leaves the
+// screen.
+@if(DEPTH_PREPASS && VIEW_TRANSMISSION_TEXTURE)
+fn mirrored_picture(start: vec3<f32>, direction: vec3<f32>, pixel: vec2<f32>) -> vec4<f32> {
+    var ray = raymarch::depth_ray_march_new_from_depth(view.viewport.zw);
+    raymarch::depth_ray_march_from_cs(&ray, position_world_to_ndc(start));
+    raymarch::depth_ray_march_to_ws_dir(&ray, direction);
+    ray.linear_steps = 24u;
+    ray.linear_march_exponent = 1.5;
+    ray.bisection_steps = 5u;
+    ray.use_secant = true;
+    ray.jitter = interleaved_gradient_noise(pixel, globals.frame_count);
+    // A step covers more ground far away.
+    ray.depth_thickness_linear_z = 1.0 + 0.1 * length(start - view.world_position);
+    let met = raymarch::depth_ray_march_march(&ray);
+    if !met.hit {
+        return vec4(0.0);
+    }
+    let color = textureSampleLevel(view_transmission_texture, view_transmission_sampler, met.hit_uv, 0.0).rgb;
+    let edge = smoothstep(vec2(1.0), vec2(0.85), abs(met.hit_uv * 2.0 - 1.0));
+    return vec4(color, edge.x * edge.y);
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
@@ -156,7 +187,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     pbr_input.material.base_color = vec4(mix(mix(SCATTER + CREST * smoothstep(-0.5, 1.0, height), MURKY_SCATTER, murk) * (1.0 - passes), vec3(0.85), foam), 1.0);
     let far_roughness = mix(pbr_input.material.perceptual_roughness, 0.22, 1.0 - detail);
     pbr_input.material.perceptual_roughness = mix(far_roughness, 0.8, foam);
+    pbr_input.material.specular_transmission = 0.0;
+    var mirrored_light = vec3(0.0);
+@if(DEPTH_PREPASS && VIEW_TRANSMISSION_TEXTURE) {
+    let seen = mirrored_picture(in.world_position.xyz, reflect(-to_eye, normal), in.position.xy);
+    let sure = seen.w * (1.0 - foam);
+    mirrored_light = seen.rgb * sure * fresnel;
+    pbr_input.specular_occlusion = 1.0 - sure;
+}
     var lit = apply_pbr_lighting(pbr_input);
+    lit = vec4(lit.rgb + mirrored_light, lit.a);
 
     // What shows through: light the water passes and the surface does not
     // reflect. The far edge of the sea fades out through vertex alpha, and

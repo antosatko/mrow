@@ -76,6 +76,9 @@ fn water_base(order: f32) -> StandardMaterial {
         // Water's F0 of 0.02.
         reflectance: 0.35,
         depth_bias: order,
+        // Only so that it is drawn with a copy of the picture without water
+        // at hand, to mirror (`sea.wesl`), where the camera makes one.
+        specular_transmission: 0.01,
         ..default()
     }
 }
