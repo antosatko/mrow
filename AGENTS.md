@@ -163,7 +163,7 @@ Report commands that could not be run and distinguish verified results from
 reasoned expectations.
 
 After implementing a feature the user can see or play, start the game
-(`cargo run`, in the background so the session stays responsive) once the
+(`cargo quick`, in the background so the session stays responsive) once the
 checks above pass, and tell the user it is running and what to try, so they
 can test the feature themselves. Say how to reach it, for example which key
 opens the screen or what to drive to. Do not report a feature as
