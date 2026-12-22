@@ -146,6 +146,8 @@ The user works on this machine while agents run, so keep long CPU load low.
 - Build only what the change needs: `-p <crate>` while working, the whole
   workspace once at the end. Avoid `cargo clean`, and flags, features or
   profiles that rebuild Bevy, unless the task needs them.
+- Always test the game in Zen mode (`mode zen` in the scratch save): in
+  Survival raiders hunt the car and wreck the test.
 - Stop builds, games and scripts you started once they are no longer needed.
 
 ## Verification
@@ -154,7 +156,7 @@ Run:
 
     cargo fmt --check
     cargo check
-    cargo test
+    cargo test --workspace
 
 Report commands that could not be run and distinguish verified results from
 reasoned expectations.
