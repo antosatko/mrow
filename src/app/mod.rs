@@ -65,5 +65,10 @@ pub fn run() {
 }
 
 fn maximize_primary_window(mut window: Single<&mut Window, With<PrimaryWindow>>) {
+    // Maximising would bring a screenshot run to the front.
+    #[cfg(feature = "tools")]
+    if mrow_gameplay::screenshots::touring() {
+        return;
+    }
     window.set_maximized(true);
 }

@@ -34,6 +34,11 @@ const GLANCE: f32 = 1.5;
 /// Chunks around the car that must be there for a picture.
 const LAND: i32 = 4;
 
+/// Whether this run is a tour.
+pub fn touring() -> bool {
+    std::env::var_os(TARGETS_VARIABLE).is_some()
+}
+
 /// Adds the tour when `MROW_SHOTS` is set.
 pub struct ScreenshotTourPlugin;
 
@@ -42,6 +47,12 @@ impl Plugin for ScreenshotTourPlugin {
         let Some(targets) = std::env::var(TARGETS_VARIABLE).ok() else {
             return;
         };
+        // It must not take the keyboard from whoever works meanwhile.
+        let mut windows = app.world_mut().query::<&mut Window>();
+        for mut window in windows.iter_mut(app.world_mut()) {
+            window.focused = false;
+            window.resolution = (1600, 900).into();
+        }
         let stops = targets.split(',').map(str::trim);
         app.insert_resource(Tour {
             stops: (stops.filter(|stop| !stop.is_empty()).map(Stop::new)).collect(),
