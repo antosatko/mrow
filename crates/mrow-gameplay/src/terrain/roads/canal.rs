@@ -91,7 +91,7 @@ pub(super) fn lay(points: &mut [RoadPoint], sites: &[&Site], height: &TerrainHei
         .map(|i| {
             let here = points[i];
             let farmland = height.farmland_at(here.position);
-            if farmland < 0.5 {
+            if farmland < 0.5 || height.railways.near(here.position, 30.0, height) {
                 return 0.0;
             }
             let (lining, amount, towards) = height.farmland.lining(here.position);

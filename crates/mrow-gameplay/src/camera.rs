@@ -417,13 +417,12 @@ fn follow_car(
 /// one that wants to be at `eye`, and the road's height there. `None` where
 /// the camera is in the open.
 fn in_tunnel(terrain: &Terrain, car: Vec3, eye: Vec3) -> Option<(Vec3, f32)> {
-    let roads = &terrain.height.roads;
-    let around = roads.bore(car.xz(), &terrain.height)?;
+    let around = terrain.height.bore(car.xz())?;
     let below = car.y < around.height + TUNNEL_CROWN;
     if !below || around.distance > TUNNEL_HALF_WIDTH {
         return None;
     }
-    let bore = roads.bore(eye.xz(), &terrain.height)?;
+    let bore = terrain.height.bore(eye.xz())?;
     if bore.inside <= 0.0 {
         return None;
     }

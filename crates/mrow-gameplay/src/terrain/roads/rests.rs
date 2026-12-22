@@ -212,6 +212,7 @@ fn view(points: &[RoadPoint], i: usize, sign: f32, height: &TerrainHeight) -> Op
                 && !height.near_water(at, 12.0)
                 && height.farmland_at(at) < FARMED
                 && height.town_near(at).is_none()
+                && !height.railways.near(at, 14.0, height)
         });
     if !room || here.height < WATER_LEVEL + 4.0 {
         return None;

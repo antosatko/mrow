@@ -22,10 +22,12 @@ mod praise;
 mod preferences;
 pub mod race;
 mod railings;
+mod railways;
 mod ramp_trucks;
 mod render_scale;
 pub mod screenshots;
 pub mod settings;
+mod sheet;
 pub mod shops;
 mod systems;
 pub mod terrain;
@@ -93,6 +95,7 @@ impl Plugin for GameplayPlugin {
                 tunnels::TunnelsPlugin,
                 railings::RailingsPlugin,
                 ramp_trucks::RampTrucksPlugin,
+                railways::RailwaysPlugin,
             ),
             console::ConsolePlugin,
             (enemies::EnemiesPlugin, race::RacePlugin),

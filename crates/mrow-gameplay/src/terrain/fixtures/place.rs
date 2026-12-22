@@ -1,5 +1,6 @@
 //! Where fixtures stand: electricity poles along roads (`roads/roadside.rs`
-//! lays the lines), now and then with a utility box at the foot; machines
+//! lays the lines), now and then with a utility box at the foot; signs at
+//! level crossings; machines
 //! and clutter around each farm's yard; and concrete barriers and a bin at
 //! rest sites.
 
@@ -14,6 +15,10 @@ use crate::terrain::{
 
 /// One pole in this many has a utility box at its foot.
 const BOXED: u64 = 6;
+/// How far a crossing's signs stand from the middle of the line, and from
+/// that of the road.
+const SIGN_BEFORE: f32 = 6.6;
+const SIGN_BESIDE: f32 = 5.4;
 
 /// A farm's kit in its own frame, where the road runs along X and the
 /// buildings stand at negative Z (`places/layout.rs`): where it stands, how
@@ -89,6 +94,24 @@ impl Lot<'_> {
         }
     }
 
+    /// A sign on the right of the road each way, before the rails.
+    fn crossings(&mut self) {
+        let height = self.height;
+        for crossing in height.railways.crossings(self.coord.0, height) {
+            // Farther along the road where it crosses at a slant.
+            let slant = crossing.road.perp_dot(crossing.rails).abs().max(0.35);
+            let beside = SIGN_BESIDE * crossing.road.dot(crossing.rails).abs();
+            let before = ((SIGN_BEFORE + beside) / slant).min(26.0);
+            for ahead in [crossing.road, -crossing.road] {
+                let right = ahead.perp();
+                let at = crossing.at - ahead * before + right * SIGN_BESIDE;
+                if (at - crossing.at).perp_dot(crossing.rails).abs() > SIGN_BEFORE - 1.0 {
+                    self.stand(Fixture::CrossingSign, at, yaw_of(right), 0);
+                }
+            }
+        }
+    }
+
     fn farm(&mut self, site: &Site) {
         let turn = Quat::from_rotation_y(site.yaw);
         for (fixture, x, z, yaw, variant) in FARM_KIT {
@@ -123,6 +146,7 @@ pub(in crate::terrain) fn placed(height: &TerrainHeight, coord: ChunkCoord) -> V
         props: Vec::new(),
     };
     lot.poles();
+    lot.crossings();
     if let Some(site) = height.site_near(coord.center())
         && site.kind == SiteKind::Farm
     {

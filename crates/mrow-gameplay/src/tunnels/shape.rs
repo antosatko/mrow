@@ -1,14 +1,11 @@
 //! What a tunnel looks like: its rings of lining and road, how much of the
 //! sky's light reaches them, the lamps, and the headwalls.
 
-use bevy::{
-    asset::RenderAssetUsages,
-    mesh::{Indices, PrimitiveTopology},
-    prelude::*,
-};
+use bevy::prelude::*;
 
-use crate::terrain::{
-    HEADWALL, LINING, TUNNEL_CROWN, TUNNEL_HALF_WIDTH, TUNNEL_SPRING, Tunnel, vault,
+use crate::{
+    sheet::{Frame, Sheet, daylight},
+    terrain::{HEADWALL, LINING, TUNNEL_CROWN, TUNNEL_HALF_WIDTH, TUNNEL_SPRING, Tunnel, vault},
 };
 
 /// Metres one tile of each texture covers.
@@ -29,148 +26,10 @@ const KERB: (f32, f32) = (0.16, 0.45);
 const LAMPS: f32 = 10.0;
 const LAMP_HEIGHT: f32 = 3.9;
 const LAMP: (f32, f32) = (1.3, 0.16);
-/// How far the sky's light reaches in, and the least of it left inside.
-const DAYLIGHT: f32 = 9.0;
-const GLOOM: f32 = 0.05;
 /// Thickness and height of the coping on a headwall.
 const COPING: (f32, f32) = (0.18, 0.35);
 /// Width of the arch framing a portal, and how far it stands out.
 const ARCH: (f32, f32) = (0.75, 0.16);
-
-/// Faces gathered into one mesh, in the chunk's frame.
-#[derive(Default)]
-pub(super) struct Sheet {
-    positions: Vec<Vec3>,
-    normals: Vec<Vec3>,
-    uvs: Vec<Vec2>,
-    /// The share of the sky's light that reaches each vertex, in U.
-    skies: Vec<Vec2>,
-    indices: Vec<u32>,
-}
-
-impl Sheet {
-    fn vertex(&mut self, position: Vec3, normal: Vec3, uv: Vec2, sky: f32) {
-        self.positions.push(position);
-        self.normals.push(normal);
-        self.uvs.push(uv);
-        self.skies.push(Vec2::new(sky, 0.5));
-    }
-
-    /// Joins the last two rows of `count` vertices each, facing the way of
-    /// the vertices' normals.
-    fn join(&mut self, count: usize) {
-        let base = self.positions.len() - 2 * count;
-        for i in 0..count - 1 {
-            let [a, b, c, d] = [i, i + 1, i + count, i + count + 1].map(|v| base + v);
-            self.face([a, b, c, d]);
-        }
-    }
-
-    /// The square between corners `a`, `b`, `c`, `d`, listed in rows, if it
-    /// has any width.
-    fn face(&mut self, [a, b, c, d]: [usize; 4]) {
-        let at = |i: usize| self.positions[i];
-        if at(a) == at(b) && at(c) == at(d) {
-            return;
-        }
-        let facing = (at(b) - at(a) + at(d) - at(c)).cross(at(c) - at(a) + at(d) - at(b));
-        let order = if facing.dot(self.normals[a] + self.normals[d]) > 0.0 {
-            [a, b, c, b, d, c]
-        } else {
-            [a, c, b, b, c, d]
-        };
-        self.indices.extend(order.map(|i| i as u32));
-    }
-
-    /// A flat square whose texture's axes run along `u` and `v`.
-    fn flat(&mut self, corners: [Vec3; 4], normal: Vec3, [u, v]: [Vec3; 2], tile: f32) {
-        let base = self.positions.len();
-        for corner in corners {
-            let uv = Vec2::new(corner.dot(u), -corner.dot(v)) / tile;
-            self.vertex(corner, normal, uv, 1.0);
-        }
-        self.face([base, base + 1, base + 2, base + 3]);
-    }
-
-    /// A box in `frame`, `size` about `center`.
-    fn block(&mut self, frame: &Frame, center: Vec3, size: Vec3, tile: f32) {
-        let half = size / 2.0;
-        for axis in 0..3 {
-            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-            let (u, v) = if u == 1 { (v, u) } else { (u, v) };
-            for sign in [-1.0, 1.0] {
-                let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].map(|(s, t)| {
-                    let mut at = Vec3::ZERO;
-                    at[axis] = sign * half[axis];
-                    at[u] = s * half[u];
-                    at[v] = t * half[v];
-                    frame.point(center + at)
-                });
-                let axes = [u, v].map(|axis| frame.way(Vec3::AXES[axis]));
-                self.flat(corners, frame.way(Vec3::AXES[axis] * sign), axes, tile);
-            }
-        }
-    }
-
-    /// The corners and triangles of several sheets as one.
-    pub(super) fn triangles(sheets: &[&Self]) -> (Vec<Vec3>, Vec<[u32; 3]>) {
-        let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
-        for sheet in sheets {
-            let base = vertices.len() as u32;
-            vertices.extend_from_slice(&sheet.positions);
-            let found = sheet.indices.as_chunks::<3>().0.iter();
-            triangles.extend(found.map(|corners| corners.map(|i| i + base)));
-        }
-        (vertices, triangles)
-    }
-
-    pub(super) fn mesh(self) -> Mesh {
-        let mut mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.skies)
-        .with_inserted_indices(Indices::U32(self.indices));
-        if let Err(error) = mesh.generate_tangents() {
-            warn!("A tunnel has no tangents, so it looks flat: {error}");
-        }
-        mesh
-    }
-}
-
-/// A cross-section of the road: X runs to its right, Y up, -Z along it.
-#[derive(Clone, Copy)]
-struct Frame {
-    at: Vec3,
-    right: Vec3,
-    ahead: Vec3,
-    /// Metres along the tunnel from its first portal.
-    along: f32,
-}
-
-impl Frame {
-    fn new(at: Vec3, ahead: Vec3, along: f32) -> Self {
-        let ahead = ahead.normalize_or(Vec3::NEG_Z);
-        let right = ahead.cross(Vec3::Y).normalize_or(Vec3::X);
-        Self {
-            at,
-            right,
-            ahead,
-            along,
-        }
-    }
-
-    fn way(&self, local: Vec3) -> Vec3 {
-        self.right * local.x + Vec3::Y * local.y - self.ahead * local.z
-    }
-
-    fn point(&self, local: Vec3) -> Vec3 {
-        self.at + self.way(local)
-    }
-}
 
 /// A tunnel's meshes, by material.
 #[derive(Default)]
@@ -191,10 +50,7 @@ pub(super) fn parts(tunnel: &Tunnel, origin: Vec3) -> Parts {
     let (frames, length) = frames(&line);
     let lamps = lamps(&frames, length);
     // The share of the open sky's light that reaches in.
-    let sky = |along: f32| {
-        let day = (-along.min(length - along).max(0.0) / DAYLIGHT).exp();
-        GLOOM + (1.0 - GLOOM) * day
-    };
+    let sky = |along: f32| daylight(along.min(length - along));
     let section = section();
     for (index, frame) in frames.iter().enumerate() {
         let mut around = 0.0;

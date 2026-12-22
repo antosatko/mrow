@@ -1,5 +1,5 @@
 //! Places of interest built in the world: warehouses, gas stations, farms,
-//! forecast stations, and rest sites beside roads.
+//! forecast stations, railway stations, and rest sites beside roads.
 //! Where they stand comes from the terrain's site map
 //! (`terrain/sites.rs`); this builds each one from primitive pieces and
 //! building models (`places/layout.rs`) when the chunk under its centre loads, as a child
@@ -18,7 +18,7 @@ use mrow_core::state::AppState;
 use crate::terrain::{
     ChunkCoord, DistanceFade, PropModels, Site, SiteMap, SummitMap, Terrain, TerrainChunk,
 };
-use layout::{layout, rest_site};
+use layout::{layout, rail_station, rest_site};
 use pieces::{Building, Paint, Piece, Shape};
 
 /// A solid piece of a place (a wall, a pump, a silo). Zen mode's car drives
@@ -171,6 +171,17 @@ fn spawn_places(
                 root,
                 rest_site(&ground),
             );
+        }
+        let rails = terrain.height.railways.on(coord.0, &terrain.height);
+        for stop in rails.iter().flat_map(|cell| &cell.stops) {
+            if ChunkCoord::containing(stop.middle).0 != coord.0 {
+                continue;
+            }
+            let along = stop.town.perp();
+            let root = Transform::from_translation(stop.middle - coord.center().extend(0.0).xzy())
+                .with_rotation(Quat::from_rotation_y((-along.y).atan2(along.x)));
+            let name = "Railway station".into();
+            build(&mut commands, &assets, entity, name, root, rail_station());
         }
         // A chunk is far smaller than a region, so it overlaps at most the
         // regions of its four corners.

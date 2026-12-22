@@ -177,6 +177,7 @@ fn free(height: &TerrainHeight, at: Vec2, margin: f32) -> bool {
         && !height.on_site(at, margin)
         && !height.on_road(at)
         && height.road(at).is_none_or(|road| road.distance > margin)
+        && !height.railways.near(at, margin.min(55.0), height)
         && !height.near_water(at, margin + 4.0)
         && !in_field(height, at)
 }

@@ -1,5 +1,5 @@
 //! Model-only props: road furniture (electricity poles and the wires
-//! between them, utility boxes, concrete barriers, old tyres) and farm kit
+//! between them, signs at level crossings, utility boxes, concrete barriers, old tyres) and farm kit
 //! (tractors, trailers, a silo, a wind pump, a farm stand, barrels, crates,
 //! sacks, gas bottles, generators, jerrycans), and the landmarks of the
 //! countryside (`landmarks.rs`: forest lodges with their yards, radio masts,
@@ -37,6 +37,7 @@ pub enum Fixture {
     UtilityBox,
     Barrier,
     Tyre,
+    CrossingSign,
     // Farms.
     Tractor,
     Trailer,
@@ -67,11 +68,12 @@ pub enum Fixture {
 }
 
 impl Fixture {
-    const ALL: [Self; 28] = [
+    const ALL: [Self; 29] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
         Self::Tyre,
+        Self::CrossingSign,
         Self::Tractor,
         Self::Trailer,
         Self::HayWagon,
@@ -105,6 +107,7 @@ impl Fixture {
             Self::UtilityBox => "utility-box",
             Self::Barrier => "barrier",
             Self::Tyre => "tyre",
+            Self::CrossingSign => "crossing-sign",
             Self::Tractor => "tractor",
             Self::Trailer => "trailer",
             Self::HayWagon => "hay-wagon",
@@ -159,6 +162,7 @@ impl Fixture {
         match self {
             Self::Pole => (300.0, 0.1),
             Self::Tyre => (12.0, 0.008),
+            Self::CrossingSign => (90.0, 0.04),
             Self::Barrel => (60.0, 0.03),
             Self::Crate => (25.0, 0.012),
             Self::Sacks => (120.0, 0.03),
@@ -178,6 +182,7 @@ impl Fixture {
             Self::Barrel | Self::Generator | Self::Sacks => 10.0,
             Self::MossRock => 60.0,
             Self::Pole => 25.0,
+            Self::CrossingSign => 15.0,
             _ => 5.0,
         }
     }

@@ -3,12 +3,15 @@
 //! streams back in looks the same. The road runs through along the local X
 //! axis; everything keeps off it, and fronts face it (+Z).
 
+mod rail_station;
+
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 
 use super::pieces::{Building, Paint, Piece, Shape};
 use crate::terrain::{Site, SiteKind, SplitMix};
+pub use rail_station::rail_station;
 
 /// Collects pieces, placing each through a local origin and heading.
 struct Builder<'a> {

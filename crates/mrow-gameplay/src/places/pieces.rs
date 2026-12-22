@@ -33,10 +33,12 @@ pub enum Building {
     WeatherStation,
     RestShelter,
     ParkingSign,
+    /// All of a railway station, in the frame of its track.
+    RailStation,
 }
 
 impl Building {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Barn,
         Self::Farmhouse,
         Self::TallSilo,
@@ -46,6 +48,7 @@ impl Building {
         Self::WeatherStation,
         Self::RestShelter,
         Self::ParkingSign,
+        Self::RailStation,
     ];
 
     /// The name of its file in `assets/props/`.
@@ -60,6 +63,7 @@ impl Building {
             Self::WeatherStation => "weather-station",
             Self::RestShelter => "rest-shelter",
             Self::ParkingSign => "parking-sign",
+            Self::RailStation => "rail-station",
         }
     }
 }

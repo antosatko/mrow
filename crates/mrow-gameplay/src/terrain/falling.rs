@@ -1,5 +1,5 @@
 //! Falling over: what is rooted in the ground (trees, bushes, fences,
-//! railings, poles) tips about its base when knocked, faster the harder the blow,
+//! railings, poles, signs) tips about its base when knocked, faster the harder the blow,
 //! and lies still where it meets the ground.
 
 use avian3d::prelude::*;
@@ -80,6 +80,12 @@ fn shape(prop: StandingProp) -> Option<Shape> {
             thick: 0.1,
             crown: 0.0,
             give: 0.22,
+        },
+        PropKind::Fixture(Fixture::CrossingSign) => Shape {
+            reach: 3.3,
+            thick: 0.12,
+            crown: 0.0,
+            give: 0.35,
         },
         _ => return None,
     })

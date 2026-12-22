@@ -174,8 +174,7 @@ pub(super) fn fall(
     let at = camera.translation();
     // None falls under a hill.
     let sheltered = look.rain > 0.0
-        && (terrain.height.roads.bore(at.xz(), &terrain.height))
-            .is_some_and(|bore| bore.inside > 0.0 && bore.holds(at.y));
+        && (terrain.height.bore(at.xz())).is_some_and(|bore| bore.inside > 0.0 && bore.holds(at.y));
     let shown = if look.rain > 0.0 && !sheltered {
         Visibility::Visible
     } else {

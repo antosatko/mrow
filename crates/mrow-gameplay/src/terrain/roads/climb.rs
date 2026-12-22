@@ -280,7 +280,8 @@ fn find(
             let pad = sites
                 .iter()
                 .any(|(_, site)| site.center.distance(at) < site.radius() + 30.0)
-                || height.town_near(at).is_some();
+                || height.town_near(at).is_some()
+                || height.railways.near(at, 14.0, height);
             Spot {
                 ground,
                 blocked: pad

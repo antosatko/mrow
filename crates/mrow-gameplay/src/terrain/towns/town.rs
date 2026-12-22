@@ -325,6 +325,7 @@ impl Town {
                     end: end(b),
                     half_width,
                     stone: true,
+                    goes_on: false,
                 }
             })
             .collect()

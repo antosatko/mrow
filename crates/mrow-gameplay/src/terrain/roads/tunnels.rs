@@ -10,7 +10,7 @@ use super::{Road, RoadPoint, RoadSegment, railings::right, smoothstep};
 use crate::terrain::TerrainHeight;
 
 /// `RoadPoint::tunnel` where no portal is near.
-pub(super) const OPEN: f32 = -80.0;
+pub(in crate::terrain) const OPEN: f32 = -80.0;
 /// Half the width inside; the road in the open has 5 m a side with its
 /// shoulders, and a wall beside it needs more room to see and steer.
 pub const TUNNEL_HALF_WIDTH: f32 = 6.5;
@@ -143,7 +143,7 @@ impl RoadPoint {
 }
 
 impl RoadSegment {
-    pub(super) fn bored(&self) -> bool {
+    pub(in crate::terrain) fn bored(&self) -> bool {
         self.0.tunnel > OPEN || self.1.tunnel > OPEN
     }
 }
@@ -191,7 +191,7 @@ impl Road {
 ///
 /// Roads that share a trunk must agree on its tunnels, so this looks only at
 /// the points around each stretch, and bores none where roads part.
-pub(super) fn bore(
+pub(in crate::terrain) fn bore(
     points: &mut [RoadPoint],
     height: &TerrainHeight,
     others: impl Fn(Vec2, Vec2) -> Vec<Vec<RoadPoint>>,

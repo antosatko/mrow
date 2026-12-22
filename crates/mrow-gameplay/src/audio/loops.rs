@@ -2,7 +2,7 @@
 //! layers crossfaded by the RPM of a simulated gearbox, louder under
 //! throttle), tyre squeal from wheel slip,
 //! wind with speed, rain, and the railgun's charge hum; and each enemy car's
-//! engine, heard from where it is. Loops pause while physics is paused.
+//! and train's engine, heard from where it is. Loops pause while physics is paused.
 
 use avian3d::prelude::*;
 use bevy::{
@@ -14,6 +14,7 @@ use mrow_core::state::AppState;
 use super::{Sfx, SoundBank, master};
 use crate::{
     car::{AiCar, Car, CarControls, CarTelemetry, CarTuning, Wheel},
+    railways::Carriage,
     settings::PlayerSettings,
     weapons::{GaugeKind, GunGauge},
     weather::Weather,
@@ -57,6 +58,12 @@ impl CarLoop {
 /// An enemy car's engine loop, a child of the car.
 #[derive(Component)]
 pub(super) struct EnemyEngine;
+
+/// A train's diesel, a child of its engine: the idling car engine, slowed
+/// down, and how much faster it runs at speed.
+#[derive(Component)]
+pub(super) struct Diesel;
+const DIESEL: (f32, f32) = (0.5, 0.22);
 
 /// A loop's smoothed pitch and volume.
 #[derive(Component, Default)]
@@ -129,6 +136,51 @@ pub(super) fn start_enemy_engines(
             },
             ChildOf(car),
         ));
+    }
+}
+
+pub(super) fn start_diesels(
+    mut commands: Commands,
+    carriages: Query<(Entity, &Carriage), Added<Carriage>>,
+    bank: Option<Res<SoundBank>>,
+) {
+    let Some(handle) = bank.and_then(|bank| first(&bank, Sfx::Engine)) else {
+        return;
+    };
+    for (entity, _) in carriages.iter().filter(|(_, carriage)| carriage.engine) {
+        commands.spawn((
+            AudioPlayer::new(handle.clone()),
+            PlaybackSettings::LOOP
+                .with_volume(Volume::Linear(0.0))
+                .with_spatial(true),
+            Transform::from_xyz(0.0, 2.0, 0.0),
+            Diesel,
+            LoopLevel {
+                speed: DIESEL.0,
+                volume: 0.0,
+            },
+            ChildOf(entity),
+        ));
+    }
+}
+
+pub(super) fn drive_diesels(
+    time: Res<Time>,
+    physics: Res<Time<Physics>>,
+    settings: Res<PlayerSettings>,
+    engines: Query<&LinearVelocity, With<Carriage>>,
+    mut loops: Query<(&ChildOf, &mut LoopLevel, &mut AudioSink), With<Diesel>>,
+) {
+    let master = master(&settings);
+    for (parent, mut level, mut sink) in &mut loops {
+        let speed = engines.get(parent.parent()).map_or(0.0, |v| v.length());
+        let share = (speed / 30.0).min(1.0);
+        level.approach(
+            DIESEL.0 + DIESEL.1 * share,
+            1.0 + 0.8 * share,
+            time.delta_secs(),
+        );
+        apply(&mut sink, &level, master, physics.is_paused());
     }
 }
 

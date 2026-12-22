@@ -38,15 +38,16 @@ pub(super) use canal::Canal;
 pub(super) use channel::Channel;
 use network::*;
 pub(super) use network::{Placed, facing};
+pub(super) use profile::{resample, rounded};
 pub use railings::Rail;
 pub(super) use ramps::mix;
 pub use ramps::{Ramp, TRUCK_WIDTH};
 pub use rests::{LayBy, Rest};
 pub(super) use roadside::Roadside;
 pub use sample::RoadSample;
-pub(super) use tunnels::opens;
 pub use tunnels::{Bore, TUNNEL_CROWN, TUNNEL_HALF_WIDTH, TUNNEL_SPRING, Tunnel, vault};
 pub(crate) use tunnels::{HEADWALL, LINING};
+pub(super) use tunnels::{OPEN, bore, opens};
 
 use std::{
     collections::HashMap,
@@ -110,6 +111,14 @@ pub struct Road {
 }
 
 impl Road {
+    /// A bare road along `points`.
+    pub(super) fn of(points: Vec<RoadPoint>) -> Self {
+        Self {
+            points,
+            ..default()
+        }
+    }
+
     /// The ramp truck parked on this road, if it has one.
     pub fn ramp(&self) -> Option<Ramp> {
         ramps::ramp(self)
@@ -145,6 +154,7 @@ impl Road {
             end: b.position.extend(b.height).xzy(),
             half_width: HALF_WIDTH,
             stone: false,
+            goes_on: false,
         }
     }
 }
@@ -158,6 +168,8 @@ pub struct Bridge {
     pub half_width: f32,
     /// A town's stone bridge rather than a road's timber one.
     pub stone: bool,
+    /// Whether another deck goes on from its end, on the same pier.
+    pub goes_on: bool,
 }
 
 /// Two neighbouring points of a road.
@@ -165,6 +177,14 @@ pub struct Bridge {
 pub struct RoadSegment(RoadPoint, RoadPoint);
 
 impl RoadSegment {
+    pub(super) fn between(from: RoadPoint, to: RoadPoint) -> Self {
+        Self(from, to)
+    }
+
+    pub(super) fn ends(&self) -> [RoadPoint; 2] {
+        [self.0, self.1]
+    }
+
     /// Distance from `point` to this segment, and the road there.
     fn nearest(&self, point: Vec2) -> (f32, RoadPoint) {
         let (a, b) = (self.0, self.1);
@@ -186,7 +206,7 @@ impl RoadSegment {
         )
     }
 
-    fn bounds(&self) -> (Vec2, Vec2) {
+    pub(super) fn bounds(&self) -> (Vec2, Vec2) {
         let margin = Vec2::splat(INFLUENCE);
         (
             self.0.position.min(self.1.position) - margin,
@@ -393,6 +413,7 @@ impl RoadMap {
                         let (a, b) = ordered(a, b);
                         self.course(a, b, height).map(|course| course.to_vec())
                     })
+                    .chain(height.railways.points_near(low, high, height))
                     .collect()
             });
             canal::lay(&mut points, &[&a.1, &b.1], height);
@@ -424,6 +445,7 @@ impl RoadMap {
             points.reverse();
             // Joins can leave two points in one place: drop the repeat.
             points.dedup_by(|next, kept| kept.position.distance(next.position) < 0.5);
+            height.railways.level(&mut points, height);
             Some(points.into())
         })
     }
@@ -609,7 +631,11 @@ impl RoadMap {
             }
         }
         for trucks in &mut trucks {
-            trucks.retain(|ramp| !rests.iter().any(|r| r.covers(ramp.foot.xz(), 30.0)));
+            trucks.retain(|ramp| {
+                let foot = ramp.foot.xz();
+                !rests.iter().any(|r| r.covers(foot, 30.0))
+                    && !height.railways.near(foot, 55.0, height)
+            });
         }
         if reach > 0.0 {
             let tracks = track::lay(&near, height, low, high);

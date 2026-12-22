@@ -23,14 +23,14 @@ pub(super) struct Openings {
 
 impl Openings {
     pub fn new(height: &TerrainHeight, coord: ChunkCoord) -> Self {
-        if !height.roads.bored(coord.0, height) {
+        if !height.bored(coord.0) {
             return Self::default();
         }
         let corner = coord.center() - CHUNK_SIZE * 0.5 - STEP;
         let bores = (0..SIDE * SIDE)
             .map(|index| {
                 let at = Vec2::new((index % SIDE) as f32, (index / SIDE) as f32);
-                height.roads.bore(corner + at * STEP, height)
+                height.bore(corner + at * STEP)
             })
             .collect();
         Self { bores }

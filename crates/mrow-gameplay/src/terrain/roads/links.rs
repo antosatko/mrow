@@ -242,6 +242,7 @@ impl RoadMap {
             let Some((mut road, to, onward)) = found else {
                 continue;
             };
+            height.railways.level(&mut road.points, height);
             road.rails = railings::wanted(
                 &road.points,
                 &[&home.1, &to.1],

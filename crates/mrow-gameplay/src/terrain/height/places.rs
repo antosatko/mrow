@@ -185,6 +185,7 @@ impl TerrainHeight {
         let town = self.town_in_cell(TownMap::cell_of(point));
         Built {
             road: self.road(point),
+            rails: self.railways.bed(point, self),
             station: self.station_in_cell(SummitMap::cell_of(point)),
             site: self.site_beside(point, town.as_ref()),
             town: town.filter(|town| town.reaches(point)),

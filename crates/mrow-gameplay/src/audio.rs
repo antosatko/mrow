@@ -196,6 +196,8 @@ impl Plugin for AudioPlugin {
                 (
                     loops::start_car_loops,
                     loops::start_enemy_engines,
+                    loops::start_diesels,
+                    loops::drive_diesels,
                     loops::drive_car_loops,
                     loops::drive_enemy_engines,
                     cues::car_cues,

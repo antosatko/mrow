@@ -28,6 +28,7 @@ use crate::{
     camera::CameraShake,
     layers::GameLayer,
     places::Structure,
+    railways::Carriage,
     terrain::{ChunkFooting, Footing, Terrain, smoothstep},
     utilities::{Utility, UtilitySlots},
     weather::Weather,
@@ -160,7 +161,10 @@ pub(super) fn drive(
     structures: Query<(), With<Structure>>,
     slots: Res<UtilitySlots>,
     weather: Res<Weather>,
-    footings: Query<&ChunkFooting>,
+    (footings, moving): (
+        Query<&ChunkFooting>,
+        Query<&LinearVelocity, (With<Carriage>, Without<Car>, Without<AiCar>)>,
+    ),
 ) {
     // Forces applied while paused would pile up and all act on the first
     // step after unpausing.
@@ -266,7 +270,9 @@ pub(super) fn drive(
             grounded_wheels += 1;
             wheel.length = (hit.distance - tuning.wheel_radius).max(0.0);
             let contact = mount + down.as_vec3() * hit.distance;
-            let point_velocity = forces.velocity_at_point(contact);
+            // On a train's roof, the car drives relative to the train.
+            let carried = moving.get(hit.entity).map_or(Vec3::ZERO, |speed| speed.0);
+            let point_velocity = forces.velocity_at_point(contact) - carried;
 
             // Suspension: spring on compression, damper on its rate.
             let compression = tuning.rest_length - wheel.length;

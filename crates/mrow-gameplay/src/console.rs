@@ -484,6 +484,7 @@ fn find(
             search::place_entrance(height, from, SiteKind::Town, Some(kind), pace)
         }
         TeleportTarget::River => search::river_bank(height, from, pace),
+        TeleportTarget::Railway => search::rail_station(height, from, pace),
         TeleportTarget::Climb => search::climb(height, from, pace),
         TeleportTarget::Mud => search::mud(height, from, pace).map(|at| (at, yaw)),
         TeleportTarget::Landmark(kind) => search::landmark(height, from, kind, pace),

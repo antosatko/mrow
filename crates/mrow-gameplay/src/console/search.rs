@@ -9,8 +9,8 @@ use bevy::prelude::*;
 use super::pace::Pace;
 
 use crate::terrain::{
-    Biome, LandmarkKind, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RiverMap, Site, SiteKind,
-    SiteMap, SummitMap, TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
+    Biome, LandmarkKind, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RailStop, RiverMap, Site,
+    SiteKind, SiteMap, SummitMap, TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
 };
 
 /// Spacing of the grid biomes are searched on, in metres.
@@ -163,6 +163,14 @@ pub(super) fn station(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option
     let out = (Quat::from_rotation_y(site.yaw) * Vec3::Z).xz();
     let at = site.center + out * (site.radius() - 1.0);
     Some((at, out.x.atan2(out.y)))
+}
+
+/// In the yard of the nearest railway station with a line, facing its
+/// building.
+pub(super) fn rail_station(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(Vec2, f32)> {
+    let stop = (height.railways).nearest_stop(from, height, || pace.go_on())?;
+    let at = stop.middle.xz() + stop.town * (RailStop::YARD.1 - 3.0);
+    Some((at, stop.town.x.atan2(stop.town.y)))
 }
 
 /// In front of the nearest landmark of `kind`, facing it.

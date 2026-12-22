@@ -241,7 +241,7 @@ fn simplified(path: &[Vec2]) -> Vec<Vec2> {
 }
 
 /// Chaikin's corner cutting, four times, keeping the ends.
-fn rounded(path: &[Vec2]) -> Vec<Vec2> {
+pub(in crate::terrain) fn rounded(path: &[Vec2]) -> Vec<Vec2> {
     let mut line = path.to_vec();
     for _ in 0..4 {
         if line.len() < 3 {
@@ -259,7 +259,7 @@ fn rounded(path: &[Vec2]) -> Vec<Vec2> {
 }
 
 /// Points every `SPACING` metres along `line`.
-fn resample(line: &[Vec2]) -> Vec<Vec2> {
+pub(in crate::terrain) fn resample(line: &[Vec2]) -> Vec<Vec2> {
     let mut points = vec![line[0]];
     let mut carried = 0.0;
     for pair in line.windows(2) {

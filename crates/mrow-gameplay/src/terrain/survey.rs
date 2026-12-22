@@ -5,12 +5,15 @@
 //! answers the others are working out. Here they are split into small jobs
 //! that run side by side, and whose count the loading screen shows.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+    thread,
+};
 
 use bevy::{
     platform::collections::HashSet,
     prelude::*,
-    tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
+    tasks::{Task, TaskPool, TaskPoolBuilder, block_on, poll_once},
 };
 use mrow_core::state::AppState;
 
@@ -19,6 +22,26 @@ use super::{
     rivers::RiverMap,
     roads::{Placed, RoadMap},
 };
+
+/// How far from a tile the roads reach that matter to it, about.
+const ROADS_REACH: f32 = 1000.0;
+/// How much farther the towns are that the lines there may ask about. Laid
+/// out one by one as they ask, those would take longer than all the rest.
+const TOWNS_REACH: f32 = 4000.0;
+
+/// The threads that survey: most of the machine's. The pool chunks are built
+/// on in play has few, so as not to disturb it, but while loading there is
+/// nothing else to do. They sleep once done.
+fn surveyors() -> &'static TaskPool {
+    static POOL: OnceLock<TaskPool> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let cores = thread::available_parallelism().map_or(4, |cores| cores.get());
+        TaskPoolBuilder::new()
+            .num_threads((cores * 3 / 4).max(2))
+            .thread_name("Survey".into())
+            .build()
+    })
+}
 
 /// The kinds of job, in order: each needs the results of those before it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,6 +74,9 @@ pub struct Survey {
 enum Step {
     Trace,
     IndexRivers,
+    /// The towns railways join, then the railways, which roads cross.
+    JoinTowns,
+    LayLines,
     PlaceSites,
     PairSites,
     Route,
@@ -61,17 +87,15 @@ impl Survey {
     /// The stage under way, and the share of it done.
     pub fn progress(&self) -> (SurveyStage, f32) {
         let batch = 1.0 - self.jobs.len() as f32 / self.total.max(1) as f32;
-        // Where the stage's second step starts, by how long they take.
-        let turn = match self.stage {
-            SurveyStage::Rivers => 0.4,
-            _ => 0.9,
+        // Where each of the stage's steps ends, by how long they take.
+        let ends: &[f32] = match self.stage {
+            SurveyStage::Rivers => &[0.4, 1.0],
+            SurveyStage::Sites => &[0.9, 0.94, 0.96, 1.0],
+            SurveyStage::Roads | SurveyStage::Done => &[0.3, 1.0],
         };
-        let share = if self.steps.len() == first_steps(self.stage).len() {
-            batch * turn
-        } else {
-            turn + batch * (1.0 - turn)
-        };
-        (self.stage, share)
+        let step = ends.len().saturating_sub(self.steps.len().max(1));
+        let start = step.checked_sub(1).map_or(0.0, |before| ends[before]);
+        (self.stage, start + batch * (ends[step] - start))
     }
 
     /// Keeps the survey of the next world from starting until `release`.
@@ -120,6 +144,17 @@ impl Survey {
             .collect()
     }
 
+    /// The square whose railways the roads around the chunks may meet.
+    fn rail_square(&self) -> Option<(Vec2, Vec2)> {
+        let low = self.cells.iter().copied().reduce(IVec2::min)?;
+        let high = self.cells.iter().copied().reduce(IVec2::max)? + 1;
+        let tile = |cell: IVec2| cell.as_vec2() * CHUNK_SIZE / super::roads::TILE;
+        Some((
+            tile(low).floor() * super::roads::TILE - ROADS_REACH,
+            tile(high).ceil() * super::roads::TILE + ROADS_REACH,
+        ))
+    }
+
     fn regions(&self) -> HashSet<IVec2> {
         let tiles = self.road_tiles();
         tiles.into_iter().flat_map(RoadMap::regions).collect()
@@ -147,7 +182,7 @@ impl Survey {
         let Some(height) = self.height.clone() else {
             return;
         };
-        let pool = AsyncComputeTaskPool::get();
+        let pool = surveyors();
         let spawn = |job: Box<dyn FnOnce(&TerrainHeight) + Send>| {
             let height = height.clone();
             pool.spawn(async move { job(&height) })
@@ -185,6 +220,29 @@ impl Survey {
                     })
                     .collect()
             }
+            Step::JoinTowns => (self.rail_square())
+                .map(|(low, high)| {
+                    let (low, high) = (low - TOWNS_REACH, high + TOWNS_REACH);
+                    height.railways.starts_near(low, high).collect()
+                })
+                .unwrap_or_else(Vec::new)
+                .into_iter()
+                .map(|cell| {
+                    spawn(Box::new(move |height| {
+                        height.railways.join(cell, height);
+                    }))
+                })
+                .collect(),
+            Step::LayLines => (self.rail_square())
+                .map(|(low, high)| height.railways.cells_near(low, high, &height))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|cell| {
+                    spawn(Box::new(move |height| {
+                        height.railways.line(cell, height);
+                    }))
+                })
+                .collect(),
             Step::PlaceSites => self
                 .regions()
                 .into_iter()
@@ -237,7 +295,12 @@ impl Survey {
 fn first_steps(stage: SurveyStage) -> Vec<Step> {
     match stage {
         SurveyStage::Rivers => vec![Step::Trace, Step::IndexRivers],
-        SurveyStage::Sites => vec![Step::PlaceSites, Step::PairSites],
+        SurveyStage::Sites => vec![
+            Step::JoinTowns,
+            Step::LayLines,
+            Step::PlaceSites,
+            Step::PairSites,
+        ],
         SurveyStage::Roads => vec![Step::Route, Step::IndexRoads],
         SurveyStage::Done => Vec::new(),
     }

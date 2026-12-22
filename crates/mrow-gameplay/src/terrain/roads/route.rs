@@ -39,6 +39,11 @@ const CROSSING: f32 = 350.0;
 /// How near a point to avoid is too near, in metres, and what a metre there
 /// costs on top.
 const AVOID: (f32, f32) = (30.0, 8.0);
+/// How near a railway is too near, in metres, and what a metre of road there
+/// costs on top: it is best crossed straight and once. A metre in a station's
+/// yard costs far more.
+const RAILS: (f32, f32) = (26.0, 6.0);
+const YARD: f32 = 60.0;
 /// Grade that costs twice as much as flat road.
 const GRADE: f32 = 0.08;
 /// Straight steps the road runs after a 45 degree turn before the next.
@@ -73,6 +78,8 @@ struct Spot {
     turn: f32,
     /// Near a point to avoid.
     avoid: bool,
+    /// What a metre costs on top for a railway close by.
+    rails: f32,
 }
 
 /// An open node: estimated total cost, then index.
@@ -261,6 +268,13 @@ pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Rout
                     || blocked(point),
                 river: water.outside < 1.0,
                 bank: water.outside < 14.0,
+                rails: if height.railways.in_yard(point, height) {
+                    YARD
+                } else if height.railways.near(point, RAILS.0, height) {
+                    RAILS.1
+                } else {
+                    0.0
+                },
                 avoid: avoid.iter().any(|to| to.distance(point) < AVOID.0),
             }
         })
@@ -355,6 +369,7 @@ pub(super) fn search(height: &TerrainHeight, plan: &Plan) -> Option<(usize, Rout
             } else if there.bank {
                 step += length * 2.0;
             }
+            step += length * there.rails;
             if there.avoid {
                 step += length * AVOID.1;
             }

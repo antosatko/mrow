@@ -107,6 +107,8 @@ pub enum TeleportTarget {
     Rest,
     /// Down the road from a tunnel, facing it.
     Tunnel,
+    /// The yard of a railway station, facing its building.
+    Railway,
     /// The foot of a mountain road, facing up it.
     Climb,
     /// The nearest patch of mud.
@@ -118,7 +120,7 @@ pub enum TeleportTarget {
 }
 
 impl TeleportTarget {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Biome(Biome::Meadow),
         Self::Biome(Biome::Forest),
         Self::Biome(Biome::Rocky),
@@ -137,6 +139,7 @@ impl TeleportTarget {
         Self::Ramp,
         Self::Rest,
         Self::Tunnel,
+        Self::Railway,
         Self::Climb,
         Self::Mud,
         Self::Landmark(LandmarkKind::Lodge),
@@ -166,6 +169,7 @@ impl TeleportTarget {
             Self::Ramp => "ramp",
             Self::Rest => "rest",
             Self::Tunnel => "tunnel",
+            Self::Railway => "railway",
             Self::Climb => "climb",
             Self::Mud => "mud",
             Self::Landmark(LandmarkKind::Lodge) => "lodge",

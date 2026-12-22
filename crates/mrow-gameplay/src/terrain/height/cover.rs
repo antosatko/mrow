@@ -113,6 +113,12 @@ impl TerrainHeight {
             let verge = 16.0 - 11.0 * road.track;
             field.cover *= smoothstep(verge, verge + 1.5, road.distance);
         }
+        if let Some(rails) = &built.rails {
+            let track = rails
+                .track
+                .map_or(1.0, |track| smoothstep(10.0, 12.0, track.distance));
+            field.cover *= track * (1.0 - rails.paved(point));
+        }
         if let Some(site) = &built.site {
             let edge = site.radius() + PAD_BLEND;
             field.cover *= smoothstep(edge - 8.0, edge, site.center.distance(point));
@@ -184,6 +190,13 @@ impl TerrainHeight {
             cover(DIRT, site.cover(point));
         }
         let mut cleared = 0.0;
+        if let Some(rails) = &built.rails {
+            let patch = self.detail.get([p[0] / 5.0, p[1] / 5.0]) as f32;
+            let stony = rails.stony(point);
+            cover(DIRT, stony * (0.75 + 0.25 * patch));
+            cover(ASPHALT, stony * (0.4 + 0.3 * patch));
+            cleared = rails.paved(point);
+        }
         // How much a road between places covers the ground here.
         let mut road_edge = 0.0;
         if let Some(road) = built.road {
@@ -192,7 +205,7 @@ impl TerrainHeight {
             let road = road.frayed(patch + speck * 0.5);
             // Snow lies in patches on a track, least in the ruts.
             let drift = (0.3 + patch * 0.5).clamp(0.0, 0.7) * (1.0 - 0.7 * road.rut());
-            cleared = road.surface() * (1.0 - road.track * drift);
+            cleared = (road.surface() * (1.0 - road.track * drift)).max(cleared);
             road_edge = road.surface_edge() * (1.0 - road.track);
             cover(DIRT, road.shoulder() * (0.9 - 0.25 * road.track));
             cover(ASPHALT, road.surface() * (1.0 - road.track));

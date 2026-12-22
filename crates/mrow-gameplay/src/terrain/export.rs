@@ -143,7 +143,7 @@ fn sample(
                                 stages,
                                 biomes,
                                 road,
-                                tunnel: height.roads.bore(at, height).is_some_and(|bore| {
+                                tunnel: height.bore(at).is_some_and(|bore| {
                                     bore.inside > 0.0 && bore.distance < super::ROAD_HALF_WIDTH
                                 }),
                                 field: height.field_at(at),
@@ -243,7 +243,7 @@ fn relief(height: &TerrainHeight, pixels: &[Pixel], normals: &[Vec3], step: f32)
         .collect()
 }
 
-/// Rings for places, yellow lines for railings, and a dot with a heading line for the car.
+/// Rings for places, yellow lines for railings, dashes for railways, and a dot with a heading line for the car.
 fn mark(
     map: &mut [[f32; 3]],
     height: &TerrainHeight,
@@ -277,6 +277,25 @@ fn mark(
                     let at = rail.start.lerp(rail.end, k as f32 / 4.0);
                     plot(to_pixel(at.xz()), [0.95, 0.85, 0.2]);
                 }
+            }
+        }
+    }
+    let reach = Vec2::splat(request.span / 2.0);
+    let (from, to) = (request.center - reach, request.center + reach);
+    for line in height.railways.lines_near(from, to, height) {
+        for (i, pair) in line.points().windows(2).enumerate() {
+            let steps = (pair[0].position.distance(pair[1].position) / step).ceil() as i32;
+            // Black and white, a tunnel in grey.
+            let color = match i / 5 % 2 {
+                _ if pair[0].tunnel > 0.0 => [0.45; 3],
+                0 => [0.05; 3],
+                _ => [0.95; 3],
+            };
+            for k in 0..steps {
+                let at = pair[0]
+                    .position
+                    .lerp(pair[1].position, k as f32 / steps as f32);
+                plot(to_pixel(at), color);
             }
         }
     }
@@ -370,8 +389,8 @@ fn info(
     );
     out.push_str(
         "\nimages:\n\
-         map.png        shaded relief; water blue, roads dark grey, bridges brown, sites white\n\
-         \x20              rings, car red\n\
+         map.png        shaded relief; water blue, roads dark grey, bridges brown, railways\n\
+         \x20              dashed, sites white rings, car red\n\
          height.png     final height, black = range low, white = range high\n\
          broad.png      continents, hills, mountains alone, same scale as height.png\n\
          erosion.png    erosion's change: red raised, blue cut, full at 4 m\n\

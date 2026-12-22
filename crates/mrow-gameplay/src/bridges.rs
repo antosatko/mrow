@@ -1,7 +1,7 @@
-//! Bridges where roads and town streets cross rivers: a deck with low
-//! rails, on piers down to the river bed; timber for roads, stone in towns (`shape.rs`). Where they stand comes
-//! from the terrain's roads
-//! (`terrain/roads/`); each is built when the chunk under its middle loads,
+//! Bridges where roads, town streets and railways cross rivers, and the
+//! railways' viaducts: a deck with low rails, on piers down to the ground;
+//! timber for roads, stone for the rest (`shape.rs`). Where they stand comes
+//! from the terrain's roads and railways; each is built when the chunk under its middle loads,
 //! as a child of that chunk, so it streams out with it.
 
 mod shape;
@@ -21,7 +21,9 @@ const DECK: f32 = 0.7;
 /// Height and width of the rails along a deck's edges.
 const RAIL: (f32, f32) = (0.9, 0.3);
 /// Most span between piers, in metres.
-const PIER_SPACING: f32 = 12.0;
+const PIER_SPACING: f32 = 12.5;
+/// No pier stands this close to the middle of a road under a viaduct.
+const ROAD_CLEARANCE: f32 = 6.5;
 
 pub struct BridgesPlugin;
 
@@ -91,7 +93,9 @@ fn spawn_bridges(
         let cell = chunk.0.0;
         let roads = terrain.height.roads.bridges(cell, &terrain.height);
         let towns = terrain.height.town_bridges(cell);
-        for bridge in roads.iter().chain(&towns) {
+        let rails = terrain.height.railways.on(cell, &terrain.height);
+        let rails = rails.iter().flat_map(|cell| &cell.bridges);
+        for bridge in roads.iter().chain(&towns).chain(rails) {
             spawn_bridge(
                 &mut commands,
                 &mut meshes,
@@ -162,8 +166,15 @@ fn spawn_bridge(
         shape::timber_deck(&mut wood, width, length);
     }
     // Stone abutments under each end, down into the bank.
-    for (end, local_z) in [(bridge.start, length / 2.0), (bridge.end, -length / 2.0)] {
+    let ends = [(bridge.start, length / 2.0), (bridge.end, -length / 2.0)];
+    for (end, local_z) in ends.into_iter().take(if bridge.goes_on { 1 } else { 2 }) {
         let bank = terrain.height.height(end.x, end.z);
+        let road = terrain.height.roads.sample(end.xz(), &terrain.height);
+        if road.is_some_and(|road| !road.bridge && road.distance < ROAD_CLEARANCE)
+            && end.y - bank > ROAD_CLEARANCE - 1.0
+        {
+            continue;
+        }
         let tall = (end.y - DECK - bank).max(0.0) + 1.5;
         let size = Vec3::new(width, tall, 2.4);
         let center = Vec3::new(0.0, -DECK - tall / 2.0 + 0.05, local_z);

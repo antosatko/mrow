@@ -1,25 +1,20 @@
-//! Tunnels where roads run deep under a hill: a wide vaulted tube with lamps
+//! Tunnels where roads and railways run deep under a hill: a wide vaulted tube with lamps
 //! along its walls and a stone headwall at each portal (`tunnels/shape.rs`).
-//! Where they run comes from the terrain's roads (`terrain/roads/tunnels.rs`);
+//! Where they run comes from the terrain's roads (`terrain/roads/tunnels.rs`) and railways;
 //! each is built when the chunk under its middle loads, as a child of that
 //! chunk, so it streams out with it.
 
 mod shape;
 
 use avian3d::prelude::*;
-use bevy::{
-    asset::RenderAssetUsages,
-    mesh::UvChannel,
-    prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-};
+use bevy::prelude::*;
 use mrow_core::state::AppState;
 
 use crate::{
+    sheet::{Sheet, light_ramp, sheltered},
     terrain::{DistanceFade, Terrain, TerrainChunk, Tunnel},
     textures::Unfinished,
 };
-use shape::Sheet;
 
 /// Lumens of each pair of lamps: enough to see by with eyes, and an
 /// exposure, set for daylight.
@@ -82,26 +77,10 @@ fn setup_tunnel_assets(
         ],
         Color::srgb(0.5, 0.49, 0.46),
     );
-    // Occlusion spares the lamps' light, unlike a darker colour. It is read
-    // straight from the second UV, off a ramp from black to white.
-    let ramp = images.add(Image::new(
-        Extent3d {
-            width: 256,
-            ..default()
-        },
-        TextureDimension::D2,
-        (0..=255).collect(),
-        TextureFormat::R8Unorm,
-        RenderAssetUsages::RENDER_WORLD,
-    ));
-    let sheltered = |material: StandardMaterial| StandardMaterial {
-        occlusion_texture: Some(ramp.clone()),
-        occlusion_channel: UvChannel::Uv1,
-        ..material
-    };
+    let ramp = light_ramp(&mut images);
     commands.insert_resource(TunnelAssets {
-        lining: materials.add(sheltered(concrete.clone())),
-        road: materials.add(sheltered(asphalt)),
+        lining: materials.add(sheltered(concrete.clone(), &ramp)),
+        road: materials.add(sheltered(asphalt, &ramp)),
         concrete: materials.add(concrete),
         stones: materials.add(stones),
         lamps: materials.add(StandardMaterial {
@@ -125,7 +104,11 @@ fn spawn_tunnels(
     for (entity, chunk) in &chunks {
         let origin = chunk.0.center();
         let origin = Vec3::new(origin.x, 0.0, origin.y);
-        for tunnel in &*terrain.height.roads.tunnels(chunk.0.0, &terrain.height) {
+        let height = &terrain.height;
+        let roads = height.roads.tunnels(chunk.0.0, height);
+        let rails = height.railways.on(chunk.0.0, height);
+        let rails = rails.iter().flat_map(|cell| &cell.tunnels);
+        for tunnel in roads.iter().chain(rails) {
             spawn_tunnel(&mut commands, &mut meshes, &assets, entity, origin, tunnel);
         }
     }

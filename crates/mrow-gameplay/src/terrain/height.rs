@@ -17,8 +17,9 @@ use super::{
     erosion::Erosion,
     farmland::Farmland,
     landmarks::LandmarkMap,
+    railways::{Bed, RailwayMap},
     rivers::{Feature, RiverMap, WaterSample},
-    roads::{RoadMap, RoadSample},
+    roads::{Bore, RoadMap, RoadSample},
     sites::{PAD_BLEND, Site, SiteMap},
     summits::{self, SummitMap},
     towns::{Town, TownMap},
@@ -61,6 +62,7 @@ pub struct TerrainHeight {
     pub summits: SummitMap,
     pub towns: TownMap,
     pub roads: RoadMap,
+    pub railways: RailwayMap,
     pub rivers: RiverMap,
     pub vegetation: Vegetation,
     pub landmarks: LandmarkMap,
@@ -96,6 +98,7 @@ impl TerrainHeight {
             summits: SummitMap::new(seed),
             towns: TownMap::new(seed),
             roads: RoadMap::default(),
+            railways: RailwayMap::new(seed),
             rivers: RiverMap::new(seed),
             vegetation: Vegetation::new(seed),
             landmarks: LandmarkMap::new(seed),
@@ -412,11 +415,17 @@ impl TerrainHeight {
         let start = self.start_height();
         let natural = start + (raw - start) * blend;
         let mut height = levelled(built.station.as_ref(), point, natural);
-        if let Some(road) = &built.road {
+        let rock = || {
             let p = [f64::from(point.x), f64::from(point.y)];
-            let rock = self.detail.get([p[0] / 7.0, p[1] / 7.0]) as f32
-                + 0.5 * self.detail.get([p[0] / 2.5, p[1] / 2.5]) as f32;
-            height = road.shape(height, rock, water.outside);
+            self.detail.get([p[0] / 7.0, p[1] / 7.0]) as f32
+                + 0.5 * self.detail.get([p[0] / 2.5, p[1] / 2.5]) as f32
+        };
+        // Roads go over it: they meet the rails at their height.
+        if let Some(rails) = &built.rails {
+            height = rails.shape(point, height, rock(), water.outside);
+        }
+        if let Some(road) = &built.road {
+            height = road.shape(height, rock(), water.outside);
             if let Some(canal) = &road.canal {
                 height = canal.shape(height);
             }
@@ -442,19 +451,28 @@ impl TerrainHeight {
         self.roads.sample(point, self)
     }
 
-    /// Whether props must keep off world `point` for a road or a portal.
+    /// Whether props must keep off world `point` for a road, a railway or a portal.
     pub fn on_road(&self, point: Vec2) -> bool {
         self.road(point).is_some_and(|road| road.clear())
-            || self
-                .roads
-                .bore(point, self)
-                .is_some_and(|bore| bore.at_portal())
+            || (self.railways.bed(point, self)).is_some_and(|rails| rails.clear(point))
+            || self.bore(point).is_some_and(|bore| bore.at_portal())
+    }
+
+    /// The nearest tunnel to `point`, if one is near.
+    pub fn bore(&self, point: Vec2) -> Option<Bore> {
+        (self.roads.bore(point, self)).or_else(|| self.railways.bore(point, self))
+    }
+
+    /// Whether a tunnel is under or near the 64 m cell `cell`.
+    pub(super) fn bored(&self, cell: IVec2) -> bool {
+        self.roads.bored(cell, self)
+            || (self.railways.on(cell, self)).is_some_and(|rails| rails.bored())
     }
 
     /// The ground under something at `at`: the road where that is in a
     /// tunnel, else the land.
     pub fn floor(&self, at: Vec3) -> f32 {
-        match self.roads.bore(at.xz(), self) {
+        match self.bore(at.xz()) {
             Some(bore) if bore.holds(at.y) => bore.height,
             _ => self.height(at.x, at.z),
         }
@@ -556,6 +574,8 @@ impl Land {
 pub(super) struct Built {
     /// The nearest road, if one reaches here.
     pub road: Option<RoadSample>,
+    /// The railway, if one reaches here.
+    pub rails: Option<Bed>,
     /// The forecast station of this point's cell, however far.
     pub station: Option<Site>,
     /// The site whose pad or blend reaches here.
