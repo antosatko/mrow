@@ -209,6 +209,8 @@
       "she": "She/her",
       "they": "They/them"
     },
+    "show_hud": "Show the HUD",
+    "show_hud_tip": "The speedometer, bars, crosshair and hints shown over the game while driving. Always hidden in the free camera.",
     "camera_follow": "Camera follows the car",
     "camera_follow_tip": "The chase camera turns with the car and swings back behind it when you stop moving the mouse. Off, only the mouse turns it.",
     "mouse_sensitivity": "Mouse sensitivity",

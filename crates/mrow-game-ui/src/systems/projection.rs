@@ -37,13 +37,15 @@ pub fn overlay_visibility_projection(
     }
 }
 
-/// Hides the HUD while the camera flies free of the car.
+/// Hides the HUD if the player has it off, and while the camera flies free of
+/// the car.
 pub fn hud_visibility_projection(
     freecam: Res<Freecam>,
+    settings: Res<PlayerSettings>,
     mut roots: Query<&mut Visibility, With<HudRoot>>,
 ) {
     for mut visibility in &mut roots {
-        visibility.set_if_neq(if freecam.flying() {
+        visibility.set_if_neq(if freecam.flying() || !settings.show_hud {
             Visibility::Hidden
         } else {
             Visibility::Inherited

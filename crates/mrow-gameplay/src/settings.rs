@@ -84,6 +84,8 @@ pub struct PlayerSettings {
     /// Master volume of every sound, in percent.
     pub volume: f32,
     pub speed_unit: SpeedUnit,
+    /// The overlay shown while driving, crosshair and all.
+    pub show_hud: bool,
     /// Asked on first launch; `None` until the player has answered.
     pub pronouns: Option<Pronouns>,
 }
@@ -98,6 +100,7 @@ impl Default for PlayerSettings {
             graphics: GraphicsSettings::default(),
             volume: 80.0,
             speed_unit: SpeedUnit::default(),
+            show_hud: true,
             pronouns: None,
         }
     }

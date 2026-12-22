@@ -34,6 +34,7 @@ fn to_text(settings: &PlayerSettings) -> String {
         ("camera-follow", settings.camera_follow.to_string()),
         ("volume", settings.volume.to_string()),
         ("speed-unit", settings.speed_unit.key().into()),
+        ("show-hud", settings.show_hud.to_string()),
         (
             "pronouns",
             settings.pronouns.map_or("", Pronouns::key).into(),
@@ -99,6 +100,7 @@ fn from_text(text: &str, defaults: PlayerSettings) -> PlayerSettings {
             "camera-follow" => set(&mut settings.camera_follow, flag),
             "volume" => set(&mut settings.volume, number(VOLUME_RANGE)),
             "speed-unit" => set(&mut settings.speed_unit, SpeedUnit::from_key(value)),
+            "show-hud" => set(&mut settings.show_hud, flag),
             "pronouns" => settings.pronouns = Pronouns::from_key(value),
             "antialiasing" => {
                 let kind = AntiAliasing::ALL.into_iter().find(|k| k.key() == value);

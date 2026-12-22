@@ -120,6 +120,8 @@ fn settings_contents() -> impl SceneList {
                 --
                 @toggle_setting(ToggleSetting::MilesPerHour)
                 --
+                @toggle_setting(ToggleSetting::ShowHud)
+                --
                 @ui_scale_setting()
             })
             --

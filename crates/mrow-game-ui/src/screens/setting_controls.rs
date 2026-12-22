@@ -123,6 +123,7 @@ impl NumberSetting {
 pub(crate) enum ToggleSetting {
     #[default]
     MilesPerHour,
+    ShowHud,
     CameraFollow,
     Bloom,
     Grass,
@@ -137,6 +138,7 @@ impl ToggleSetting {
     const fn text(self) -> (&'static str, &'static str) {
         match self {
             Self::MilesPerHour => ("settings.mph", "settings.mph_tip"),
+            Self::ShowHud => ("settings.show_hud", "settings.show_hud_tip"),
             Self::CameraFollow => ("settings.camera_follow", "settings.camera_follow_tip"),
             Self::Bloom => ("settings.bloom", "settings.bloom_tip"),
             Self::Grass => ("settings.grass", "settings.grass_tip"),
@@ -152,6 +154,7 @@ impl ToggleSetting {
         let graphics = &settings.graphics;
         match self {
             Self::MilesPerHour => settings.speed_unit == SpeedUnit::MilesPerHour,
+            Self::ShowHud => settings.show_hud,
             Self::CameraFollow => settings.camera_follow,
             Self::Bloom => graphics.bloom,
             Self::Grass => graphics.grass,
@@ -173,6 +176,7 @@ impl ToggleSetting {
                     SpeedUnit::KilometresPerHour
                 };
             }
+            Self::ShowHud => settings.show_hud = on,
             Self::CameraFollow => settings.camera_follow = on,
             Self::Bloom => graphics.bloom = on,
             Self::Grass => graphics.grass = on,

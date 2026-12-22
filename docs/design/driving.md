@@ -121,7 +121,8 @@ The Freecam action (H) or the console's `freecam` lets the camera fly on its
 own; the world runs on and the car rolls without a driver. `ActionInput`
 hides the driving actions while it flies and `ActionInput::flying` reads them
 for the flight. `TerrainFocus` follows the camera, and `TerrainAnchor` keeps
-land under the car. The HUD is hidden meanwhile.
+land under the car. The HUD is hidden meanwhile; the
+`show_hud` setting hides it while driving too.
 
 ## HUD (`ui/hud.rs`, `ui/screens/hud.rs`)
 
