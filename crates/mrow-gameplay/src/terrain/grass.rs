@@ -10,7 +10,7 @@
 
 use bevy::{
     asset::RenderAssetUsages,
-    platform::collections::HashSet,
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -34,6 +34,12 @@ const KEEP: f32 = 24.0;
 /// each species of its style. It draws no field past them, so fields are
 /// handed out nearest first until they are used up.
 const MAX_ENTRIES: usize = 256;
+/// Entries a new field leaves free, so that small changes in what is near do
+/// not add and remove the last field over and over.
+const SPARE: usize = 16;
+/// How far from the car grass has its flowers, in metres. They take four
+/// entries a field, and further away the ground's own specks stand in.
+const FLOWERS: f32 = 100.0;
 
 /// Grass map texels per chunk side: half a metre each.
 const TEXELS: usize = 128;
@@ -43,18 +49,26 @@ const TEXELS: usize = 128;
 #[derive(Resource)]
 pub(super) struct GrassLook {
     grass: Handle<GrassStyle>,
+    /// The grass without its flowers.
+    plain: Handle<GrassStyle>,
     crops: [Handle<GrassStyle>; 3],
-    /// Table entries a field of each style takes: the grass, then the crops.
-    entries: [usize; 4],
+    /// Table entries a field of grass with flowers takes; others take one.
+    flowering: usize,
 }
 
 impl GrassLook {
     /// The style of layer `slot`: 0 the grass, 1 to 3 the crops and lawns.
-    fn style(&self, slot: usize) -> &Handle<GrassStyle> {
+    fn style(&self, slot: usize, flowers: bool) -> &Handle<GrassStyle> {
         match slot {
-            0 => &self.grass,
+            0 if flowers => &self.grass,
+            0 => &self.plain,
             _ => &self.crops[slot - 1],
         }
+    }
+
+    /// Table entries a field takes.
+    fn entries(&self, flowers: bool) -> usize {
+        if flowers { self.flowering } else { 1 }
     }
 }
 
@@ -91,6 +105,9 @@ fn grass_settings(graphics: &GraphicsSettings) -> GrassSettings {
             GrassShadows::Off
         },
         instance_capacity: (room as u32).min(GrassSettings::MAX_INSTANCE_CAPACITY),
+        // Past this limit whole patches go missing, others each frame. A
+        // slice takes 16 bytes, so there is no reason to set it lower.
+        max_chunk_slices: GrassSettings::MAX_CHUNK_SLICES,
         // Detail falls off at the same distances whatever the radius (these
         // are shares of it), so a longer reach adds only thin far blades.
         mid_range_start: (18.0 / radius).min(0.3),
@@ -204,11 +221,16 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
         },
         ..meadow
     };
-    let entries = [&style, &wheat, &greens, &lawn].map(|style| 1 + style.species.len());
+    let flowering = 1 + style.species.len();
+    let plain = GrassStyle {
+        species: default(),
+        ..style.clone()
+    };
     commands.insert_resource(GrassLook {
         grass: styles.add(style),
+        plain: styles.add(plain),
         crops: [wheat, greens, lawn].map(|crop| styles.add(crop)),
-        entries,
+        flowering,
     });
 }
 
@@ -292,6 +314,8 @@ pub(super) struct GrassMaps {
 struct Layer {
     density: Handle<Image>,
     field: Option<Entity>,
+    /// The field is grass with its flowers.
+    flowers: bool,
 }
 
 impl GrassMaps {
@@ -321,6 +345,7 @@ pub(super) fn store_grass(
     let mut layer = |density: Image| Layer {
         density: images.add(density),
         field: None,
+        flowers: false,
     };
     let layers = (
         grass.grass.map(&mut layer),
@@ -334,7 +359,8 @@ pub(super) fn store_grass(
 }
 
 /// Gives fields to the layers nearest the car, as far as the grass reaches
-/// and the field table holds, and takes them from the rest.
+/// and the field table holds, and takes them from the rest. Whatever a layer
+/// has it keeps for `KEEP` metres longer, so that no two keep swapping.
 fn stream_grass(
     mut commands: Commands,
     focus: Res<TerrainFocus>,
@@ -366,44 +392,50 @@ fn stream_grass(
                 } else {
                     near
                 };
-                if gap <= limit {
-                    wanted.push((gap, chunk, slot));
+                if gap > limit {
+                    continue;
                 }
+                let kept = |has: bool| if has { gap - KEEP } else { gap };
+                let has = layer.field.is_some();
+                let flowers = slot == 0 && kept(layer.flowers) <= FLOWERS;
+                wanted.push((kept(has), chunk, slot, has, flowers));
             }
         }
     }
     wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut left = MAX_ENTRIES;
-    let mut shown = HashSet::new();
-    for (_, chunk, slot) in wanted {
-        let Some(rest) = left.checked_sub(look.entries[slot]) else {
-            break;
-        };
-        left = rest;
-        shown.insert((chunk, slot));
+    let mut shown = HashMap::new();
+    for (_, chunk, slot, has, flowers) in wanted {
+        let entries = look.entries(flowers);
+        if left < entries + if has { 0 } else { SPARE } {
+            continue;
+        }
+        left -= entries;
+        shown.insert((chunk, slot), flowers);
     }
 
     for (chunk, _, mut maps) in &mut chunks {
         for slot in 0..4 {
-            let show = shown.contains(&(chunk, slot));
+            let show = shown.get(&(chunk, slot)).copied();
             // Look first, so only chunks that change are marked changed.
             if maps
                 .layer(slot)
-                .is_none_or(|layer| layer.field.is_some() == show)
+                .is_none_or(|layer| layer.field.map(|_| layer.flowers) == show)
             {
                 continue;
             }
-            let field = show.then(|| {
+            let field = show.map(|flowers| {
                 let density = maps.layer(slot).expect("checked above").density.clone();
                 spawn_field(
                     &mut commands,
                     chunk,
                     &maps.heights,
-                    look.style(slot),
+                    look.style(slot, flowers),
                     density,
                 )
             });
             let layer = maps.layer_mut(slot).expect("checked above");
+            layer.flowers = show.unwrap_or_default();
             if let Some(old) = std::mem::replace(&mut layer.field, field) {
                 commands.entity(old).try_despawn();
             }

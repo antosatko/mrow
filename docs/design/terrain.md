@@ -252,8 +252,13 @@ the mesh (bilinear, 0.5 m). A chunk's grass and each crop get a bevy_grass
 field while the chunk's nearest point is within the grass distance of the
 car (crops 82 % of it), kept 24 m further so a border does not flicker.
 bevy_grass's field table holds 256 entries (one per field and per species)
-and drops fields past them, so fields go nearest first until the table is
-full and only the outermost ring goes missing. Grass grows where the
+and drops fields past them. So that far grass fits, only grass within 100 m
+of the car has its flower species (four entries a field); beyond, the ground
+shader's specks stand in. Should the table still fill, fields go nearest
+first, those there already rank 24 m nearer than they are, and a new one must
+leave 16 entries free, so that no two chunks keep swapping places. The
+limit on chunk slices is at its maximum: past it bevy_grass drops whole
+patches, others each frame. Grass grows where the
 grass weight is high, sparser in dry and forest biomes. Blades share one
 colour, since a field takes a single tint that would step at chunk
 borders; biomes show in the ground between them. The style is a dense, knee-high meadow whose blade colours average the
