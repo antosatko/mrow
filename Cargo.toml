@@ -87,6 +87,12 @@ opt-level = 3
 opt-level = 3
 lto = "thin"
 
+# Quick playing builds (`cargo quick`): the same without link-time
+# optimisation across crates, for trying a change sooner.
+[profile.quick]
+inherits = "release"
+lto = false
+
 # Builds for players (`cargo dist`): slow to make, so only for a release.
 [profile.dist]
 inherits = "release"

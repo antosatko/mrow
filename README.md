@@ -42,6 +42,7 @@ Defaults; everything except `Esc` can be rebound in Settings → Controls.
 ```sh
 cargo run    # for development
 cargo play   # fully optimised
+cargo quick  # nearly so, but sooner built
 ```
 
 To release, set the version in `Cargo.toml`, commit, and push a tag for it

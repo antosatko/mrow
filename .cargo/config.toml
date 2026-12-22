@@ -1,6 +1,8 @@
 [alias]
 # The fully optimised build, for playing.
 play = "run --release --no-default-features --features tools"
+# The same without link-time optimisation: sooner built, a little slower.
+quick = "run --profile quick --no-default-features --features tools"
 # The build players get: no development tools, fat link-time optimisation.
 # The C runtime is built in, so nothing needs installing first.
 dist = [
