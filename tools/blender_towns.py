@@ -404,12 +404,6 @@ def downpipe(part):
     part.rods("zinc", [((0, -0.1, 0), (0, -0.1, 1), 0.05)], 7)
 
 
-@kit("ridge", wall=False)
-def ridge(part):
-    """1 m of ridge tiles, the slopes falling to either side along Y."""
-    part.lathe("roof", (-0.5, 0, -0.06), X, [(0, 0.15), (0.47, 0.13), (0.5, 0.15), (0.97, 0.13), (1.0, 0.13)], 10)
-
-
 @kit("dormer", wall=False)
 def dormer(part):
     """A window in the roof, its face at the origin and its body running back
@@ -604,7 +598,11 @@ def finish(name, build, wall):
         bm.from_mesh(mesh)
         # Nothing behind the wall's face, or turned to it, is ever seen.
         hidden = [f for f in bm.faces if f.normal.y > 0.95 or all(v.co.y > -0.003 for v in f.verts)]
-        bmesh.ops.delete(bm, geom=hidden, context="FACES")
+        if name.startswith("window"):
+            # A town has thousands: no ends of bars, nor edges of panes.
+            panes = [i for i, n in enumerate(part.names) if n in ("glass", "curtain")]
+            hidden = {*hidden, *(f for f in bm.faces if f.calc_area() < 0.003 or (f.material_index in panes and abs(f.normal.y) < 0.5))}
+        bmesh.ops.delete(bm, geom=list(hidden), context="FACES")
         bm.to_mesh(mesh)
         bm.free()
     shade(mesh, 0.45, None)

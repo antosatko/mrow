@@ -25,3 +25,6 @@ ambientCG (https://ambientcg.com):
 cobblestone_floor_04) and `tunnels/` from Poly Haven's concrete_layers_02 and
 ambientCG's Asphalt031, `railways/` from Poly Haven's gravel_floor_02 and
 rusty_metal_02, and generates `water.png`.
+
+`towns/` (plaster, brick, ashlar, tiles, slate, paint, iron) is generated from
+noise by `tools/make_town_textures.py`.
