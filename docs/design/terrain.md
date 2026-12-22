@@ -251,17 +251,19 @@ out from the middle of the canopy as the models load (`leaf_normals.rs`), and
 light one-sided, so a crown shades as one rounded mass; imposters are baked
 from these meshes and match.
 
-Far trees, bushes and rocks are one quad each that turns about the prop's upright
-axis to face the camera and samples a sprite sheet of its variant seen from
-16 sides, cross-fading the two nearest. Its mesh dithers over into the quad
-across 10 m at the kind's handoff (trees 40 m, bushes 25 m, rocks 30 m) through
+Far trees, bushes and rocks are three upright cards each that cross on the
+prop's axis and stay put as the camera moves, so they have depth. Each side of
+a card shows its variant as seen from there; a card seen nearly edge-on
+dithers away, as the other two then face the camera. The mesh dithers over
+into the cards across 10 m at the kind's handoff (trees 40 m, bushes 25 m, rocks 30 m) through
 overlapping `VisibilityRange`s (`Detail`); with a view too short for that,
-the mesh draws the whole way. In shadow cascades the quad faces the light.
+the mesh draws the whole way. The cards cast shadows from
+further along the light, so they never shade each other.
 A knocked-over prop drops its imposter.
 
 The sheets are baked once at startup from whatever each kind looks like
 (models or primitives), so they follow the `.glb` files with nothing to
-regenerate. `imposters/bake.rs` sets each variant up 16 times, turned a step
+regenerate. `imposters/bake.rs` sets each variant up 6 times, turned a step
 apart, far below the world on its own render layers, and two orthographic
 cameras draw them at twice the final size: unlit colour, and normals in the
 model's own space so the sun lights imposters as it lights meshes. Once no

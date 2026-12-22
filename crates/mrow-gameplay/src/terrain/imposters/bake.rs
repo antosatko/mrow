@@ -31,7 +31,7 @@ use bevy::{
 
 use super::{
     COLUMNS, Frame, ImposterExtension, ImposterMaterial, ImposterVariant, Imposters, KINDS,
-    SheetUniform, VIEWS, quad, sheet,
+    SheetUniform, VIEWS, cards, sheet,
 };
 use crate::{
     terrain::{PropAssets, PropKind, prop_models::Part},
@@ -494,7 +494,7 @@ fn finish_all(jobs: Vec<Job>) -> Vec<Finished> {
     out
 }
 
-/// Uploads one kind's arrays and makes each variant's quad and material.
+/// Uploads one kind's arrays and makes each variant's cards and material.
 fn upload(
     finished: Finished,
     images: &mut Assets<Image>,
@@ -546,14 +546,14 @@ fn upload(
                 },
                 extension: ImposterExtension {
                     sheet: SheetUniform {
-                        grid: Vec4::new(VIEWS as f32, COLUMNS as f32, ROWS as f32, layer as f32),
+                        layer: Vec4::new(layer as f32, 0.0, 0.0, 0.0),
                     },
                     albedo: albedo.clone(),
                     normal: normal.clone(),
                 },
             });
             Some(ImposterVariant {
-                mesh: meshes.add(quad(frame)),
+                mesh: meshes.add(cards(frame)),
                 material,
                 handoff,
             })

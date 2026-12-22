@@ -1,11 +1,14 @@
-//! Imposters: far trees, bushes and rocks drawn as one camera-facing quad that
-//! samples a sprite sheet of the model seen from `VIEWS` sides, instead of
-//! the full mesh. The sheets are baked once at startup from whatever looks
+//! Imposters: far trees, bushes and rocks drawn as three upright cards that
+//! cross in the middle, instead of the full mesh. Each side of a card shows
+//! the model as seen from there, out of a sheet of `VIEWS` views, and a card
+//! seen nearly edge-on fades out. The sheets are baked once at startup from whatever looks
 //! the props have (`bake.rs`); a prop's mesh dithers over into its imposter
 //! at the kind's handoff distance.
 
 mod bake;
 mod sheet;
+
+use std::f32::consts::TAU;
 
 use bevy::{
     asset::{RenderAssetUsages, embedded_asset},
@@ -24,9 +27,9 @@ const SHADER: &str = "embedded://mrow_gameplay/terrain/imposters/imposter.wesl";
 const PREPASS_SHADER: &str = "embedded://mrow_gameplay/terrain/imposters/imposter_prepass.wesl";
 
 /// Views baked around each model, evenly spaced in yaw, laid out
-/// `COLUMNS` to a row in the sheet.
-const VIEWS: u32 = 16;
-const COLUMNS: u32 = 4;
+/// `COLUMNS` to a row in the sheet: one for each side of the three cards.
+const VIEWS: u32 = 6;
+const COLUMNS: u32 = 3;
 /// Metres over which a mesh and its imposter dither into each other.
 pub(super) const BAND: f32 = 10.0;
 
@@ -41,17 +44,17 @@ struct KindSpec {
 const KINDS: [KindSpec; 3] = [
     KindSpec {
         kind: PropKind::Tree,
-        cell: 160,
+        cell: 256,
         handoff: 40.0,
     },
     KindSpec {
         kind: PropKind::Bush,
-        cell: 64,
+        cell: 112,
         handoff: 25.0,
     },
     KindSpec {
         kind: PropKind::Rock,
-        cell: 80,
+        cell: 128,
         handoff: 30.0,
     },
 ];
@@ -72,8 +75,8 @@ pub struct ImposterExtension {
 
 #[derive(Clone, Copy, ShaderType)]
 struct SheetUniform {
-    /// Views, columns and rows of the sheet, and the variant's layer.
-    grid: Vec4,
+    /// The variant's layer in the arrays, in x.
+    layer: Vec4,
 }
 
 impl MaterialExtension for ImposterExtension {
@@ -142,11 +145,11 @@ impl Detail {
     }
 }
 
-/// Marks the imposter quad under a prop.
+/// Marks the imposter under a prop.
 #[derive(Component)]
 struct Imposter;
 
-/// One baked variant: its quad and material, and where it takes over.
+/// One baked variant: its cards and material, and where it takes over.
 pub(super) struct ImposterVariant {
     mesh: Handle<Mesh>,
     material: Handle<ImposterMaterial>,
@@ -154,7 +157,7 @@ pub(super) struct ImposterVariant {
 }
 
 impl ImposterVariant {
-    /// Spawns the imposter quad under the prop `root`.
+    /// Spawns the imposter under the prop `root`.
     pub(super) fn spawn(&self, commands: &mut Commands, root: Entity) {
         commands.spawn((
             Mesh3d(self.mesh.clone()),
@@ -198,43 +201,44 @@ struct Frame {
     center: f32,
 }
 
-/// The imposter quad of a model framed by `frame`: upright, facing +Z, with
-/// two unused points in front and behind so its bounds hold it at any turn
-/// (the vertex shader turns it to the camera). The normals and second UV
-/// set are placeholders: the vertex shader sets the normal and hands the
-/// view and yaw on in the second UV set.
-fn quad(frame: Frame) -> Mesh {
+/// The crossed cards of a model framed by `frame`: for each view a quad
+/// through the model's axis that faces where the view was seen from, so the
+/// two sides of a card are two quads. The second UV set holds the quad's yaw.
+fn cards(frame: Frame) -> Mesh {
     let half = frame.side * 0.5;
     let (bottom, top) = (frame.center - half, frame.center + half);
+    let cell = Vec2::new(COLUMNS as f32, (VIEWS / COLUMNS) as f32).recip();
+    let (mut positions, mut normals) = (Vec::new(), Vec::new());
+    let (mut uvs, mut yaws, mut indices) = (Vec::new(), Vec::new(), Vec::new());
+    for view in 0..VIEWS {
+        // The bake turned the model by the view's step under a fixed camera,
+        // so the camera saw it from the step back.
+        let yaw = -(view as f32) * TAU / VIEWS as f32;
+        let turn = Quat::from_rotation_y(yaw);
+        let corner = Vec2::new((view % COLUMNS) as f32, (view / COLUMNS) as f32);
+        let first = positions.len() as u16;
+        for (x, y, u, v) in [
+            (-half, bottom, 0.0, 1.0),
+            (half, bottom, 1.0, 1.0),
+            (half, top, 1.0, 0.0),
+            (-half, top, 0.0, 0.0),
+        ] {
+            positions.push((turn * Vec3::new(x, y, 0.0)).to_array());
+            normals.push((turn * Vec3::Z).to_array());
+            uvs.push(((corner + Vec2::new(u, v)) * cell).to_array());
+            yaws.push([yaw, 0.0]);
+        }
+        indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+    }
     Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
     )
-    .with_inserted_attribute(
-        Mesh::ATTRIBUTE_POSITION,
-        vec![
-            [-half, bottom, 0.0],
-            [half, bottom, 0.0],
-            [half, top, 0.0],
-            [-half, top, 0.0],
-            [0.0, frame.center, -half],
-            [0.0, frame.center, half],
-        ],
-    )
-    .with_inserted_attribute(
-        Mesh::ATTRIBUTE_UV_0,
-        vec![
-            [0.0, 1.0],
-            [1.0, 1.0],
-            [1.0, 0.0],
-            [0.0, 0.0],
-            [0.5, 0.5],
-            [0.5, 0.5],
-        ],
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 0.0, 1.0]; 6])
-    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, vec![[0.0f32, 0.0]; 6])
-    .with_inserted_indices(Indices::U16(vec![0, 1, 2, 0, 2, 3]))
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, yaws)
+    .with_inserted_indices(Indices::U16(indices))
 }
 
 /// A knocked-over prop keeps its model to the end: an upright imposter
