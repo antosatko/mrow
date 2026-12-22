@@ -3,9 +3,9 @@
 //! lakes, rivers, and places there, for inspecting how a spot was made.
 
 use std::{
-    collections::HashSet,
     fmt::Write as _,
     path::{Path, PathBuf},
+    sync::Arc,
     thread,
 };
 
@@ -16,10 +16,9 @@ use bevy::{
 };
 
 use super::{
-    Biome, CHUNK_SIZE, Lake, REGION, RIVER_TILE, SiteMap, TerrainHeight, WATER_LEVEL,
+    Biome, CHUNK_SIZE, Lake, REGION, RIVER_TILE, Reach, SiteMap, TerrainHeight, WATER_LEVEL,
     farmland::{Crop, Field},
     height::Stages,
-    rivers::Feature,
 };
 
 /// Width and height of every image, in pixels.
@@ -331,25 +330,21 @@ fn sites(height: &TerrainHeight, request: &MapRequest) -> Vec<super::Site> {
     found
 }
 
-/// The lakes as the height field carves them (after merging), whose
-/// shores reach into the exported square.
-fn lakes(height: &TerrainHeight, center: Vec2, half: f32) -> Vec<Lake> {
-    let low = ((center - half) / CHUNK_SIZE).floor().as_ivec2();
-    let high = ((center + half) / CHUNK_SIZE).floor().as_ivec2();
-    let mut seen = HashSet::new();
-    let mut lakes = Vec::new();
+/// The lakes and river reaches that begin in the tiles the exported square
+/// lies in.
+fn waters(height: &TerrainHeight, center: Vec2, half: f32) -> (Vec<Arc<Lake>>, Vec<Reach>) {
+    let low = ((center - half) / RIVER_TILE).floor().as_ivec2();
+    let high = ((center + half) / RIVER_TILE).floor().as_ivec2();
+    let (mut lakes, mut reaches) = (Vec::new(), Vec::new());
     for x in low.x..=high.x {
         for z in low.y..=high.y {
-            for feature in height.water_features(IVec2::new(x, z)).iter() {
-                if let Feature::Lake(lake) = feature
-                    && seen.insert((lake.center.x.to_bits(), lake.center.y.to_bits()))
-                {
-                    lakes.push(*lake);
-                }
-            }
+            lakes.extend(height.lakes_in(IVec2::new(x, z)));
+            reaches.extend(height.reaches_in(IVec2::new(x, z)));
         }
     }
-    lakes
+    let inside = |p: Vec2| (p - center).abs().max_element() <= half;
+    reaches.retain(|Reach(a, _)| inside(a.position));
+    (lakes, reaches)
 }
 
 /// The text file: what the images hold, and the water and places here.
@@ -402,67 +397,33 @@ fn info(
          fjord.png      fjord biome weight\n",
     );
 
-    let lakes = lakes(height, request.center, half);
-    let _ = writeln!(
-        out,
-        "\nlakes ({}): centre, radius, widest shore, level",
-        lakes.len()
-    );
+    let (lakes, reaches) = waters(height, request.center, half);
+    let _ = writeln!(out, "\nlakes ({}): middle, area, level", lakes.len());
     for lake in &lakes {
         let _ = writeln!(
             out,
-            "  x {:.1} z {:.1}  r {:.1}  shore {:.1}  level {:.2}",
+            "  x {:.1} z {:.1}  {:.2} ha  level {:.2}",
             lake.center.x,
             lake.center.y,
-            lake.radius,
-            lake.radius * Lake::SPREAD,
+            lake.area / 10_000.0,
             lake.level
         );
     }
-    let _ = writeln!(out, "overlapping lake shores:");
-    for (index, a) in lakes.iter().enumerate() {
-        for b in &lakes[index + 1..] {
-            let gap = a.center.distance(b.center);
-            if gap < (a.radius + b.radius) * Lake::SPREAD {
-                let _ = writeln!(
-                    out,
-                    "  ({:.0}, {:.0}) and ({:.0}, {:.0}): {gap:.1} m apart, levels {:.2} / {:.2}",
-                    a.center.x, a.center.y, b.center.x, b.center.y, a.level, b.level
-                );
-            }
-        }
-    }
-
-    let reach = Vec2::splat(half + super::rivers::LONGEST);
-    let tiles_low = ((request.center - reach) / RIVER_TILE).floor().as_ivec2();
-    let tiles_high = ((request.center + reach) / RIVER_TILE).floor().as_ivec2();
-    let inside = |p: Vec2| (p - request.center).abs().max_element() <= half;
     let _ = writeln!(
         out,
-        "\nrivers passing through: spring -> end, points, lakes, end bed"
+        "\nriver reaches ({}): from, width, surface, fall per metre",
+        reaches.len()
     );
-    for x in tiles_low.x..=tiles_high.x {
-        for z in tiles_low.y..=tiles_high.y {
-            for river in height.rivers_in(IVec2::new(x, z)).iter() {
-                if !river.points.iter().any(|p| inside(p.position)) {
-                    continue;
-                }
-                let (Some(first), Some(last)) = (river.points.first(), river.points.last()) else {
-                    continue;
-                };
-                let _ = writeln!(
-                    out,
-                    "  ({:.0}, {:.0}) -> ({:.0}, {:.0}), {} points, {} lakes, bed {:.1}",
-                    first.position.x,
-                    first.position.y,
-                    last.position.x,
-                    last.position.y,
-                    river.points.len(),
-                    river.lakes.len(),
-                    last.bed
-                );
-            }
-        }
+    for Reach(a, _) in reaches.iter().step_by(4) {
+        let _ = writeln!(
+            out,
+            "  ({:.0}, {:.0})  {:.1} m  {:.2}  {:.3}",
+            a.position.x,
+            a.position.y,
+            a.width * 2.0,
+            a.surface,
+            a.fall
+        );
     }
 
     let _ = writeln!(

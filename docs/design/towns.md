@@ -7,7 +7,7 @@ the layout comes from (its **Old river city** and **Market town** presets).
 ## Kinds
 
 The place decides the kind (`settle` in `mod.rs`). A cell first tries
-spots 25–70 m from the bank of a big river ([terrain.md](terrain.md)); one
+spots 25–70 m from the bank of a big river ([rivers.md](rivers.md)); one
 that fits becomes an **old river city** built across that river. A spot fits
 only if that one river is the only water within 200 m of it, with at least
 250 m of its course there, and the land there stands less than 20 m above

@@ -36,52 +36,9 @@ independently. It works on the surface with valleys already cut, so gullies
 run down valley sides into rivers and lakes; it fades out only at the
 water's edge and toward the sea.
 
-## Rivers and lakes (`gameplay/terrain/rivers/`)
+## Rivers and lakes
 
-Each 1 km tile has up to two springs on high ground (some in a small tarn).
-Most 4 km tiles also have one **big river**: the longest of the rivers
-traced from the tile's highest spots, kept if it runs at least 1.5 km. It
-meanders three times as widely and widens quickly to 8–36 m (small rivers
-reach at most 15 m), and is indexed with the small rivers around it. At
-that width the lattice's steps would show, so its course is averaged over
-80 m either way. It fills hollows smaller than 2 ha and runs on over them
-rather than leaving a pond. Rivers are traced apart, so two would run down
-a shared valley side by side: instead (`join.rs`) a big river ends where it
-reaches a longer one, and a small river where it reaches a big one. Only
-big rivers grow past `BIG_RIVER_WIDTH`, so the width tells them apart; old
-river cities stand only on them.
-A river follows the terrain without erosion or water (`river_base`) down a
-10 m lattice, always to the lowest neighbour. In a hollow, a bounded
-priority flood (`basin.rs`) raises the water to the saddle, leaves a lake
-(with an irregular shore) if the hollow is big enough, and the river goes
-on over the saddle. The flood may pool over the river's own course but
-never leaves through it, so a river cannot loop back. Lakes that several
-rivers leave in one hollow merge into one. It ends
-at the sea or after 4.5 km (8 km for a big river). The lattice path is smoothed, given a gentle
-meander, and resampled every 10 m; the bed lies below the lowest ground
-across the channel, never rises, stands level with lakes it passes, and
-follows a lake's carved bank down into it rather than hanging over it.
-Rivers are traced apart, so where their water meets they are settled when
-indexed (`meet.rs`): a lake sinks to the level of any channel carved below
-its shore, and a river reaching lower water (another river, a lake, or a
-later stretch of its own course) drops its bed to just under it, falling
-at most 2.5 m per 10 m upstream of there. A reach that climbs back out
-holds no water.
-Only rivers that reach a tile are settled when it is indexed, against all
-the water around them.
-Traces are cached per tile and their reaches and lakes indexed per chunk
-cell, so a point looks only at nearby water. Water carves a channel and
-banks into the ground and, where its surface would stand above the land
-beside it, raises a rim or levee to hold it: at most 3 m, within 30 m of
-the water, fading gradually, and none for water at sea level, so river
-mouths do not build mounds out of the sea. Each chunk draws strips
-for its reaches and fans for its lakes with the sea material (`RiverWater`);
-where a deeper reach undercuts another at a confluence, only the deeper
-water is drawn. Upstream of itself a reach's valley climbs as steeply as the
-river above it, so the pool below a waterfall does not hollow out the cliff
-under the water above. River beds and shores get gravel, trees and rocks keep off
-them, and places are not built near water. Cars wade through rivers, lakes and marsh pools
-([swamps.md](swamps.md)) as through the sea ([driving.md](driving.md)).
+See [rivers.md](rivers.md).
 
 ## Survey (`gameplay/terrain/survey.rs`)
 
@@ -155,8 +112,7 @@ centre, and span under the data folder's `maps/`: `map.png` (shaded relief
 with water, places, and the car), one image per generation stage (height,
 broad shape, erosion, water carving and levees, biomes, continents, fjord),
 and `info.txt`, which explains each image's encoding and lists the seed,
-the lakes as carved (with overlapping shores), the rivers passing through,
-and the places. Sampling is split over half the machine's cores.
+the lakes, the reaches of river, and the places. Sampling is split over half the machine's cores.
 
 ## Places of interest (`gameplay/terrain/sites.rs`, `gameplay/places.rs`)
 

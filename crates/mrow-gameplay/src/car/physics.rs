@@ -59,7 +59,8 @@ pub(super) fn find_water_line(
         return;
     }
     for (position, mut line) in &mut cars {
-        line.set_if_neq(WaterLine(terrain.height.water_surface(position.0.xz())));
+        let (height, current) = terrain.height.water_over(position.0.xz());
+        line.set_if_neq(WaterLine { height, current });
     }
 }
 
@@ -216,7 +217,7 @@ pub(super) fn drive(
         };
         let body_velocity = forces.linear_velocity();
         let ray_length = tuning.rest_length + tuning.wheel_radius;
-        let submerged = submersion(&tuning, position.0.y, water.0);
+        let submerged = submersion(&tuning, position.0.y, water.height);
         // Water and damage both sap the engine; a wrecked car has none.
         let engine = (1.0 - (1.0 - tuning.water_engine) * submerged) * engine_share;
 
@@ -329,7 +330,7 @@ pub(super) fn drive(
             wheel.contact = contact;
             wheel.footing = footing;
             wheel.normal = normal;
-            wheel.in_water = contact.y < water.0 + 0.2;
+            wheel.in_water = contact.y < water.height + 0.2;
             let locked = brake >= 1.0;
             let side_slip = point_velocity.dot(right).abs();
             let forward_slip = if locked { forward_speed.abs() } else { 0.0 };
@@ -350,7 +351,9 @@ pub(super) fn drive(
             forces.apply_force(-up * tuning.downforce * forward_speed * forward_speed);
         }
         if submerged > 0.0 {
-            forces.apply_force(-body_velocity * tuning.mass * tuning.water_drag * submerged);
+            // Water slows the car toward its own speed, so a river carries it.
+            let through = body_velocity - Vec3::new(water.current.x, 0.0, water.current.y);
+            forces.apply_force(-through * tuning.mass * tuning.water_drag * submerged);
         }
     }
 }

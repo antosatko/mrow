@@ -21,9 +21,9 @@ const CELL: f32 = 32.0;
 const NEAR: f32 = 120.0;
 /// Steepest the ground climbs away from the quays.
 const CLIMB: f32 = 0.25;
-/// Points of big river (10 m apart) a river city needs within so many
+/// Points of big river (about 9 m apart) a river city needs within so many
 /// metres of its middle.
-const THROUGH: (f32, usize) = (200.0, 25);
+const THROUGH: (f32, usize) = (200.0, 28);
 /// Highest the middle of a river city stands above its water.
 const HIGHEST: f32 = 20.0;
 

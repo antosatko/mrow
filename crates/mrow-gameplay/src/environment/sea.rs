@@ -1,7 +1,8 @@
 //! The sea: a disc that follows the car and fades out toward the edge of
 //! the loaded world, so the sky shows past it as it does past the land.
 //! `sea.wesl` gives it waves, Fresnel reflection, depth colour, and foam.
-//! Rivers and lakes above the sea use the same material (`RiverWater`).
+//! Rivers and lakes above the sea use the same material (`RiverWater`), and
+//! their meshes tell the shader so.
 
 use std::f32::consts::TAU;
 
@@ -186,8 +187,8 @@ fn disc(fade_start: f32) -> Mesh {
         for i in 0..SEGMENTS {
             let angle = i as f32 / SEGMENTS as f32 * TAU;
             positions.push([angle.cos() * radius, 0.0, angle.sin() * radius]);
-            // Green is murk (`sea.wesl`): the sea is clear.
-            colors.push([1.0, 0.0, 1.0, alpha]);
+            // Neither inland, murky nor white water (`sea.wesl`).
+            colors.push([0.0, 0.0, 0.0, alpha]);
         }
     }
     let mut indices = Vec::new();

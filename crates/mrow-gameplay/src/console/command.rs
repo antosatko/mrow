@@ -106,6 +106,10 @@ pub enum TeleportTarget {
     Biome(Biome),
     Place(SiteKind),
     River,
+    /// The bank of a river wide enough for a city to stand on.
+    BigRiver,
+    /// The shore of a lake.
+    Lake,
     Road,
     /// Down the road from a ramp truck, lined up for the jump.
     Ramp,
@@ -128,7 +132,7 @@ pub enum TeleportTarget {
 }
 
 impl TeleportTarget {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 32] = [
         Self::Biome(Biome::Meadow),
         Self::Biome(Biome::Forest),
         Self::Biome(Biome::Rocky),
@@ -148,6 +152,8 @@ impl TeleportTarget {
         Self::Place(SiteKind::Farm),
         Self::Place(SiteKind::Station),
         Self::River,
+        Self::BigRiver,
+        Self::Lake,
         Self::Road,
         Self::Ramp,
         Self::Rest,
@@ -183,6 +189,8 @@ impl TeleportTarget {
             Self::Place(SiteKind::Farm) => "farm",
             Self::Place(SiteKind::Station) => "station",
             Self::River => "river",
+            Self::BigRiver => "bigriver",
+            Self::Lake => "lake",
             Self::Road => "road",
             Self::Ramp => "ramp",
             Self::Rest => "rest",

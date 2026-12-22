@@ -11,8 +11,10 @@
 //! Where the camera has a copy of the picture without water
 //! (`ScreenSpaceTransmission`), reflections of the world are looked up in it
 //! (`mirrored_picture`); the sky's come from the environment map.
-//! Vertex green is murk: marsh pools absorb fast in brown, with calm water
-//! and no foam.
+//! Vertex red marks inland water, which has no swells but follows its
+//! current (the UVs, in metres per second) and is a little brown; blue is how
+//! much of it is white water. Green is murk: marsh pools absorb fast in
+//! brown, with calm water and no foam.
 //! Output is premultiplied alpha: what shows through is only the light the
 //! water lets pass.
 
@@ -48,7 +50,12 @@ const CREST: vec3<f32> = vec3(0.02, 0.085, 0.075);
 // within half a metre.
 const MURKY_ABSORPTION: vec3<f32> = vec3(4.0, 4.6, 6.5);
 const MURKY_SCATTER: vec3<f32> = vec3(0.05, 0.045, 0.018);
+// And for rivers and lakes, tinged by the soil they run over.
+const INLAND_ABSORPTION: vec3<f32> = vec3(0.55, 0.26, 0.34);
+const INLAND_SCATTER: vec3<f32> = vec3(0.022, 0.05, 0.036);
 const FOAM_DEPTH: f32 = 0.5;
+// Seconds the waves of a current are carried along before they start afresh.
+const CARRY: f32 = 3.0;
 
 // Integer hash of a lattice point: exact at any distance from the origin,
 // unlike sin()-based hashes, which turn blocky far out.
@@ -103,6 +110,20 @@ fn wave_layer(p: vec2<f32>, t: f32, size: f32, angle: f32, speed: f32) -> vec4<f
     return vec4(c * slope.x - s * slope.y, s * slope.x + c * slope.y, texel.z * 2.0 - 1.0, texel.w);
 }
 
+// `wave_layer` carried along by `current`. A picture that only slid along
+// would shear where the current changes, so two are carried for a while each
+// and take turns, one fading out as it starts afresh (after Vlachos, "Water
+// Flow in Portal 2", 2010).
+fn carried_layer(p: vec2<f32>, t: f32, size: f32, angle: f32, speed: f32, current: vec2<f32>, inland: f32) -> vec4<f32> {
+    let turn = vec2(t / CARRY, t / CARRY + 0.5);
+    let phase = fract(turn);
+    // Each start somewhere else on the tile, so the turns do not show.
+    let start = floor(turn) * inland * size;
+    let first = wave_layer(p - current * (phase.x - 0.5) * CARRY + start.x * vec2(0.37, 0.61), t, size, angle, speed);
+    let second = wave_layer(p - current * (phase.y - 0.5) * CARRY + start.y * vec2(0.37, 0.61) + inland * size * 0.43, t, size, angle, speed);
+    return mix(first, second, abs(phase.x * 2.0 - 1.0));
+}
+
 // What a ray from `start` along `direction` meets of the picture without
 // water, and in `w` how sure that is: 0 where it meets the sky or leaves the
 // screen.
@@ -133,6 +154,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let p = in.world_position.xz;
     // Vertex green: how murky the water is (marsh pools), which also stills it.
     let murk = in.color.g;
+    let inland = in.color.r;
+    let white = in.color.b;
+    var current = vec2(0.0);
+@if(VERTEX_UVS_A)
+    current = in.uv;
+    let swift = length(current);
     let t = globals.time;
     let distance = length(in.world_position.xyz - view.world_position);
 
@@ -142,15 +169,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let detail = 1.0 / (1.0 + distance / 40.0);
     // Three layers of the tile at sizes and angles that never line up, so it
     // does not show that it repeats.
-    let broad = wave_layer(p, t, 31.0, 0.35, 2.2);
-    let middle = wave_layer(p, t, 11.3, -0.75, 1.3);
-    let fine = wave_layer(p, t, 3.7, 1.3, 0.7);
+    let drift = 1.0 - 0.75 * inland;
+    let broad = wave_layer(p, t, 31.0, 0.35, 2.2 * drift);
+    let middle = carried_layer(p, t, mix(11.3, 7.1, inland), -0.75, 1.3 * drift, current, inland);
+    let fine = carried_layer(p, t, mix(3.7, 2.9, inland), 1.3, 0.7 * drift, current, inland);
     // Gusts roughen some stretches and leave others smooth.
     let gust = smoothstep(0.25, 0.75, value_noise(p / 37.0 + t * 0.03) * 0.65 + value_noise(p / 13.0 - t * 0.05) * 0.35);
     let still = 1.0 - 0.75 * murk;
-    let slope = (swell(p, t, vec2(1.0, 0.3), 23.0, 0.04)
-        + swell(p, t, vec2(-0.5, 1.0), 14.0, 0.03)
-        + (broad.xy * 0.3 + middle.xy * 0.26 + fine.xy * 0.2 * detail) * mix(0.55, 1.2, gust)) * still;
+    // Lakes only ripple; rivers ripple more the faster they run.
+    let chop = mix(1.0, min(0.35 + 0.22 * swift + 0.6 * white, 1.5), inland);
+    let slope = ((swell(p, t, vec2(1.0, 0.3), 23.0, 0.04)
+        + swell(p, t, vec2(-0.5, 1.0), 14.0, 0.03)) * (1.0 - inland)
+        + chop * (broad.xy * 0.3 * (1.0 - 0.7 * inland) + middle.xy * 0.26 + fine.xy * 0.2 * detail) * mix(0.55, 1.2, gust)) * still;
     let height = broad.z * 0.55 + middle.z * 0.45;
     var normal = normalize(vec3(-slope.x, 1.0, -slope.y));
     // Seen at a low angle, the backs of waves would mirror what is below the
@@ -169,7 +199,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         depth_ndc_to_view_z(in.position.z) - depth_ndc_to_view_z(prepass_depth(in.position, 0u)),
         0.0,
     );
-    let through = exp(-mix(ABSORPTION, MURKY_ABSORPTION, murk) * thickness);
+    let through = exp(-mix(mix(ABSORPTION, INLAND_ABSORPTION, inland), MURKY_ABSORPTION, murk) * thickness);
     let passes = (through.r + through.g + through.b) / 3.0;
 
     // Foam along the shore, broken up and drifting.
@@ -177,14 +207,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let lace = max(wave_layer(p, t, 5.3, 0.9, 0.25).w, fine.w * 0.8);
     let shore = (1.0 - smoothstep(0.0, FOAM_DEPTH * 2.0, thickness)) * smoothstep(0.3, 0.6, froth);
     // And torn off the highest crests where the wind is up.
-    let caps = smoothstep(0.5, 0.95, height) * gust * 0.7;
-    let foam = clamp(shore * (0.2 + lace) + caps * lace, 0.0, 1.0) * (1.0 - murk);
+    let caps = smoothstep(0.5, 0.95, height) * gust * 0.7 * (1.0 - inland);
+    // Rapids: foam wherever the water breaks, in streaks the current carries.
+    let torn = max(fine.w, middle.w) * 0.8 + smoothstep(-0.2, 0.6, height) * 0.5;
+    let rapids = white * smoothstep(0.75 - 0.6 * white, 1.1 - 0.5 * white, torn);
+    // Still inland water laps at its shore without foaming.
+    let lapping = shore * (0.2 + lace) * mix(1.0, clamp(0.15 + 0.2 * swift, 0.0, 0.7), inland);
+    let foam = clamp(lapping + caps * lace + rapids, 0.0, 1.0) * (1.0 - murk);
 
     let n_dot_v = clamp(dot(normal, to_eye), 0.0, 1.0);
     let fresnel = 0.02 + 0.98 * pow(1.0 - n_dot_v, 5.0);
 
     pbr_input.N = normal;
-    pbr_input.material.base_color = vec4(mix(mix(SCATTER + CREST * smoothstep(-0.5, 1.0, height), MURKY_SCATTER, murk) * (1.0 - passes), vec3(0.85), foam), 1.0);
+    pbr_input.material.base_color = vec4(mix(mix(mix(SCATTER, INLAND_SCATTER, inland) + CREST * smoothstep(-0.5, 1.0, height) * (1.0 - 0.8 * inland), MURKY_SCATTER, murk) * (1.0 - passes), vec3(0.85), foam), 1.0);
     let far_roughness = mix(pbr_input.material.perceptual_roughness, 0.22, 1.0 - detail);
     pbr_input.material.perceptual_roughness = mix(far_roughness, 0.8, foam);
     pbr_input.material.specular_transmission = 0.0;

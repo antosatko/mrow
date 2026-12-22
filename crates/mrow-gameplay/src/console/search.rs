@@ -9,8 +9,8 @@ use bevy::prelude::*;
 use super::pace::Pace;
 
 use crate::terrain::{
-    Biome, LandmarkKind, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RailStop, RiverMap, Sight, Site,
-    SiteKind, SiteMap, SummitMap, TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
+    Biome, LandmarkKind, MUD, REGION, RIVER_TILE, ROAD_HALF_WIDTH, RailStop, Reach, RiverMap,
+    Sight, Site, SiteKind, SiteMap, SummitMap, TRUCK_WIDTH, TerrainHeight, TownKind, WATER_LEVEL,
 };
 
 /// Spacing of the grid biomes are searched on, in metres.
@@ -247,9 +247,15 @@ fn nearest_station(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(I
     })
 }
 
-/// A spot on the bank of the nearest river above the sea, facing
-/// downstream, searched over the river tiles around `from`.
-pub(super) fn river_bank(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(Vec2, f32)> {
+/// A spot on the bank of the nearest river above the sea at least `least`
+/// metres from its middle to its bank, facing downstream, searched over the
+/// river tiles around `from`.
+pub(super) fn river_bank(
+    height: &TerrainHeight,
+    from: Vec2,
+    least: f32,
+    pace: &Pace,
+) -> Option<(Vec2, f32)> {
     let home = RiverMap::tile_of(from);
     let mut best: Option<(f32, Vec2, f32)> = None;
     for ring in 0..=RIVER_RINGS {
@@ -260,25 +266,40 @@ pub(super) fn river_bank(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Opt
             if !pace.go_on() {
                 return None;
             }
-            for river in height.rivers_in(home + cell).iter() {
-                for point in &river.points {
-                    if point.surface() < WATER_LEVEL + 2.0 {
-                        continue;
-                    }
-                    let distance = from.distance(point.position);
-                    if best.is_none_or(|(nearest, ..)| distance < nearest) {
-                        let bank = point.position + point.side * (point.width + 7.0);
-                        // `side` points to the right bank, so downstream is
-                        // a quarter turn left of it.
-                        let downstream = point.side.perp();
-                        best = Some((distance, bank, (-downstream.x).atan2(-downstream.y)));
-                    }
+            for Reach(point, next) in height.reaches_in(home + cell) {
+                if point.surface() < WATER_LEVEL + 2.0 || point.width < least {
+                    continue;
+                }
+                let distance = from.distance(point.position);
+                if best.is_none_or(|(nearest, ..)| distance < nearest) {
+                    let bank = point.position + point.side * (point.width + 7.0);
+                    let downstream = next.position - point.position;
+                    best = Some((distance, bank, (-downstream.x).atan2(-downstream.y)));
                 }
             }
         }
     }
     let (_, bank, yaw) = best?;
     Some((dry_spot(height, bank)?, yaw))
+}
+
+/// A spot on the shore of the nearest lake, facing over it.
+pub(super) fn lake_shore(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(Vec2, f32)> {
+    let home = RiverMap::tile_of(from);
+    let lake = (0..=RIVER_RINGS)
+        .take_while(|_| pace.go_on())
+        .find_map(|ring| {
+            ring_cells(ring)
+                .flat_map(|cell| height.lakes_in(home + cell))
+                .min_by(|a, b| {
+                    (from.distance_squared(a.center)).total_cmp(&from.distance_squared(b.center))
+                })
+        })?;
+    let back = (from - lake.center).normalize_or(Vec2::X);
+    let shore = (0..200)
+        .map(|i| lake.center + back * i as f32 * 5.0)
+        .find(|at| lake.outside(*at) > 6.0)?;
+    Some((dry_spot(height, shore)?, back.x.atan2(back.y)))
 }
 
 /// The nearest point whose ground is mostly mud.

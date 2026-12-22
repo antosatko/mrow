@@ -36,6 +36,7 @@ mod rivers;
 mod roads;
 mod rocks;
 mod scatter;
+mod shores;
 mod sites;
 mod summits;
 mod survey;
@@ -73,8 +74,7 @@ pub use railways::{
     Line, PLATFORM, PLATFORM_TOP, RAIL_TOP, RailwayMap, SIDE as TRACK_SIDE, Stop as RailStop,
 };
 pub use rivers::{
-    BIG_WIDTH as BIG_RIVER_WIDTH, Feature, Lake, RiverMap, RiverPath, RiverPoint,
-    TILE as RIVER_TILE,
+    BIG_WIDTH as BIG_RIVER_WIDTH, Feature, Lake, Reach, RiverMap, RiverPoint, TILE as RIVER_TILE,
 };
 pub use roads::{
     Bore, Bridge, HALF_WIDTH as ROAD_HALF_WIDTH, Rail, Ramp, Road, RoadPoint, RoadSample,

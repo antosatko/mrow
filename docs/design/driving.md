@@ -37,9 +37,10 @@ step, `car/physics.rs` casts a ray down from each wheel mount:
   grip in fast corners. Upside down in the air there is none, or the car
   would fly on it.
 - **Water**: each fixed step, `find_water_line` stores the water's surface
-  under every car (`WaterLine`, from `TerrainHeight::water_surface`): a
+  under every car (`WaterLine`, from `TerrainHeight::water_over`): a
   river, lake, marsh pool or canal over the point, else the sea. Once the
-  body dips below it, water drag removes a share of velocity per second and
+  body dips below it, water drag pulls it toward the water's own speed (a
+  river's current carries it along) by a share per second and
   engine force drops, both in proportion to how submerged the body is
   (`submersion`). Beds and the seabed are drivable. Wheels touching ground
   under water (`Wheel::in_water`) leave no skid marks or dust.

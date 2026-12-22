@@ -25,7 +25,7 @@ use super::{
     imposters::{Detail, Imposters},
     landmarks, plants,
     prop_models::{Part, PropModels},
-    rocks,
+    rocks, shores,
     swamp::{self, DEAD},
     treelines,
     vegetation::{self, Species},
@@ -52,7 +52,8 @@ pub enum PropKind {
     Potatoes,
     /// A picnic table.
     Table,
-    /// A clump of reeds and cattails at a marsh pool's edge (`swamp.rs`).
+    /// A clump of reeds and cattails at the edge of a marsh pool (`swamp.rs`),
+    /// a lake or a slow river (`shores.rs`).
     Reeds,
     /// A model-only prop (`fixtures.rs`).
     Fixture(Fixture),
@@ -130,6 +131,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     ));
     props.extend(furnishings::placed(height, seed, coord));
     props.extend(swamp::placed(height, seed, coord));
+    props.extend(shores::reeds(height, seed, coord));
     props.extend(fixtures::placed(height, coord));
     props.extend(vegetation::placed(height, seed, coord));
     props.extend(rocks::placed(height, seed, coord));

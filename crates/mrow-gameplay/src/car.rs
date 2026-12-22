@@ -139,14 +139,22 @@ const BASE_TUNING: CarTuning = CarTuning {
 #[require(WaterLine)]
 pub struct Car;
 
-/// Height of the water's surface under a car: the sea, or a river, lake,
-/// marsh pool or canal (`physics::find_water_line`).
+/// The water under a car: the sea, or a river, lake, marsh pool or canal
+/// (`physics::find_water_line`).
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
-pub struct WaterLine(pub f32);
+pub struct WaterLine {
+    /// Height of its surface.
+    pub height: f32,
+    /// Its current on the XZ plane, in metres per second.
+    pub current: Vec2,
+}
 
 impl Default for WaterLine {
     fn default() -> Self {
-        Self(crate::terrain::WATER_LEVEL)
+        Self {
+            height: crate::terrain::WATER_LEVEL,
+            current: Vec2::ZERO,
+        }
     }
 }
 

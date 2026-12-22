@@ -1,5 +1,5 @@
-//! Surveying the land around the start while the game loads: tracing its
-//! rivers, placing its sites and routing its roads, which the first chunks
+//! Surveying the land around the start while the game loads: working out
+//! its rivers, placing its sites and routing its roads, which the first chunks
 //! need and which take most of the loading time. Chunks would work these
 //! out when they first ask, but one after another, each waiting for the
 //! answers the others are working out. Here they are split into small jobs
@@ -204,7 +204,7 @@ impl Survey {
                     .into_iter()
                     .map(|tile| {
                         spawn(Box::new(move |height| {
-                            height.rivers_in(tile);
+                            height.prepare_rivers(tile);
                         }))
                     })
                     .collect()

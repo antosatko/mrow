@@ -12,9 +12,9 @@ flat, with dark, sodden ground colours, few stones, and a high `mud` share
 ## Marsh pools (`gameplay/terrain/rivers/marsh.rs`)
 
 Every 128 m cell where the Swamp biome holds has a likely pool of 20 to 64 m
-radius, placed per river tile and settled with the rivers as a `Lake` with
-`marsh` set. Its level comes from `lake_at` (just under the lowest ground on
-and around its shore), and pools that overlap share the lowest level. The
+radius (`Pool`), unless a river or lake is there. Its level is just under the
+lowest ground on and around its shore, and pools that overlap share the lowest
+level. The
 floor lies 0.3 to 0.8 m under the water, with mounds and tussocks standing
 out of it, and rises just above the water at the shore. Mud covers the
 floor and the ground up to just above the water; the mounds' tops stay

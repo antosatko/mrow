@@ -37,7 +37,7 @@ Fresnel (F0 0.02), absorbs light by the water's thickness from the depth
 prepass (red first, so shallows are clear and depths blue-green), and adds
 lacy foam near the shore and on the highest crests. Vertex green marks murky marsh water
 ([swamps.md](swamps.md)), which absorbs fast in brown, moves less, and has
-no foam. It blends with premultiplied alpha, so only light the
+no foam; red marks rivers and lakes ([rivers.md](rivers.md)). It blends with premultiplied alpha, so only light the
 water passes shows through.
 
 From Medium reflections up, water also mirrors what is on the screen: the

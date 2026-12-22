@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use super::{Built, PAD_BLEND, TerrainHeight};
 use crate::terrain::{
-    Bridge, CHUNK_SIZE, Feature, RiverPoint, Site, SiteKind, SiteMap, SummitMap,
+    Bridge, CHUNK_SIZE, Feature, Reach, RiverPoint, Site, SiteKind, SiteMap, SummitMap,
     roads::facing,
     sites::Entrance,
     towns::{Surroundings, Town, TownMap},
@@ -92,14 +92,14 @@ impl TerrainHeight {
                     let water = self.water(p);
                     water.lake < margin || (water.marsh && water.outside < margin)
                 },
-                reaches: &|low, high| self.reaches_in(low, high),
+                reaches: &|low, high| self.reaches_between(low, high),
                 station_near: &station_near,
             },
         )
     }
 
     /// The river reaches in the square from `low` to `high`, each once.
-    fn reaches_in(&self, low: Vec2, high: Vec2) -> Vec<(RiverPoint, RiverPoint)> {
+    fn reaches_between(&self, low: Vec2, high: Vec2) -> Vec<(RiverPoint, RiverPoint)> {
         let (first, last) = (
             (low / CHUNK_SIZE).floor().as_ivec2(),
             (high / CHUNK_SIZE).floor().as_ivec2(),
@@ -109,7 +109,7 @@ impl TerrainHeight {
         for z in first.y..=last.y {
             for x in first.x..=last.x {
                 for feature in self.water_features(IVec2::new(x, z)).iter() {
-                    if let Feature::Reach(a, b, _) = feature {
+                    if let Feature::Reach(Reach(a, b)) = feature {
                         let key = |p: Vec2| (p.x.to_bits(), p.y.to_bits());
                         if seen.insert((key(a.position), key(b.position))) {
                             reaches.push((*a, *b));

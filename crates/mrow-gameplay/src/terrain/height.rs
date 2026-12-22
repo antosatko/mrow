@@ -18,7 +18,7 @@ use super::{
     farmland::Farmland,
     landmarks::LandmarkMap,
     railways::{Bed, RailwayMap},
-    rivers::{Feature, RiverMap, WaterSample},
+    rivers::{Feature, Lake, Reach, RiverMap, WaterSample},
     roads::{Bore, RoadMap, RoadSample},
     sites::{PAD_BLEND, Site, SiteMap},
     summits::{self, SummitMap},
@@ -171,8 +171,8 @@ impl TerrainHeight {
         main.powi(2) * 82.0 + main * spurs.powi(3) * 44.0
     }
 
-    /// The terrain rivers are traced on: everything but erosion (which
-    /// fades out along water) and the water itself.
+    /// The terrain before anything has worked on it: everything but erosion
+    /// and water.
     pub(crate) fn river_base(&self, point: Vec2) -> f32 {
         let broad = self.broad(point.x, point.y);
         self.shaped(point.x, point.y, &broad, broad.height)
@@ -188,8 +188,13 @@ impl TerrainHeight {
     /// `land` (the broad height, eroded or not) with detail, shore cliffs,
     /// and fjords added.
     fn shaped(&self, x: f32, z: f32, broad: &Broad, land: f32) -> f32 {
+        let p = [f64::from(x) / 22.0, f64::from(z) / 22.0];
+        self.shaped_with(x, z, broad, land, self.detail.get(p) as f32)
+    }
+
+    /// `shaped`, with `detail` for the small bumps.
+    fn shaped_with(&self, x: f32, z: f32, broad: &Broad, land: f32, detail: f32) -> f32 {
         let p = [f64::from(x), f64::from(z)];
-        let detail = self.detail.get([p[0] / 22.0, p[1] / 22.0]) as f32;
         let land = land + detail * 0.3 * broad.biome.relief;
         let land = self.shore_cliffs(p, broad.continents, land);
         if broad.fjord() > 0.0 {
@@ -207,27 +212,53 @@ impl TerrainHeight {
         }
     }
 
-    /// The rivers that spring in river tile `tile`.
-    pub fn rivers_in(&self, tile: IVec2) -> std::sync::Arc<Vec<super::RiverPath>> {
-        self.rivers.rivers_in(tile, &|p| self.river_base(p))
+    /// The terrain rivers run down: `river_base` without its small bumps,
+    /// which would hold puddles.
+    fn drained(&self, point: Vec2) -> f32 {
+        let broad = self.broad(point.x, point.y);
+        self.shaped_with(point.x, point.y, &broad, broad.height, 0.0)
+    }
+
+    /// The reaches of river that begin in river tile `tile`.
+    pub fn reaches_in(&self, tile: IVec2) -> Vec<Reach> {
+        self.rivers.reaches_in(tile, &|p| self.drained(p))
+    }
+
+    /// The lakes whose lowest point is in river tile `tile`.
+    pub fn lakes_in(&self, tile: IVec2) -> Vec<Arc<Lake>> {
+        self.rivers.lakes_in(tile, &|p| self.drained(p))
+    }
+
+    /// Works out ahead of time what rivers around `tile` need of it.
+    pub(super) fn prepare_rivers(&self, tile: IVec2) {
+        self.rivers.prepare(tile, &|p| self.drained(p));
     }
 
     /// What rivers and lakes do to the ground at `point`.
     pub fn water(&self, point: Vec2) -> WaterSample {
-        self.rivers.sample(point, &|p| self.river_base(p))
+        self.rivers.sample(point, &|p| self.drained(p))
     }
 
     /// The water features that shape the chunk-sized cell `cell`.
     pub fn water_features(&self, cell: IVec2) -> std::sync::Arc<[Feature]> {
-        self.rivers.features(cell, &|p| self.river_base(p))
+        self.rivers.features(cell, &|p| self.drained(p))
     }
 
     /// Height of the water's surface at `point`: a river, lake, marsh pool or
     /// canal over it, else the sea (which may lie under the ground).
     pub fn water_surface(&self, point: Vec2) -> f32 {
-        match self.water(point).water_surface() {
-            Some(surface) => surface.max(WATER_LEVEL),
-            None => self.roads.canal_water(point, self).unwrap_or(WATER_LEVEL),
+        self.water_over(point).0
+    }
+
+    /// `water_surface`, and the current there in metres per second.
+    pub fn water_over(&self, point: Vec2) -> (f32, Vec2) {
+        let water = self.water(point);
+        match water.water_surface() {
+            Some(surface) => (surface.max(WATER_LEVEL), water.current),
+            None => {
+                let canal = self.roads.canal_water(point, self);
+                (canal.unwrap_or(WATER_LEVEL), Vec2::ZERO)
+            }
         }
     }
 

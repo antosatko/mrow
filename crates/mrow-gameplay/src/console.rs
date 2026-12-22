@@ -30,7 +30,8 @@ use crate::{
     enemies::{Enemy, EnemyOrders},
     shops::Scrap,
     terrain::{
-        Biome, MapRequest, SiteKind, Terrain, TerrainChunks, TerrainHeight, WATER_LEVEL, export_map,
+        BIG_RIVER_WIDTH, Biome, MapRequest, SiteKind, Terrain, TerrainChunks, TerrainHeight,
+        WATER_LEVEL, export_map,
     },
     tuning,
     utilities::{Utilities, Utility},
@@ -514,7 +515,9 @@ fn find(
             search::place_entrance(height, from, SiteKind::Town, Some(kind), pace)
         }
         TeleportTarget::Sight(sight) => search::town_sight(height, from, sight, pace),
-        TeleportTarget::River => search::river_bank(height, from, pace),
+        TeleportTarget::River => search::river_bank(height, from, 0.0, pace),
+        TeleportTarget::BigRiver => search::river_bank(height, from, BIG_RIVER_WIDTH, pace),
+        TeleportTarget::Lake => search::lake_shore(height, from, pace),
         TeleportTarget::Railway => search::rail_station(height, from, pace),
         TeleportTarget::Climb => search::climb(height, from, pace),
         TeleportTarget::Mud => search::mud(height, from, pace).map(|at| (at, yaw)),
