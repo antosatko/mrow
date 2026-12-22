@@ -25,6 +25,13 @@ const HILL_WIDTH: f32 = 0.3;
 /// Steepest the smoothed land may be before the hill is raised on it.
 const MAX_SLOPE: f32 = 0.14;
 
+/// The first look at a place: grid points to a step, how often its three
+/// point average runs to smooth as much as `PASSES` at most does, and how
+/// far over the limits below a place must be to be given up.
+const SKIPPED: usize = 4;
+const LOOKS: usize = 8;
+const HOPELESS: f32 = 1.2;
+
 /// Heights on a grid centred on the town.
 pub(super) struct Land {
     side: usize,
@@ -50,6 +57,9 @@ impl Land {
             Some(river) => height.min(river.ceiling(at)).max(river.floor(at)),
             None => height,
         };
+        if hopeless(layout, |at| near_river(at, natural(at))) {
+            return None;
+        }
         land.heights = (0..side * side)
             .map(|i| near_river(land.at(i), natural(land.at(i))))
             .collect();
@@ -68,12 +78,7 @@ impl Land {
             .collect();
         // Rough land takes more smoothing, as long as its rim stays near
         // the land around it.
-        // River cities lie in valleys, whose sides smoothing moves further.
-        let max_step = if layout.river.is_some() {
-            MAX_STEP_RIVER
-        } else {
-            MAX_STEP
-        };
+        let max_step = max_step(layout);
         let mut passes = 0;
         while passes < PASSES.0 || land.steepest(&within) > MAX_SLOPE {
             let off = |(at, natural): &(Vec2, f32)| (land.height(*at) - natural).abs() > max_step;
@@ -183,4 +188,68 @@ impl Land {
         let step = |d: Vec2| self.height(at + d) - self.height(at - d);
         Vec2::new(step(Vec2::X * 6.0), step(Vec2::Y * 6.0)) / 12.0
     }
+}
+
+/// How far smoothing may move the rim.
+fn max_step(layout: &Layout) -> f32 {
+    // River cities lie in valleys, whose sides smoothing moves further.
+    if layout.river.is_some() {
+        MAX_STEP_RIVER
+    } else {
+        MAX_STEP
+    }
+}
+
+/// Whether `Land::new` is sure to find no town can stand on the land `natural`
+/// gives, told from a sixteenth of the heights it takes. Most places fail
+/// here.
+fn hopeless(layout: &Layout, natural: impl Fn(Vec2) -> f32) -> bool {
+    let step = CELL * SKIPPED as f32;
+    let half = ((REACH + PAD_BLEND) / step).ceil() as usize + 2;
+    let side = 2 * half + 1;
+    let at = |i: usize| (Vec2::new((i % side) as f32, (i / side) as f32) - half as f32) * step;
+    let mut heights: Vec<f32> = (0..side * side).map(|i| natural(at(i))).collect();
+    let within: Vec<usize> = (0..side * side)
+        .filter(|&i| at(i).length() < layout.outline.reach(at(i)))
+        .collect();
+    let rim: Vec<(Vec2, f32)> = (layout.outline.line().into_iter())
+        .filter(|at| (layout.river.as_ref()).is_none_or(|r| r.ceiling(*at).is_infinite()))
+        .map(|at| (at, natural(at)))
+        .collect();
+    let most = max_step(layout) * HOPELESS;
+    for look in 0..LOOKS {
+        for step in [1, side] {
+            let across = side + 1 - step;
+            let old = heights.clone();
+            for line in 0..side {
+                for k in 0..side {
+                    let h = |k: usize| old[line * across + k * step];
+                    let sum = h(k.saturating_sub(1)) + h(k) + h((k + 1).min(side - 1));
+                    heights[line * across + k * step] = sum / 3.0;
+                }
+            }
+        }
+        let h = |x: usize, z: usize| heights[z * side + x];
+        let moved = rim.iter().any(|(at, natural)| {
+            let p = *at / step + half as f32;
+            let (x, z, t) = (p.x as usize, p.y as usize, p.fract());
+            let [near, far] = [z, z + 1].map(|z| h(x, z) + (h(x + 1, z) - h(x, z)) * t.x);
+            (near + (far - near) * t.y - natural).abs() > most
+        });
+        if moved {
+            return true;
+        }
+        let steep = within.iter().any(|&i| {
+            let slope = Vec2::new(
+                heights[i + 1] - heights[i - 1],
+                heights[i + side] - heights[i - side],
+            );
+            slope.length() / (2.0 * step) > MAX_SLOPE * HOPELESS
+        });
+        // One look smooths as much as one and a half of the passes.
+        if !steep && look > 0 {
+            return false;
+        }
+    }
+    true
 }
