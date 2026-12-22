@@ -17,6 +17,7 @@
 mod canal;
 mod channel;
 mod climb;
+mod junctions;
 mod links;
 mod network;
 mod poles;
@@ -248,8 +249,12 @@ fn lay(height: &TerrainHeight, a: &Site, b: &Site) -> Option<Road> {
 #[derive(Default)]
 pub struct RoadMap {
     routed: OnceMap<(IVec2, IVec2), Option<Arc<Road>>>,
-    /// The points of each road once it shares trunks, before anything is
-    /// laid along it.
+    /// The points of each road once it shares trunks.
+    merged: OnceMap<(IVec2, IVec2), Option<Arc<[RoadPoint]>>>,
+    /// Where those meet at different heights, per square.
+    junctions: OnceMap<IVec2, Arc<[junctions::Junction]>>,
+    /// The same points level with the roads and railways they meet, before
+    /// anything is laid along them.
     courses: OnceMap<(IVec2, IVec2), Option<Arc<[RoadPoint]>>>,
     roads: OnceMap<(IVec2, IVec2), Option<Arc<Road>>>,
     /// The tiles `index_tile` has sorted into the maps below.
@@ -433,8 +438,8 @@ impl RoadMap {
         })
     }
 
-    /// The points of the road joining two sites in key order, sharing
-    /// trunks (`road`), cached.
+    /// The points of the road joining two sites in key order, level with
+    /// what it meets, cached.
     fn course(
         &self,
         a: &(IVec2, Site),
@@ -442,6 +447,22 @@ impl RoadMap {
         height: &TerrainHeight,
     ) -> Option<Arc<[RoadPoint]>> {
         self.courses.get_or_init((a.0, b.0), || {
+            let mut points = self.merged(a, b, height)?.to_vec();
+            self.level(&mut points, height);
+            height.railways.level(&mut points, height);
+            Some(points.into())
+        })
+    }
+
+    /// The points of the road joining two sites in key order, sharing
+    /// trunks (`road`), cached.
+    fn merged(
+        &self,
+        a: &(IVec2, Site),
+        b: &(IVec2, Site),
+        height: &TerrainHeight,
+    ) -> Option<Arc<[RoadPoint]>> {
+        self.merged.get_or_init((a.0, b.0), || {
             self.own(a, b, height)?;
             let mut points = self.branch(a, b, height);
             points.reverse();
@@ -449,7 +470,6 @@ impl RoadMap {
             points.reverse();
             // Joins can leave two points in one place: drop the repeat.
             points.dedup_by(|next, kept| kept.position.distance(next.position) < 0.5);
-            height.railways.level(&mut points, height);
             Some(points.into())
         })
     }

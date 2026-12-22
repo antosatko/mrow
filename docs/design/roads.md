@@ -47,7 +47,15 @@ and back off (`share_crossings`), so roads never build two bridges side by
 side. A road forks at least 110 m before the
 place it leads to, so it comes in along its own driveway. A join that would
 make a road jump more than 16 m between points, double back or end elsewhere
-is abandoned and the road keeps its own course. A bridge reaches out until the ground is within 0.6 m of its deck, so
+is abandoned and the road keeps its own course.
+
+Roads between places that touch further out, where they share no trunk, are
+brought together by `junctions.rs`: it finds, per 256 m square, where two lie
+at different heights, and eases both within 36 to 96 m to the middle of the
+two (or to the one on a bridge), along the slope they share. The change
+depends only on where a point lies, so roads on one trunk still agree.
+
+A bridge reaches out until the ground is within 0.6 m of its deck, so
 its ends meet raised road, but at most 20 m from the water; past that a
 raised road is an embankment. The lift onto a bridge rounds over its top
 on a 400 m vertical curve before the 9% grade, so a fast car is not
