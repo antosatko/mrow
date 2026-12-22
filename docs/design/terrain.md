@@ -322,9 +322,7 @@ shrinks them, bleeds colour past the silhouette and builds mips that keep
 the silhouette's coverage; each kind becomes one texture array, a layer per
 variant. Chunks and the loading screen wait for the bake.
 
-## Models (optional)
-
-The game runs without any `.glb` files. When present:
+## Models
 
 - `assets/props/tree.glb`, `assets/props/bush.glb`, `assets/props/rock.glb`, `assets/props/dead_tree.glb` and their variants
   (`tree-1.glb`, `tree-2.glb`, ...) replace the primitive prop meshes

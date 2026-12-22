@@ -1,7 +1,5 @@
 # Blender-authored content
 
-Everything here is optional; the game generates its world without it.
-
 | File | Use |
 | --- | --- |
 | `worlds/start.glb` | Placed at the world origin when a game starts (scene 0). The start area is flat within 30 m of the origin. |

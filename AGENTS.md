@@ -60,9 +60,6 @@ small local model. Keep reading and writing lean:
 
 ## Blender / Skein authoring
 
-- Blender content is optional: the game must run with no `.glb` files.
-  Check with `assets::asset_exists` before loading one, and keep a
-  procedural fallback.
 - Use reflected components as a stable authoring API for Skein.
 - When changing reflected type names, field names, or enum variants, document
   migration implications for existing Blender files and exported glTF.

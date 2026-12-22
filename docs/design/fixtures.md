@@ -9,7 +9,7 @@ landmarks ([landmarks.md](landmarks.md)) with a lodge's fire pit, stumps
 and logs, and the ground cover of
 [vegetation.md](vegetation.md). Each kind
 stands only where `assets/props/<name>.glb` exists (variants `<name>-1.glb`,
-... as for trees), so without the models the world is as plain as before.
+... as for trees).
 Like other props they are placed per chunk as a pure function of the world,
 and chunks wait until their models have loaded.
 
