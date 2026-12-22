@@ -26,7 +26,7 @@ Enemy bodies sit on the `Prop` layer (colliding with the ground, the
 player, each other and wrecks), so every weapon's casts find them.
 `weapons::Targets` treats an enemy like a prop (stone impact effects) and
 sends `EnemyDamage`; at zero health the car is thrown up and over and rolls
-on undriven on the `Debris` layer for a few seconds.
+on undriven for a few seconds, still solid to other cars.
 
 ## Guns and upgrades (`weapons/hostile.rs`, `enemies/gunner.rs`)
 

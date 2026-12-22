@@ -323,7 +323,7 @@ impl Plugin for RacePlugin {
                             trail::mark_trail,
                             rivals::drive_rivals,
                             rivals::rank,
-                            crate::enemies::knock_props,
+                            crate::enemies::knock_props::<With<crate::car::AiCar>>,
                         )
                             .chain()
                             .run_if(running),

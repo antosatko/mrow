@@ -37,6 +37,7 @@ pub struct CarContactHooks<'w, 's> {
     >,
     railings: Query<'w, 's, (&'static GlobalTransform, Has<Broken>), With<Railing>>,
     broken: Query<'w, 's, (), (With<Railing>, With<Broken>)>,
+    bodies: Query<'w, 's, &'static RigidBody>,
     crash: Res<'w, RailCrash>,
 }
 
@@ -70,6 +71,14 @@ impl CollisionHooks for CarContactHooks<'_, '_> {
                 return false;
             }
             return met;
+        }
+        // Another car under this one is no ground to skim over.
+        let loose = [contacts.body1, contacts.body2]
+            .into_iter()
+            .flatten()
+            .all(|body| self.bodies.get(body).is_ok_and(RigidBody::is_dynamic));
+        if loose {
+            return true;
         }
         let up = rotation.0 * Vec3::Y;
         if up.y < UPRIGHT {

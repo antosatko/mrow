@@ -10,7 +10,7 @@ pub enum GameLayer {
     Ground,
     Car,
     /// Standing trees and rocks (sensors that only detect the car), solid
-    /// roadside railings, and enemies.
+    /// roadside railings, parked cars, enemies and rivals.
     Prop,
     /// Knocked-over props: they tumble on the ground and each other but
     /// never touch the car, so a prop is hit only once.

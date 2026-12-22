@@ -109,7 +109,7 @@ pub(crate) struct EnemyOrders {
 
 /// A wrecked enemy tumbling to a stop.
 #[derive(Component, Debug)]
-struct EnemyWreck {
+pub(crate) struct EnemyWreck {
     remaining: f32,
 }
 
@@ -191,7 +191,7 @@ impl Plugin for EnemiesPlugin {
                     spawn_enemies,
                     drive::drive_enemies,
                     drive::right_enemies,
-                    knock_props,
+                    knock_props::<With<AiCar>>,
                     gunner::aim_enemies,
                     wreck_ordered_enemies,
                     damage_enemies,
@@ -386,7 +386,6 @@ fn damage_enemies(
             .remove::<(Enemy, AiCar, EnemyGunner)>()
             .insert((
                 AngularVelocity(spin),
-                CollisionLayers::new(GameLayer::Debris, [GameLayer::Ground, GameLayer::Debris]),
                 EnemyWreck {
                     remaining: WRECK_LIFETIME,
                 },

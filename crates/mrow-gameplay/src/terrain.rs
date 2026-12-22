@@ -25,6 +25,7 @@ mod lod;
 mod mesh;
 mod once_map;
 mod openings;
+mod parked;
 mod patch;
 mod plants;
 mod prop_models;
@@ -231,6 +232,7 @@ impl Plugin for TerrainPlugin {
             ground::plugin,
             grass::plugin,
             imposters::plugin,
+            parked::plugin,
             survey::plugin,
             towns::plugin,
         ))

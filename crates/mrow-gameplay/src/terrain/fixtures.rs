@@ -25,6 +25,7 @@ use super::{
     DistanceFade, PropKind, PropPlacement,
     debris::StandingProp,
     imposters::Detail,
+    parked,
     prop_models::{PropModels, bounds},
 };
 use crate::{audio::Sfx, layers::GameLayer};
@@ -273,7 +274,6 @@ impl Fixture {
             Self::PostBox => (90.0, 0.03),
             Self::CafeTable => (25.0, 0.008),
             Self::BikeRack | Self::Topiary | Self::Signpost => (45.0, 0.018),
-            Self::ParkedCar => (1100.0, 0.3),
             _ => (1000.0, 0.0),
         }
     }
@@ -430,6 +430,9 @@ fn shape(fixture: Fixture, bounds: Option<(Vec3, Vec3)>) -> (Collider, Transform
             Transform::from_xyz(0.0, low.y + size.y / 2.0, 0.0),
         );
     }
+    if fixture == Fixture::ParkedCar {
+        return (parked::shape(low, high), Transform::IDENTITY);
+    }
     (
         Collider::cuboid(size.x, size.y, size.z),
         Transform::from_translation(low.midpoint(high)),
@@ -466,6 +469,13 @@ pub(super) fn spawn(
     // Ground cover has nothing to hit.
     if fixture.solid() {
         commands.entity(root).insert((RigidBody::Static, collider));
+    } else if fixture == Fixture::ParkedCar {
+        let standing = StandingProp {
+            kind: PropKind::Fixture(fixture),
+            scale: prop.scale,
+        };
+        let body = parked::body(&collider);
+        commands.entity(root).insert((standing, body, collider));
     } else if !fixture.cover() {
         commands.entity(root).insert((
             RigidBody::Static,

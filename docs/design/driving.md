@@ -63,13 +63,22 @@ bottomed out on a hard landing) they act as a frictionless, bounceless bump
 stop, so the car keeps its speed. Suspension force is capped at `MAX_LOAD`
 times the wheel's share of the car's weight, so landings cannot catapult
 it. Front, back, and side hits, and every contact while tipped, collide as
-usual. The car's `CenterOfMass` is
+usual, and so does all contact with another car. The car's `CenterOfMass` is
 exactly as set (`NoAutoCenterOfMass`).
+
+Cars collide with each other as free bodies: enemies, rivals, wrecks and
+parked cars all have a mass, and the solver shares out the momentum. A
+parked car (`terrain/parked.rs`) is `Static` until a moving body is a few
+physics steps from it (`let_loose`), or a weapon throws it; then it is
+`Dynamic`, slides on locked wheels, knocks over props in its way, and is
+taken away once 400 m from the player. `crash` sounds each crash by the change
+of speed it caused; one with a parked car also costs the player durability.
 
 ## Collision layers (`gameplay/layers.rs`)
 
 `Ground` (default: terrain and authored meshes), `Car`, `Prop` (standing
-trees and rocks, sensors that detect only the car, and solid railings), and `Debris` (knocked
+trees and rocks, sensors that detect only the car, and solid railings and
+cars other than the player's), and `Debris` (knocked
 props, which collide with the ground and each other but never the car or
 its wheel rays). Wheel rays hit only `Ground`.
 

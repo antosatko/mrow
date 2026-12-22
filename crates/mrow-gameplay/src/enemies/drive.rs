@@ -4,7 +4,7 @@
 //! knock over trees and rocks they drive into, as the player does.
 
 use avian3d::prelude::*;
-use bevy::prelude::*;
+use bevy::{ecs::query::QueryFilter, prelude::*};
 
 use super::{Enemy, LOST_DISTANCE};
 use crate::{
@@ -157,19 +157,23 @@ pub(super) fn right_enemies(
     }
 }
 
-/// Topples standing props a computer-driven car runs into, costing it some speed.
-pub(crate) fn knock_props(
+/// Topples standing props that the cars `F` picks run into, costing them some
+/// speed. Parked cars collide for real instead.
+pub(crate) fn knock_props<F: QueryFilter>(
     mut commands: Commands,
     tuning: Res<CarTuning>,
     spatial: SpatialQuery,
     colliders: Query<&ColliderOf>,
     props: Query<(&StandingProp, &GlobalTransform)>,
-    mut enemies: Query<(&Transform, &mut LinearVelocity), With<AiCar>>,
+    mut cars: Query<(&Transform, &mut LinearVelocity), F>,
 ) {
     let size = tuning.body_half_size * 2.0 + Vec3::new(0.2, 0.0, 0.4);
     let shape = Collider::cuboid(size.x, size.y, size.z);
     let filter = SpatialQueryFilter::from_mask(GameLayer::Prop);
-    for (transform, mut velocity) in &mut enemies {
+    for (transform, mut velocity) in &mut cars {
+        if velocity.length() < 0.5 {
+            continue;
+        }
         let hits =
             spatial.shape_intersections(&shape, transform.translation, transform.rotation, &filter);
         for collider in hits {
@@ -177,6 +181,9 @@ pub(crate) fn knock_props(
             let Ok((prop, global)) = props.get(root) else {
                 continue;
             };
+            if prop.kind == PropKind::Fixture(Fixture::ParkedCar) {
+                continue;
+            }
             topple(
                 &mut commands,
                 root,

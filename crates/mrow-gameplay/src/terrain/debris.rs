@@ -2,7 +2,8 @@
 //! along the car's path, and the car loses some speed. What is rooted falls
 //! over about its base (`falling.rs`), what is loose turns into a dynamic
 //! body and tumbles on the ground, and some things fly into pieces
-//! (`breakables.rs`). Railings break by their own rule (`railings.rs`).
+//! (`breakables.rs`). Railings break by their own rule (`railings.rs`), and
+//! parked cars are real bodies (`parked.rs`).
 //! Knocked props never touch the car again, and fade out after a few seconds.
 
 use avian3d::prelude::*;
@@ -13,6 +14,7 @@ use super::{
     breakables::crumble,
     falling::Falling,
     fixtures::{DownedPole, Fixture},
+    parked,
 };
 use crate::{
     audio::{Sfx, SoundCue},
@@ -102,7 +104,11 @@ pub(crate) fn knock_props(
         let Ok((prop, global)) = props.get(root) else {
             continue;
         };
-        if prop.kind == PropKind::Rail {
+        // Those collide for real.
+        if matches!(
+            prop.kind,
+            PropKind::Rail | PropKind::Fixture(Fixture::ParkedCar)
+        ) {
             continue;
         }
         let (_, mut slowdown) = impact(*prop);
@@ -125,9 +131,7 @@ pub(crate) fn knock_props(
         // rocks hurt.
         let hard = matches!(
             prop.kind,
-            PropKind::Tree
-                | PropKind::Rock
-                | PropKind::Fixture(Fixture::MossRock | Fixture::Pole | Fixture::ParkedCar)
+            PropKind::Tree | PropKind::Rock | PropKind::Fixture(Fixture::MossRock | Fixture::Pole)
         );
         if hard {
             hits.write(CarHit {
@@ -161,6 +165,10 @@ pub(crate) fn topple(
         PropKind::Fixture(fixture) => fixture.sound(),
     };
     commands.write_message(SoundCue::at(sfx, global.translation()).gain(gain));
+    if prop.kind == PropKind::Fixture(Fixture::ParkedCar) {
+        commands.queue(move |world: &mut World| parked::shove(world, root, velocity));
+        return;
+    }
     if prop.kind.crumbles() {
         commands.queue(move |world: &mut World| crumble(world, root, velocity));
         return;
