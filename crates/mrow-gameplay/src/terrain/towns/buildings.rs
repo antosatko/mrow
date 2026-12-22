@@ -1,6 +1,6 @@
 //! The buildings of a town as geometry: those on one chunk share a mesh
 //! per surface and one collider, so a whole town costs little to draw and to
-//! stream. `facades.rs` dresses them, or `plain.rs` where there is no kit.
+//! stream. `facades.rs` dresses them.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -11,7 +11,6 @@ use super::{
     facades::Facades,
     houses::{Building, Style},
     kit::Kit,
-    plain::Painter,
 };
 use crate::terrain::{CHUNK_SIZE, ChunkCoord, SplitMix};
 
@@ -22,8 +21,6 @@ pub(super) const STOREY: f32 = 2.9;
 /// What a town mesh is drawn with, and from how far.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Layer {
-    /// Everything at once, coloured by vertex.
-    Plain,
     /// Walls and roofs, at every distance.
     Shell(Surface),
     /// Windows, doors and the rest, up close.
@@ -41,13 +38,12 @@ pub(in crate::terrain) struct TownChunk {
 pub(in crate::terrain) fn town_chunk(
     town: &Town,
     coord: ChunkCoord,
-    kit: Option<&Kit>,
+    kit: &Kit,
 ) -> Option<TownChunk> {
     let middle = coord.center();
     let half = Vec2::splat(CHUNK_SIZE / 2.0);
     let offset = town.site.center - middle;
-    let mut facades = kit.map(Facades::new);
-    let mut paint = Painter::default();
+    let mut facades = Facades::new(kit);
     let mut hulls = Vec::new();
     for building in town.buildings_in(middle - half, middle + half) {
         let grounds = building
@@ -58,33 +54,22 @@ pub(in crate::terrain) fn town_chunk(
         let form = Form::new(building, offset, low, high);
         let key = (building.center() * 64.0).as_ivec2();
         let mut rng = SplitMix::new(town.site.seed as u32, key);
-        match &mut facades {
-            Some(facades) => {
-                // The door is level with the street, not the garden.
-                let step = grounds[0].max(grounds[1]);
-                let open = |side: usize| !town.walled(building, side);
-                facades.building(building, &form, step, &open, &mut rng);
-            }
-            None => paint.building(building, &form, &mut rng),
-        }
+        // The door is level with the street, not the garden.
+        let step = grounds[0].max(grounds[1]);
+        let open = |side: usize| !town.walled(building, side);
+        facades.building(building, &form, step, &open, &mut rng);
         hulls.extend(Collider::convex_hull(&form.hull()));
     }
-    if let Some(facades) = &mut facades {
-        let (low, high) = (middle - half, middle + half);
-        let ground = |at: Vec2| town.ground(at + town.site.center);
-        let (marks, strips) = town.paving_in(low - town.site.center, high - town.site.center);
-        for mark in marks {
-            facades.mark(&mark, offset, &ground);
-        }
-        for strip in strips {
-            facades.strip(&strip, offset, &ground);
-        }
+    let (low, high) = (middle - half, middle + half);
+    let ground = |at: Vec2| town.ground(at + town.site.center);
+    let (marks, strips) = town.paving_in(low - town.site.center, high - town.site.center);
+    for mark in marks {
+        facades.mark(&mark, offset, &ground);
     }
-    let meshes = match facades {
-        Some(facades) => facades.meshes(),
-        None if hulls.is_empty() => Vec::new(),
-        None => vec![(Layer::Plain, paint.mesh())],
-    };
+    for strip in strips {
+        facades.strip(&strip, offset, &ground);
+    }
+    let meshes = facades.meshes();
     if hulls.is_empty() {
         return (!meshes.is_empty()).then_some(TownChunk {
             meshes,

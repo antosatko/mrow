@@ -112,8 +112,7 @@ hanging signs, dormers, chimneys, cornices, gutters. Landmarks
 (`landmarks.rs`: church, fountain, stalls, quay walls) come from the same
 kit. A part's materials name a surface and a role, and the house gives each
 role its colour (`canvas::Dress`), so one window serves every house. Chunks
-wait for the kit; without the file `plain.rs` draws flat vertex-coloured
-houses instead.
+wait for the kit.
 
 Three layers per chunk (`buildings::Layer`): the shell of walls and roofs at
 every distance, the modelled parts up to `DRESSED` metres from the chunk's

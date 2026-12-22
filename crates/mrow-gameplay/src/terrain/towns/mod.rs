@@ -21,7 +21,6 @@ mod outline;
 mod palette;
 mod parks;
 mod paving;
-mod plain;
 mod river;
 mod roofs;
 mod streets;
@@ -83,7 +82,6 @@ pub(super) fn spawn(
     }
     for (layer, mesh) in town.meshes {
         let material = match layer {
-            Layer::Plain => &materials.plain,
             Layer::Shell(surface) | Layer::Near(surface) | Layer::Far(surface) => {
                 &materials.surfaces[surface as usize]
             }

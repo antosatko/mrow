@@ -13,7 +13,7 @@ use bevy::{
 };
 
 use super::canvas::Surface;
-use crate::{assets::asset_exists, textures::Unfinished};
+use crate::textures::Unfinished;
 
 const FILE: &str = "props/town-kit.glb";
 
@@ -64,18 +64,15 @@ pub(in crate::terrain) struct TownKit {
 }
 
 impl TownKit {
-    /// Whether there is nothing left to wait for.
     pub fn ready(&self) -> bool {
-        self.loading.is_none()
+        self.kit.is_some()
     }
 }
 
-/// The material of each surface, in `Surface::ALL` order, and that of
-/// buildings made without the kit.
+/// The material of each surface, in `Surface::ALL` order.
 #[derive(Resource)]
 pub(in crate::terrain) struct TownMaterials {
     pub surfaces: Vec<Handle<StandardMaterial>>,
-    pub plain: Handle<StandardMaterial>,
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -104,17 +101,8 @@ fn setup(
     });
     commands.insert_resource(TownMaterials {
         surfaces: surfaces.into(),
-        plain: materials.add(StandardMaterial {
-            perceptual_roughness: 0.88,
-            // Eaves are seen from below.
-            cull_mode: None,
-            double_sided: true,
-            ..default()
-        }),
     });
-    if asset_exists(FILE) {
-        kit.loading = Some(server.load(FILE));
-    }
+    kit.loading = Some(server.load(FILE));
 }
 
 fn read_kit(
@@ -130,9 +118,7 @@ fn read_kit(
     match server.recursive_dependency_load_state(&file) {
         RecursiveDependencyLoadState::Loaded => {}
         RecursiveDependencyLoadState::Failed(error) => {
-            warn!("Town buildings go without their kit: {error}");
-            kit.loading = None;
-            return;
+            panic!("could not load {FILE}, which towns are built from: {error}");
         }
         _ => return,
     }

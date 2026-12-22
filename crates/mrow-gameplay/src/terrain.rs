@@ -317,9 +317,9 @@ fn request_chunks(
     mut last: Local<Option<(ChunkCoord, ChunkCoord, i32)>>,
 ) {
     // Town buildings are put together from it.
-    if !town_kit.ready() {
+    let Some(town_kit) = &town_kit.kit else {
         return;
-    }
+    };
     let center = ChunkCoord::containing(focus.0);
     let lead = (heading.0.with_y(0.0) * LEAD_TIME).clamp_length_max(LEAD);
     let ahead = ChunkCoord::containing(focus.0 + lead);
@@ -366,7 +366,7 @@ fn request_chunks(
         }
         let height = terrain.height.clone();
         let seed = terrain.seed;
-        let kit = town_kit.kit.clone();
+        let kit = town_kit.clone();
         let task = pool.spawn(async move {
             let data = ChunkData::generate(&height, coord);
             let grass = chunk_grass(&data);
@@ -387,7 +387,7 @@ fn request_chunks(
                 wires: fixtures::wires(&height, coord),
                 town: height
                     .town_in_cell(TownMap::cell_of(coord.center()))
-                    .and_then(|town| town_chunk(&town, coord, kit.as_deref())),
+                    .and_then(|town| town_chunk(&town, coord, &kit)),
             }
         });
         chunks.pending.insert(coord, task);
