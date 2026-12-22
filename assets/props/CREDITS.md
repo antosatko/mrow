@@ -9,7 +9,7 @@ the sources are:
 | `utilities/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_gadgets.py` |
 | `props/barn.glb`, `farmhouse.glb`, `tall-silo.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_buildings.py` |
 | `props/warehouse*.glb`, `container*.glb`, `gas-station.glb`, `weather-station.glb`, `rest-shelter.glb`, `parking-sign.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_places.py` |
-| `props/train-engine.glb`, `train-coach.glb`, `rail-station.glb`, `crossing-sign.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_railway.py` |
+| `props/train-engine.glb`, `train-coach.glb`, `rail-station.glb`, `station-lamp.glb`, `station-fence.glb`, `station-board.glb`, `crossing-sign.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_railway.py` |
 | `weapons/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_guns.py` |
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_farm.py` |
 | `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_landmarks.py` |

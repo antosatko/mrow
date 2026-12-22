@@ -19,7 +19,7 @@ use bevy::prelude::*;
 
 pub(super) use bed::Bed;
 pub use line::{Line, SIDE};
-pub use stops::{PLATFORM, Stop};
+pub use stops::{PLATFORM, PLATFORM_TOP, Stop};
 
 use super::{
     CHUNK_SIZE, SiteKind, TerrainHeight, TownMap,

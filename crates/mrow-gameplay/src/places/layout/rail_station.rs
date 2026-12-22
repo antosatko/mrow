@@ -1,11 +1,12 @@
 //! A railway station: its colliders, and what is drawn without its model.
+//! What a car can knock over on its platforms is `terrain/fixtures/place.rs`'s.
 
 use bevy::prelude::*;
 
 use super::Builder;
 use crate::{
     places::pieces::{Building, Paint, Piece, Shape},
-    terrain::PLATFORM,
+    terrain::{PLATFORM, PLATFORM_TOP},
 };
 
 /// The pieces of a railway station, its track along X and its town towards
@@ -26,7 +27,7 @@ pub fn rail_station() -> Vec<Piece> {
 /// the town's side.
 fn rail_station_parts(b: &mut Builder) {
     const EDGE: f32 = 3.85;
-    const TOP: f32 = 1.15;
+    const TOP: f32 = PLATFORM_TOP;
     const LONG: f32 = PLATFORM;
     /// Length of a ramp.
     const RAMP: f32 = 8.0;
@@ -52,37 +53,6 @@ fn rail_station_parts(b: &mut Builder) {
                 solid: true,
                 stands_for: b.stands_for,
             });
-        }
-        // The fence behind it, left out where the building stands.
-        let z = side * (EDGE + deep - 0.1);
-        let lengths: &[(f32, f32)] = if side < 0.0 {
-            &[(-42.0, 56.0), (42.0, 56.0)]
-        } else {
-            &[(0.0, 140.0)]
-        };
-        for &(x, long) in lengths {
-            b.add(
-                Shape::Block,
-                Vec3::new(x, TOP + 0.55, z),
-                Vec3::new(long, 1.1, 0.08),
-                Paint::Steel,
-                true,
-            );
-        }
-        for lamp in -3..=3i8 {
-            if side > 0.0 || lamp.abs() > 1 {
-                b.add(
-                    Shape::Column,
-                    Vec3::new(
-                        f32::from(lamp) * 20.0,
-                        TOP + 1.8,
-                        side * (EDGE + deep - 0.9),
-                    ),
-                    Vec3::new(0.16, 3.6, 0.16),
-                    Paint::Steel,
-                    true,
-                );
-            }
         }
     }
     let hall = Vec3::new(0.0, 0.0, -(EDGE + 8.5));

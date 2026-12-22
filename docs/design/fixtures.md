@@ -1,8 +1,9 @@
 # Fixtures: road furniture and farm kit
 
 Fixtures (`gameplay/terrain/fixtures.rs`) are props drawn only from models:
-electricity poles and their wires, signs at level crossings, utility boxes, concrete barriers and
-tyres along roads, and tractors, trailers, a silo, a wind pump, a farm stand,
+electricity poles and their wires, signs at level crossings, lamps, fences and
+name boards at railway stations, utility boxes, concrete barriers and tyres
+along roads, and tractors, trailers, a silo, a wind pump, a farm stand,
 barrels, crates, sacks, gas bottles and generators on farms, and the
 landmarks ([landmarks.md](landmarks.md)) with a lodge's fire pit, stumps
 and logs, and the ground cover of
@@ -16,8 +17,8 @@ Machines, boxes, barriers, the silo, the wind pump, the stand, the
 landmarks and fire pits are
 solid: the car stops against them. The rest are standing props (`PropKind::Fixture`) that the car or a
 weapon knocks over, as [terrain.md](terrain.md) describes. A fixture's
-collider is the box around its model; a pole's is a cylinder round its
-shaft.
+collider is the box around its model; a pole's or a lamp's is a cylinder
+round its shaft.
 
 ## Where they stand (`fixtures/place.rs`)
 
@@ -34,6 +35,9 @@ shaft.
   pole's cross-arm to the next pole's, one mesh per span. A knocked-over
   pole falls about its base like a tree and drags its wires down with it
   (`drag_wires`); they hang slack, rest on the ground, and fade with it.
+- **Railway stations**: along the far edge of both platforms a fence in 4 m
+  lengths, open where the building stands, lamps every 20 m clear of the
+  canopy, and two name boards a side.
 - **Farms**: a fixed kit in the farm's own frame (`FARM_KIT`), in the yard
   between the road and the buildings of `places/layout.rs`.
 - **Rest sites**: two pairs of concrete barriers between the parking and the

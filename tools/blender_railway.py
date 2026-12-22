@@ -1,9 +1,11 @@
 """Builds the railway's models in assets/props/ from scratch: a diesel engine,
-a coach, a station and the sign at a level crossing. One mesh each. The
+a coach, a station, what a car knocks over on its platforms (lamps, a length of
+fence, a name board) and the sign at a level crossing. One mesh each. The
 engine and the coach stand on the rails, middle at the origin, front towards
 +Y. The station's track runs along X, its town lies towards +Y, and the
 origin is on the track's bed; its sizes match the colliders in
-`railways/station.rs`. The sign faces -Y.
+`places/layout/rail_station.rs`. What stands on the platforms has its foot at
+the origin; the sign, the lamp and the board face -Y, the fence runs along X.
 
 Usage (Blender 5.x, from the repository root, with the textures of
 `tools/fetch_textures.py`):
@@ -231,16 +233,6 @@ def station():
             # A ramp down at each end.
             y0, y1 = sorted((near, far))
             part.hull("slab", [(s * x, y, z) for y in (y0, y1) for x, z in ((LONG, TOP), (LONG, -0.4), (LONG + 8.0, -0.4), (LONG + 8.0, 0.0))], 0)
-        for i in range(-3, 4):
-            if t < 0 or abs(i) > 1:
-                lamp_post(part, i * 20.0, far - t * 0.9, TOP, (-t,))
-        for x in (-50, 50):
-            name_board(part, x, far - t * 0.5, TOP + 2.0, -t)
-            part.beams("frame", [((x + s * 1.2, far - t * 0.5, TOP), (x + s * 1.2, far - t * 0.5, TOP + 2.3), 0.08, 0.08) for s in (-1, 1)])
-        fence = [x for x in range(-70, 71, 2) if t < 0 or abs(x) > 13]
-        part.beams("frame", [((x, far - t * 0.1, TOP), (x, far - t * 0.1, TOP + 1.1), 0.07, 0.07) for x in fence])
-        for z in (0.35, 0.7, 1.05):
-            part.beams("frame", [((a, far - t * 0.1, TOP + z), (b, far - t * 0.1, TOP + z), 0.04, 0.05) for a, b in zip(fence, fence[1:]) if b - a == 2])
         for x in (-32, -24, 24, 32) if t > 0 else (-40, -18, 18, 40):
             bench(part, x, far - t * 0.75, TOP, t)
     # The building: brick over a stone foot, under a shingled roof.
@@ -299,6 +291,27 @@ def station():
     return part
 
 
+def station_lamp():
+    part = Part("station-lamp", BRICK)
+    lamp_post(part, 0.0, 0.0, 0.0, (-1,))
+    return part
+
+
+def station_fence():
+    """4 m of it, a post every 2 m."""
+    part = Part("station-fence", BRICK)
+    part.beams("frame", [((x, 0, 0), (x, 0, 1.1), 0.07, 0.07) for x in (-1, 1)])
+    part.beams("frame", [((-2, 0, z), (2, 0, z), 0.04, 0.05) for z in (0.35, 0.7, 1.05)])
+    return part
+
+
+def station_board():
+    part = Part("station-board", BRICK)
+    name_board(part, 0.0, 0.0, 2.0, -1)
+    part.beams("frame", [((x, 0, 0), (x, 0, 2.3), 0.08, 0.08) for x in (-1.2, 1.2)])
+    return part
+
+
 def crossing_sign():
     """Crossed white boards with red ends over a pair of lamps."""
     part = Part("crossing-sign", PALETTE)
@@ -326,6 +339,9 @@ BUILDS = {
     "train-engine": engine,
     "train-coach": coach,
     "rail-station": station,
+    "station-lamp": station_lamp,
+    "station-fence": station_fence,
+    "station-board": station_board,
     "crossing-sign": crossing_sign,
 }
 

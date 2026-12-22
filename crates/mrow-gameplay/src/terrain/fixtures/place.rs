@@ -1,6 +1,6 @@
 //! Where fixtures stand: electricity poles along roads (`roads/roadside.rs`
 //! lays the lines), now and then with a utility box at the foot; signs at
-//! level crossings; machines
+//! level crossings; lamps, fences and name boards on station platforms; machines
 //! and clutter around each farm's yard; and concrete barriers and a bin at
 //! rest sites.
 
@@ -10,7 +10,8 @@ use bevy::prelude::*;
 
 use super::Fixture;
 use crate::terrain::{
-    CHUNK_SIZE, ChunkCoord, PropKind, PropPlacement, Site, SiteKind, TerrainHeight,
+    CHUNK_SIZE, ChunkCoord, PLATFORM, PLATFORM_TOP, PropKind, PropPlacement, Site, SiteKind,
+    TerrainHeight,
 };
 
 /// One pole in this many has a utility box at its foot.
@@ -56,6 +57,11 @@ impl Lot<'_> {
     /// Stands `fixture` at `at` with its local X turned `yaw` from the
     /// world's, if that is on this chunk.
     fn stand(&mut self, fixture: Fixture, at: Vec2, yaw: f32, variant: u32) {
+        self.stand_on(self.height.height(at.x, at.y), fixture, at, yaw, variant);
+    }
+
+    /// The same on something at height `y`.
+    fn stand_on(&mut self, y: f32, fixture: Fixture, at: Vec2, yaw: f32, variant: u32) {
         let half = Vec2::splat(CHUNK_SIZE / 2.0);
         let (low, high) = (self.coord.center() - half, self.coord.center() + half);
         if !(at.cmpge(low).all() && at.cmplt(high).all()) {
@@ -64,7 +70,7 @@ impl Lot<'_> {
         let local = at - self.coord.center();
         self.props.push(PropPlacement {
             kind: PropKind::Fixture(fixture),
-            position: Vec3::new(local.x, self.height.height(at.x, at.y), local.y),
+            position: Vec3::new(local.x, y, local.y),
             yaw,
             pitch: 0.0,
             scale: 1.0,
@@ -112,6 +118,44 @@ impl Lot<'_> {
         }
     }
 
+    /// What a car can knock over on the platforms of a railway station; the
+    /// rest of it is in `places/layout/rail_station.rs`.
+    fn stations(&mut self) {
+        let height = self.height;
+        let Some(rails) = height.railways.on(self.coord.0, height) else {
+            return;
+        };
+        for stop in &rails.stops {
+            // The far edge of the platform on the town's side, where the
+            // building leaves a gap in the fence, and of the other one.
+            for (side, back, gap) in [(1.0, 8.85, 14.0), (-1.0, 7.85, 0.0)] {
+                let away = stop.town * side;
+                let mut put = |fixture, x: f32, inset: f32| {
+                    let at = stop.middle.xz() + stop.along * x + away * (back - inset);
+                    let y = stop.middle.y + PLATFORM_TOP;
+                    // The front of each, its local Z, faces the track.
+                    self.stand_on(y, fixture, at, yaw_of(away.perp()), 0);
+                };
+                for i in 0..(PLATFORM * 2.0 / 4.0) as i32 {
+                    let x = i as f32 * 4.0 + 2.0 - PLATFORM;
+                    if x.abs() > gap {
+                        put(Fixture::StationFence, x, 0.1);
+                    }
+                }
+                for i in -3..=3i8 {
+                    let x = f32::from(i) * 20.0;
+                    // On the town's side the canopy is in the middle.
+                    if gap == 0.0 || x.abs() > 20.0 {
+                        put(Fixture::StationLamp, x, 0.9);
+                    }
+                }
+                for x in [-50.0, 50.0] {
+                    put(Fixture::StationBoard, x, 0.5);
+                }
+            }
+        }
+    }
+
     fn farm(&mut self, site: &Site) {
         let turn = Quat::from_rotation_y(site.yaw);
         for (fixture, x, z, yaw, variant) in FARM_KIT {
@@ -147,6 +191,7 @@ pub(in crate::terrain) fn placed(height: &TerrainHeight, coord: ChunkCoord) -> V
     };
     lot.poles();
     lot.crossings();
+    lot.stations();
     if let Some(site) = height.site_near(coord.center())
         && site.kind == SiteKind::Farm
     {

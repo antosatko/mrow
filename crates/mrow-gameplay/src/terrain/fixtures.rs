@@ -1,5 +1,6 @@
 //! Model-only props: road furniture (electricity poles and the wires
-//! between them, signs at level crossings, utility boxes, concrete barriers, old tyres) and farm kit
+//! between them, signs at level crossings, lamps, fences and name boards on
+//! station platforms, utility boxes, concrete barriers, old tyres) and farm kit
 //! (tractors, trailers, a silo, a wind pump, a farm stand, barrels, crates,
 //! sacks, gas bottles, generators, jerrycans), and the landmarks of the
 //! countryside (`landmarks.rs`: forest lodges with their yards, radio masts,
@@ -38,6 +39,10 @@ pub enum Fixture {
     Barrier,
     Tyre,
     CrossingSign,
+    // Railway stations.
+    StationLamp,
+    StationFence,
+    StationBoard,
     // Farms.
     Tractor,
     Trailer,
@@ -68,12 +73,15 @@ pub enum Fixture {
 }
 
 impl Fixture {
-    const ALL: [Self; 29] = [
+    const ALL: [Self; 32] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
         Self::Tyre,
         Self::CrossingSign,
+        Self::StationLamp,
+        Self::StationFence,
+        Self::StationBoard,
         Self::Tractor,
         Self::Trailer,
         Self::HayWagon,
@@ -108,6 +116,9 @@ impl Fixture {
             Self::Barrier => "barrier",
             Self::Tyre => "tyre",
             Self::CrossingSign => "crossing-sign",
+            Self::StationLamp => "station-lamp",
+            Self::StationFence => "station-fence",
+            Self::StationBoard => "station-board",
             Self::Tractor => "tractor",
             Self::Trailer => "trailer",
             Self::HayWagon => "hay-wagon",
@@ -163,6 +174,9 @@ impl Fixture {
             Self::Pole => (300.0, 0.1),
             Self::Tyre => (12.0, 0.008),
             Self::CrossingSign => (90.0, 0.04),
+            Self::StationLamp => (90.0, 0.04),
+            Self::StationFence => (35.0, 0.015),
+            Self::StationBoard => (50.0, 0.025),
             Self::Barrel => (60.0, 0.03),
             Self::Crate => (25.0, 0.012),
             Self::Sacks => (120.0, 0.03),
@@ -182,7 +196,8 @@ impl Fixture {
             Self::Barrel | Self::Generator | Self::Sacks => 10.0,
             Self::MossRock => 60.0,
             Self::Pole => 25.0,
-            Self::CrossingSign => 15.0,
+            Self::CrossingSign | Self::StationLamp => 15.0,
+            Self::StationFence | Self::StationBoard => 8.0,
             _ => 5.0,
         }
     }
@@ -299,12 +314,12 @@ impl FixtureAssets {
     }
 }
 
-/// A fixture's collider from the box around its model: a box, but a pole's
-/// cross-arms and stays are left out.
+/// A fixture's collider from the box around its model: a box, but what a
+/// pole or a lamp carries is left out.
 fn shape(fixture: Fixture, bounds: Option<(Vec3, Vec3)>) -> (Collider, Transform) {
     let (low, high) = bounds.unwrap_or((Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 0.6, 0.3)));
     let size = (high - low).max(Vec3::splat(0.05));
-    if fixture == Fixture::Pole {
+    if matches!(fixture, Fixture::Pole | Fixture::StationLamp) {
         return (
             Collider::cylinder(0.16, size.y),
             Transform::from_xyz(0.0, low.y + size.y / 2.0, 0.0),

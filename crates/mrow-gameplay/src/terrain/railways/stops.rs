@@ -14,6 +14,8 @@ use crate::terrain::{TerrainHeight, Town, WATER_LEVEL, smoothstep};
 /// track runs on straight to `Stop::gate`.
 pub(super) const LEVEL: f32 = 90.0;
 pub const PLATFORM: f32 = 70.0;
+/// Height of the platforms over the bed.
+pub const PLATFORM_TOP: f32 = 1.15;
 /// The most the land along a station may rise and fall.
 const UNEVEN: f32 = 14.0;
 
