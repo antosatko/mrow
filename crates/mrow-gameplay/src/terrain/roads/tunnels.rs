@@ -205,23 +205,28 @@ pub(in crate::terrain) fn bore(
             && over(here.position - across) > COVER[1]
             && wild(here.position, height)
     };
+    let worthy = |&(first, last): &(usize, usize)| {
+        let length: f32 = points[first..=last]
+            .windows(2)
+            .map(|pair| pair[0].position.distance(pair[1].position))
+            .sum();
+        let highest = points[first..=last]
+            .iter()
+            .map(|p| height.raw(p.position.x, p.position.y) - p.height)
+            .fold(0.0, f32::max);
+        first >= AROUND && last + AROUND < points.len() && length >= SHORTEST && highest >= HIGHEST
+    };
     let found: Vec<(usize, usize)> = runs((0..points.len()).map(covered))
         .into_iter()
-        .filter(|&(first, last)| {
-            let length: f32 = points[first..=last]
-                .windows(2)
-                .map(|pair| pair[0].position.distance(pair[1].position))
-                .sum();
-            let highest = points[first..=last]
-                .iter()
-                .map(|p| height.raw(p.position.x, p.position.y) - p.height)
-                .fold(0.0, f32::max);
-            first >= AROUND
-                && last + AROUND < points.len()
-                && length >= SHORTEST
-                && highest >= HIGHEST
+        .filter(worthy)
+        .flat_map(|(first, last)| {
+            // What is left of it clear of other roads.
+            let clear = clear(points, first, last, &others);
+            runs(clear.into_iter())
+                .into_iter()
+                .map(move |(a, b)| (first + a, first + b))
         })
-        .filter(|&(first, last)| alone(&points[first - AROUND..=last + AROUND], &others))
+        .filter(worthy)
         .collect();
     for (first, last) in found {
         // Portals lie halfway between the last covered point and the next.
@@ -247,36 +252,45 @@ fn wild(at: Vec2, height: &TerrainHeight) -> bool {
         && height.place_at(at).is_none()
 }
 
-/// Whether every road near `stretch` runs along it, point for point.
-fn alone(stretch: &[RoadPoint], others: &impl Fn(Vec2, Vec2) -> Vec<Vec<RoadPoint>>) -> bool {
-    let (low, high) = stretch
-        .iter()
-        .fold((Vec2::MAX, Vec2::MIN), |(low, high), p| {
-            (low.min(p.position), high.max(p.position))
-        });
-    let middle = &stretch[AROUND..stretch.len() - AROUND];
-    others(low - ROAD_CLEAR, high + ROAD_CLEAR)
-        .iter()
-        .all(|road| {
-            let shared = |at: Vec2| stretch.iter().any(|p| p.position.distance(at) < 0.1);
-            // The road running on past the ends is near them, and is no other.
-            let joined = road.iter().any(|p| shared(p.position));
-            road.iter().enumerate().all(|(i, point)| {
-                let near = |p: &RoadPoint| p.position.distance(point.position) < ROAD_CLEAR;
-                if shared(point.position) || !middle.iter().any(near) {
-                    return true;
-                }
-                let steps = AROUND + (ROAD_CLEAR / 4.0) as usize;
-                joined
-                    && [&stretch[0], &stretch[stretch.len() - 1]]
-                        .iter()
-                        .any(|end| {
-                            road[i.saturating_sub(steps)..(i + steps).min(road.len())]
-                                .iter()
-                                .any(|p| p.position.distance(end.position) < 0.1)
-                        })
-            })
-        })
+/// Which of `points[first..=last]` have no other road near. Where two roads
+/// share a stretch, both come to the same: it is clear of either once they
+/// part.
+fn clear(
+    points: &[RoadPoint],
+    first: usize,
+    last: usize,
+    others: &impl Fn(Vec2, Vec2) -> Vec<Vec<RoadPoint>>,
+) -> Vec<bool> {
+    let stretch = &points[first..=last];
+    let (low, high) = (stretch.iter()).fold((Vec2::MAX, Vec2::MIN), |(low, high), p| {
+        (low.min(p.position), high.max(p.position))
+    });
+    let (low, high) = (low - ROAD_CLEAR, high + ROAD_CLEAR);
+    let nearby = |road: &[RoadPoint]| -> Vec<Vec2> {
+        (road.iter().map(|point| point.position))
+            .filter(|at| at.cmpge(low).all() && at.cmple(high).all())
+            .collect()
+    };
+    let within = |road: &[Vec2], at: Vec2, reach: f32| {
+        (road.iter()).any(|point| point.distance_squared(at) < reach * reach)
+    };
+    let own = nearby(points);
+    let mut clear = vec![true; stretch.len()];
+    for other in others(low, high) {
+        let other = nearby(&other);
+        let apart = |road: &[Vec2], from: &[Vec2]| -> Vec<Vec2> {
+            (road.iter().copied())
+                .filter(|&at| !within(from, at, 0.1))
+                .collect()
+        };
+        let (theirs, ours) = (apart(&other, &own), apart(&own, &other));
+        for (clear, point) in clear.iter_mut().zip(stretch) {
+            let at = point.position;
+            *clear &= !within(&theirs, at, ROAD_CLEAR)
+                && !(within(&other, at, 0.1) && within(&ours, at, ROAD_CLEAR));
+        }
+    }
+    clear
 }
 
 /// The first and last index of each run of `true`.

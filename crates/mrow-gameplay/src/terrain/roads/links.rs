@@ -16,7 +16,7 @@ use bevy::prelude::*;
 use super::{
     INFLUENCE, Placed, RAILED, Road, RoadMap, RoadPoint, ordered, pairs_near, profile, railings,
     route::{self, Door, Plan},
-    sites_within,
+    sites_within, tunnels,
 };
 use crate::terrain::{
     SiteKind, SiteMap, TerrainHeight, TownMap,
@@ -243,6 +243,11 @@ impl RoadMap {
                 continue;
             };
             height.railways.level(&mut road.points, height);
+            tunnels::bore(&mut road.points, height, |low, high| {
+                (roads.iter().map(|road| road.points.clone()))
+                    .chain(height.railways.points_near(low, high, height))
+                    .collect()
+            });
             road.rails = railings::wanted(
                 &road.points,
                 &[&home.1, &to.1],

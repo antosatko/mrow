@@ -69,8 +69,9 @@ to the nearest road, and map exports draw roads and list them.
 A cut becomes a tunnel only where the hill stands at least 7.4 m over the
 road for 48 m or more and 10 m somewhere; every lesser cut stays open. None is
 bored in water, in a town, on a place's levelled ground (the tunnel starts
-past it) or within 45 m of a road that does not run along it, so forks and
-crossings stay in the open. `RoadPoint::tunnel` is the distance past the
+past it) or within 45 m of a road that does not run along it: a tunnel that
+comes nearer is shortened, so forks and crossings stay in the open. Links
+are bored like the roads between places. `RoadPoint::tunnel` is the distance past the
 nearest portal, negative on the run-up, where ramp trucks, rest sites,
 junctions and tracks keep away and the cut widens to the tunnel's width.
 
