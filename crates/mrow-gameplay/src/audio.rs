@@ -4,6 +4,7 @@
 
 mod ambience;
 mod bank;
+mod clip;
 mod cues;
 mod engine;
 mod loops;
@@ -20,6 +21,7 @@ use mrow_core::state::AppState;
 use crate::{GameplaySet, camera::GameplayCamera, settings::PlayerSettings};
 pub use bank::Sfx;
 use bank::SoundBank;
+use clip::{Clip, ClipLoader, ClipSound, Knobs};
 
 /// Play `sfx` once, at a point in the world (heard from the camera) or, with
 /// no point, straight to the speakers.
@@ -135,6 +137,9 @@ pub(crate) struct AudioPlugin;
 impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<SoundCue>()
+            .init_asset::<Clip>()
+            .init_asset_loader::<ClipLoader>()
+            .add_audio_source::<ClipSound>()
             .add_audio_source::<engine::EngineSound>()
             .insert_resource(SoundRng(0x2545_f491))
             .init_resource::<Duck>()
@@ -143,7 +148,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<tunnel::EchoInbox>()
             .add_audio_source::<tunnel::TunnelSound>()
             .add_systems(Startup, (bank::load_sounds, engine::load_loops))
-            .add_systems(Update, (add_listener, engine::decode_loops, play_cues))
+            .add_systems(Update, (add_listener, engine::gather_loops, play_cues))
             .add_systems(
                 Update,
                 (
@@ -191,7 +196,8 @@ fn play_cues(
     time: Res<Time>,
     mut cues: MessageReader<SoundCue>,
     bank: Option<Res<SoundBank>>,
-    sources: Res<Assets<AudioSource>>,
+    clips: Res<Assets<Clip>>,
+    mut sounds: ResMut<Assets<ClipSound>>,
     (inside, echo): (Res<tunnel::Inside>, Res<tunnel::EchoInbox>),
     voices: Query<&Voice>,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
@@ -247,25 +253,29 @@ fn play_cues(
         if variants.is_empty() || heard * master < FAINT || voices >= sfx.max_voices() {
             continue;
         }
+        let pick = (rng.next() * variants.len() as f32) as usize % variants.len();
+        let Some(clip) = clips.get(&variants[pick]) else {
+            continue;
+        };
         playing.push(sfx);
         if sfx.ducks() {
             duck.0 = duck.0.max((heard * DUCKING).min(DUCKING));
         }
-        let pick = (rng.next() * variants.len() as f32) as usize % variants.len();
         let speed = 1.0 + (rng.next() * 2.0 - 1.0) * sfx.pitch_spread();
-        if inside.0 > 0.0
-            && sfx.echoes()
-            && let Some(source) = sources.get(&variants[pick])
-        {
-            echo.send(source, heard * inside.0);
+        let sound = ClipSound {
+            clip: clip.clone(),
+            endless: false,
+            knobs: Knobs::new(speed, 1.0),
+        };
+        if inside.0 > 0.0 && sfx.echoes() {
+            echo.send(&sound, heard * inside.0);
         }
         let settings = PlaybackSettings::DESPAWN
             .with_volume(Volume::Linear(cue.gain * master))
-            .with_speed(speed)
             .with_spatial(cue.at.is_some())
             .with_spatial_scale(SpatialScale::new(1.0 / reach));
         commands.spawn((
-            AudioPlayer::new(variants[pick].clone()),
+            AudioPlayer(sounds.add(sound)),
             settings,
             Transform::from_translation(cue.at.unwrap_or_default()),
             Voice(sfx),

@@ -2,10 +2,14 @@
 //! insects, frogs, leaves and water, by the biome, the height and the
 //! weather.
 
-use bevy::{audio::Volume, prelude::*};
+use bevy::prelude::*;
 use mrow_core::state::AppState;
 
-use super::{Mix, Sfx, SoundBank, loops::LoopLevel};
+use super::{
+    Mix, Sfx, SoundBank,
+    clip::{Clip, ClipSound},
+    loops::{LoopLevel, looping},
+};
 use crate::{
     camera::GameplayCamera,
     car::{Car, CarTelemetry},
@@ -43,23 +47,26 @@ const SOUNDS: [Sfx; 5] = [
 
 pub(super) fn start(
     mut commands: Commands,
-    cars: Query<(), Added<Car>>,
+    cars: Query<(), With<Car>>,
+    running: Query<&Surrounding>,
     bank: Option<Res<SoundBank>>,
+    clips: Res<Assets<Clip>>,
+    mut sounds: ResMut<Assets<ClipSound>>,
 ) {
     let (Some(bank), false) = (bank, cars.is_empty()) else {
         return;
     };
     for sfx in SOUNDS {
-        if let Some(handle) = bank.first(sfx) {
+        if !running.iter().any(|loop_| loop_.sfx == sfx)
+            && let Some(clip) = bank.looping(sfx, &clips)
+        {
             commands.spawn((
-                AudioPlayer::new(handle),
-                PlaybackSettings::LOOP.with_volume(Volume::Linear(0.0)),
+                looping(clip, &mut sounds, PlaybackSettings::ONCE),
                 Surrounding {
                     sfx,
                     now: 0.0,
                     target: 0.0,
                 },
-                LoopLevel::default(),
                 DespawnOnExit(AppState::InGame),
             ));
         }

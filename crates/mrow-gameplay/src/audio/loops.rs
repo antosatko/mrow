@@ -2,13 +2,15 @@
 //! slides, wind, rain, and the gadgets and railgun at work. They pause while
 //! physics is paused.
 
-use bevy::{
-    audio::{AudioSinkPlayback, Volume},
-    prelude::*,
-};
+use std::sync::Arc;
+
+use bevy::{audio::AudioSinkPlayback, prelude::*};
 use mrow_core::state::AppState;
 
-use super::{Mix, Sfx, SoundBank};
+use super::{
+    Mix, Sfx, SoundBank,
+    clip::{Clip, ClipSound, Knobs},
+};
 use crate::{
     car::{Car, CarTelemetry, CarTuning, Wheel},
     terrain::{Footing, smoothstep},
@@ -27,19 +29,31 @@ const SILENT: f32 = 0.002;
 pub(super) struct LoopLevel {
     speed: f32,
     volume: f32,
+    knobs: Arc<Knobs>,
 }
 
-impl Default for LoopLevel {
-    fn default() -> Self {
-        Self {
-            speed: 1.0,
-            volume: 0.0,
-        }
-    }
+/// A loop, silent until `LoopLevel::follow` is called.
+pub(super) fn looping(
+    clip: Clip,
+    sounds: &mut Assets<ClipSound>,
+    settings: PlaybackSettings,
+) -> impl Bundle + use<> {
+    let knobs = Knobs::new(1.0, 0.0);
+    let sound = ClipSound {
+        clip,
+        endless: true,
+        knobs: knobs.clone(),
+    };
+    let level = LoopLevel {
+        speed: 1.0,
+        volume: 0.0,
+        knobs,
+    };
+    (AudioPlayer(sounds.add(sound)), settings, level)
 }
 
 impl LoopLevel {
-    /// Eases `sink` toward a pitch and volume.
+    /// Eases the loop toward a pitch and volume.
     pub fn follow(
         &mut self,
         sink: &mut impl AudioSinkPlayback,
@@ -55,8 +69,7 @@ impl LoopLevel {
             return;
         }
         sink.play();
-        sink.set_speed(self.speed);
-        sink.set_volume(Volume::Linear(self.volume * mix.loops()));
+        self.knobs.set(self.speed, self.volume * mix.loops());
     }
 }
 
@@ -81,19 +94,22 @@ const LOOPS: [Sfx; 12] = [
 
 pub(super) fn start(
     mut commands: Commands,
-    cars: Query<(), Added<Car>>,
+    cars: Query<(), With<Car>>,
+    running: Query<&CarLoop>,
     bank: Option<Res<SoundBank>>,
+    clips: Res<Assets<Clip>>,
+    mut sounds: ResMut<Assets<ClipSound>>,
 ) {
     let (Some(bank), false) = (bank, cars.is_empty()) else {
         return;
     };
     for sfx in LOOPS {
-        if let Some(handle) = bank.first(sfx) {
+        if !running.iter().any(|CarLoop(other)| *other == sfx)
+            && let Some(clip) = bank.looping(sfx, &clips)
+        {
             commands.spawn((
-                AudioPlayer::new(handle),
-                PlaybackSettings::LOOP.with_volume(Volume::Linear(0.0)),
+                looping(clip, &mut sounds, PlaybackSettings::ONCE),
                 CarLoop(sfx),
-                LoopLevel::default(),
                 DespawnOnExit(AppState::InGame),
             ));
         }

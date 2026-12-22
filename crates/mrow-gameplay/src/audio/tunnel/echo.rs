@@ -1,8 +1,7 @@
 //! The echo inside a tunnel: the walls close by throw a sound back at once,
 //! then its length rings on, darker every time. Plain signal code, no Bevy.
 
-/// Samples per second this is worked out at.
-pub const RATE: u32 = 44_100;
+use crate::audio::clip::RATE;
 
 /// Seconds the ringing takes to die away.
 pub const RING: f32 = 1.9;

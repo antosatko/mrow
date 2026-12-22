@@ -12,20 +12,21 @@ use std::{
 
 use avian3d::prelude::*;
 use bevy::{
-    audio::{
-        AudioSinkPlayback, AudioSource, ChannelCount, Decodable, Sample, SampleRate, Source, Volume,
-    },
+    audio::{AudioSinkPlayback, ChannelCount, Decodable, Sample, SampleRate, Source, Volume},
     prelude::*,
 };
 use mrow_core::state::AppState;
 
-use super::master;
+use super::{
+    clip::{ClipSound, ClipStream, output_rate},
+    master,
+};
 use crate::{
     settings::PlayerSettings,
     terrain::{Terrain, smoothstep},
 };
 pub(super) use echo::Echo;
-use echo::{RATE, RING};
+use echo::RING;
 
 /// Metres before and past the portal over which the tunnel closes in.
 const PORTAL: (f32, f32) = (-2.0, 14.0);
@@ -40,14 +41,12 @@ const MOST: usize = 24;
 #[derive(Resource, Default)]
 pub(super) struct Inside(pub f32);
 
-type Sent = <AudioSource as Decodable>::Decoder;
-
 /// Sounds on their way into the echo, each with its loudness.
 #[derive(Resource, Clone, Default)]
-pub(super) struct EchoInbox(Arc<Mutex<Vec<(Sent, f32)>>>);
+pub(super) struct EchoInbox(Arc<Mutex<Vec<(ClipStream, f32)>>>);
 
 impl EchoInbox {
-    pub fn send(&self, sound: &AudioSource, gain: f32) {
+    pub fn send(&self, sound: &ClipSound, gain: f32) {
         if let Ok(mut inbox) = self.0.lock()
             && inbox.len() < MOST
         {
@@ -78,7 +77,7 @@ const LOOK_EVERY: u32 = 64;
 
 pub(super) struct TunnelStream {
     inbox: EchoInbox,
-    sounds: Vec<(Sent, f32)>,
+    sounds: Vec<(ClipStream, f32)>,
     echo: Echo,
     left: u32,
 }
@@ -119,7 +118,7 @@ impl Source for TunnelStream {
     }
 
     fn sample_rate(&self) -> SampleRate {
-        const { NonZero::new(RATE).unwrap() }
+        output_rate()
     }
 
     fn total_duration(&self) -> Option<Duration> {

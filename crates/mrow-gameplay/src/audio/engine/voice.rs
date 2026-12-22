@@ -4,8 +4,7 @@
 
 use std::{f32::consts::FRAC_PI_2, f32::consts::TAU, sync::Arc};
 
-/// Samples per second, in the loops and out of the voice.
-pub const RATE: u32 = 44_100;
+use crate::audio::clip::{RATE, between};
 
 /// What makes one engine sound unlike another. Speeds are in cylinders fired
 /// per second, the engine's strongest pitch.
@@ -82,16 +81,19 @@ pub struct Demand {
 #[derive(Clone, Debug)]
 pub struct Layer {
     speed: f32,
+    /// Samples per second of the recording.
+    rate: u32,
     samples: Arc<[f32]>,
 }
 
 impl Layer {
-    pub fn new(speed: f32, mut samples: Vec<f32>) -> Self {
+    pub fn new(speed: f32, rate: u32, mut samples: Vec<f32>) -> Self {
         let power = samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32;
         let gain = 1.0 / power.sqrt().max(1e-6);
         samples.iter_mut().for_each(|sample| *sample *= gain);
         Self {
             speed,
+            rate,
             samples: samples.into(),
         }
     }
@@ -102,7 +104,8 @@ struct Track {
     layer: Layer,
     pulls: bool,
     coasts: bool,
-    place: f32,
+    /// Exact: rounding here is heard as grit.
+    place: f64,
 }
 
 /// An engine's level when flat out at the redline.
@@ -151,7 +154,7 @@ impl Voice {
             let both = character.coasting.is_empty() || i == 0;
             let coasting = character.coasting.contains(&i);
             // Loops start apart, so two of the same engine do not chime.
-            let place = voice.chance() * (layer.samples.len() - 1) as f32;
+            let place = f64::from(voice.chance()) * (layer.samples.len() - 1) as f64;
             voice.tracks.push(Track {
                 layer: layer.clone(),
                 pulls: both || !coasting,
@@ -220,13 +223,12 @@ fn blend(tracks: &mut [Track], speed: f32, load: f32) -> f32 {
             continue;
         }
         let samples = &track.layer.samples;
-        let at = track.place as usize % samples.len();
-        let next = samples[(at + 1) % samples.len()];
-        out += gain * (samples[at] + (next - samples[at]) * track.place.fract());
-        track.place += speed / track.layer.speed;
-        if track.place >= samples.len() as f32 {
-            track.place -= samples.len() as f32;
-        }
+        let count = samples.len();
+        let at = track.place as usize;
+        let near = [count - 1, 0, 1, 2].map(|step| samples[(at + step) % count]);
+        out += gain * between(near, track.place.fract() as f32);
+        let step = speed / track.layer.speed * track.layer.rate as f32 / RATE as f32;
+        track.place = (track.place + f64::from(step)) % count as f64;
     }
     out
 }

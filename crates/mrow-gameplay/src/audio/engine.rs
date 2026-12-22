@@ -14,22 +14,24 @@ use std::{
 
 use avian3d::prelude::*;
 use bevy::{
-    audio::{
-        AudioSinkPlayback, AudioSource, ChannelCount, Decodable, Sample, SampleRate, Source,
-        SpatialScale, Volume,
-    },
+    audio::{AudioSinkPlayback, ChannelCount, Decodable, Sample, SampleRate, Source, SpatialScale},
     platform::collections::HashMap,
     prelude::*,
 };
 use mrow_core::state::AppState;
 
-use super::{Mix, Sfx, SoundBank, SoundCue, loops::LoopLevel, tunnel::Echo};
+use super::{
+    Mix, Sfx, SoundBank, SoundCue,
+    clip::{Clip, ClipSound, output_rate},
+    loops::{LoopLevel, looping},
+    tunnel::Echo,
+};
 use crate::{
     car::{AiCar, Car, CarControls, CarDamage, CarTelemetry, CarTuning},
     railways::Carriage,
     vehicle::{VehicleBuild, VehicleModel},
 };
-use voice::{Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, RATE, TRUCK, Voice};
+use voice::{Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, TRUCK, Voice};
 
 /// Top of each gear as a share of top speed. The last is never reached, so
 /// the engine does not scream at top speed.
@@ -48,49 +50,48 @@ const TRAIN_SPEED: f32 = 30.0;
 /// going this far.
 const HORN: (f32, f32) = (230.0, 450.0);
 
-/// The recorded loops of every engine. They are decoded once, one a frame, so
-/// that no frame waits for all of them.
+/// The recorded loops of every engine, by its file stem.
 #[derive(Resource, Default)]
 pub(super) struct EngineLoops {
-    waiting: Vec<(Character, usize, Handle<AudioSource>)>,
+    loading: Vec<(Character, Vec<Handle<Clip>>)>,
     ready: HashMap<&'static str, Vec<Layer>>,
 }
 
 impl EngineLoops {
-    /// An engine's loops, once all are decoded.
+    /// An engine's loops, once all are loaded.
     fn of(&self, character: &Character) -> Option<&[Layer]> {
-        let layers = self.ready.get(character.stem)?;
-        (layers.len() == character.loops.len()).then_some(layers)
+        self.ready.get(character.stem).map(Vec::as_slice)
     }
 }
 
 pub(super) fn load_loops(mut loops: ResMut<EngineLoops>, server: Res<AssetServer>) {
     for character in [HATCHBACK, RALLY, TRUCK, DIESEL] {
-        let path = |i| format!("audio/{}-{i}.ogg", character.stem);
         let count = character.loops.len();
+        let paths: Vec<_> = (0..count)
+            .map(|i| format!("audio/{}-{i}.ogg", character.stem))
+            .collect();
         // An engine with a loop missing stays silent.
-        if (0..count).all(|i| crate::assets::asset_exists(&path(i))) {
-            let files = (0..count).map(|i| (character, i, server.load(path(i))));
-            loops.waiting.extend(files);
+        if paths.iter().all(|path| crate::assets::asset_exists(path)) {
+            let files = paths.into_iter().map(|path| server.load(path)).collect();
+            loops.loading.push((character, files));
         }
     }
-    // Taken from the end, so each engine's loops arrive in order.
-    loops.waiting.reverse();
 }
 
-pub(super) fn decode_loops(mut loops: ResMut<EngineLoops>, sources: Res<Assets<AudioSource>>) {
-    let Some(source) = loops
-        .waiting
-        .last()
-        .and_then(|(_, _, handle)| sources.get(handle))
-    else {
+/// Makes an engine ready once its loops are loaded, one engine a frame.
+pub(super) fn gather_loops(mut loops: ResMut<EngineLoops>, clips: Res<Assets<Clip>>) {
+    let loaded = |(_, files): &(_, Vec<_>)| files.iter().all(|file| clips.contains(file));
+    let Some(i) = loops.loading.iter().position(loaded) else {
         return;
     };
-    let samples = source.decoder().collect();
-    if let Some((character, i, _)) = loops.waiting.pop() {
-        let layer = Layer::new(character.loops[i], samples);
-        loops.ready.entry(character.stem).or_default().push(layer);
-    }
+    let (character, files) = loops.loading.swap_remove(i);
+    let layers = files
+        .iter()
+        .filter_map(|file| clips.get(file))
+        .zip(character.loops)
+        .map(|(clip, speed)| Layer::new(*speed, clip.rate, clip.floats()))
+        .collect();
+    loops.ready.insert(character.stem, layers);
 }
 
 /// What the game tells a running engine, read by the audio thread.
@@ -101,6 +102,7 @@ struct Dials {
     wear: AtomicU32,
     /// How far the listener is inside a tunnel.
     inside: AtomicU32,
+    volume: AtomicU32,
 }
 
 impl Dials {
@@ -140,6 +142,8 @@ impl Decodable for EngineSound {
             demand: self.dials.read(),
             echo: Echo::new(),
             inside: 0.0,
+            volume: 0.0,
+            wanted: 0.0,
             dials: self.dials.clone(),
             left: 0,
         }
@@ -148,6 +152,8 @@ impl Decodable for EngineSound {
 
 /// Loudness of a tunnel's echo beside the engine itself.
 const ECHO: f32 = 0.7;
+/// How far the volume moves toward the dial's each sample, so it never steps.
+const FADE: f32 = 0.0017;
 /// Samples between looks at the dials.
 const READ_EVERY: u32 = 64;
 
@@ -156,6 +162,8 @@ pub(super) struct EngineStream {
     demand: Demand,
     echo: Echo,
     inside: f32,
+    volume: f32,
+    wanted: f32,
     dials: Arc<Dials>,
     left: u32,
 }
@@ -168,11 +176,13 @@ impl Iterator for EngineStream {
             self.left = READ_EVERY;
             self.demand = self.dials.read();
             self.inside = f32::from_bits(self.dials.inside.load(Ordering::Relaxed));
+            self.wanted = f32::from_bits(self.dials.volume.load(Ordering::Relaxed));
         }
         self.left -= 1;
         let sound = self.voice.sample(self.demand);
         let echo = self.echo.sample(sound * self.inside);
-        Some(sound + echo * ECHO)
+        self.volume += (self.wanted - self.volume) * FADE;
+        Some((sound + echo * ECHO) * self.volume)
     }
 }
 
@@ -186,7 +196,7 @@ impl Source for EngineStream {
     }
 
     fn sample_rate(&self) -> SampleRate {
-        const { NonZero::new(RATE).unwrap() }
+        output_rate()
     }
 
     fn total_duration(&self) -> Option<Duration> {
@@ -241,7 +251,8 @@ impl Engine {
             return;
         }
         sink.play();
-        sink.set_volume(Volume::Linear(self.volume * mix.loops()));
+        let volume = (self.volume * mix.loops()).to_bits();
+        self.dials.volume.store(volume, Ordering::Relaxed);
     }
 }
 
@@ -333,7 +344,7 @@ pub(super) fn start_player(
     let (engine, sound) = Engine::new(character, layers, 1);
     commands.spawn((
         AudioPlayer(sounds.add(sound)),
-        PlaybackSettings::ONCE.with_volume(Volume::Linear(0.0)),
+        PlaybackSettings::ONCE,
         PlayerEngine,
         engine,
         DespawnOnExit(AppState::InGame),
@@ -345,7 +356,6 @@ fn mounted(engine: Engine, sound: Handle<EngineSound>, reach: f32, parent: Entit
     (
         AudioPlayer(sound),
         PlaybackSettings::ONCE
-            .with_volume(Volume::Linear(0.0))
             .with_spatial(true)
             .with_spatial_scale(SpatialScale::new(1.0 / reach)),
         Transform::from_xyz(0.0, 0.5, 0.0),
@@ -399,6 +409,8 @@ pub(super) fn start_trains(
     mut commands: Commands,
     carriages: Query<(Entity, &Carriage), Without<HasEngine>>,
     bank: Option<Res<SoundBank>>,
+    clips: Res<Assets<Clip>>,
+    mut loops_playing: ResMut<Assets<ClipSound>>,
     loops: Res<EngineLoops>,
     mut sounds: ResMut<Assets<EngineSound>>,
 ) {
@@ -413,16 +425,17 @@ pub(super) fn start_trains(
             mounted(engine, sound, TRAIN_EARSHOT.0, entity),
             Diesel::default(),
         ));
-        if let Some(rails) = bank.as_ref().and_then(|bank| bank.first(Sfx::Rails)) {
+        if let Some(rails) = bank
+            .as_ref()
+            .and_then(|bank| bank.looping(Sfx::Rails, &clips))
+        {
+            let settings = PlaybackSettings::ONCE
+                .with_spatial(true)
+                .with_spatial_scale(SpatialScale::new(1.0 / TRAIN_EARSHOT.0));
             commands.spawn((
-                AudioPlayer::new(rails),
-                PlaybackSettings::LOOP
-                    .with_volume(Volume::Linear(0.0))
-                    .with_spatial(true)
-                    .with_spatial_scale(SpatialScale::new(1.0 / TRAIN_EARSHOT.0)),
+                looping(rails, &mut loops_playing, settings),
                 Transform::IDENTITY,
                 RailRumble,
-                LoopLevel::default(),
                 ChildOf(entity),
             ));
         }

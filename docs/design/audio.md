@@ -19,9 +19,18 @@ revs, cuts the load while it changes, and lets the engine rev free in the
 air. The game sets `Dials`, which the audio thread reads. A player's car
 under half its durability misses beats.
 
-`EngineLoops` decodes the loops after startup, one a frame; engines start
-once theirs are ready. An engine never ends, so it plays `ONCE`: rodio's
-looping would keep every sample. Engines out of earshot are paused.
+`EngineLoops` gathers the loops as they load; an engine starts once its own
+are ready. Engines out of earshot are paused.
+
+## Playback (`audio/clip.rs`)
+
+Files load as `Clip`s, plain samples, and everything plays through sources of
+our own at 48 kHz. Never play an `AudioSource`, or change a sink's speed or
+volume while it sounds: rodio restarts its resampler at every small block of
+a file, which is heard as faint tearing, and changes volume in steps. Pitch
+and volume go through `Knobs` (or an engine's `Dials`), which the audio
+thread follows smoothly. Endless sounds play `ONCE`, since rodio's looping
+would keep a copy of every sample.
 
 ## One-shots
 

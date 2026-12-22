@@ -4,6 +4,8 @@
 
 use bevy::{platform::collections::HashMap, prelude::*};
 
+use super::clip::Clip;
+
 /// Every sound the game plays from a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Sfx {
@@ -233,15 +235,16 @@ impl Sfx {
 
 /// Loaded sounds.
 #[derive(Resource)]
-pub(super) struct SoundBank(HashMap<Sfx, Vec<Handle<AudioSource>>>);
+pub(super) struct SoundBank(HashMap<Sfx, Vec<Handle<Clip>>>);
 
 impl SoundBank {
-    pub fn variants(&self, sfx: Sfx) -> &[Handle<AudioSource>] {
+    pub fn variants(&self, sfx: Sfx) -> &[Handle<Clip>] {
         self.0.get(&sfx).map_or(&[], Vec::as_slice)
     }
 
-    pub fn first(&self, sfx: Sfx) -> Option<Handle<AudioSource>> {
-        self.variants(sfx).first().cloned()
+    /// A loop's clip, once it is loaded.
+    pub fn looping(&self, sfx: Sfx, clips: &Assets<Clip>) -> Option<Clip> {
+        clips.get(self.variants(sfx).first()?).cloned()
     }
 }
 
