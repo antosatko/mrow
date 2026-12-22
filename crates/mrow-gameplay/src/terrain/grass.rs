@@ -4,7 +4,7 @@
 //! rock, sand, snow, or bare soil). Blades share one colour everywhere: a
 //! field takes only one tint, which would step at chunk borders, so the
 //! biome shows in the ground between blades instead. Wheat and low greens
-//! stand on farmland's fields, and mown lawns in towns, as further fields on
+//! stand on farmland's fields, mown lawns in towns, and tall grass on shores, as further fields on
 //! the same chunks. The car's wheels press
 //! it flat (`car`), so its tracks show where it went.
 
@@ -44,20 +44,23 @@ const FLOWERS: f32 = 100.0;
 /// Grass map texels per chunk side: half a metre each.
 const TEXELS: usize = 128;
 
-/// The styles every chunk shares: the grass, and the crops and lawns in the order
+/// Kinds of plant a chunk may have: the grass, two crops, lawns, shore grass.
+const LAYERS: usize = 5;
+
+/// The styles every chunk shares: the grass, and the crops, lawns and shore grass in the order
 /// `ChunkData::crop_density` gives them.
 #[derive(Resource)]
 pub(super) struct GrassLook {
     grass: Handle<GrassStyle>,
     /// The grass without its flowers.
     plain: Handle<GrassStyle>,
-    crops: [Handle<GrassStyle>; 3],
+    crops: [Handle<GrassStyle>; 4],
     /// Table entries a field of grass with flowers takes; others take one.
     flowering: usize,
 }
 
 impl GrassLook {
-    /// The style of layer `slot`: 0 the grass, 1 to 3 the crops and lawns.
+    /// The style of layer `slot`: 0 the grass, then the crops, lawns and shore grass.
     fn style(&self, slot: usize, flowers: bool) -> &Handle<GrassStyle> {
         match slot {
             0 if flowers => &self.grass,
@@ -76,7 +79,7 @@ impl GrassLook {
 pub(super) struct ChunkGrass {
     heights: Image,
     grass: Option<Image>,
-    crops: [Option<Image>; 3],
+    crops: [Option<Image>; 4],
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -219,6 +222,28 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
             bare_share: 0.0,
             ..meadow.variation
         },
+        ..meadow.clone()
+    };
+    // Sedge and canary grass on shores: head-high, coarse, bending over, in
+    // clumps with gaps between them.
+    let sedge = GrassStyle {
+        blade: GrassBlade {
+            height: Vec2::new(0.85, 1.55),
+            width: 0.034,
+            lean: 0.35,
+            droop: 0.45,
+            root_color: Color::srgb(0.15, 0.23, 0.08),
+            tip_color: Color::srgb(0.52, 0.60, 0.27),
+            root_occlusion: 0.45,
+            ..meadow.blade
+        },
+        density: 62.0,
+        variation: GrassVariation {
+            patch_amount: 0.45,
+            dry_tips: 0.3,
+            bare_share: 0.12,
+            ..meadow.variation
+        },
         ..meadow
     };
     let flowering = 1 + style.species.len();
@@ -229,7 +254,7 @@ fn setup_grass_look(mut commands: Commands, mut styles: ResMut<Assets<GrassStyle
     commands.insert_resource(GrassLook {
         grass: styles.add(style),
         plain: styles.add(plain),
-        crops: [wheat, greens, lawn].map(|crop| styles.add(crop)),
+        crops: [wheat, greens, lawn, sedge].map(|crop| styles.add(crop)),
         flowering,
     });
 }
@@ -306,7 +331,7 @@ fn map(data: Vec<u8>, format: TextureFormat) -> Image {
 pub(super) struct GrassMaps {
     heights: Handle<Image>,
     grass: Option<Layer>,
-    crops: [Option<Layer>; 3],
+    crops: [Option<Layer>; 4],
 }
 
 /// One kind of plant on a chunk: where it grows, and its field while the
@@ -319,7 +344,7 @@ struct Layer {
 }
 
 impl GrassMaps {
-    /// Layer `slot`: 0 the grass, 1 to 3 the crops and lawns.
+    /// Layer `slot`: 0 the grass, then the crops, lawns and shore grass.
     fn layer(&self, slot: usize) -> Option<&Layer> {
         match slot {
             0 => self.grass.as_ref(),
@@ -378,7 +403,7 @@ fn stream_grass(
             let gap = ((focus - coord.0.center()).abs() - CHUNK_SIZE / 2.0)
                 .max(Vec2::ZERO)
                 .length();
-            for slot in 0..4 {
+            for slot in 0..LAYERS {
                 let Some(layer) = maps.layer(slot) else {
                     continue;
                 };
@@ -415,7 +440,7 @@ fn stream_grass(
     }
 
     for (chunk, _, mut maps) in &mut chunks {
-        for slot in 0..4 {
+        for slot in 0..LAYERS {
             let show = shown.get(&(chunk, slot)).copied();
             // Look first, so only chunks that change are marked changed.
             if maps

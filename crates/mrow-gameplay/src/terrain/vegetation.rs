@@ -1,7 +1,8 @@
 //! Where wild trees and bushes grow, and which kind: woods in patches with
 //! clearings, a mantle of young trees and scrub at their edges, the species
 //! that suits each spot (conifers high and dry, broadleaves low and moist,
-//! birch and aspen at edges and by water), shrinking trees toward the tree
+//! birch and aspen at edges and by water, willows in groves along the
+//! shores), shrinking trees toward the tree
 //! line, the odd snag in old woods, and bushes by water, on dry slopes and in
 //! clumps over open land. Pure functions of the seed and the chunk.
 
@@ -14,6 +15,7 @@ use super::{
     Biome, CHUNK_SIZE, ChunkCoord, PropKind, PropPlacement, SNOW_LINE, SplitMix,
     biome::blend,
     height::{TerrainHeight, in_tree_band},
+    rivers::WaterSample,
     scatter::in_field,
     smoothstep,
     swamp::DEAD,
@@ -41,17 +43,20 @@ pub enum Species {
     Conifer,
     /// Aspen and birch: forest edges, clearings and the water's edge.
     Pioneer,
+    /// Weeping willow: only on the shores of lakes and slow rivers.
+    Willow,
 }
 
 impl Species {
-    pub const ALL: [Self; 3] = [Self::Broadleaf, Self::Conifer, Self::Pioneer];
+    pub const ALL: [Self; 4] = [Self::Broadleaf, Self::Conifer, Self::Pioneer, Self::Willow];
 
     /// The species of each tree model file; unlisted ones are broadleaves.
-    /// Keep in step with `tools/make_trees.mjs`.
+    /// Keep in step with `tools/make_trees.mjs` and `tools/make_willows.py`.
     pub fn of_model(name: &str) -> Self {
         match name {
             "tree-2" | "tree-4" | "tree-7" => Self::Conifer,
             "tree-3" | "tree-6" | "tree-8" => Self::Pioneer,
+            "tree-10" | "tree-11" => Self::Willow,
             _ => Self::Broadleaf,
         }
     }
@@ -71,6 +76,7 @@ impl Species {
             1 => Some(Self::Broadleaf),
             2 => Some(Self::Conifer),
             3 => Some(Self::Pioneer),
+            4 => Some(Self::Willow),
             _ => None,
         }
     }
@@ -150,7 +156,8 @@ impl Vegetation {
         self.stands.get([p[0] + offset, p[1] - offset]) as f32
     }
 
-    /// The species that suits `spot`, mostly that of its stand.
+    /// The species that suits `spot`, mostly that of its stand. Willows are
+    /// placed on their own (`willows`).
     fn species(&self, spot: &Spot, jitter: f32) -> Species {
         let upland = smoothstep(12.0, 45.0, spot.y);
         let steep = smoothstep(0.97, 0.86, spot.flat);
@@ -188,6 +195,16 @@ impl Vegetation {
         } else {
             Shrub::Thorn
         }
+    }
+
+    /// How likely a willow is at `world`: in groves on the low banks of lakes
+    /// and of rivers that do not rush.
+    fn willows(&self, world: Vec2, water: &WaterSample) -> f32 {
+        if water.marsh || water.white > 0.15 || !(1.5..9.5).contains(&water.outside) {
+            return 0.0;
+        }
+        let groves = smoothstep(-0.25, 0.2, self.stand(world, 77.7));
+        groves * if water.lake < 12.0 { 0.62 } else { 0.4 }
     }
 
     /// How likely a bush is at `world`, before the ground is looked at:
@@ -256,6 +273,7 @@ fn trees(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<P
     let vegetation = &height.vegetation;
     let center = coord.center();
     let cells = (CHUNK_SIZE / TREE_CELL) as i32;
+    let watered = !height.water_features(coord.0).is_empty();
     let mut trees = Vec::new();
     for row in 0..cells {
         for column in 0..cells {
@@ -276,30 +294,45 @@ fn trees(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<P
             let canopy = vegetation.canopy(world, density);
             // Inside woods nearly every cell holds a tree; out in the open
             // a few stand alone.
-            if keep >= canopy * 0.92 + density * 0.2 {
+            let willows = if watered {
+                vegetation.willows(world, &height.water(world))
+            } else {
+                0.0
+            };
+            let willow = keep < willows;
+            if !willow && keep >= canopy * 0.92 + density * 0.2 {
                 continue;
             }
-            if kept_clear(height, world, 2.5) {
+            if kept_clear(height, world, if willow { 1.5 } else { 2.5 }) {
                 continue;
             }
             let Some(spot) = spot(height, world, canopy, 0.86) else {
                 continue;
             };
             // Toward the tree line trees thin out and shrink.
-            if keep >= (canopy * 0.92 + density * 0.2) * (1.0 - 0.8 * spot.alpine) {
+            if !willow && keep >= (canopy * 0.92 + density * 0.2) * (1.0 - 0.8 * spot.alpine) {
                 continue;
             }
-            let species = vegetation.species(&spot, jitter);
+            if willow && spot.alpine > 0.0 {
+                continue;
+            }
+            let species = if willow {
+                Species::Willow
+            } else {
+                vegetation.species(&spot, jitter)
+            };
             // Old trees inside a wood, young ones in its mantle.
-            let young = size < 0.4 * spot.edge();
-            let scale = if young {
+            let young = !willow && size < 0.4 * spot.edge();
+            let scale = if willow {
+                0.7 + size * 0.45
+            } else if young {
                 0.35 + size * 0.5
             } else {
                 (0.75 + size * 0.45 + 0.25 * canopy) * (1.0 - 0.45 * spot.alpine)
             };
             let mut variant = species.mark(rng.next() as u32 & !DEAD);
             // A few snags stand in old woods.
-            if canopy > 0.85 && !young && jitter < 0.03 {
+            if canopy > 0.85 && !young && !willow && jitter < 0.03 {
                 variant |= DEAD;
             }
             trees.push(PropPlacement {
@@ -318,6 +351,7 @@ fn trees(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<P
 fn bushes(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<PropPlacement> {
     let vegetation = &height.vegetation;
     let center = coord.center();
+    let watered = !height.water_features(coord.0).is_empty();
     let mut bushes = Vec::new();
     for _ in 0..BUSH_ATTEMPTS {
         let local = Vec2::new(rng.unit() - 0.5, rng.unit() - 0.5) * CHUNK_SIZE;
@@ -326,7 +360,18 @@ fn bushes(height: &TerrainHeight, coord: ChunkCoord, rng: &mut SplitMix) -> Vec<
         let params = height.biomes.params(world.x, world.y);
         let canopy = vegetation.canopy(world, params.tree_density);
         let rocky = (0.5 - params.moisture).max(0.0) * 2.0;
-        if keep >= vegetation.bush_chance(world, canopy, rocky) {
+        // Scrub crowds the overgrown stretches of a shore.
+        let shore = if watered {
+            let water = height.water(world);
+            height.shore(world, &water).overgrown * smoothstep(12.0, 6.0, water.outside)
+        } else {
+            0.0
+        };
+        if keep
+            >= vegetation
+                .bush_chance(world, canopy, rocky)
+                .max(0.75 * shore)
+        {
             continue;
         }
         if kept_clear(height, world, 1.5) {

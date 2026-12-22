@@ -1,6 +1,7 @@
 //! Ground cover: ferns in patches on the forest floor and along wood edges,
 //! tall weeds and clumps of wild flowers on road verges, dry branches and
-//! mossy rocks under the trees. It is drawn only near the camera
+//! mossy rocks under the trees, and all of them along overgrown or stony
+//! shores. It is drawn only near the camera
 //! (`Fixture::reach`), and the plants have no body, so the car drives
 //! through them; a mossy rock is knocked aside like other rocks.
 
@@ -24,6 +25,8 @@ const CELL: f32 = 4.0;
 const CLEAR_START_RADIUS: f32 = 35.0;
 /// How far from a road's centre line its verge reaches.
 const VERGE: f32 = 15.0;
+/// How far from the water its shore's growth reaches.
+const SHORE: f32 = 10.0;
 
 /// The ground cover of one chunk.
 pub fn placed(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<PropPlacement> {
@@ -72,7 +75,7 @@ fn choose(
     };
     let (ferns, blooms) = (patch(23.0, 0.0), patch(11.0, 57.0));
     let edge = woods * (1.0 - woods) * 4.0;
-    let chances = [
+    let mut chances = [
         (
             Fixture::Fern,
             (0.04 + 0.22 * ferns) * woods + 0.1 * edge * ferns,
@@ -87,6 +90,16 @@ fn choose(
             5,
         ),
     ];
+    let water = height.water(world);
+    if water.outside < SHORE && !water.marsh {
+        let shore = height.shore(world, &water);
+        let near = smoothstep(SHORE, 3.0, water.outside);
+        let lush = shore.overgrown * near;
+        chances[0].1 += 0.22 * lush;
+        chances[2].1 += 0.3 * shore.stony * smoothstep(7.0, 1.0, water.outside);
+        chances[3].1 += 0.28 * lush;
+        chances[4].1 += 0.12 * lush * blooms;
+    }
     let mut left = roll;
     for (fixture, chance, most) in chances {
         if left < chance {
@@ -109,7 +122,14 @@ fn seat(
     if at.length() < CLEAR_START_RADIUS
         || height.on_site(at, 3.0)
         || height.on_road(at)
-        || height.near_water(at, 1.0)
+        || height.near_water(
+            at,
+            if fixture == Fixture::MossRock {
+                -2.5
+            } else {
+                0.4
+            },
+        )
         || in_field(height, at)
         || !height.landmarks.clear(height, at)
     {

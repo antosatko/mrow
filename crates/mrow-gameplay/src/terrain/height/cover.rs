@@ -5,7 +5,9 @@ use bevy::prelude::*;
 use noise::NoiseFn;
 
 use super::{Built, Land, PAD_BLEND, SNOW_LINE, TerrainHeight, WATER_LEVEL, smoothstep};
-use crate::terrain::{ROAD_HALF_WIDTH, farmland::Field, ground::LAYER_COLORS, roads::RoadSample};
+use crate::terrain::{
+    ROAD_HALF_WIDTH, farmland::Field, ground::LAYER_COLORS, rivers::WaterSample, roads::RoadSample,
+};
 
 /// The ground kinds, in texture-layer order.
 pub const GRASS: usize = 0;
@@ -20,6 +22,9 @@ pub const SOIL: usize = 6;
 pub const MUD: usize = 7;
 /// How many ground kinds there are.
 pub const KINDS: usize = 8;
+
+/// Metres from the water its shore reaches.
+const SHORE: f32 = 18.0;
 
 /// How a town paves the asphalt kind at a point (`ground.wesl` draws it).
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +41,15 @@ pub struct Paving {
     pub pavement: f32,
 }
 
+/// What a stretch of shore is like: all 0 away from water.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Shore {
+    /// How stony it is, 0 to 1: rushing water washes the soil off.
+    pub stony: f32,
+    /// How thick tall grass and scrub grow on it, 0 to 1.
+    pub overgrown: f32,
+}
+
 /// What the ground is made of at one point.
 pub struct Ground {
     /// Share of each kind, summing to 1.
@@ -46,6 +60,8 @@ pub struct Ground {
     pub field: Option<Field>,
     /// How a town paves the asphalt kind here, if one does.
     pub paving: Option<Paving>,
+    /// How thick tall shore grass stands here, 0 to 1.
+    pub sedge: f32,
 }
 
 fn srgb_to_linear(color: Vec3) -> Vec3 {
@@ -76,6 +92,22 @@ impl TerrainHeight {
                 * (0.55 + 0.45 * smoothstep(-0.4, 0.2, patches))
         });
         meadow.max(verge)
+    }
+
+    /// What the shore at `point`, with `water` near it, is like. It changes
+    /// every few dozen metres.
+    pub fn shore(&self, point: Vec2, water: &WaterSample) -> Shore {
+        if water.outside > SHORE {
+            return Shore::default();
+        }
+        let noise = |size: f64, offset: f64| {
+            let p = [f64::from(point.x) / size, f64::from(point.y) / size];
+            self.detail.get([p[0] + offset, p[1] - offset]) as f32
+        };
+        let rush = water.white + 0.2 * smoothstep(1.4, 3.0, water.current.length());
+        let stony = smoothstep(0.12, 0.42, noise(37.0, 211.0) + rush);
+        let overgrown = smoothstep(-0.2, 0.15, noise(29.0, -83.0)) * (1.0 - 0.8 * stony);
+        Shore { stony, overgrown }
     }
 
     /// What the ground is made of at a world point: each kind's share, in
@@ -165,9 +197,8 @@ impl TerrainHeight {
             0.4,
             self.detail.get([p[0] / 31.0 + 57.0, p[1] / 31.0 - 113.0]) as f32,
         );
-        let shore = smoothstep(0.5, 3.0, land.water.outside)
-            * smoothstep(14.0, 5.0, land.water.outside)
-            * (0.25 + 0.75 * biome.mud);
+        let outside = land.water.outside;
+        let soft = smoothstep(0.5, 3.0, outside) * smoothstep(14.0, 5.0, outside) * biome.mud;
         let unfarmed = field.as_ref().map_or(1.0, |field| 1.0 - field.cover);
         // In and around a marsh, mud up to just above the water, and grass
         // on the mounds that stand out of it.
@@ -179,12 +210,37 @@ impl TerrainHeight {
         };
         cover(
             MUD,
-            ((biome.mud * hollows).max(shore) * flat * unfarmed)
+            ((biome.mud * hollows).max(soft) * flat * unfarmed)
                 .max(marsh)
                 .min(0.9),
         );
-        // Gravel along river beds and lake shores.
-        cover(SAND, land.water.gravel() * 0.85);
+        // Along rivers and lakes grass grows down to a ragged strand of mud,
+        // or of stones and gravel where the shore is stony; the bed is the
+        // same, less muddy.
+        let shore = self.shore(point, &land.water);
+        let mut sedge = 0.0;
+        if outside < SHORE && !land.water.marsh {
+            let ragged = self.detail.get([p[0] / 6.0 + 19.0, p[1] / 6.0 + 7.0]) as f32;
+            let lush = smoothstep(SHORE, 6.0, outside) * unfarmed;
+            cover(
+                GRASS,
+                lush * (0.9 - 0.5 * shore.stony) * smoothstep(0.7, 0.85, normal.y),
+            );
+            let wide = 1.3 + 1.6 * ragged + 1.6 * shore.stony;
+            let strand = smoothstep(wide + 0.9, wide - 0.9, outside);
+            let wet = smoothstep(-1.0, 0.3, outside);
+            cover(MUD, strand * (1.0 - shore.stony) * wet * 0.9);
+            cover(DIRT, strand * (1.0 - shore.stony) * (1.0 - wet) * 0.8);
+            cover(
+                ROCK,
+                strand * shore.stony * (0.6 + 0.5 * ragged).clamp(0.2, 0.9),
+            );
+            cover(SAND, strand * shore.stony * 0.3);
+            sedge = shore.overgrown
+                * smoothstep(-0.6, 0.3, outside)
+                * smoothstep(9.0 + 5.0 * ragged, 3.0, outside)
+                * unfarmed;
+        }
         // Farmyards and ploughed fields.
         if let Some(site) = &built.site {
             cover(DIRT, site.cover(point));
@@ -272,7 +328,10 @@ impl TerrainHeight {
         // The grass texture tinted toward the biome's grass colour, a little
         // darker than the blades' average, as soil between blades is: gaps
         // in the grass then read as depth, not holes.
-        let grass = biome.ground_dry.lerp(biome.ground_lush, tint) * 0.85;
+        let grass = biome
+            .ground_dry
+            .lerp(biome.ground_lush, tint.max(smoothstep(SHORE, 4.0, outside)))
+            * 0.85;
         let reference = Vec3::from(LAYER_COLORS[GRASS]);
         let tint = (srgb_to_linear(grass) / srgb_to_linear(reference))
             .clamp(Vec3::splat(0.25), Vec3::splat(1.5));
@@ -281,6 +340,7 @@ impl TerrainHeight {
             tint,
             field,
             paving,
+            sedge: sedge * smoothstep(0.35, 0.7, weights[GRASS] + weights[MUD]) * (1.0 - cleared),
         }
     }
 }

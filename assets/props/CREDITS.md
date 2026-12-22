@@ -15,7 +15,8 @@ the sources are:
 | `weapons/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_guns.py` |
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_farm.py` |
 | `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_landmarks.py` |
-| `props/tree*.glb`, `bush*.glb` | Generated with EZ-Tree by Daniel Greenheck (https://github.com/dgreenheck/ez-tree); bark textures from ambientCG | MIT (code and leaf textures), CC0 (bark) | `tools/make_trees.mjs` |
+| `props/tree-10.glb`, `tree-11.glb` | Generated for this game (willows); bark texture from ambientCG | CC0 (bark) | `tools/make_willows.py` |
+| other `props/tree*.glb`, `bush*.glb` | Generated with EZ-Tree by Daniel Greenheck (https://github.com/dgreenheck/ez-tree); bark textures from ambientCG | MIT (code and leaf textures), CC0 (bark) | `tools/make_trees.mjs` |
 | `props/rock*.glb` | Poly Haven scans `namaqualand_boulder_02`, `rock_07`, `rock_09`, `namaqualand_boulder_05` (https://polyhaven.com) | CC0 | `tools/blender_rocks.py` |
 | `props/pole*.glb`, `utility-box*.glb`, `barrier*.glb`, `tyre.glb`, `barrel.glb`, `crate*.glb`, `sacks.glb`, `gas-bottle.glb`, `generator.glb`, `jerrycan.glb` | Poly Haven `modular_electricity_poles`, `utility_box_01`/`02`, `concrete_road_barrier`/`_02`, `old_tyre`, `Barrel_01`, `wooden_crate_01`/`02`, `compost_bags`, `propane_tank`, `portable_generator`, `metal_jerrycan` (https://polyhaven.com) | CC0 | `tools/blender_props.py` |
 | `props/fire-pit.glb`, `stump.glb`, `log.glb` | Poly Haven `stone_fire_pit`, `tree_stump_01`, `dead_tree_trunk` (https://polyhaven.com) | CC0 | `tools/blender_props.py` |

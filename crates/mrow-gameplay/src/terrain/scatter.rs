@@ -132,6 +132,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     props.extend(furnishings::placed(height, seed, coord));
     props.extend(swamp::placed(height, seed, coord));
     props.extend(shores::reeds(height, seed, coord));
+    props.extend(shores::stones(height, seed, coord));
     props.extend(fixtures::placed(height, coord));
     props.extend(vegetation::placed(height, seed, coord));
     props.extend(rocks::placed(height, seed, coord));
@@ -307,13 +308,15 @@ impl PropAssets {
             return variant as usize % count;
         }
         let live = count - self.dead_trees;
+        // Willows come last and grow only where they are asked for.
+        let anywhere = live - self.species[Species::Willow.index()].len();
         let pool = Species::of_variant(variant).map(|species| &self.species[species.index()]);
         if variant & DEAD != 0 && self.dead_trees > 0 {
             live + (variant & !DEAD) as usize % self.dead_trees
         } else if let Some(pool) = pool.filter(|pool| !pool.is_empty()) {
             pool[(variant & 0x0FFF_FFFF) as usize % pool.len()]
         } else {
-            (variant & !DEAD) as usize % live.max(1)
+            (variant & !DEAD) as usize % anywhere.max(1)
         }
     }
 

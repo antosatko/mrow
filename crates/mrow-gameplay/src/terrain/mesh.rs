@@ -36,8 +36,9 @@ pub struct ChunkData {
     pub(super) footing: Vec<Footing>,
     /// How much grass grows at each vertex, 0 to 1.
     grass: Vec<f32>,
-    /// The same for wheat, for greens, and for a town's mown lawns.
-    crops: [Vec<f32>; 3],
+    /// The same for wheat, for greens, for a town's mown lawns, and for the
+    /// tall grass of shores.
+    crops: [Vec<f32>; 4],
     /// Collider heights, by x and then z as the heightfield shape stores them.
     heights: Vec<f32>,
     /// Where tunnels' portals leave the ground open.
@@ -56,7 +57,7 @@ impl ChunkData {
         let mut fields = Vec::with_capacity(verts * verts);
         let mut footing = Vec::with_capacity(verts * verts);
         let mut grass = Vec::with_capacity(verts * verts);
-        let mut crops = [const { Vec::new() }; 3];
+        let mut crops = [const { Vec::new() }; 4];
         let mut heights = vec![0.0; verts * verts];
         let patch = Patch::new(height, coord);
         let openings = Openings::new(height, coord);
@@ -97,6 +98,7 @@ impl ChunkData {
                 weights_b.push([w[ROCK], w[SAND]]);
                 grass.push(grassy * (1.0 - mown));
                 crops[2].push(smoothstep(0.55, 0.9, w[GRASS]) * mown * f32::from(!bare));
+                crops[3].push(ground.sedge * (1.0 - mown) * f32::from(!bare));
                 footing.push(Footing::blend(&w));
                 let crop = ground.field.map(|field| field.crop);
                 // Mud and soil share w: mud never lies on a field's soil.
@@ -182,9 +184,10 @@ impl ChunkData {
         self.resample(|index| self.positions[index][1], texels)
     }
 
-    /// Density at each grass texel of wheat, then greens, then lawns.
-    pub fn crop_density(&self, texels: usize) -> [Vec<f32>; 3] {
-        [0, 1, 2].map(|crop| self.resample(|index| self.crops[crop][index], texels))
+    /// Density at each grass texel of wheat, then greens, lawns and tall
+    /// shore grass.
+    pub fn crop_density(&self, texels: usize) -> [Vec<f32>; 4] {
+        [0, 1, 2, 3].map(|crop| self.resample(|index| self.crops[crop][index], texels))
     }
 
     /// Grass density at each grass texel.

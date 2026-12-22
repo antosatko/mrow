@@ -97,10 +97,21 @@ pub(super) fn tree_looks(
             5,
         ),
     ]);
+    // A willow: a wide dome that hangs nearly to the ground.
+    let willow = join([
+        trunk(0.32, 3.4, BARK),
+        blob(
+            Vec3::new(0.0, 4.4, 0.0),
+            Vec3::new(3.2, 3.2, 3.2),
+            [0.36, 0.46, 0.2],
+            6,
+        ),
+    ]);
     vec![
         part(meshes, broadleaf),
         part(meshes, join(conifer)),
         part(meshes, pioneer),
+        part(meshes, willow),
     ]
 }
 
