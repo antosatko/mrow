@@ -570,9 +570,9 @@ loop("squeal", -20, lambda: bed("Skids_Tarmac_t4", 102, 8, 220, 8000, 0.9))
 
 def sliding():
     """Tyres scrubbing, and the stones they throw up."""
-    scrub = bed("Skids_Tarmac_t4", 20, 7, 120, 7000, 0.75)
-    stones = bed(GRAVEL, 30, 9, 500, 12000, 1.0)
-    return 0.45 * scrub[: R * 7] + stones[: R * 7]
+    scrub = even(cut("Skids_Tarmac_t4", 20, 7, 0.75, 120, 7000, fade=0.002))
+    stones = even(cut(GRAVEL, 30, 9, 1, 500, 12000, fade=0.002))
+    return seamless(0.45 * scrub[: R * 8] + stones[: R * 8])
 
 
 loop("slide", -21, sliding)
