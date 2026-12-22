@@ -18,6 +18,9 @@ const APART: f32 = 120.0;
 const DETOUR: f32 = 1.3;
 /// Points over which a fork eases from the trunk onto its own course.
 const EASE: usize = 12;
+/// Points of its own a road keeps at its far end, to ease off the trunk and
+/// then come straight into the place there.
+const ARRIVAL: usize = EASE + 16;
 /// How close two roads' river crossings must be to share one bridge.
 const SHARE: f32 = 40.0;
 /// Longest step a road may take between points (they are 4 m apart).
@@ -33,7 +36,7 @@ pub(super) fn follow(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> 
         return road.to_vec();
     }
     let joined = follow_unchecked(road, trunk);
-    if continuous(&joined) {
+    if sound(&joined, road) {
         joined
     } else {
         road.to_vec()
@@ -50,7 +53,9 @@ fn follow_unchecked(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {
         .take_while(|near| near.0 < APART)
         .enumerate()
         .filter(|(index, near)| {
-            near.0 < SNAP && near.1 as f32 <= *index as f32 * DETOUR + EASE as f32
+            index + ARRIVAL < road.len()
+                && near.0 < SNAP
+                && near.1 as f32 <= *index as f32 * DETOUR + EASE as f32
         })
         .last()
         .map_or(0, |(index, _)| index + 1);
@@ -116,19 +121,26 @@ fn follow_unchecked(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {
 /// share one bridge rather than building two side by side.
 pub(super) fn share_crossings(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {
     let shared = share_unchecked(road, trunk);
-    if continuous(&shared) {
+    if sound(&shared, road) {
         shared
     } else {
         road.to_vec()
     }
 }
 
-/// Whether no step along `points` is longer than `JUMP`: what a merge that
-/// went wrong (joining a trunk out of order) would leave.
-fn continuous(points: &[RoadPoint]) -> bool {
-    points
-        .windows(2)
-        .all(|pair| pair[0].position.distance(pair[1].position) < JUMP)
+/// Whether `points`, a merge of `road` with a trunk, went right: it ends where
+/// `road` does, has no step longer than `JUMP` (joining a trunk out of order
+/// would leave one) and never doubles back.
+fn sound(points: &[RoadPoint], road: &[RoadPoint]) -> bool {
+    let end = |points: &[RoadPoint]| points.last().map(|point| point.position);
+    let ways = || {
+        points
+            .windows(2)
+            .map(|pair| pair[1].position - pair[0].position)
+    };
+    end(points) == end(road)
+        && ways().all(|way| way.length() < JUMP)
+        && ways().zip(ways().skip(1)).all(|(a, b)| a.dot(b) >= 0.0)
 }
 
 fn share_unchecked(road: &[RoadPoint], trunk: &[RoadPoint]) -> Vec<RoadPoint> {

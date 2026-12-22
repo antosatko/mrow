@@ -44,8 +44,10 @@ trunk and fork. A fork that would start just short of a river takes the
 trunk's bridge and forks on the far bank, and a road that crosses a river
 within 40 m of where such a road crosses it eases onto that road's bridge
 and back off (`share_crossings`), so roads never build two bridges side by
-side. A join that would make a road jump more than 16 m between points is
-abandoned and the road keeps its own course. A bridge reaches out until the ground is within 0.6 m of its deck, so
+side. A road forks at least 110 m before the
+place it leads to, so it comes in along its own driveway. A join that would
+make a road jump more than 16 m between points, double back or end elsewhere
+is abandoned and the road keeps its own course. A bridge reaches out until the ground is within 0.6 m of its deck, so
 its ends meet raised road, but at most 20 m from the water; past that a
 raised road is an embankment. The lift onto a bridge rounds over its top
 on a 400 m vertical curve before the 9% grade, so a fast car is not
