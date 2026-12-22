@@ -1,6 +1,7 @@
 # Audio
 
-The sound is warm and physical: weight in the low end, little above 5 kHz,
+The sound is heavy but clear: weight in the low end, a crisp edge (5 to 10 %
+of the energy above 2 kHz, `crisp` in `tools/sounds/kit.py`),
 and nothing that whistles. It is all built from recordings of real cars,
 guns, impacts and places. `gameplay/audio.rs` owns it. The files are listed
 with their behaviour in `audio/bank.rs` (`Sfx`). Missing files are skipped,

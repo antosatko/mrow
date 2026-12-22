@@ -37,7 +37,7 @@ const GEARS: [f32; 5] = [0.16, 0.31, 0.5, 0.74, 1.2];
 /// Seconds a gear change takes.
 const SHIFT: f32 = 0.17;
 /// Loudness of the player's engine and of other cars'.
-const PLAYER_LEVEL: f32 = 0.62;
+const PLAYER_LEVEL: f32 = 0.5;
 const RIVAL_LEVEL: f32 = 0.8;
 /// Distance (m) of full volume, and beyond which it is not worked out.
 const RIVAL_EARSHOT: (f32, f32) = (16.0, 220.0);

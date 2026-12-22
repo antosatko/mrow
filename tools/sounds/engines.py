@@ -4,14 +4,14 @@ second."""
 
 import numpy as np
 
-from .kit import RATE, band, bed, recording
+from .kit import RATE, band, bed, crisp, recording
 
 # Each engine: its recording, the lines its spectrum has per firing, how
 # to `soften` a microphone in the engine bay or `lift` one in the exhaust's
 # boom (Hz), and stretches `(from, to, about how fast)` in rising order of the speed they turn out to
 # hold. The game lists those speeds, printed here, in the same order.
 ENGINES = {
-    "engine-hatchback": ("Alfa", 4, {"soften": (260, 1800)}, [
+    "engine-hatchback": ("Alfa", 4, {"soften": (700, 5000)}, [
         (25.7, 28.5, 37), (101, 109, 61), (123.5, 130.5, 81), (142.5, 149, 104),
         (155.5, 165, 127), (167, 179, 151), (180, 186, 163),
     ]),
@@ -20,7 +20,7 @@ ENGINES = {
         (249, 261, 164), (184, 196, 180), (362, 368.5, 208), (301.5, 304.5, 223),
         (451, 454.5, 256),
     ]),
-    "engine-truck": ("Jeep", 4, {"soften": (300,)}, [
+    "engine-truck": ("Jeep", 4, {"soften": (2500,)}, [
         (11.2, 13.1, 55), (55.8, 59, 116), (51.5, 54.5, 128), (97, 101, 146),
         (26.2, 28, 150), (102, 105.5, 156), (113.5, 116, 176), (111, 112.8, 180),
         (66.3, 67.8, 170),
@@ -103,10 +103,11 @@ def engine(stem):
             x = x + 3.5 * band(x, tone["lift"], None, 1)
         for high in tone.get("soften", ()):
             x = band(x, None, high, 1)
+        x = crisp(x, 0.05)
         yield x / np.max(np.abs(x)) * 0.9, speed
 
 
 def train():
     """A freight locomotive pulling past: one loop, already even."""
-    x = bed("Train_", 43, 9, 28, 2500, fade=1.5)
+    x = bed("Train_", 43, 9, 28, 7000, fade=1.5)
     return x / np.max(np.abs(x)) * 0.9

@@ -154,6 +154,21 @@ def encode(signal, path):
     subprocess.run(command, input=signal.astype(np.float32).tobytes(), check=True)
 
 
-def finish(signal, loud):
-    # Nothing in the game needs the piercing top octave.
-    return np.clip(leveled(band(signal, 24, 11000), loud), -1, 1)
+def crisp(signal, share, most=16):
+    """Lifts everything over about 1.5 kHz, by `most` dB at most, until `share`
+    of the sound's energy lies above 2 kHz. Without it, sounds seem to come
+    through a wall."""
+    power = np.abs(np.fft.rfft(signal)) ** 2
+    freqs = np.fft.rfftfreq(len(signal), 1 / RATE)
+    rise = (freqs / 1500) ** 2 / (1 + (freqs / 1500) ** 2)
+    for lift in range(0, most + 1):
+        gain = 1 + (10 ** (lift / 20) - 1) * rise
+        lifted = power * gain**2
+        if lifted[freqs > 2000].sum() >= share * lifted.sum():
+            break
+    return np.fft.irfft(np.fft.rfft(signal) * gain, len(signal))
+
+
+def finish(signal, loud, share=0.0):
+    """Brings a sound to its level, with `share` of it above 2 kHz."""
+    return np.clip(leveled(band(crisp(signal, share), 24, 16000), loud), -1, 1)

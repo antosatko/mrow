@@ -10,7 +10,7 @@ numpy and ffmpeg.
 import argparse
 from pathlib import Path
 
-from sounds.effects import SOUNDS
+from sounds.effects import DULL, SOUNDS
 from sounds.engines import ENGINES, engine, train
 from sounds.kit import encode, finish, trimmed
 
@@ -30,11 +30,12 @@ def main():
     for name, (count, loud, build) in SOUNDS.items():
         if not wanted(name):
             continue
+        share = 0.0 if name in DULL else 0.09
         if count == 0:
-            encode(finish(build(), loud), args.out / f"{name}.ogg")
+            encode(finish(build(), loud, share), args.out / f"{name}.ogg")
         for i in range(count):
             stem = name if count == 1 else f"{name}-{i}"
-            encode(finish(trimmed(build(i)), loud), args.out / f"{stem}.ogg")
+            encode(finish(trimmed(build(i)), loud, share), args.out / f"{stem}.ogg")
         print(name)
     for stem in filter(wanted, ENGINES):
         speeds = []

@@ -43,7 +43,7 @@ pub const RALLY: Character = Character {
         53.7, 95.5, 120.3, 125.4, 136.6, 164.3, 181.2, 208.7, 222.6, 255.5,
     ],
     coasting: &[],
-    level: 1.9,
+    level: 1.4,
 };
 
 /// A big V8, recorded both cruising and flat out. The first loop is its idle,
@@ -110,7 +110,7 @@ const LOUDNESS: f32 = 0.26;
 /// How fast revs and load reach the sound, per second: quick, but no steps.
 const RESPONSE: f32 = 60.0;
 /// Off the throttle, this much is heard only up to `MUFFLED` Hz.
-const MUFFLED: f32 = 650.0;
+const MUFFLED: f32 = 1500.0;
 
 pub struct Voice {
     character: Character,
@@ -191,7 +191,7 @@ impl Voice {
 
         let pulling = blend(&mut self.tracks, speed, load);
         self.muffled += (pulling - self.muffled) * (1.0 - (-TAU * MUFFLED * STEP).exp());
-        let open = 0.2 + 0.8 * load;
+        let open = 0.5 + 0.5 * load;
         let sound = self.muffled + (pulling - self.muffled) * open;
 
         // The idle sits well under the redline, as the ear expects.
