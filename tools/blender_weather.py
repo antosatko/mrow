@@ -20,6 +20,8 @@ LONG = 12.0
 # What a texture covers across the ship: from where, and how far.
 SPAN = {"hull-steel": (-1.2, 3.6), "deck-steel": (-3.2, 6.4), "hull-planks": (-1.1, 3.0), "deck-planks": (-2.1, 4.2)}
 COLS, ROWS = 4096, 1024
+# Textures that run another length before they repeat.
+LENGTHS = {}
 # Height the red underwater paint reaches.
 BOOT = 0.27
 
@@ -30,13 +32,14 @@ class Sheet:
     """Layers of one texture. `along` and `over` hold each pixel's place in
     metres; row 0 is the lowest."""
 
-    def __init__(self, kind, folder, seed):
+    def __init__(self, kind, folder, seed, cols=COLS, long=LONG):
+        self.cols, self.long = cols, long
         self.low, self.high = SPAN[kind]
         self.folder, self.random = Path(folder), np.random.default_rng(seed)
-        along = (np.arange(COLS) + 0.5) / COLS * LONG
+        along = (np.arange(cols) + 0.5) / cols * long
         over = self.low + (np.arange(ROWS) + 0.5) / ROWS * self.high
         self.along, self.over = np.meshgrid(along.astype(np.float32), over.astype(np.float32))
-        shape = (ROWS, COLS)
+        shape = (ROWS, cols)
         self.colour = np.zeros((*shape, 3), np.float32)
         self.rough, self.metal, self.height = (np.zeros(shape, np.float32) for _ in range(3))
 
@@ -44,10 +47,10 @@ class Sheet:
         """Seamless noise about 0 with lumps `size` metres along, and
         `stretch` times as much across the ship."""
         fy = np.fft.fftfreq(ROWS, self.high / ROWS)[:, None] * size * stretch
-        fx = np.fft.rfftfreq(COLS, LONG / COLS)[None] * size
+        fx = np.fft.rfftfreq(self.cols, self.long / self.cols)[None] * size
         weight = (1 + (fx * fx + fy * fy) * 6) ** -rough
-        white = np.fft.rfft2(self.random.standard_normal((ROWS, COLS)))
-        noise = np.fft.irfft2(white * weight, (ROWS, COLS))
+        white = np.fft.rfft2(self.random.standard_normal((ROWS, self.cols)))
+        noise = np.fft.irfft2(white * weight, (ROWS, self.cols))
         return ((noise - noise.mean()) / noise.std()).astype(np.float32)
 
     def photo(self, name, metres, file="color.jpg", turned=False, shift=0.0):
@@ -85,10 +88,10 @@ class Sheet:
         orm = np.stack([np.ones_like(self.rough), np.clip(self.rough, 0.08, 1), np.clip(self.metal, 0, 1)], axis=2)
         made = []
         for kind, pixels in (("color", _srgb(self.colour)), ("orm", orm), ("normal", normal)):
-            image = bpy.data.images.new(f"{name}-{kind}", COLS, ROWS)
+            image = bpy.data.images.new(f"{name}-{kind}", self.cols, ROWS)
             if kind != "color":
                 image.colorspace_settings.name = "Non-Color"
-            full = np.ones((ROWS, COLS, 4), np.float32)
+            full = np.ones((ROWS, self.cols, 4), np.float32)
             full[..., :3] = np.clip(pixels, 0, 1)
             image.pixels.foreach_set(full.ravel())
             image.pack()
@@ -130,7 +133,7 @@ def plates(sheet, laps, butt, frame):
     row = np.minimum(row, np.hypot(lines(sheet.over, 0.12), lines(sheet.along + frame / 2, frame)))
     heads = np.sqrt(np.clip(1 - (row / 0.012) ** 2, 0, 1))
     seam = np.exp(-((np.minimum(lap, end) / 0.0045) ** 2))
-    number = np.floor(shifted / butt) % round(LONG / butt) + course * 31
+    number = np.floor(shifted / butt) % round(sheet.long / butt) + course * 31
     return seam, heads, np.minimum(lap, end), number
 
 
@@ -231,7 +234,7 @@ def planked(s, wide, butt):
     """Planks along the ship: grain, gap and a number for each pixel."""
     row = np.floor((s.over - s.low) / wide)
     shifted = s.along + (row * 0.382 % 1.0) * butt
-    number = row * 17 + np.floor(shifted / butt) % round(LONG / butt)
+    number = row * 17 + np.floor(shifted / butt) % round(s.long / butt)
     own = np.sin(number * 12.9898) * 43758.5453 % 1.0
     gap = np.minimum(lines(s.over - s.low, wide), lines(shifted, butt))
     seam = np.exp(-((gap / 0.0035) ** 2))

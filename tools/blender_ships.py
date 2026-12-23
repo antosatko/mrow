@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blender_surfaces as surfaces  # noqa: E402
 from blender_kit import Part  # noqa: E402
 from blender_surfaces import Surface  # noqa: E402
-from blender_weather import LONG, MADE, SPAN  # noqa: E402
+from blender_weather import LENGTHS, LONG, MADE, SPAN  # noqa: E402
 
 SHIPS = Path(__file__).resolve().parent.parent / "assets" / "ships"
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
@@ -150,11 +150,11 @@ class Hull:
             look = part.palette[kind].texture
             if look not in SPAN:
                 continue
-            low, high = SPAN[look]
+            (low, high), long = SPAN[look], LENGTHS.get(look, LONG)
             end = abs(face.normal.y) > 0.9
             for loop in face.loop_indices:
                 co = obj.data.vertices[obj.data.loops[loop].vertex_index].co
-                uv[loop].uv = ((co.x if end else co.y) / LONG, ((co.x if kind == floor else co.z) - low) / high)
+                uv[loop].uv = ((co.x if end else co.y) / long, ((co.x if kind == floor else co.z) - low) / high)
         return obj
 
     def letter(self, part, surface, text, size, d, z, side, out=0.012, font_spacing=1.0):
@@ -336,9 +336,11 @@ class Fleet:
 
     def meshes(self, parts, size, reach=0.3):
         """The parts as objects without vertex colours. Their solids share one
-        baked texture of `size`; what lies in batches repeats."""
+        baked texture of `size`; what lies in batches repeats. All are
+        painted from the first one's palette."""
         plain, solid = [], []
         for part in parts:
+            part.take(parts[0].palette)
             pieces = part.pieces
             first = [p for p in pieces if p.name.startswith("batch") or part.names[p.data.polygons[0].material_index] in PLAIN]
             for held, into in ((first, plain), ([p for p in pieces if p not in first], solid)):

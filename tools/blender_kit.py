@@ -42,6 +42,18 @@ class Part:
         # How much lighter or darker one piece may be than the next.
         self.vary = 0.0
 
+    def take(self, palette):
+        """Paints it from another palette, which has all the names it uses."""
+        names = list(palette)
+        for piece in self.pieces if names != self.names else ():
+            mesh = piece.data
+            slots = [names.index(self.names[face.material_index]) for face in mesh.polygons]
+            mesh.materials.clear()
+            for _ in names:
+                mesh.materials.append(None)
+            mesh.polygons.foreach_set("material_index", slots)
+        self.palette, self.names = palette, names
+
     def _add(self, bm, surface, bevel=0.0, segments=2, smooth=40, matrix=None, round_=None, cuts=()):
         """Takes `bm` as one solid. `round_` is its radius if it is turned
         about Z, which wraps its texture round it. `cuts` are solids (bmesh,

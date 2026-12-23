@@ -1,5 +1,5 @@
-"""Makes derelicts of the finished ships: assets/ships/president-masaryk-wreck.glb
-and omd-wreck.glb from president-masaryk.glb and omd.glb, which stay as they are.
+"""Makes derelicts of the finished ships: assets/ships/river-monitor-wreck.glb
+and omd-wreck.glb from river-monitor.glb and omd.glb, which stay as they are.
 
 It works on the triangles in the files, so it needs neither Blender nor the
 source textures. Plating and decks are torn open over bare frames, masts and
@@ -8,7 +8,7 @@ Nodes keep their names, places and axes, but some mines and flags are gone.
 Places are (x to starboard, y to the bow, z up), waterline at height 0.
 
 Usage (needs numpy and Pillow, from the repository root):
-    python tools/wreck_ships.py [masaryk] [omd]
+    python tools/wreck_ships.py [monitor] [omd]
 """
 
 import io
@@ -880,10 +880,11 @@ def common(model, seed):
     rag.lay(step(0.0, 1.5, drip) * 0.75, ROT * 0.8)
     rag.lay(step(0.5, 1.8, grid(rag.shape, rag.metres, 0.3, seed + 102)) * 0.55, SLIME)
     model.looks["rag"] = rag.images()
-    flag, orm, normal = (model.picture("flag", k) for k in ("colour", "orm", "normal"))
-    cloth_ = Paint((flag * 0.4 + flag.mean(2, keepdims=True) * 0.6) * 0.5 * PALLOR, orm, m)
-    cloth_.lay(step(-0.4, 1.3, grid(cloth_.shape, m, 0.25, seed + 103)) * 0.75, ROT * 0.7, 0.95)
-    model.looks["flag"] = cloth_.images(normal)
+    if "flag" in model.names:
+        flag, orm, normal = (model.picture("flag", k) for k in ("colour", "orm", "normal"))
+        cloth_ = Paint((flag * 0.4 + flag.mean(2, keepdims=True) * 0.6) * 0.5 * PALLOR, orm, m)
+        cloth_.lay(step(-0.4, 1.3, grid(cloth_.shape, m, 0.25, seed + 103)) * 0.75, ROT * 0.7, 0.95)
+        model.looks["flag"] = cloth_.images(normal)
 
 
 def haunt(mesh, random, share):
@@ -953,8 +954,8 @@ def ivory(seed):
 
 # ---- The ships ----
 
-def masaryk():
-    model, random = Model(SHIPS / "president-masaryk.glb"), np.random.default_rng(1932)
+def monitor():
+    model, random = Model(SHIPS / "river-monitor.glb"), np.random.default_rng(1932)
     seed = 100
     fore, aft = model.mesh("hull-fore"), model.mesh("hull-aft")
     common(model, seed)
@@ -1024,7 +1025,6 @@ def masaryk():
     drop(aft, ("rope",), lambda a, b: b[2] > 6 and random.random() < 0.6)
     drop(aft, ("dark",), lambda a, b: b[2] > 6 and b[0] > 0.5)
     change(aft, ("baked.001", "grey", "dark", "rope"), lambda a, b: b[2] > 5 or (b[2] - a[2] > 1.8 and abs(a[1] + 5.4) < 0.6), lean(1.4, 0.06, -0.13))
-    aft["rag"] = cloth((-1.15, -6.35, 8.6), (2.2, 0.0, -0.05), (0, -0.35, -3.0), 21, 0.4)
 
     # The port funnel broke and slumps outboard; the other leans.
     port_ = lambda a, b: a[1] > 2 and b[1] < 4 and b[0] < 0.05 and a[0] > -1.6 and b[2] > 3 and a[2] > 1.9  # noqa: E731
@@ -1053,10 +1053,6 @@ def masaryk():
     fore["canvas"] = Soup.join([])
     fore["rag"] = Soup.join([cloth(c, a, (0, 0, -0.84), 40 + i, 0.75) for i, (c, a) in enumerate(panels) if i != 3])
 
-    # Letters fall off the name.
-    lost = np.random.default_rng(7)
-    drop(fore, ("black",), lambda a, b: a[1] > 21 and b[2] < 1.72 and lost.random() < 0.22)
-
     # Every turret keeps its barrels and axes, so the game can train and fire
     # it; until it does, only the forward one looks ready.
     model.tilt("turret-fore", (0, 0, 1), 23)
@@ -1079,10 +1075,6 @@ def masaryk():
         model.tilt(f"mine-{i}", axis, angle)
         at = model.nodes[f"mine-{i}"]["translation"]
         model.nodes[f"mine-{i}"]["translation"] = [a + b for a, b in zip(at, by)]
-    model.drop("flag-fore")
-    model.drop("flag-main")
-    rags = model.mesh("flag-stern")
-    rags["flag"] = limp(rags["flag"], 70)
 
     # Its anchor chain runs down into the water; weed hangs everywhere.
     fore["ribs"] = Soup.join([fore["ribs"], cable([(0.02, 25.35, 1.2), (0.03, 25.6, 0.4), (0.05, 26.1, -0.6), (0.05, 26.9, -1.6)], 0.028), cable([(-0.06, 5.86, 7.0), (0.3, 6.1, 6.1), (0.5, 6.0, 4.9)], 0.012), cable([(1.5, 9.0, 3.7), (1.62, 8.95, 3.0), (1.58, 8.9, 2.4)], 0.012)])
@@ -1104,7 +1096,7 @@ def masaryk():
     fore["fang"] = fang((x, bite[1], bite[2]), way / np.linalg.norm(way))
     model.looks["fang"] = ivory(seed + 500)
     print("the tooth is at", (round(x, 2), *bite[1:]))
-    model.write(SHIPS / "president-masaryk-wreck.glb")
+    model.write(SHIPS / "river-monitor-wreck.glb")
 
 
 def omd():
@@ -1157,7 +1149,7 @@ def omd():
     drop(hull, ("dark",), lambda a, b: b[1] - a[1] > 1.2 and a[2] > 1.4 and b[2] < 2 and random.random() < 0.45)
 
     model.tilt("gun-fore", (0, 0, 1), -31)
-    # As on the Masaryk, all can be trained and fired.
+    # As on the monitor, all can be trained and fired.
     model.tilt("barrel-fore", (1, 0, 0), 5)
     model.tilt("gun-aft", (0, 0, 1), 19)
     model.tilt("barrel-aft", (1, 0, 0), 24)
@@ -1175,6 +1167,6 @@ def omd():
 
 
 if __name__ == "__main__":
-    wanted = [a for a in sys.argv[1:] if a != "-v"] or ("masaryk", "omd")
+    wanted = [a for a in sys.argv[1:] if a != "-v"] or ("monitor", "omd")
     for name in wanted:
-        {"masaryk": masaryk, "omd": omd}[name]()
+        {"monitor": monitor, "omd": omd}[name]()

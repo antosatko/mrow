@@ -32,6 +32,7 @@ class Surface:
     bare_metal: float = 1.0
     grime: float = 0.5
     across: bool = False  # the texture's grain runs along U, not V
+    streaks: float = 0.0  # how strongly rain has washed dirt down upright sides
 
 
 PAINTED = ("paint", "chipped")
@@ -183,6 +184,22 @@ class _Graph:
         return self.node("ShaderNodeTexNoise", Vector=at, Scale=scale, Detail=detail).outputs[0]
 
 
+    def streaks(self):
+        """Fine runs down whatever stands upright, 0 to 1."""
+        at = self.tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+        runs = []
+        for scale, low, high in ((14, 0.52, 0.72), (3.5, 0.45, 0.7)):
+            drawn = self.tree.nodes.new("ShaderNodeVectorMath")
+            drawn.operation = "MULTIPLY"
+            self.set(drawn.inputs[0], at)
+            drawn.inputs[1].default_value = (scale, scale, scale * 0.05)
+            runs.append(self.ramp(self.node("ShaderNodeTexNoise", Vector=drawn.outputs[0], Scale=1.0, Detail=3.0).outputs[0], low, high))
+        facing = self.tree.nodes.new("ShaderNodeSeparateXYZ")
+        self.tree.links.new(self.tree.nodes.new("ShaderNodeNewGeometry").outputs["Normal"], facing.inputs[0])
+        upright = self.ramp(self.math("ABSOLUTE", facing.outputs["Z"]), 0.5, 0.2)
+        return self.math("MULTIPLY", self.math("MULTIPLY", *runs), upright)
+
+
 def _bake_material(name, surface, folder, reach):
     """A shader with worn edges and grime. Returns it with its colour and
     occlusion-roughness-metal sockets, to be baked as emission."""
@@ -216,6 +233,8 @@ def _bake_material(name, surface, folder, reach):
     grime = g.math("ADD", g.math("MULTIPLY", corner, 0.75), g.math("MULTIPLY", patch, 0.22))
     grime = g.math("MULTIPLY", grime, surface.grime)
     out = g.mix(grime, out, (0.045, 0.034, 0.024, 1))
+    if surface.streaks:
+        out = g.mix(g.math("MULTIPLY", g.streaks(), surface.streaks), out, (0.06, 0.048, 0.036, 1))
     combined = tree.nodes.new("ShaderNodeCombineColor")
     g.set(combined.inputs[0], open_)
     g.set(combined.inputs[1], rough)

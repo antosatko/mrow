@@ -1,12 +1,13 @@
-"""Builds assets/ships/president-masaryk.glb from scratch: the patrol ship of
-the Czechoslovak navy, 50 m long, as commissioned in 1932. It follows period
-photographs, and photographs of scale models for its colours and fittings.
+"""Builds assets/ships/president-masaryk.glb from scratch: the patrol ship
+President Masaryk of the Czechoslovak river flotilla as she was in 1938, with
+one mast. The dinghy on her stern is a file of its own (`blender_raft.py`). `docs/design/masaryk.md` holds her
+measures, their sources and what is uncertain; keep it in step with this.
 
 The file is a set of named nodes, bow to +Y (the game's -Z), waterline at
 height 0. "hull-fore" and "hull-aft" meet at `BREAK`, so the ship can lose
 its bow. "turret-fore", "turret-aft", "mg-fore", "mg-aft" and "searchlight"
-turn about their upright axis; the guns under each tilt about X. "mine-1" to
-"mine-10" stand on the stern, and "flag-..." fly from the staffs.
+turn about their upright axis; "guns-..." and "mgs-..." under them tilt about
+X. "flag-stern" and "flag-fore" fly from the staff and the mast.
 
 Usage (Blender 5.x, from the repository root, with the textures of
 `tools/fetch_textures.py`):
@@ -17,460 +18,560 @@ import math
 import sys
 from pathlib import Path
 
+import bmesh
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blender_masaryk_paint as paint  # noqa: E402
 from blender_kit import arguments, reset  # noqa: E402
+from blender_monitor import mg_turret, mgs, searchlight  # noqa: E402
 from blender_ships import (  # noqa: E402
-    LENS, SHIPS, X, Y, Z, Fleet, Hull, block, bollards, buoy, cowl, flag, girdle, ladder, new, port, rail, reel, rivets, wires,
+    PALETTE, SHIPS, X, Y, Z, Fleet, Hull, block, bollards, buoy, cowl, flag, girdle, ladder, painted, port, rail, rivets, wires,
 )
+from blender_ships import new as fitting  # noqa: E402
+from blender_surfaces import Surface  # noqa: E402
 
+DECK = 1.18
+OUTLINE = [(0, 0.05), (1.5, 0.45), (3.6, 1.08), (5.5, 1.58), (7.2, 1.95), (9, 2.22), (11.1, 2.46), (14.8, 2.75), (19.5, 2.96), (24, 3), (33, 3), (37, 2.88), (40, 2.68), (44.8, 2.22), (47.5, 1.85)]
 HULL = Hull(
-    50.0,
-    deck_half=[(0, 0.07), (1.5, 0.75), (3.5, 1.4), (6, 2.05), (9, 2.62), (13, 2.95), (18, 3.0), (34, 3.0), (41, 2.8), (46, 2.45), (50, 2.05)],
-    water_half=[(0, 0.04), (1.5, 0.42), (3.5, 0.95), (6, 1.6), (9, 2.25), (13, 2.75), (18, 2.93), (34, 2.93), (41, 2.7), (46, 2.3), (50, 1.85)],
-    keel=[(0, -0.62), (0.6, -0.9), (2, -1.05), (5, -1.07), (36, -1.07), (43, -0.85), (50, -0.3)],
-    deck=[(0, 1.62), (6, 1.48), (14, 1.42), (50, 1.36)],
-    rail=[(0, 2.3), (3.4, 2.12), (3.9, 2.02), (4.5, 1.68), (5.0, 1.56), (6.2, 1.53), (14, 1.47), (50, 1.41)],
+    47.5,
+    deck_half=OUTLINE,
+    water_half=[(0, 0.03), (1.5, 0.33), (3.6, 0.83), (5.5, 1.3), (7.2, 1.7), (9, 2.02), (11.1, 2.32), (14.8, 2.66), (19.5, 2.9), (24, 2.95), (33, 2.95), (37, 2.8), (40, 2.58), (44.8, 2.1), (47.5, 1.8)],
+    keel=[(0, -0.35), (0.45, -0.75), (1.2, -1.0), (3, -1.07), (33, -1.07), (37, -1.02), (42, -0.75), (46, -0.35), (47.5, -0.1)],
+    # The deck rolls down at the stern.
+    deck=[(0, 1.42), (7.2, 1.22), (13, DECK), (44.2, DECK), (45.6, 1.08), (46.6, 0.86), (47.2, 0.6), (47.5, 0.32)],
+    rail=[(0, 2.15), (2, 2.05), (4.6, 1.92), (5.0, 1.8), (5.4, 1.48), (5.8, 1.33), (7.2, 1.28), (13, 1.23), (44.2, 1.23), (45.6, 1.13), (46.6, 0.91), (47.2, 0.65), (47.5, 0.37)],
 )
 # Where the ship comes apart.
-BREAK = 29.8
-TURRETS, MGS = (10.5, 39.3), (13.0, 32.5)
-LAMP = 16.0
+BREAK = 29.95
+TURRETS, MGS, LAMP = (10.5, 37.3), (13.0, 31.5), 15.75
 # Heights over the deck of what the mountings stand on.
-BARBETTE, MG_BASE, BRIDGE = 0.42, 0.78, 2.35
+BARBETTE, MG_BASE, BRIDGE, LAMP_BASE = 0.42, 0.88, 2.87, 4.14
+MG_TALL = (2.2, 1.82)
+PORTS = (2.65, 4.65, 7.2, 8.2, 12.4, 13.4, 14.4, 15.4, 27.6, 33.6, 34.6, 35.6, 40.3, 41.3, 44.4)
+
+PORT_HEIGHT = 0.78
+# What stands on the deck: from, to, and half its breadth.
+HOUSES = ((14.0, 17.0, 1.45), (17.0, 18.9, 1.15), (20.8, 25.0, 1.8), (25.4, 26.6, 2.05), (26.8, 29.8, 0.85), (30.1, 32.9, 1.2))
+
+VARNISH = {"contrast": 0.35, "rough": 0.65, "bump": 0.4, "wear": 0.25, "bare": (0.62, 0.52, 0.4), "bare_metal": 0.0}
+GREYS = {
+    **PALETTE,
+    "side": Surface(paint.SIDE, (0.545, 0.565, 0.565)),
+    "deck": Surface(paint.DECK, (0.33, 0.345, 0.35)),
+    "grey": painted((0.535, 0.56, 0.565), contrast=0.1, bump=0.3, wear=0.5, grime=0.9, streaks=0.42),
+    "trim": painted((0.36, 0.38, 0.39), contrast=0.12, wear=0.6),
+    "boot": painted(paint.RED),
+    "tan": Surface("canvas", (0.66, 0.615, 0.5), 0.22, contrast=0.5, bump=0.5, grime=0.7, streaks=0.2),
+    "varnish": Surface("timber", (0.47, 0.315, 0.18), 0.45, **VARNISH),
+    "planks": Surface("timber", (0.55, 0.46, 0.34), 0.45, **VARNISH),
+    "cable": Surface("canvas", (0.36, 0.31, 0.24), 0.1, contrast=1.2, grime=1.0),
+}
+paint.register((HULL.length, PORTS, PORT_HEIGHT), (HULL.length, OUTLINE, HOUSES, [(d, 1.6) for d in TURRETS] + [(MGS[0], 0.74)], (21.8,)))
 
 
-def lion(part, d, z, side, high):
-    """The Bohemian lion on a shield."""
+def new(name):
+    return fitting(name, GREYS)
+
+
+def round_(radius, count):
+    return [(math.cos(math.tau * i / count) * radius, math.sin(math.tau * i / count) * radius) for i in range(count)]
+
+
+def capstan(part, at):
+    part.lathe("black", at, Z, [(0, 0.3), (0.06, 0.28), (0.14, 0.16), (0.5, 0.15), (0.58, 0.28), (0.68, 0.27), (0.7, 0)], 18)
+
+
+def hatch(part, d, x, half=0.32):
+    at = HULL.on(d, x)
+    part.box("grey", at + Z * 0.05, (half * 2, half * 2, 0.1), 0.012)
+    part.box("trim", at + Z * 0.115, (half * 2 - 0.05, half * 2 - 0.05, 0.03), 0.01)
+    part.rods("dark", [(at + Vector((-0.09, -half * 0.5, 0.155)), at + Vector((0.09, -half * 0.5, 0.155)), 0.014)], 6)
+    part.beams("dark", [(at + Vector((half * s, half - 0.06, 0.12)), at + Vector((half * s, half + 0.03, 0.12)), 0.07, 0.03) for s in (-0.55, 0.55)])
+    for s in (-1, 1):
+        for t in (-0.5, 0.5):
+            part.rod("dark", at + Vector((s * (half + 0.005), t * half, 0.1)), at + Vector((s * (half + 0.005), t * half, 0.15)), 0.018, sides=6)
+
+
+def reel(part, d, x):
+    """A drum wound with cable, on its stand."""
+    middle = HULL.on(d, x, 0.36)
+    for s in (-1, 1):
+        part.lathe("black", middle + X * s * 0.215, X, [(-0.012, 0), (-0.012, 0.31), (0.012, 0.31), (0.012, 0)], 20)
+        foot = middle - Z * 0.36 + X * s * 0.27
+        part.beams("trim", [(foot + Y * t * 0.24, middle + X * s * 0.27, 0.05, 0.05) for t in (-1, 1)] + [(foot - Y * 0.28 + Z * 0.02, foot + Y * 0.28 + Z * 0.02, 0.07, 0.04)])
+    for i in range(8):
+        part.ring("cable", middle + X * (i - 3.5) * 0.05, X, 0.2 + 0.012 * (i % 2), 0.028, 18, 6)
+    part.rod("dark", middle - X * 0.32, middle + X * 0.32, 0.03, sides=8)
+
+
+def strap(part, a, b, out, wide=0.09):
+    """A riveted strip over a seam between plates, from `a` to `b`."""
+    a, b, out = Vector(a), Vector(b), Vector(out).normalized()
+    across = (b - a).normalized().cross(out)
+    part.beams("grey", [(a + out * 0.004, b + out * 0.004, wide, 0.014, across)])
+    count = max(2, round((b - a).length / 0.13))
+    rivets(part, "grey", [(a.lerp(b, (i + 0.5) / count) + across * s * wide * 0.28 + out * 0.011, out) for i in range(count) for s in (-1, 1)], 0.013)
+
+
+def coil(part, at, radius=0.3, turns=3):
+    for i in range(turns):
+        part.ring("cable", at + Z * (0.03 + i * 0.045), Z, radius - i * 0.012, 0.026, 20, 6)
+
+
+def mushroom(part, at, high=0.4, radius=0.13):
+    part.lathe("grey", at, Z, [(0, radius * 0.9), (0.03, radius * 0.9), (0.04, radius * 0.6), (high * 0.6, radius * 0.6)], 14)
+    part.lathe("trim", at + Z * high * 0.55, Z, [(0, 0), (0, radius * 1.3), (0.03, radius * 1.35), (high * 0.35, radius * 0.6), (high * 0.4, 0)], 16)
+
+
+def door(part, at, side, wide=0.7, high=1.6):
+    """An armoured door in an upright wall that faces `side` along X."""
+    out = X * side
+    part.box("trim", at, (0.05, wide + 0.12, high + 0.12), 0.01)
+    part.box("grey", at + out * 0.025, (0.05, wide, high), 0.012)
+    part.beams("dark", [(at + out * 0.06 + Vector((0, wide * 0.44, z)), at + out * 0.06 + Vector((0, wide * 0.18, z)), 0.05, 0.02) for z in (-high * 0.32, high * 0.32)])
+    clips = [Vector((0, -wide * 0.42, z)) for z in (-high * 0.35, 0, high * 0.35)]
+    part.rods("dark", [(at + out * 0.07 + c, at + out * 0.07 + c + Vector((0, 0.13, 0.03)), 0.015) for c in clips], 6)
+    part.beams("trim", [(at + Vector((side * 0.03, -wide / 2 - 0.1, high / 2 + 0.12)), at + Vector((side * 0.03, wide / 2 + 0.1, high / 2 + 0.12)), 0.09, 0.02)])
+
+
+def screen(part, a, b, high, out):
+    """Canvas laced to a rail from `a` to `b`, slack between its posts."""
+    a, b = Vector(a), Vector(b)
+    posts = max(1, round((b - a).length / 0.55))
+    count, rows = posts * 8, 8
+    bm, faces = bmesh.new(), []
+    for thick in (0.0, 0.012):
+        grid = []
+        for i in range(count + 1):
+            t = i / count
+            slack = math.sin(math.pi * (t * posts % 1.0))
+            row = []
+            for j in range(rows + 1):
+                v = j / rows
+                belly = slack * (0.028 * math.sin(math.pi * v) + 0.012 * math.sin(9 * v + 5 * t * posts))
+                z = high * v - 0.035 * slack * v ** 4 + 0.02 * slack * (1 - v) ** 4
+                row.append(bm.verts.new(a.lerp(b, t) + out * (0.02 + belly + thick) + Z * z))
+            grid.append(row)
+        faces.append(grid)
+    for grid in faces:
+        for i in range(count):
+            for j in range(rows):
+                bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]))
+    inner, outer = faces
+    rim = [(i, 0) for i in range(count)] + [(count, j) for j in range(rows)] + [(i, rows) for i in range(count, 0, -1)] + [(0, j) for j in range(rows, 0, -1)]
+    for (i, j), (k, m) in zip(rim, rim[1:] + rim[:1]):
+        bm.faces.new((inner[i][j], inner[k][m], outer[k][m], outer[i][j]))
+    part._add(bm, "tan", smooth=60)
+    for z in (0.0, high):
+        laces = []
+        for i in range(posts * 3 + 1):
+            at = a.lerp(b, i / (posts * 3)) + Z * z
+            inward = 0.05 if z else -0.05
+            laces += [(at + out * 0.045 - Z * inward, at + Z * inward * 0.5, 0.007), (at + Z * inward * 0.5, at - out * 0.02 - Z * inward, 0.007)]
+        part.rods("rope", laces, 5)
+
+
+def arms(part, side):
+    """The small painted shield at the stem: a white lion on red."""
+    d, z, high = 0.34, 1.42, 0.5
     shield = [(-0.42, 0.5), (0.42, 0.5), (0.42, -0.12), (0.26, -0.38), (0, -0.55), (-0.26, -0.38), (-0.42, -0.12)]
-    # Rampant, to the left. Each limb is a stroke of (x, y, half width).
+    # Rampant. Each limb is a stroke of (x, y, half width).
     limbs = [
-        [(-0.03, 0.2, 0.1), (0.03, 0.08, 0.1), (0.07, -0.05, 0.075), (0.08, -0.14, 0.085)],  # body
-        [(-0.03, 0.22, 0.09), (-0.09, 0.29, 0.075), (-0.16, 0.27, 0.035)],  # mane, muzzle
-        [(-0.17, 0.235, 0.014), (-0.11, 0.22, 0.02)],  # jaw
-        [(-0.07, 0.17, 0.04), (-0.2, 0.17, 0.028), (-0.27, 0.23, 0.026), (-0.31, 0.225, 0.012)],
-        [(-0.03, 0.09, 0.04), (-0.17, 0.03, 0.028), (-0.25, 0.07, 0.026), (-0.29, 0.06, 0.012)],
-        [(0.06, -0.12, 0.07), (-0.05, -0.18, 0.045), (-0.1, -0.27, 0.027), (-0.19, -0.27, 0.024), (-0.22, -0.25, 0.012)],
-        [(0.1, -0.15, 0.07), (0.12, -0.26, 0.042), (0.06, -0.35, 0.027), (0.05, -0.41, 0.026), (-0.05, -0.42, 0.012)],
-        [(0.14, -0.13, 0.024), (0.24, -0.12, 0.02), (0.28, -0.01, 0.02), (0.2, 0.08, 0.02), (0.18, 0.2, 0.026), (0.25, 0.33, 0.04), (0.29, 0.41, 0.01)],
-        [(0.2, 0.08, 0.02), (0.29, 0.13, 0.02), (0.33, 0.24, 0.032), (0.37, 0.31, 0.01)],  # the second tail
+        [(-0.1, 0.27, 0.1), (0.03, 0.08, 0.1), (0.08, -0.14, 0.085)],
+        [(-0.07, 0.17, 0.04), (-0.29, 0.22, 0.025)],
+        [(-0.03, 0.06, 0.04), (-0.27, 0.05, 0.025)],
+        [(0.06, -0.12, 0.07), (-0.08, -0.22, 0.04), (-0.2, -0.26, 0.02)],
+        [(0.1, -0.15, 0.07), (0.06, -0.35, 0.03), (-0.04, -0.42, 0.015)],
+        [(0.14, -0.13, 0.024), (0.28, -0.01, 0.02), (0.18, 0.2, 0.026), (0.28, 0.4, 0.02)],
     ]
-    crown = [[(-0.15, 0.355), (-0.03, 0.375), (-0.03, 0.4), (-0.15, 0.38)]]
-    crown += [[(x - 0.022, y), (x + 0.022, y + 0.007), (x - 0.004, y + 0.075)] for x, y in ((-0.13, 0.375), (-0.09, 0.385), (-0.05, 0.39))]
 
     def solid(surface, outline, low, top):
-        points = [HULL.skin(d - side * x * high, z + y * high, side, out) for out in (low, top) for x, y in outline]
-        part.hull(surface, points, 0.004)
+        part.hull(surface, [HULL.skin(d - side * x * high, z + y * high, side, out) for out in (low, top) for x, y in outline], 0.002)
 
-    solid("brass", [(x * 1.1, y * 1.08) for x, y in shield], -0.03, 0.03)
-    solid("red", shield, -0.02, 0.036)
-    turn = [(math.cos(math.tau * k / 10), math.sin(math.tau * k / 10)) for k in range(10)]
+    solid("white", [(x * 1.12, y * 1.1) for x, y in shield], -0.02, 0.012)
+    solid("red", shield, -0.02, 0.018)
     for limb in limbs:
         for ends in zip(limb, limb[1:]):
-            solid("white", [(x + r * c, y + r * n) for x, y, r in ends for c, n in turn], 0.03, 0.05)
-    for shape in crown:
-        solid("brass", shape, 0.03, 0.055)
+            solid("white", [(x + r * c, y + r * n) for x, y, r in ends for c, n in round_(1, 10)], 0.012, 0.025)
 
 
 def bow(part):
-    """Anchor, name and arms, staff."""
-    stem = Vector((0, HULL.y(0), 2.08))
-    part.lathe("grey", stem - Y * 0.7, Y, [(0, 0.15), (0.85, 0.15), (1.2, 0.1), (1.24, 0.13), (1.36, 0.13), (1.38, 0)], 14)
-    head = stem + Y * 0.6
-    part.box("dark", head - Z * 0.28, (0.12, 0.14, 0.3), 0.02)
-    shackle = head - Z * 0.75
-    wires(part, [(head - Z * 0.4, shackle), (head - Z * 0.3, stem - Z * 0.35 + Y * 0.02)], 0.022)
-    # Four flukes, folded against the stem.
-    crown = shackle + Vector((0, 0.05, -0.95))
-    part.rod("grey", shackle, crown, 0.045, sides=8)
+    """The boom with its anchor, name, arms and jackstaff."""
+    y = HULL.y
+    part.beams("grey", [((0, y(0.95), 2.08), (0, y(-1.5), 2.3), 0.22, 0.16)])
+    part.beams("grey", [((0, y(0.05), 1.55), (0, y(-0.7), 2.16), 0.07, 0.09)])
+    part.lathe("dark", (-0.1, y(-1.38), 2.32), X, [(0, 0.11), (0.03, 0.11), (0.04, 0.07), (0.16, 0.07), (0.17, 0.11), (0.2, 0.11)], 14)
+    shackle, crown = Vector((0, y(-1.38), 1.95)), Vector((0, y(-1.35), 1.0))
+    wires(part, [(shackle, shackle + Z * 0.3), ((0, y(-1.3), 2.42), (0, y(0.9), 2.2))], 0.022)
+    part.ring("grey", shackle, X, 0.07, 0.016, 12, 6)
+    part.rod("grey", shackle, crown, 0.045, 0.055, sides=8)
     for a in range(4):
-        way = Vector((math.cos(math.pi * (a / 2 + 0.25)), 0.55 * math.sin(math.pi * (a / 2 + 0.25)), 0))
-        tip = crown + way * 0.62 + Z * 0.4
-        part.cable("grey", [crown, crown + way * 0.38 + Z * 0.06, tip], 0.04, 6, 4)
-        part.hull("grey", [tip + Z * 0.17, tip - way * 0.03 + Z.cross(way) * 0.11, tip - way * 0.03 - Z.cross(way) * 0.11, tip + way * 0.08], 0.004)
+        way = Vector((math.cos(math.pi * a / 2), math.sin(math.pi * a / 2), 0))
+        tip = crown + way * 0.5 + Z * 0.38
+        part.cable("grey", [crown, crown + way * 0.35 + Z * 0.08, tip], 0.04, 6, 4)
+        part.hull("grey", [tip + Z * 0.15, tip - way * 0.03 + Z.cross(way) * 0.11, tip - way * 0.03 - Z.cross(way) * 0.11, tip + way * 0.07], 0.004)
     for side in (-1, 1):
-        lion(part, 0.95, 1.42, side, 0.62)
-        plate = [HULL.skin(2.75 + a, 1.4 + b, side, out) for a in (-0.8, 0.8) for b in (-0.27, 0.27) for out in (-0.03, 0.022)]
-        part.hull("white", plate, 0.004)
-        HULL.letter(part, "black", "PRESIDENT", 0.23, 2.75 + side * 0.13, 1.51, side, 0.026, 1.05)
-        HULL.letter(part, "black", "MASARYK", 0.23, 2.75 - side * 0.13, 1.28, side, 0.026, 1.05)
-    part.rod("grey", HULL.on(0.8, 0), HULL.on(0.8, 0, 3.6), 0.03, 0.015, 8)
+        arms(part, side)
+        # Each line starts farther right than the one above.
+        HULL.letter(part, "black", "PRESIDENT", 0.27, 2.02 + side * 0.2 + 0.2, 1.67, side, 0.008, 1.05)
+        HULL.letter(part, "black", "MASARYK", 0.27, 2.02 - side * 0.2 + 0.2, 1.36, side, 0.008, 1.05)
+    part.rod("grey", HULL.on(0.75, 0), (0, y(0.68), 5.9), 0.03, 0.015, 8)
+    part.box("dark", HULL.on(2.65, 0, 0.08), (0.46, 1.3, 0.16), 0.02, taper=0.8)
+    capstan(part, HULL.on(4.9, 0))
+    for x in (-0.82, 0, 0.82):
+        reel(part, 8.25, x)
+    coil(part, HULL.on(5.9, 0.75), 0.27)
+    # Stays behind the bulwark.
+    for d in (1.8, 2.6, 3.4, 4.2):
+        for s in (-1, 1):
+            wall = HULL.half(d, HULL.rail(d)) - 0.09
+            part.beams("grey", [(Vector((s * (HULL.deck_half(d) - 0.3), y(d), HULL.deck(d))), Vector((s * wall, y(d), HULL.rail(d) - 0.1)), 0.05, 0.04)])
+    mushroom(part, HULL.on(6.1, -0.7), 0.5)
+    for d, x in ((7.0, 0), (7.6, 0.95), (7.6, -0.95), (13.6, 1.95), (13.6, -1.95)):
+        hatch(part, d, x)
 
 
 def sides(part, d0, d1):
-    """Windows, rubbing strake, rails, bollards and hatches on one half."""
-    places = [4.9, 6.6, 9.1, 9.9, 12.4, 14.0, 14.8, 15.6, 18.8, 26.0, 28.6, 31.2, 32.0, 35.6, 36.5, 41.4, 42.2, 46.6]
+    """Portholes, rubbing strake, rails, bollards and spars on one half."""
     for side in (-1, 1):
-        for d in places:
+        for d in PORTS:
             if d0 < d < d1:
-                a, b, up = HULL.skin(d - 0.1, 0.98, side), HULL.skin(d + 0.1, 0.98, side), HULL.skin(d, 1.08, side)
+                a, b, up = HULL.skin(d - 0.1, PORT_HEIGHT, side), HULL.skin(d + 0.1, PORT_HEIGHT, side), HULL.skin(d, PORT_HEIGHT + 0.1, side)
                 way = ((up - a).cross(b - a)).normalized()
-                way = way if way.x * side > 0 else -way
-                port(part, HULL.skin(d, 0.98, side, 0.005), way, 0.115)
+                port(part, HULL.skin(d, PORT_HEIGHT, side, 0.005), way if way.x * side > 0 else -way, 0.115)
         count = int((d1 - d0) / 1.5)
         run = [d0 + (d1 - d0) * i / count for i in range(count + 1)]
-        run = [HULL.skin(d, 0.6, side, 0.012) for d in run if d > 1]
+        run = [HULL.skin(min(d, 46.9), 0.5, side, 0.008) for d in run if d > 1]
         part.rods("grey", [(a, b, 0.03) for a, b in zip(run, run[1:])], 6)
-        first, last = max(d0, 5.6) + 0.4, min(d1, 49.8) - 0.3
-        count = round((last - first) / 1.75)
+        first, last = max(d0 + 0.3, 7.6), min(d1 - 0.3, 45.2)
+        count = round((last - first) / 1.79)
         rail(part, [HULL.on(d, side * (HULL.deck_half(d) - 0.14)) for d in (first + (last - first) * i / count for i in range(count + 1))], braces=True)
-        for d in (5.2, 7.3, 18.9, 29.0, 36.6, 43.9):
+        for d in (8.7, 19.7, 29.0, 35.0, 42.0):
             if d0 < d < d1:
-                bollards(part, HULL.on(d, side * (HULL.deck_half(d) - 0.45)))
-        for d in (8.2, 34.9, 37.0, 41.7, 45.2):
-            if d0 < d < d1:
-                x = side * (1.25 if d < 9 else 0.95 if d > 41 else 1.7)
-                part.box("dark", HULL.on(d, x, 0.05), (0.62, 0.72, 0.1), 0.02)
-                part.rods("gun", [(HULL.on(d - 0.2, x + s * 0.2, 0.12), HULL.on(d + 0.2, x + s * 0.2, 0.12), 0.02) for s in (-1, 1)], 6)
-                port(part, HULL.on(d + 0.62, x, 0.02), Z, 0.12)
-        # The booms that swing the gangplanks out, over their gratings.
-        for d in (13.2, 35.4):
-            if d0 < d < d1:
-                foot = HULL.on(d, side * (HULL.deck_half(d) - 0.33))
-                part.box("grey", foot + Z * 0.2, (0.24, 0.3, 0.4), 0.02, taper=0.7)
-                part.rods("grey", [(foot + Z * 0.35, foot + Z * 1.0, 0.035), (foot + Z * 0.95, foot + Vector((side * 0.1, -1.6, 1.35)), 0.03), (foot + Z * 0.4, foot + Vector((side * 0.05, -0.8, 1.1)), 0.02)], 8)
-                bars = []
-                for i in range(6):
-                    t = (i / 5 - 0.5) * 0.9
-                    bars.append((HULL.skin(d + t, 1.36, side, 0.04), HULL.skin(d + t, 0.62 + 0.25 * abs(t), side, 0.04), 0.014))
-                for z in (0.72, 0.88, 1.04, 1.2, 1.36):
-                    bars.append((HULL.skin(d - 0.47, z, side, 0.045), HULL.skin(d + 0.47, z, side, 0.045), 0.014))
-                part.rods("grey", bars, 5)
+                bollards(part, HULL.on(d, side * (HULL.deck_half(d) - 0.36)))
+        # Long spars lie along the rails.
+        a, b = max(d0, 25.2), min(d1, 34.6)
+        part.rods("planks", [(HULL.on(a, side * 2.66, 0.96), HULL.on(b, side * 2.66, 0.96), 0.045)], 10)
+        part.rods("dark", [(HULL.on(d, side * 2.66), HULL.on(d, side * 2.66, 0.94), 0.02) for d in (25.6, 28.4, 31.2, 34.2) if a < d < b], 6)
 
 
 def barbette(part, d):
     at = HULL.on(d, 0)
-    part.lathe("dark", at, Z, [(0, 1.62), (0.06, 1.62), (0.12, 1.5), (BARBETTE - 0.04, 1.34), (BARBETTE - 0.04, 0)], 32, 0.01)
-    for i in range(12):
-        way = Vector((math.cos(math.tau * i / 12), math.sin(math.tau * i / 12), 0))
-        part.beams("dark", [(at + way * 1.72 + Z * 0.03, at + way * 1.3 + Z * 0.26, 0.04, 0.1)])
-    girdle(part, "gun", at + Z * 0.09, 1.55, 36)
+    part.lathe("grey", at, Z, [(0, 1.6), (0.05, 1.6), (0.07, 1.5), (BARBETTE - 0.03, 1.3), (BARBETTE, 1.28), (BARBETTE, 0)], 36, 0.01)
+    for x, y in round_(1, 10):
+        way = Vector((x, y, 0))
+        part.beams("grey", [(at + way * 1.6 + Z * 0.03, at + way * 1.28 + Z * 0.34, 0.05, 0.1)])
+    girdle(part, "grey", at + Z * 0.07, 1.54, 36)
+
+
+TRUNNION = Vector((0, 0.42, 0.58))
 
 
 def turret():
-    """The twin 66 mm mounting. Its guns pivot at `TRUNNION`."""
+    """The twin 66 mm mounting: a drum whose front falls away. Its guns
+    pivot at `TRUNNION`."""
     part = new("turret")
-    ring = [(math.cos(math.tau * i / 36), math.sin(math.tau * i / 36)) for i in range(36)]
-    r = 1.22
-    # The roof falls away in front, over the guns.
-    points = [(x * r, y * r, 0.02) for x, y in ring] + [(x * r, y * r, 1.08 - max(0, y * r - 0.15) * 0.42) for x, y in ring]
-    part.hull("grey", points, 0.02)
-    part.lathe("dark", (0, 0, 0), Z, [(0, 1.3), (0.06, 1.3), (0.06, 0)], 36)
-    girdle(part, "grey", (0, 0, 0.13), r, 44)
-    girdle(part, "grey", (0, 0, 0.58), r, 44)
-    spots = [(Vector((x * (r - 0.06), y * (r - 0.06), 1.075)), Z) for x, y in ring if y < 0.1]
-    rivets(part, "grey", spots, 0.015)
-    for z in (0.13, 0.35, 0.58):
-        rivets(part, "grey", [(Vector((math.cos(a) * r, math.sin(a) * r, z + 0.1)), Vector((math.cos(a), math.sin(a), 0))) for a in (math.pi * 1.25, math.pi * 1.75)], 0.015)
-    # The mask the barrels pass through.
-    part.box("dark", (0, r - 0.05, 0.52), (0.95, 0.2, 0.5), 0.05)
+    r, tall = 1.08, 1.02
+    ring = round_(r, 40)
+
+    def roof(y):
+        return tall if y < 0.2 else tall - (y - 0.2) * 0.23 if y < 0.55 else 0.94 - (y - 0.55) * 1.21
+
+    part.hull("grey", [(x, y, 0.02) for x, y in ring] + [(x, y, roof(y)) for x, y in ring] + [(s * math.sqrt(r * r - y * y), y, roof(y)) for s in (-1, 1) for y in (0.2, 0.55)], 0.015)
+    part.lathe("dark", (0, 0, 0), Z, [(0, r + 0.08), (0.05, r + 0.08), (0.05, 0)], 40)
+    girdle(part, "grey", (0, 0, 0.16), r, 44)
+    rivets(part, "grey", [(Vector((x * 0.95, y * 0.95, tall)), Z) for x, y in ring if y < 0.15], 0.014)
+    rivets(part, "grey", [(Vector((x, y, z)), Vector((x, y, 0)).normalized()) for x, y in round_(r, 6) if y < 0.6 for z in (0.3, 0.44, 0.58, 0.72, 0.86)], 0.014)
     for s in (-1, 1):
-        part.lathe("grey", (s * (r - 0.08), 0.42, 0.62), X * s, [(0, 0.17), (0.2, 0.17), (0.24, 0.13), (0.24, 0.09), (0.16, 0.09)], 16)
-        part.lathe("pane", (s * (r + 0.05), 0.42, 0.62), X * s, [(0, 0.09), (0.03, 0.09)], 12)
-        part.box("grey", (s * 0.5, -0.52, 1.1), (0.52, 0.6, 0.05), 0.015)
-        part.rods("dark", [((s * 0.5 - 0.1, -0.35, 1.15), (s * 0.5 + 0.1, -0.35, 1.15), 0.015)], 6)
-    part.lathe("dark", (0, 0.05, 1.07), Z, [(0, 0.1), (0.2, 0.09), (0.24, 0.12), (0.34, 0.1), (0.36, 0)], 12)
-    ladder(part, (0, -r - 0.05, 0.1), (0, -r - 0.05, 1.05), 0.36)
+        # The slots the barrels rise in, from the front up into the roof.
+        slot = [Vector((s * 0.24, y, roof(y) + 0.003)) for y in (0.05, 0.2, 0.55, 0.98)]
+        part.beams("black", [(a, b, 0.2, 0.02, X) for a, b in zip(slot, slot[1:])])
+        for e in (-0.12, 0.12):
+            part.beams("grey", [(a + X * e, b + X * e, 0.03, 0.05, X) for a, b in zip(slot, slot[1:])])
+        # Sighting ports on the sides, hatches on the roof.
+        part.lathe("grey", (s * (r - 0.12), TRUNNION.y, 0.5), X * s, [(0, 0.17), (0.14, 0.17), (0.18, 0.13), (0.18, 0.09), (0.1, 0.09)], 18)
+        part.lathe("pane", (s * (r + 0.02), TRUNNION.y, 0.5), X * s, [(0, 0.09), (0.02, 0.09)], 12)
+        part.box("grey", (s * 0.42, -0.45, tall + 0.015), (0.5, 0.56, 0.04), 0.012)
+        part.rods("dark", [((s * 0.42 - 0.1, -0.28, tall + 0.05), (s * 0.42 + 0.1, -0.28, tall + 0.05), 0.014)], 6)
+    part.lathe("grey", (0, -0.02, tall - 0.01), Z, [(0, 0.11), (0.17, 0.11), (0.19, 0.08), (0.19, 0)], 14)
+    ladder(part, (0, -r - 0.05, 0.08), (0, -r - 0.05, tall), 0.34)
+    # Butt straps, a drip rail under the roof and handholds.
+    for turn in (100, 145, 215, 260, 325, 35):
+        x, y = math.cos(math.radians(turn + 90)), math.sin(math.radians(turn + 90))
+        if y * r < 0.15:
+            strap(part, (x * r, y * r, 0.08), (x * r, y * r, tall - 0.05), (x, y, 0), 0.1)
+    rim = [Vector((x * 1.012, y * 1.012, tall - 0.03)) for x, y in round_(r, 40) if y < 0.18]
+    rim.sort(key=lambda p: math.atan2(p.x, -p.y))
+    part.rods("grey", [(a, b, 0.016) for a, b in zip(rim, rim[1:])], 6)
+    part.rods("dark", [((s * 0.96, -0.62, 0.62), (s * 1.02, -0.5, 0.62), 0.014) for s in (-1, 1)], 6)
+    part.beams("black", [((-0.09, 0.095, tall + 0.1), (0.09, 0.095, tall + 0.1), 0.02, 0.035)])
     return part
-
-
-TRUNNION = Vector((0, 0.85, 0.56))
 
 
 def guns():
+    """Two barrels 2.32 m long, of which about a metre shows."""
     part = new("guns")
     for s in (-1, 1):
-        x = s * 0.235
-        part.lathe("grey", (x, 0.15, 0), Y, [(0, 0.15), (0.5, 0.125), (0.52, 0.09)], 16)
-        part.lathe("gun", (x, 0.6, 0), Y, [(0, 0.085), (0.75, 0.072), (0.78, 0.06), (2.05, 0.05), (2.06, 0.064), (2.2, 0.064), (2.2, 0.034), (1.8, 0.034)], 16)
-    part.box("dark", (0, 0.12, 0), (0.8, 0.3, 0.34), 0.05)
-    return part
-
-
-def mg_turret(tall):
-    part = new("mg-turret")
-    r = 0.64
-    ring = [(math.cos(math.tau * i / 28), math.sin(math.tau * i / 28)) for i in range(28)]
-    part.lathe("grey", (0, 0, 0), Z, [(0, r + 0.1), (0.07, r + 0.1), (0.12, r + 0.02), (0.12, r), (tall - 0.65, r)], 28, 0.006)
-    points = [(x * r, y * r, tall - 0.66) for x, y in ring] + [(x * r, y * r, tall - max(0, y * r - 0.1) * 0.75) for x, y in ring]
-    part.hull("grey", points, 0.015)
-    for z in (0.18, tall - 0.7, tall - 0.58):
-        girdle(part, "grey", (0, 0, z), r, 30, 0.013)
-    part.box("dark", (0, r - 0.06, tall - 0.33), (0.5, 0.12, 0.3), 0.03)
-    part.box("grey", (0, -0.2, tall + 0.015), (0.5, 0.42, 0.04), 0.012)
-    part.box("dark", (r - 0.02, 0.2, tall - 0.3), (0.14, 0.16, 0.12), 0.02)
-    return part
-
-
-def mgs():
-    """A pair of water-cooled vz. 24s."""
-    part = new("mgs")
-    for s in (-1, 1):
-        x = s * 0.13
-        part.lathe("grey", (x, 0, 0), Y, [(0, 0.062), (0.03, 0.068), (0.6, 0.068), (0.63, 0.04), (0.7, 0.04), (0.72, 0.05), (0.8, 0.045), (0.8, 0.015), (0.7, 0.015)], 12)
-        part.box("dark", (x, -0.12, 0), (0.1, 0.3, 0.16), 0.01)
-    return part
-
-
-def searchlight():
-    part, lens = new("searchlight"), new("lens", LENS)
-    part.lathe("grey", (0, 0, 0), Z, [(0, 0.2), (0.1, 0.16), (0.14, 0.16)], 14)
-    part.beams("dark", [((s * 0.52, 0, 0.3), (s * 0.52, 0, 0.92), 0.14, 0.05, X) for s in (-1, 1)] + [((-0.54, 0, 0.3), (0.54, 0, 0.3), 0.14, 0.05), ((0, 0, 0.12), (0, 0, 0.3), 0.2, 0.2)])
-    part.lathe("black", (0, -0.36, 0.88), Y, [(0, 0), (0, 0.3), (0.1, 0.42), (0.14, 0.45), (0.7, 0.45), (0.7, 0.48), (0.76, 0.48), (0.76, 0.43), (0.66, 0.43), (0.66, 0)], 28)
-    part.box("black", (0, -0.08, 1.36), (0.3, 0.3, 0.14), 0.03)
-    part.rods("dark", [((-0.56, 0, 0.88), (0.56, 0, 0.88), 0.04)] + [((x, 0.38, 0.88 - math.sqrt(0.18 - x * x)), (x, 0.38, 0.88 + math.sqrt(0.18 - x * x)), 0.009) for x in (-0.27, -0.135, 0, 0.135, 0.27)], 6)
-    lens.lathe("lens", (0, 0.31, 0.88), Y, [(0, 0.42), (0.02, 0.4), (0.045, 0.2), (0.05, 0)], 28)
-    return part, lens
-
-
-def mine():
-    part = new("mine")
-    part.beams("grey", [((x, -0.36, 0.09), (x, 0.36, 0.09), 0.08, 0.08) for x in (-0.27, 0.27)] + [((-0.32, y, 0.15), (0.32, y, 0.15), 0.08, 0.06) for y in (-0.24, 0.24)])
-    part.rods("dark", [((x - 0.03, y, 0.05), (x + 0.03, y, 0.05), 0.05) for x in (-0.27, 0.27) for y in (-0.28, 0.28)], 8)
-    part.lathe("grey", (0, 0, 0.17), Z, [(0, 0.2), (0.12, 0.3), (0.16, 0.3), (0.16, 0.315), (0.2, 0.315), (0.2, 0.3), (0.58, 0.3), (0.72, 0.26), (0.82, 0.16), (0.86, 0)], 20)
-    girdle(part, "grey", (0, 0, 0.7), 0.3, 12, 0.014)
-    for i in range(5):
-        a = math.tau * i / 5
-        way = Vector((math.cos(a) * 0.7, math.sin(a) * 0.7, 0.7))
-        root = Vector((0, 0, 0.8)) + way * 0.24
-        part.rods("brass", [(root, root + way * 0.12, 0.022, 0.016)], 7)
+        part.lathe("gun", (s * 0.24, -0.69, 0), Y, [(0, 0.1), (1.42, 0.092), (1.45, 0.075), (1.8, 0.068), (1.82, 0.06), (2.17, 0.054), (2.18, 0.068), (2.32, 0.068), (2.32, 0.035), (1.9, 0.035)], 18)
+        part.lathe("dark", (s * 0.24, 0.62, 0), Y, [(0, 0.115), (0.06, 0.115), (0.07, 0.095)], 18)
     return part
 
 
 def bridge(part):
-    y = HULL.y
-    base = HULL.on(15.4, 0)
-    # The armoured conning tower, on a black foot.
-    front = [(-1.05, 1.3), (1.05, 1.3), (1.42, 0.75), (1.42, -1.2), (-1.42, -1.2), (-1.42, 0.75)]
+    """The conning tower with the open bridge on it, and the house behind."""
+    base = HULL.on(15.5, 0)
     at, floor = (0, base.y), base.z
-    block(part, "dark", [(x * 1.02, v * 1.02) for x, v in front], floor, floor + 0.2, at)
+    front = [(-0.8, 1.5), (0.8, 1.5), (1.45, 0.85), (1.45, -1.5), (-1.45, -1.5), (-1.45, 0.85)]
+    block(part, "dark", [(x * 1.015, v * 1.015) for x, v in front], floor, floor + 0.18, at)
     block(part, "grey", front, floor + 0.02, floor + BRIDGE - 0.1, at)
-    # Its slits, and rows of rivets at the corners.
-    sides_ = list(zip(front, front[1:] + front[:1]))
-    for a, b in sides_:
+    for a, b in zip(front, front[1:] + front[:1]):
         a, b = Vector((*a, 0)), Vector((*b, 0))
         way = (b - a).normalized()
         out = Vector((way.y, -way.x, 0))
         out = out if out.dot((a + b) / 2) > 0 else -out
-        spots = []
-        for n in range(1, 9):
-            for end, inward in ((a, way), (b, -way)):
-                spots.append((base + end + inward * 0.09 + out * 0.001 + Z * n * 0.25, out))
+        spots = [(base + end + inward * 0.09 + Z * n * 0.26, out) for n in range(1, 10) for end, inward in ((a, way), (b, -way))]
         count = int((b - a).length / 0.16)
-        spots += [(base + a.lerp(b, (n + 0.5) / count) + Z * (BRIDGE - 0.17), out) for n in range(count)]
+        spots += [(base + a.lerp(b, (n + 0.5) / count) + Z * 2.55, out) for n in range(count)]
         rivets(part, "grey", spots, 0.014)
-        if (a + b).y > -2:
-            wide = (b - a).length
-            for t in (0.3, 0.7) if wide > 1.2 else (0.5,):
-                m = base + a.lerp(b, t) + Z * 1.95
-                part.beams("black", [(m - way * 0.24 + out * 0.004, m + way * 0.24 + out * 0.004, 0.02, 0.09)])
-                part.beams("grey", [(m - way * 0.3 + out * 0.03 + Z * 0.08, m + way * 0.3 + out * 0.03 + Z * 0.08, 0.07, 0.025)])
-    # The house behind it, with doors and lockers.
-    house = HULL.on(17.35, 0)
-    part.box("dark", house + Z * 0.1, (2.24, 1.6, 0.2), 0.01)
-    part.box("grey", house + Z * 0.98, (2.2, 1.56, 1.9), 0.02)
-    part.box("grey", house + Z * 1.96, (2.36, 1.72, 0.06), 0.015)
-    for s in (-1, 1):
-        part.box("grey", house + Vector((s * 1.12, 0.3, 0.98)), (0.06, 0.62, 1.55), 0.015)
-        part.rods("dark", [(house + Vector((s * 1.17, 0.08, 1.0)), house + Vector((s * 1.17, 0.08, 1.2)), 0.02)], 6)
-        part.box("pane", house + Vector((s * 1.101, -0.45, 1.4)), (0.02, 0.3, 0.36), 0.004)
-        part.box("grey", house + Vector((s * 0.62, -0.95, 0.8)), (0.72, 0.42, 1.1), 0.02)
-        part.beams("dark", [(house + Vector((s * 0.62, -1.165, 0.3)), house + Vector((s * 0.62, -1.165, 1.3)), 0.02, 0.012, Y)])
-        door = base + Vector((s * 1.44, -0.55, 0.98))
-        part.box("grey", door, (0.06, 0.72, 1.5), 0.02)
-        part.rods("dark", [(door + Vector((s * 0.05, 0.24, 0.0)), door + Vector((s * 0.05, 0.24, 0.22)), 0.02)], 6)
-        part.box("dark", door + Vector((s * 0.2, 0, -0.86)), (0.36, 0.6, 0.14), 0.01)
-        buoy(part, base + Vector((s * 1.52, 0.35, 1.2)), X * s)
-        ladder(part, house + Vector((s * 1.19, 0.72, 0.1)), house + Vector((s * 1.19, 0.72, 2.7)), 0.36, Y)
-    part.lathe("brass", house + Vector((-0.2, -1.05, 1.62)), Z, [(0, 0.12), (0.03, 0.115), (0.12, 0.07), (0.17, 0.05), (0.19, 0)], 14)
-    # The open bridge on top, behind a canvas screen.
+        if (a + b).y < -2:
+            continue
+        wide = (b - a).length
+        for t in (0.24, 0.76) if wide < 2 and abs(way.y) < 0.1 else (0.5,) if wide < 1.2 else (0.16, 0.42, 0.68):
+            m = base + a.lerp(b, t) + Z * 2.3
+            part.beams("black", [(m - way * 0.22 + out * 0.004, m + way * 0.22 + out * 0.004, 0.02, 0.1)])
+            part.beams("grey", [(m - way * 0.27 + out * 0.03 + Z * 0.085, m + way * 0.27 + out * 0.03 + Z * 0.085, 0.07, 0.025)])
+        middle = base + (a + b) / 2
+        if wide > 1.2:
+            strap(part, middle + Z * 0.22, middle + Z * 2.1, out)
+        strap(part, base + a + way * 0.14 + Z * 1.35, base + b - way * 0.14 + Z * 1.35, out, 0.08)
+    # The bridge reaches out forward, and its lamps to the sides.
     top = base + Z * BRIDGE
-    deck = [(-1.25, 1.55), (1.25, 1.55), (1.68, 0.9), (1.68, -1.35), (-1.68, -1.35), (-1.68, 0.9)]
-    block(part, "grey", deck, top.z - 0.1, top.z - 0.02, at, bevel=0.01)
-    block(part, "deck", [(x * 0.97, v * 0.97) for x, v in deck], top.z - 0.05, top.z, at, bevel=0)
-    for s in (-1, 1):
-        part.beams("grey", [(base + Vector((s * 1.42, v, BRIDGE - 0.5)), base + Vector((s * 1.66, v, BRIDGE - 0.1)), 0.05, 0.05) for v in (0.6, -0.2, -1.1)])
-    posts = [Vector((x * 0.97, v * 0.97, 0)) for x, v in (deck[4], deck[5], deck[0], deck[1], deck[2], deck[3])]
+    deck = [(-0.85, 2.1), (0.85, 2.1), (1.5, 1.1), (1.5, -1.6), (-1.5, -1.6), (-1.5, 1.1)]
+    block(part, "grey", deck, top.z - 0.12, top.z - 0.02, at, bevel=0.01)
+    block(part, "planks", [(x * 0.97, v * 0.97) for x, v in deck], top.z - 0.05, top.z, at, bevel=0)
+    part.beams("grey", [(base + Vector((s * 0.7, 1.5, 2.3)), base + Vector((s * 0.7, 2.02, 2.74)), 0.05, 0.06) for s in (-1, 1)])
+    posts = [Vector((x * 0.98, v * 0.98, 0)) for x, v in (deck[4], deck[5], deck[0], deck[1], deck[2], deck[3], deck[4])]
     rods = []
-    for a, b in zip(posts, posts[1:]):
-        rods += [(top + a + Z * h, top + b + Z * h, 0.022) for h in (0.12, 1.0)]
-        rods += [(top + a.lerp(b, t), top + a.lerp(b, t) + Z * 1.0, 0.018) for t in (0, 0.5, 1)]
-        out = (a + b).normalized() * 0.025
-        part.beams("canvas", [(top + a + out + Z * 0.55, top + b + out + Z * 0.55, 0.02, 0.8)])
+    for i, (a, b) in enumerate(zip(posts, posts[1:])):
+        # Open astern, where the ladders come up.
+        if i == 5:
+            continue
+        rods += [(top + a + Z * h, top + b + Z * h, 0.02) for h in (0.1, 1.2)]
+        rods += [(top + a.lerp(b, t), top + a.lerp(b, t) + Z * 1.22, 0.018) for t in (0, 0.33, 0.67, 1)]
+        out = ((a + b) / 2).normalized() * 0.025
+        screen(part, top + a + Z * 0.1, top + b + Z * 0.1, 1.08, out.normalized())
     part.rods("grey", rods, 6)
-    # Wheel, telegraph and voice pipe.
-    wheel = top + Vector((0.45, 0.75, 1.0))
+    for s, colour in ((-1, "red"), (1, "green")):
+        lamp = HULL.on(14.9, s * 2.1, BRIDGE + 0.03)
+        part.beams("grey", [(HULL.on(14.9, s * 1.45, 2.8), HULL.on(14.9, s * 2.27, 2.8), 0.6, 0.04), (HULL.on(14.9, s * 1.45, 2.4), HULL.on(14.9, s * 2.2, 2.77), 0.05, 0.05)])
+        part.box(colour, lamp + Vector((-s * 0.1, 0, 0.2)), (0.04, 0.7, 0.4), 0.008)
+        part.box(colour, lamp + Vector((s * 0.03, -0.32, 0.18)), (0.24, 0.04, 0.36), 0.008)
+        part.lathe(colour, lamp + Vector((s * 0.03, -0.15, 0)), Z, [(0, 0.09), (0.18, 0.09), (0.25, 0.04), (0.28, 0)], 12)
+        buoy(part, HULL.on(16.2, s * 1.56, BRIDGE + 0.68), X * s, 0.3)
+        door(part, HULL.on(16.4, s * 1.46, 1.12), s)
+        # A pipe and its clamps, and a rail to hold in a sea.
+        pipe = HULL.on(15.75, s * 1.49)
+        part.cable("trim", [pipe + Z * 0.1, pipe + Z * 2.0, pipe + Vector((0, 0.1, 2.15)), pipe + Vector((0, 0.5, 2.15))], 0.028, 8, 4)
+        part.rods("grey", [(HULL.on(17.15, s * 1.21, 1.0), HULL.on(18.25, s * 1.21, 1.0), 0.016)] + [(HULL.on(d, s * 1.14, 1.0), HULL.on(d, s * 1.21, 1.0), 0.014) for d in (17.2, 18.2)], 6)
+    # Wheel, telegraph and voice pipe, forward of the searchlight.
+    wheel = HULL.on(14.2, 0.35, BRIDGE + 1.0)
     part.lathe("grey", wheel - Z, Z, [(0, 0.11), (0.05, 0.06), (1.05, 0.05), (1.08, 0)], 10)
     part.ring("wood", wheel - Y * 0.1, Y, 0.3, 0.025, 20, 6)
-    part.rods("wood", [(wheel - Y * 0.1, wheel - Y * 0.1 + Vector((math.cos(a * math.pi / 4) * 0.42, 0, math.sin(a * math.pi / 4) * 0.42)), 0.016) for a in range(8)], 6)
-    part.lathe("brass", top + Vector((-0.4, 0.8, 0)), Z, [(0, 0.1), (0.05, 0.05), (0.8, 0.05), (0.85, 0.15), (1.1, 0.15), (1.12, 0)], 12)
-    part.cable("brass", [top + Vector((0.95, 0.9, 0)), top + Vector((0.95, 0.9, 0.85)), top + Vector((0.95, 0.78, 1.0))], 0.035, 8, 5)
-    # The drum the searchlight stands on.
+    part.rods("wood", [(wheel - Y * 0.1, wheel - Y * 0.1 + Vector((x, 0, z)), 0.016) for x, z in round_(0.42, 8)], 6)
+    part.lathe("brass", HULL.on(14.15, -0.45, BRIDGE), Z, [(0, 0.1), (0.05, 0.05), (0.8, 0.05), (0.85, 0.15), (1.1, 0.15), (1.12, 0)], 12)
     drum = HULL.on(LAMP, 0, BRIDGE)
-    part.lathe("grey", drum, Z, [(0, 0.72), (0.06, 0.72), (0.06, 0.66), (0.55, 0.66), (0.6, 0.6), (0.6, 0)], 24, 0.008)
-    girdle(part, "grey", drum + Z * 0.5, 0.66, 24)
-    # Side lamps: red to port, green to starboard.
-    for s, colour in ((-1, "red"), (1, "green")):
-        lamp = top + Vector((s * 1.78, 0.45, 0.1))
-        part.box(colour, lamp + Vector((-s * 0.06, 0, 0.12)), (0.04, 0.6, 0.34), 0.008)
-        part.box(colour, lamp + Vector((s * 0.06, -0.24, 0.1)), (0.24, 0.05, 0.3), 0.008)
-        part.lathe(colour, lamp + Vector((s * 0.07, -0.08, 0)), Z, [(0, 0.09), (0.18, 0.09), (0.25, 0.04), (0.28, 0)], 12)
-    # The galley's tall flue, and the crane for signals.
-    part.lathe("grey", house + Vector((-0.85, 0.05, 1.95)), Z, [(0, 0.13), (0.04, 0.09), (3.4, 0.085), (3.42, 0.15), (3.52, 0.15), (3.66, 0.03)], 12)
-    part.rods("grey", [(top + Vector((1.45, -1.1, 0)), top + Vector((1.45, -1.1, 1.9)), 0.03), (top + Vector((1.45, -1.1, 1.0)), top + Vector((1.45, -0.2, 2.6)), 0.025), (top + Vector((1.45, -1.1, 1.9)), top + Vector((1.45, -0.2, 2.6)), 0.018)], 7)
+    high = LAMP_BASE - BRIDGE
+    part.lathe("grey", drum, Z, [(0, 0.6), (0.06, 0.6), (0.06, 0.5), (high - 0.06, 0.5), (high - 0.06, 0.56), (high, 0.56), (high, 0)], 26, 0.008)
+    girdle(part, "grey", drum + Z * (high - 0.15), 0.5, 24)
 
-
-def mast(part, d, tall, yard, foot, rake=0.03):
-    """A pole mast with a yard, stays and halyards; its top."""
-    base = HULL.on(d, 0, foot)
-    lean = Vector((0, -rake, 1))
-    top = base + lean * (tall - foot)
-    part.lathe("grey", base, lean, [(0, 0.13), ((tall - foot) * 0.55, 0.095), ((tall - foot) * 0.56, 0.075), (tall - foot, 0.045), (tall - foot + 0.02, 0.09), (tall - foot + 0.08, 0.07), (tall - foot + 0.12, 0)], 12)
-    cross = base + lean * (yard - foot)
-    part.rods("grey", [(cross, cross + X * s * 1.75, 0.05, 0.028) for s in (-1, 1)] + [(cross + Z * 0.7, cross + X * s * 1.2, 0.01) for s in (-1, 1)], 8)
-    runs, lines = [], []
+    house = HULL.on(17.95, 0)
+    part.box("dark", house + Z * 0.09, (2.34, 1.94, 0.18), 0.01)
+    part.box("grey", house + Z * 1.08, (2.3, 1.9, 2.1), 0.02)
+    part.box("grey", house + Z * 2.12, (2.4, 1.96, 0.06), 0.015)
     for s in (-1, 1):
-        for reach in (0.9, -0.4):
-            at = d + reach
-            runs.append((base + lean * (yard - foot - 0.3), HULL.on(at, s * (HULL.deck_half(at) - 0.3))))
+        part.ring("grey", house + Vector((s * 1.15, 0.22, 1.42)), X, 0.17, 0.025, 16, 6)
+        part.lathe("pane", house + Vector((s * 1.14, 0.22, 1.42)), X * s, [(0, 0.16), (0.018, 0.16)], 14)
+        part.box("grey", house + Vector((s * 0.72, -1.15, 1.05)), (0.75, 0.44, 1.1), 0.02)
+        part.beams("dark", [(house + Vector((s * 0.72, -1.376, 0.55)), house + Vector((s * 0.72, -1.376, 1.55)), 0.02, 0.012, Y)])
+        ladder(part, HULL.on(18.57, s * 1.21, 0.05), HULL.on(18.57, s * 1.21, 2.8), 0.3, Y)
+        for d in (17.12, 18.8):
+            strap(part, HULL.on(d, s * 1.15, 0.24), HULL.on(d, s * 1.15, 2.05), X * s, 0.08)
+    mushroom(part, house + Vector((0.6, 0.45, 2.14)), 0.45)
+    # The galley's tall flue, to port.
+    part.lathe("grey", HULL.on(17.3, -0.7, 2.12), Z, [(0, 0.14), (0.05, 0.09), (3.56, 0.09), (3.58, 0.2), (3.62, 0.2), (3.78, 0.13), (3.78, 0)], 14)
+    wires(part, [(HULL.on(17.3, -0.7, 4.4), HULL.on(17.05, -1.45, 4.0)), (HULL.on(17.3, -0.7, 4.4), HULL.on(18.7, 0, 4.6))], 0.012)
+
+
+def mast(part):
+    """The only mast, on a pyramid on the house; gives its head."""
+    foot = HULL.on(18.7, 0, 2.12)
+    part.hull("grey", [foot + Vector((x, y, 0)) for x in (-0.35, 0.35) for y in (-0.33, 0.33)] + [foot + Vector((x, y, 2.05)) for x in (-0.1, 0.1) for y in (-0.16, 0.04)], 0.02)
+    base, yard, head = HULL.on(18.76, 0, 4.1), HULL.on(18.8, 0, 7.9), HULL.on(18.84, 0, 10.6)
+    part.lathe("grey", base, head - base, [(0, 0.1), (3.7, 0.075), (3.72, 0.06), (6.4, 0.04), (6.42, 0.1), (6.5, 0.1), (6.52, 0)], 12)
+    part.rods("grey", [(yard, yard + X * s * 1.75, 0.05, 0.028) for s in (-1, 1)] + [(yard + Z * 0.7, yard + X * s * 1.2, 0.01) for s in (-1, 1)], 8)
+    stays, halyards = [], []
+    for s in (-1, 1):
+        for d in (17.6, 20.9):
+            stays.append((yard - Z * 0.2, HULL.on(d, s * (HULL.deck_half(d) - 0.25))))
         for x in (0.7, 1.1, 1.5):
-            lines.append((cross + X * s * x, HULL.on(d + 0.5, s * (0.75 + x * 0.35), 0.9)))
-    wires(part, runs, 0.012)
-    wires(part, lines, 0.007, "rope")
-    return top, cross
+            halyards.append((yard + X * s * x, HULL.on(19.4, s * x * 1.25, 0.9)))
+    wires(part, stays, 0.012)
+    wires(part, halyards, 0.007, "rope")
+    return head
 
 
-def funnel(part, d, x):
-    at = HULL.on(d, x, 0.72)
-    part.lathe("grey", at, Z, [(0, 0.72), (0.05, 0.72), (0.07, 0.62), (2.45, 0.6)], 28)
-    part.lathe("black", at + Z * 2.4, Z, [(0, 0.606), (0.55, 0.606), (0.55, 0.66), (0.62, 0.66), (0.62, 0.55), (0.0, 0.52)], 28)
-    part.lathe("black", at + Z * 2.5, Z, [(0, 0.53), (0.02, 0.53)], 20)
-    part.lathe("grey", at + Z * 1.15, Z, [(0, 0.618), (0.02, 0.635), (0.09, 0.635), (0.11, 0.615)], 28)
-    girdle(part, "grey", at + Z * 1.21, 0.63, 20)
-    for a in range(3):
-        way = Vector((math.cos(math.pi * a / 3), math.sin(math.pi * a / 3), 0))
-        part.cable("black", [at + way * s * 0.6 + Z * (3.02 + 0.2 * (1 - s * s)) for s in (-1, -0.6, 0, 0.6, 1)], 0.018, 5, 2)
-    part.rods("grey", [(at + Vector((math.copysign(0.7, x), 0.2, 0)), at + Vector((math.copysign(0.7, x), 0.2, 2.9)), 0.035)], 8)
+def funnel(part, x):
+    at = HULL.on(21.78, x)
+    half, r = 0.15, 0.475
+
+    def oval(out):
+        n = 14
+        ends = [(s, [math.pi * i / n + (0 if s > 0 else math.pi) for i in range(n + 1)]) for s in (1, -1)]
+        return [((r + out) * math.cos(a), s * half + (r + out) * math.sin(a)) for s, turns in ends for a in turns]
+
+    def loop(surface, out, z, wide):
+        points = [at + Vector((px, py, z)) for px, py in oval(out)]
+        part.rods(surface, [(a, b, wide) for a, b in zip(points, points[1:] + points[:1])], 8)
+
+    block(part, "grey", oval(0.08), at.z + 0.73, at.z + 0.8, at.xy)
+    block(part, "grey", oval(0), at.z + 0.74, at.z + 3.5, at.xy)
+    block(part, "black", oval(0.03), at.z + 3.42, at.z + 3.66, at.xy)
+    loop("black", 0.02, 3.68, 0.045)
+    loop("grey", 0.005, 2.05, 0.03)
+    girdle(part, "grey", at + Vector((0, half, 0.9)), r, 20, 0.012)
+    loop("grey", 0.005, 1.25, 0.02)
+    loop("grey", 0.005, 2.85, 0.02)
+    side = math.copysign(1, x)
+    strap(part, at + Vector((side * r, 0, 0.85)), at + Vector((side * r, 0, 3.4)), X * side, 0.08)
+    strap(part, at + Vector((0, -half - r, 0.85)), at + Vector((0, -half - r, 3.4)), -Y, 0.08)
+    ladder(part, at + Vector((side * (r + 0.07), 0.3, 0.8)), at + Vector((side * (r + 0.07), 0.3, 3.45)), 0.28, Y)
+    wires(part, [(at + Vector((side * 0.4, e * 0.4, 2.85)), HULL.on(21.78 - e * 2.0, side * 2.72, 0.05)) for e in (-1, 1)], 0.01)
+    for d in (-0.3, 0, 0.3):
+        part.cable("black", [at + Vector((s * 0.45, d, 3.7 + 0.22 * (1 - s * s))) for s in (-1, -0.6, 0, 0.6, 1)], 0.018, 5, 2)
+    part.rod("grey", HULL.on(20.95, x, 0.72), HULL.on(20.95, x, 3.2), 0.045, sides=10)
 
 
 def midships(part):
     """Boiler casing, funnels, ventilators and the engine room's skylight."""
-    casing = HULL.on(22.05, 0)
-    part.box("dark", casing + Z * 0.08, (3.04, 3.14, 0.16), 0.01)
-    part.box("grey", casing + Z * 0.42, (3.0, 3.1, 0.68), 0.03, taper=0.97)
-    rivets(part, "grey", [(casing + Vector((s * 1.49, v * 0.17, 0.66)), X * s) for s in (-1, 1) for v in range(-8, 9)] + [(casing + Vector((u * 0.17, s * 1.54, 0.66)), Y * s) for s in (-1, 1) for u in range(-8, 9)], 0.014)
+    casing = HULL.on(22.9, 0)
+    part.box("dark", casing + Z * 0.07, (3.64, 4.24, 0.14), 0.01)
+    part.box("grey", casing + Z * 0.4, (3.6, 4.2, 0.7), 0.03, taper=0.98)
+    rivets(part, "grey", [(casing + Vector((s * 1.77, v * 0.17, 0.66)), X * s) for s in (-1, 1) for v in range(-11, 12)] + [(casing + Vector((u * 0.17, s * 2.07, 0.66)), Y * s) for s in (-1, 1) for u in range(-9, 10)], 0.014)
+    # Gratings over the boiler room, mushroom vents and a hatch.
     for s in (-1, 1):
-        funnel(part, 21.9, s * 0.74)
-        port(part, casing + Vector((s * 1.1, -1.56, 0.4)), -Y, 0.13)
-        stand = HULL.on(24.65, s * 0.82)
-        part.box("dark", stand + Z * 0.08, (1.02, 1.02, 0.16), 0.01)
-        block(part, "grey", [(-0.42, -0.42), (0.42, -0.42), (0.42, 0.42), (-0.42, 0.42)], stand.z + 0.1, stand.z + 0.52, stand.xy, 1.25, 0.02)
-        cowl(part, stand + Z * 0.5, Y, 1.45, 0.52)
-        cowl(part, HULL.on(26.5, s * 1.35), Y if s > 0 else -Y, 1.35, 0.3)
-        # Gangplanks and boat hooks stowed along the rail.
-        x = s * 2.55
-        part.box("wood", HULL.on(23.2, x, 0.33), (0.07, 5.2, 0.62), 0.01)
-        part.beams("dark", [(HULL.on(21.0 + i * 1.1, x - s * 0.045, 0.03), HULL.on(21.0 + i * 1.1, x - s * 0.045, 0.66), 0.09, 0.02, X) for i in range(5)])
-        part.rods("wood", [(HULL.on(20.5, x + s * a, 0.72 + b), HULL.on(26.2, x + s * a, 0.72 + b), 0.035, 0.028) for a, b in ((0, 0), (0.08, 0.05), (-0.08, 0.03))], 8)
-        buoy(part, HULL.on(19.9, s * 2.62, 0.5), X * s)
-    # Skylight: two leaves of brass-bound lights.
-    roof = HULL.on(28.0, 0)
-    part.hull("grey", [roof + Vector((x, y, z)) for y in (-1.15, 1.15) for x, z in ((-0.95, 0), (0.95, 0), (-0.95, 0.24), (0.95, 0.24), (0, 0.6))], 0.015)
-    slope = Vector((0.36, 0, 0.95)).normalized()
+        grate = casing + Vector((s * 0.85, -1.2, 0.76))
+        part.box("trim", grate, (1.1, 1.2, 0.06), 0.012)
+        part.box("black", grate + Z * 0.02, (0.96, 1.06, 0.04), 0)
+        part.beams("trim", [(grate + Vector((-0.48, v * 0.12, 0.045)), grate + Vector((0.48, v * 0.12, 0.045)), 0.035, 0.02) for v in range(-4, 5)])
+        strap(part, casing + Vector((s * 1.79, 0.2, 0.18)), casing + Vector((s * 1.77, 0.2, 0.62)), X * s, 0.08)
+        strap(part, casing + Vector((s * 1.79, -1.2, 0.18)), casing + Vector((s * 1.77, -1.2, 0.62)), X * s, 0.08)
+    for d in (22.2, 24.3):
+        mushroom(part, HULL.on(d, 0, 0.74), 0.42)
     for s in (-1, 1):
-        way = Vector((slope.x * s, 0, slope.z))
-        for i in range(4):
-            for t in (0.27, 0.68):
-                port(part, roof + Vector((s * 0.95 * t, -0.84 + i * 0.56, 0.6 - 0.36 * t + 0.012)), way, 0.13)
+        funnel(part, s * 0.84)
+        stand = HULL.on(26.0, s * 1.45)
+        part.box("grey", stand + Z * 0.28, (1.2, 1.2, 0.54), 0.025)
+        cowl(part, stand + Z * 0.54, Y, 1.5, 0.52)
+        cowl(part, HULL.on(28.1, s * 1.75), Y, 1.95, 0.45)
+    roof = HULL.on(28.3, 0)
+    part.hull("grey", [roof + Vector((x, y, z)) for y in (-1.5, 1.5) for x, z in ((-0.85, 0), (0.85, 0), (-0.85, 0.3), (0.85, 0.3))] + [roof + Vector((0, y, 0.58)) for y in (-1.2, 1.2)], 0.015)
+    for s in (-1, 1):
+        way = Vector((0.28 * s, 0, 0.85)).normalized()
+        for i in range(6):
+            port(part, roof + Vector((s * 0.45, 1.125 - i * 0.45, 0.444)), way, 0.12)
+
+
+def chocks(part):
+    """What the raft (`blender_raft.py`) rests on, longer where the deck
+    falls away. `ships.rs` puts it there."""
+    middle, y = 1.54, HULL.y
+    for d in (44.3, 46.6):
+        for s in (-0.3, 0.3):
+            part.beams("trim", [((middle + s, y(d), HULL.deck(d) - 0.01), (middle + s, y(d), 1.36), 0.08, 0.1)])
+        part.beams("trim", [((middle - 0.42, y(d), 1.21), (middle + 0.42, y(d), 1.21), 0.1, 0.07)])
 
 
 def stern(part):
-    mount = HULL.on(MGS[1], 0)
-    part.box("dark", mount + Z * 0.1, (2.5, 2.9, 0.2), 0.01)
-    part.box("grey", mount + Z * (MG_BASE / 2 + 0.03), (2.4, 2.8, MG_BASE - 0.06), 0.03)
-    rivets(part, "grey", [(mount + Vector((s * 1.2, v * 0.17, 0.68)), X * s) for s in (-1, 1) for v in range(-7, 8)], 0.014)
+    """The after deckhouse, chocks, steering gear, screws and rudder."""
+    mount, y = HULL.on(MGS[1], 0), HULL.y
+    part.box("dark", mount + Z * 0.08, (2.44, 2.84, 0.16), 0.01)
+    part.box("grey", mount + Z * (MG_BASE / 2 + 0.02), (2.4, 2.8, MG_BASE - 0.04), 0.03)
+    rivets(part, "grey", [(mount + Vector((s * 1.2, v * 0.17, 0.78)), X * s) for s in (-1, 1) for v in range(-7, 8)], 0.014)
+    part.hull("grey", [mount + Vector((x, y_, z)) for x in (-0.4, 0.4) for y_, z in ((-1.4, 0), (-1.85, 0), (-1.85, 0.45), (-1.4, 0.85))], 0.02)
     for s in (-1, 1):
-        for v in (-0.8, 0, 0.8):
-            part.beams("black", [(mount + Vector((s * 1.203, v - 0.22, 0.42)), mount + Vector((s * 1.203, v + 0.22, 0.42)), 0.02, 0.08)])
-        buoy(part, HULL.on(30.75, s * 0.42, 1.1), -Y, 0.33)
-        # Rails for the mines.
-        part.beams("dark", [(HULL.on(42.3, s * 1.65 + e), HULL.on(49.7, s * 1.45 + e), 0.06, 0.08) for e in (-0.27, 0.27)])
-        for d in (37.6, 41.2):
-            reel(part, HULL.on(d, s * (1.95 if d < 40 else 1.55)), X)
-        # Boat hooks, banded red and white.
-        a, b = HULL.on(35.0, s * 2.5, 0.12), HULL.on(39.0, s * 2.45, 0.12)
-        part.rods("wood", [(a, b, 0.03)], 8)
-        part.rods("red", [(a.lerp(b, t), a.lerp(b, t + 0.07), 0.034) for t in (0.02, 0.18, 0.34)], 8)
-        part.rods("white", [(a.lerp(b, t), a.lerp(b, t + 0.07), 0.034) for t in (0.1, 0.26, 0.42)], 8)
-        shaft = Vector((s * 0.95, HULL.y(47.6), -0.62))
-        part.rod("gun", (s * 0.95, HULL.y(43), -0.55), shaft, 0.06, sides=10)
-        part.beams("boot", [(shaft + Y * 0.4, shaft + Vector((0, 0.5, 0.6)), 0.06, 0.2, Y)])
-        part.lathe("brass", shaft + Y * 0.06, -Y, [(0, 0.09), (0.18, 0.09), (0.3, 0)], 10)
+        part.beams("black", [(mount + Vector((s * 1.203, v - 0.24, 0.6)), mount + Vector((s * 1.203, v + 0.24, 0.6)), 0.02, 0.11) for v in (-0.9, 0, 0.9)])
+        shaft = Vector((s * 0.95, y(46.15), -0.7))
+        part.rod("gun", (s * 0.95, y(41.5), -0.6), shaft, 0.055, sides=10)
+        part.beams("boot", [(shaft + Y * 0.3, shaft + Vector((0, 0.4, 0.5)), 0.05, 0.18, Y)])
+        part.lathe("brass", shaft + Y * 0.06, -Y, [(0, 0.08), (0.16, 0.08), (0.26, 0)], 10)
         for i in range(3):
             turn = Matrix.Rotation(math.tau * i / 3, 3, "Y")
-            blade = [(-0.05, 0.05, 0.05), (0.08, -0.05, 0.05), (-0.17, 0.1, 0.34), (0.17, -0.1, 0.34), (-0.08, 0.05, 0.5), (0.1, -0.05, 0.5)]
-            part.hull("brass", [shaft - Y * 0.05 + turn @ Vector((x, y + e, z)) for x, y, z in blade for e in (-0.012, 0.012)], 0.004)
-    # The after companion, steering gear and rudder.
-    way = HULL.on(44.2, 0)
-    part.hull("grey", [way + Vector((x, y, z)) for x in (-0.38, 0.38) for y, z in ((0.6, 0), (-0.6, 0), (0.6, 0.62), (-0.1, 0.62), (-0.6, 0.3))], 0.03)
-    part.lathe("grey", way + Vector((0, 1.0, 0)), Z, [(0, 0.28), (0.3, 0.25), (0.36, 0.16), (0.6, 0.16), (0.62, 0.27), (0.76, 0.24), (0.78, 0)], 16)
-    part.lathe("black", HULL.on(46.6, 0), Z, [(0, 0.3), (0.06, 0.28), (0.12, 0.15), (0.5, 0.13), (0.56, 0.26), (0.62, 0.25), (0.64, 0)], 16)
-    for i in range(4):
-        part.ring("rope", HULL.on(48.2, 0, 0.03 + i * 0.045), Z, 0.34 - i * 0.015, 0.028, 18, 6)
-    part.hull("boot", [(x, HULL.y(50) + y, z) for x in (-0.045, 0.045) for y, z in ((0.05, 0.25), (-1.25, 0.25), (-1.3, 0.05), (-1.15, -0.95), (0.05, -0.8))], 0.02)
-    part.rod("grey", (0, HULL.y(50) - 0.08, -0.4), (0, HULL.y(50) - 0.08, 1.2), 0.06, sides=10)
-    part.rod("grey", HULL.on(49.75, 0), HULL.on(49.95, 0, 2.7), 0.03, 0.018, 8)
+            blade = [(-0.04, 0.04, 0.05), (0.06, -0.04, 0.05), (-0.13, 0.08, 0.25), (0.13, -0.08, 0.25), (-0.06, 0.04, 0.37), (0.08, -0.04, 0.37)]
+            part.hull("brass", [shaft - Y * 0.05 + turn @ Vector((bx, by + e, bz)) for bx, by, bz in blade for e in (-0.012, 0.012)], 0.004)
+        # The guard over the rudder.
+        part.rods("grey", [((s * 1.5, y(47.42), 0.4), (s * 1.25, y(48.9), 0.12), 0.035), ((s * 1.5, y(47.45), 0.06), (s * 1.25, y(48.9), 0.08), 0.03), ((0, y(48.9), 0.12), (s * 1.27, y(48.9), 0.12), 0.035)], 8)
+        for v in (-1.3, 0, 1.3):
+            strap(part, mount + Vector((s * 1.2, v, 0.18)), mount + Vector((s * 1.2, v, 0.8)), X * s, 0.07)
+    door_at = mount + Vector((0.75, -1.4, 0.45))
+    part.box("trim", door_at, (0.6, 0.04, 0.66), 0.01)
+    part.box("grey", door_at - Y * 0.015, (0.52, 0.04, 0.58), 0.01)
+    buoy(part, mount + Vector((-0.8, -1.46, 0.45)), -Y, 0.3)
+    coil(part, HULL.on(41.0, 1.35))
+    coil(part, HULL.on(44.9, -1.15), 0.24)
+    mushroom(part, HULL.on(35.0, 0), 0.5)
+    mushroom(part, HULL.on(41.3, -0.9), 0.5)
+    for d, x in ((34.3, 0.7), (34.3, -0.7), (42.6, 0.2), (45.3, 0.2)):
+        hatch(part, d, x, 0.32 if d < 45 else 0.28)
+    capstan(part, HULL.on(44.0, -0.95))
+    chocks(part)
+    part.hull("boot", [(x, y(d), z) for x in (-0.045, 0.045) for d, z in ((47.52, 0.1), (48.75, 0.1), (48.9, -0.85), (47.6, -0.75))], 0.02)
+    part.rod("grey", (0, y(47.56), -0.7), (0, y(47.56), 0.36), 0.055, sides=10)
+    part.rod("grey", *STAFF, 0.03, 0.018, 8)
+
+
+# The ensign's staff, which leans aft: its foot and head.
+STAFF = Vector((-0.45, HULL.y(47.1), 0.6)), Vector((-0.45, HULL.y(47.75), 3.4))
 
 
 def build(folder):
     fleet = Fleet(folder)
     fore, aft = new("hull-fore"), new("hull-aft")
-    HULL.loft(fore, 0, BREAK)
-    HULL.loft(aft, BREAK, HULL.length)
+    HULL.loft(fore, 0, BREAK, step=0.25)
+    HULL.loft(aft, BREAK, HULL.length, step=0.25)
     sides(fore, 0, BREAK)
     sides(aft, BREAK, HULL.length)
     bow(fore)
     barbette(fore, TURRETS[0])
     barbette(aft, TURRETS[1])
-    for s in (-1, 1):
-        reel(fore, HULL.on(8.35, s * 0.55), X)
-        fore.rods("wood", [(HULL.on(6.4, s * 1.75, 0.12), HULL.on(11.2, s * 2.42, 0.12), 0.032)], 8)
-    fore.lathe("black", HULL.on(3.2, 0), Z, [(0, 0.3), (0.06, 0.28), (0.12, 0.15), (0.45, 0.13), (0.52, 0.26), (0.58, 0.25), (0.6, 0)], 16)
     bridge(fore)
+    head = mast(fore)
     midships(fore)
-    # The foremast stands on a pyramid behind the bridge.
-    foot = HULL.on(19.1, 0)
-    fore.hull("grey", [foot + Vector((x, y, 0)) for x in (-0.5, 0.5) for y in (-0.45, 0.45)] + [foot + Vector((x, y, 2.9)) for x in (-0.13, 0.13) for y in (-0.22, 0.04)], 0.02)
-    top, cross = mast(fore, 19.1, 10.5, 7.9, 2.6)
-    after = HULL.on(30.25, 0)
-    for s in (-1, 1):
-        aft.beams("grey", [(after + Vector((s * 0.2, 0.1, 0)), after + Vector((s * 0.13, 0, 2.2)), 0.05, 0.3, Y)])
-    top2, cross2 = mast(aft, 30.25, 10.0, 7.4, 0.0)
     stern(aft)
 
     lamp, lens = searchlight()
     fore_mesh, = fleet.meshes([fore], 2048)
-    aft_mesh, drum, pair, *pots, twin, lamp, egg = fleet.meshes([aft, turret(), guns(), mg_turret(1.85), mg_turret(1.6), mgs(), lamp, mine()], 2048)
+    # In one go: what is finished stays at the origin, and would shade the
+    # first part of the next.
+    aft_mesh, drum, pair, *pots, twin, lamp = fleet.meshes([aft, turret(), guns(), *(mg_turret(tall) for tall in MG_TALL), mgs(), lamp], 2048)
     lens, = fleet.meshes([lens], 0)
-    hull_fore = fleet.node("hull-fore", fore_mesh)
-    hull_aft = fleet.node("hull-aft", aft_mesh)
-    for i, (end, hull) in enumerate((("fore", hull_fore), ("aft", hull_aft))):
+    hulls = fleet.node("hull-fore", fore_mesh), fleet.node("hull-aft", aft_mesh)
+    for i, end in enumerate(("fore", "aft")):
         turn = i * math.pi
-        mount = fleet.node(f"turret-{end}", drum, HULL.on(TURRETS[i], 0, BARBETTE), turn, hull)
+        mount = fleet.node(f"turret-{end}", drum, HULL.on(TURRETS[i], 0, BARBETTE), turn, hulls[i])
         fleet.node(f"guns-{end}", pair, TRUNNION, 0, mount)
-        mount = fleet.node(f"mg-{end}", pots[i], HULL.on(MGS[i], 0, MG_BASE * i), turn, hull)
-        fleet.node(f"mgs-{end}", twin, (0, 0.6, (1.85, 1.6)[i] - 0.33), 0, mount)
-    lamp = fleet.node("searchlight", lamp, HULL.on(LAMP, 0, BRIDGE + 0.6), 0, hull_fore)
+        mount = fleet.node(f"mg-{end}", pots[i], HULL.on(MGS[i], 0, MG_BASE * i), turn, hulls[i])
+        fleet.node(f"mgs-{end}", twin, (0, 0.25, MG_TALL[i] - 0.33), 0, mount)
+    lamp = fleet.node("searchlight", lamp, HULL.on(LAMP, 0, LAMP_BASE), 0, hulls[0])
     fleet.node("searchlight-lens", lens, (0, 0, 0), 0, lamp)
-    for i in range(10):
-        s, d = (-1, 1)[i % 2], 43.4 + (i // 2) * 1.4
-        fleet.node(f"mine-{i + 1}", egg, HULL.on(d, s * (1.65 - 0.2 * (d - 42.3) / 7.4), 0.04), 0, hull_aft)
-    cloth = fleet.cloth(flag())
-    fleet.node("flag-stern", cloth, HULL.on(49.87, 0, 1.55), 0, hull_aft)
-    fleet.node("flag-fore", cloth, top - Z * 0.75, 0, hull_fore, 0.62)
-    fleet.node("flag-main", cloth, top2 - Z * 0.75, 0, hull_aft, 0.62)
+    cloth = fleet.cloth(flag(width=1.7))
+    foot, top = STAFF
+    lean = math.atan2(foot.y - top.y, top.z - foot.z)
+    ensign = fleet.node("flag-stern", cloth, foot.lerp(top, 0.56), 0, hulls[1])
+    ensign.rotation_euler = (lean, 0, 0)
+    fleet.node("flag-fore", cloth, head - Z * 4.0 - Y * 0.06, 0, hulls[0], 0.88)
     fleet.write(SHIPS / "president-masaryk.glb")
+    print("portholes:", [(round(d - HULL.length / 2, 2), round(HULL.half(d, PORT_HEIGHT), 3)) for d in PORTS])
 
 
 if __name__ == "__main__":
