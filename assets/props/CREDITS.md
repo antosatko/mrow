@@ -21,6 +21,7 @@ the sources are:
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_farm.py` |
 | `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_landmarks.py` |
 | `props/lighthouse.glb`, `oil-store.glb`, `fog-horn.glb`, `signal-mast.glb`, `old-buoy.glb`, `sea-wall.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_lighthouse.py` |
+| `props/harpoon.glb` | Modelled for this game after old whaling harpoon guns, textures below | CC0 textures | `tools/blender_harpoon.py` |
 | `ships/president-masaryk-wreck.glb`, `omd-wreck.glb` | Made from the two ships above, with their textures repainted | CC0 textures | `tools/wreck_ships.py` |
 | `props/tree-10.glb`, `tree-11.glb` | Generated for this game (willows); bark texture from ambientCG | CC0 (bark) | `tools/make_willows.py` |
 | other `props/tree*.glb`, `bush*.glb` | Generated with EZ-Tree by Daniel Greenheck (https://github.com/dgreenheck/ez-tree); bark textures from ambientCG | MIT (code and leaf textures), CC0 (bark) | `tools/make_trees.mjs` |
