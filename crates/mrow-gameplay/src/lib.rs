@@ -27,6 +27,7 @@ pub mod race;
 mod railings;
 mod railways;
 mod ramp_trucks;
+pub mod reefs;
 mod render_scale;
 pub mod screenshots;
 pub mod settings;
@@ -107,6 +108,7 @@ impl Plugin for GameplayPlugin {
                 ramp_trucks::RampTrucksPlugin,
                 railways::RailwaysPlugin,
                 spires::SpiresPlugin,
+                reefs::ReefsPlugin,
                 ships::ShipsPlugin,
             ),
             console::ConsolePlugin,

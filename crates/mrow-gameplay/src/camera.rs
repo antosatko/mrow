@@ -21,6 +21,7 @@ use bevy::{
 use crate::{
     car::Car,
     controls::{ActionInput, InputAction},
+    reefs::manned,
     settings::PlayerSettings,
     terrain::{TUNNEL_CROWN, TUNNEL_HALF_WIDTH, Terrain, WATER_LEVEL, vault},
     ui_stack::UiStack,
@@ -33,7 +34,7 @@ pub use freecam::{Freecam, FreecamRequest};
 /// Background colour behind the menus, where no sky is rendered.
 pub const SKY_COLOR: Color = Color::srgb(0.62, 0.78, 0.92);
 /// Radians of orbit per pixel of mouse movement, at sensitivity 1.
-const LOOK_SENSITIVITY: f32 = 0.0022;
+pub(crate) const LOOK_SENSITIVITY: f32 = 0.0022;
 /// Seconds the mouse must rest before the view swings back behind the car.
 const LOOK_RETURN_DELAY: f32 = 1.2;
 /// How fast the view swings back, per second.
@@ -171,6 +172,7 @@ impl Plugin for CameraPlugin {
                 Update,
                 camera_input
                     .run_if(in_state(AppState::InGame))
+                    .run_if(not(manned))
                     .run_if(not(freecam::flying)),
             )
             .add_systems(
@@ -178,6 +180,7 @@ impl Plugin for CameraPlugin {
                 follow_car
                     .before(TransformSystems::Propagate)
                     .run_if(in_state(AppState::InGame))
+                    .run_if(not(manned))
                     .run_if(not(freecam::flying)),
             );
     }

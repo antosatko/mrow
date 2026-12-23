@@ -13,7 +13,7 @@
 use bevy::{ecs::system::SystemParam, input_focus::InputFocus, prelude::*, text::EditableText};
 use mrow_core::storage::{DataFile, Storage};
 
-use crate::camera::Freecam;
+use crate::{camera::Freecam, reefs::Manning};
 
 /// A player action that can be bound to keys or mouse buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -129,6 +129,14 @@ impl InputAction {
         matches!(
             self,
             Self::Freecam | Self::Console | Self::Back | Self::Pause | Self::SaveAndQuit
+        )
+    }
+
+    /// Whether it works for the car while a harpoon gun is manned.
+    const fn works_at_gun(self) -> bool {
+        matches!(
+            self,
+            Self::Interact | Self::Console | Self::Back | Self::Pause | Self::SaveAndQuit
         )
     }
 
@@ -505,6 +513,7 @@ pub struct ActionInput<'w, 's> {
     focus: Option<Res<'w, InputFocus>>,
     text_fields: Query<'w, 's, (), With<EditableText>>,
     freecam: Res<'w, Freecam>,
+    manning: Res<'w, Manning>,
 }
 
 impl ActionInput<'_, '_> {
@@ -551,7 +560,27 @@ impl ActionInput<'_, '_> {
         action: InputAction,
         test: impl Fn(&ButtonInput<KeyCode>, &ButtonInput<MouseButton>, Binding) -> bool,
     ) -> bool {
-        (action.works_in_freecam() || !self.freecam.flying()) && self.bound(action, test)
+        (action.works_in_freecam() || !self.freecam.flying())
+            && (action.works_at_gun() || self.manning.0.is_none())
+            && self.bound(action, test)
+    }
+
+    /// Whether `action` is held at the manned harpoon gun.
+    pub(crate) fn manned(&self, action: InputAction) -> bool {
+        self.manning.0.is_some()
+            && self.bound(action, |keys, mouse, binding| match binding {
+                Binding::Key(key) => keys.pressed(key),
+                Binding::Mouse(button) => mouse.pressed(button),
+            })
+    }
+
+    /// Whether `action` was just pressed at the manned harpoon gun.
+    pub(crate) fn manned_now(&self, action: InputAction) -> bool {
+        self.manning.0.is_some()
+            && self.bound(action, |keys, mouse, binding| match binding {
+                Binding::Key(key) => keys.just_pressed(key),
+                Binding::Mouse(button) => mouse.just_pressed(button),
+            })
     }
 
     fn bound(

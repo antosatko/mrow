@@ -13,6 +13,7 @@ use mrow_gameplay::{
     GameMode,
     car::CarDamage,
     navigation::{GuideState, Navigation},
+    reefs::ReefPrompt,
     shops::{NearbyPlace, Scrap},
     terrain::{SiteKind, Terrain, Trade},
     ui_stack::UiStack,
@@ -36,6 +37,8 @@ pub(crate) enum UtilityPart {
     Scrap,
     PromptBox,
     Prompt,
+    /// The sight of a manned harpoon gun, where the mode has no crosshair.
+    Sight,
     GuideBox,
     /// Where the arrows on the road lead.
     Guide,
@@ -61,6 +64,7 @@ pub(crate) struct UtilityHudViewModel {
     /// Empty in modes without trade.
     scrap: String,
     prompt: Option<String>,
+    sight: bool,
     guide: Option<String>,
     weather: Option<String>,
 }
@@ -94,7 +98,7 @@ pub(crate) fn sync_utility_hud_view_model(
     utilities: Res<Utilities>,
     slots: Res<UtilitySlots>,
     scrap: Res<Scrap>,
-    nearby: Res<NearbyPlace>,
+    (nearby, reefs): (Res<NearbyPlace>, Res<ReefPrompt>),
     damage: Res<CarDamage>,
     mode: Res<GameMode>,
     ui: Res<UiStack>,
@@ -152,6 +156,17 @@ pub(crate) fn sync_utility_hud_view_model(
         };
         strings.plain(key, &[])
     });
+    let prompt = prompt.or_else(|| {
+        let key = match *reefs {
+            _ if !open => return None,
+            ReefPrompt::None => return None,
+            ReefPrompt::PutOut => "hud.prompt.lighthouse_off",
+            ReefPrompt::Light => "hud.prompt.lighthouse_on",
+            ReefPrompt::Man => "hud.prompt.harpoon",
+            ReefPrompt::Manned => "hud.prompt.harpoon_manned",
+        };
+        Some(strings.plain(key, &[]))
+    });
     let guide = navigation.target.map(|kind| {
         let place = strings.text(match kind {
             SiteKind::Station => "hud.guide.station",
@@ -182,6 +197,7 @@ pub(crate) fn sync_utility_hud_view_model(
         cards,
         scrap,
         prompt,
+        sight: open && *reefs == ReefPrompt::Manned && !mode.has_weapons(),
         guide,
         weather,
     });
@@ -217,6 +233,7 @@ pub(crate) fn utility_hud_projection(
         let shown = match *part {
             UtilityPart::Card(slot) => card(slot).is_some(),
             UtilityPart::PromptBox => view_model.prompt.is_some(),
+            UtilityPart::Sight => view_model.sight,
             UtilityPart::GuideBox => view_model.guide.is_some(),
             UtilityPart::WeatherBox => view_model.weather.is_some(),
             UtilityPart::Charge(slot) => {

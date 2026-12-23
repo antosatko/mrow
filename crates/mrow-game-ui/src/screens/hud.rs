@@ -30,7 +30,10 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
     };
     let bars = when(mode.has_weapons(), bsn_list! { @bars() });
     let crosshair = when(mode.has_weapons(), bsn_list! { @crosshair() });
-    let guide = when(!mode.is_race(), bsn_list! { @guide() -- @place_prompt() });
+    let guide = when(
+        !mode.is_race(),
+        bsn_list! { @guide() -- @place_prompt() -- @harpoon_sight() },
+    );
     let race = when(
         mode.is_race(),
         bsn_list! { @race_status() -- @race_call() -- @minimap() },
@@ -365,6 +368,32 @@ fn utility_card(slot: usize) -> impl Scene {
                 Node { width: percent(0), height: percent(100), border_radius: BorderRadius::all(px(2)) }
                 BackgroundColor(Color::NONE)
                 template(move |_| Ok(UtilityPart::Charge(slot)))
+            ]
+        ]
+    }
+}
+
+/// The sight of a manned harpoon gun: a dot between two short bars.
+fn harpoon_sight() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            display: Display::None,
+        }
+        UtilityPart::Sight
+        Pickable::IGNORE
+        Children [
+            Node { width: px(34), height: px(4) }
+            Children [
+                @tick(0.0, 0.0, 9.0, 4.0)
+                --
+                @tick(15.0, 0.0, 4.0, 4.0)
+                --
+                @tick(25.0, 0.0, 9.0, 4.0)
             ]
         ]
     }

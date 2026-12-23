@@ -449,7 +449,11 @@
       "warehouse": "{key-interact}   Browse the warehouse's guns and upgrades",
       "gas": "{key-interact}   Repair your car",
       "gas_full": "Your car needs no repairs",
-      "station": "{key-interact}   Read the weather forecast"
+      "station": "{key-interact}   Read the weather forecast",
+      "lighthouse_on": "{key-interact}   Light the lighthouse",
+      "lighthouse_off": "{key-interact}   Put out the lighthouse",
+      "harpoon": "{key-interact}   Man the harpoon",
+      "harpoon_manned": "{key-fire-main} fire   {key-aim} aim   {key-interact} leave"
     }
   },
   "welcome": {
