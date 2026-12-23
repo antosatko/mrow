@@ -75,6 +75,8 @@ pub(super) fn build(course: &Course, first: usize, last: usize) -> Viaduct {
         let rise = (crown - (WATER_LEVEL + 0.7)).clamp(0.4, opening);
         crown - rise * (1.0 - (1.0 - (u * u).min(1.0)).sqrt())
     };
+    // The cobbles rise clear of the road they lie on at both ends.
+    let lift = |s: f32| 0.08 * ((s - from).min(to - s) / 1.5).clamp(0.0, 1.0);
     let place = |p: &Point, side: f32, y: f32| p.beside(side).extend(y).xzy();
     for pair in cuts.windows(2) {
         let ((a, on_a), (b, on_b)) = (pair[0], pair[1]);
@@ -124,8 +126,8 @@ pub(super) fn build(course: &Course, first: usize, last: usize) -> Viaduct {
         };
         strip(
             &mut deck,
-            [-ROADWAY, p.y, q.y, -ROADWAY],
-            [ROADWAY, p.y, q.y, ROADWAY],
+            [-ROADWAY, p.y + lift(a), q.y + lift(b), -ROADWAY],
+            [ROADWAY, p.y + lift(a), q.y + lift(b), ROADWAY],
         );
         let (top_a, top_b) = (p.y + PARAPET, q.y + PARAPET);
         // Around the masonry: up the inner face of the left parapet, over
