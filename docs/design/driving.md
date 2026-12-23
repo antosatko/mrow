@@ -98,10 +98,30 @@ counter-steering is immediate, and releasing recentres quickly. The input
 scales the lock, which narrows with speed (`steer_limit`). Reset car puts the car upright above the ground where it is.
 All input is ignored while an overlay is open.
 
+**Controllers and wheels** (`controls/pad.rs`) are experimental: they have
+only been tried with virtual devices, and the keybinds menu says so. Each
+`InputAction` has one input on a pad and one on a wheel (`PadBinds`), and
+`Pads` holds how far each is pressed, so pedals, triggers and sticks are
+analogue.
+
+- A pad's stick has a small dead zone, a curve that is finer near the middle,
+  and the same speed-dependent lock as the keys. It moves the wheels at a
+  limited rate, faster back to the middle to catch a slide. The right stick
+  adds to the mouse wherever that turns the view (`ActionInput::look`).
+- A steering wheel is passed on as it is: linear, unsmoothed, with no dead
+  zone and the full lock at any speed. Holding the brake pedal after stopping
+  keeps the car still; pressing it again reverses.
+- Pedals often count backwards, so each one's resting end is learnt from its
+  first reading, and it does nothing before that. Which axis is which is known
+  for the common makes (`pedals`) and can be bound for the rest.
+- A wheel binds only what is in reach with both hands on the rim. Aiming,
+  free look, the free camera and the console stay with mouse and keyboard.
+  There is no force feedback.
+
 ## Camera (`gameplay/camera.rs`)
 
 Chase, far chase, and hood views (Change camera cycles them). The chase view's
-direction comes from the mouse alone, and the camera is placed from it
+direction comes from the mouse or right stick alone, and the camera is placed from it
 around where the car is now: smoothing its position in the world would let it
 trail at speed and twist the view. Only its distance, its height over bumps,
 and how far the ground lifts it are smoothed, and none of them turns the view.

@@ -100,6 +100,7 @@ Every on-screen text is a key here. The groups:
 | `gun_building.*` | The gun-building window, including socket names (`gun_building.socket.<socket>`). |
 | `upgrade.<id>.*` | A gun upgrade's `name` and `description`, by upgrade id (`incendiary`, `belt-feed`, …). |
 | `binding.key.*`, `binding.mouse.*` | Names of keys and mouse buttons that are words (`space`, `shift-left`, `right`). Letters, digits and symbols are shown as they are. |
+| `binding.pad.*` | Names of the inputs of controllers and steering wheels. |
 | `game_menu.*`, `pause.*`, `prompt.*`, `travel.*` | In-game menu, pause window, interaction prompt, fast travel window. |
 | `inventory.*`, `gear.*`, `placeholder_resource.*` | Inventory window, equipment slot names (shown on the slot's card), and the dimmed placeholder resources. |
 
@@ -153,7 +154,8 @@ Arguments by key:
 | `saves.details` | `{character}`, `{gold}` (a number), `{when}` (one of `saves.just_now`, `…minutes_ago`, `…hours_ago`, `…days_ago`, `…unknown_time`) |
 | `saves.minutes_ago`, `saves.hours_ago`, `saves.days_ago` | `{count}` |
 | `notice.saved` | `{slot}` |
-| `keybinds.waiting`, `keybinds.cleared` | `{action}` |
+| `binding.pad.button`, `binding.pad.axis` | `{number}` |
+| `keybinds.waiting`, `keybinds.waiting_pad`, `keybinds.cleared` | `{action}` |
 | `keybinds.not_bindable` | `{input}` |
 | `keybinds.moved` | `{input}`, `{action}`, `{previous}` |
 | `keybinds.swapped` | `{input}`, `{action}`, `{previous}`, `{replacement}` (the key `{previous}` got in exchange) |

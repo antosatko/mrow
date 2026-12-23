@@ -28,19 +28,24 @@ documents the widget library.
   (language, pronouns, mph, UI scale), Display (window, brightness and colour,
   lens effects), Graphics (presets and what they set, see
   [environment.md](environment.md#graphics-settings)), Audio (master, sounds, music and interface volume), Camera
-  (chase distance, follow, field of view), Controls (mouse sensitivity,
+  (chase distance, follow, field of view), Controls (camera sensitivity,
   keybinds). Most rows are a `NumberSetting`, `ToggleSetting` or
   `ChoiceSetting` (`screens/setting_controls.rs`); a new setting is one more
   variant there, its row and its strings. Saved to `settings.txt`, one named
   value per line. The tab shown is kept until the game
   closes. Pages not shown are hidden as well as out of the layout, so the
   keyboard skips them.
-- **Keybinds**: two bindings per `InputAction`, saved to `keybinds.txt`.
+- **Keybinds**: two bindings per `InputAction` and a third for the controller
+  or wheel last used, saved to `keybinds.txt`.
   An input drives one action per `ActionContext`; Back is an Interface
   action, so right mouse both closes windows and works the back utility.
   Every mouse button can be bound, Escape cannot; while capturing, a
   left click on a button acts on that button, elsewhere it binds the left
   button.
+- **Controllers** (`ui/pad.rs`): their D-pad, confirm, back and menu buttons
+  press the arrow keys, Enter and Escape, so whatever works by keyboard works
+  by controller. Prompts name the inputs of the device last used
+  (`ActivePad`).
 - **Developer console** (Console key, \` or F1 by default): the target
   command-oriented shell is specified in [dev-console.md](dev-console.md). The
   current console is a window with a command log that stays scrolled to its end,
@@ -75,8 +80,8 @@ documents the widget library.
 - **Toasts**: `GameNotice` messages worded from `notice.*` strings.
 
 Menu screens (every `AppState` but Loading and InGame) update only on window
-and keyboard events, plus a 100 ms tick for UI timers (`ui/update_mode.rs`),
-so an idle menu costs almost no CPU. A pending state change asks for a redraw,
+and keyboard events, plus a 100 ms tick for UI timers (`ui/update_mode.rs`;
+16 ms while a controller is connected, as its input wakes nothing), so an idle menu costs almost no CPU. A pending state change asks for a redraw,
 so it does not wait for the tick. Anything that animates on a menu screen
 must fit that tick or send `RequestRedraw` while it runs.
 

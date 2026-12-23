@@ -39,6 +39,12 @@ Defaults; everything except `Esc` can be rebound in Settings → Controls.
 - `P` — pause
 - `Esc` — game menu (save, load, settings), or close a window
 
+Controllers and steering wheels work too, as an experiment. On a controller:
+left stick steers, `RT` / `LT` accelerate and brake, `A` handbrake, right
+stick looks, `RB` fires, `LB` aims, `X` / `B` front and back utility, `Y`
+shop or repair, `View` gun and utilities, `Menu` game menu. On a wheel: the
+rim, the pedals, the right paddle fires and the left one is the handbrake.
+
 ## Building
 
 ```sh
