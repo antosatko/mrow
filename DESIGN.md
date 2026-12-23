@@ -57,7 +57,8 @@ This file holds the rules every change follows. Feature designs live in
 | [fixtures.md](docs/design/fixtures.md) | Model-only props: electricity poles and wires, barriers, farm machines and clutter |
 | [farmland.md](docs/design/farmland.md) | Farmland biome: fields, hills, crops, canals, tree lines, dirt tracks |
 | [swamps.md](docs/design/swamps.md) | Swamp biome: where swamps are, marsh pools, their mud, how roads cross them |
-| [terrain.md](docs/design/terrain.md) | Height field, erosion, biomes and fjords, map export, places of interest, chunk streaming, ground material, grass, props and their imposters, Blender content |
+| [spires.md](docs/design/spires.md) | The Spires: rare straits of rock pillars crossed by a sea road, their waterfalls, mist, viaducts and roadside models |
+| [terrain.md](docs/design/terrain.md) | Height field, erosion, biomes, map export, places of interest, chunk streaming, ground material, grass, props and their imposters, Blender content |
 | [rivers.md](docs/design/rivers.md) | Rivers and lakes: drainage, lake levels, widths, courses, valleys, the water surface |
 | [vegetation.md](docs/design/vegetation.md) | Wild trees and bushes: woods and their edges, species by site, bushes, plant looks |
 | [landmarks.md](docs/design/landmarks.md) | Rare landmarks: forest lodges, radio masts, hunting stands, fire lookouts |

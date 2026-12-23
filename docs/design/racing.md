@@ -10,7 +10,7 @@ the car: a given build with its utilities, or the player's own
 - **Timed run**: along a road, against a clock every gate tops up.
 - **Cross-country**: to one far gate, whichever way the player likes. `Land`
   says what lies between: land no straight line crosses, a drop to a finish
-  well inland, or the arms of a fjord.
+  well inland, or the strait the Spires stand in.
 - **Road race**: along a road through every gate, for a place.
 
 To add a challenge, add it to `CHALLENGES` with its strings

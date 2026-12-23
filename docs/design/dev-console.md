@@ -8,7 +8,7 @@ The current 60-character command field cannot support reusable scripts. The targ
 is **one command-oriented shell** that blends commands and scripting without an
 external programming language:
 
-- Existing commands remain statements: `tp fjord`, `god on`, `speed 120`.
+- Existing commands remain statements: `tp spires`, `god on`, `speed 120`.
 - Small native shell features add variables, conditions, loops, functions, and
   output. There is no Rhai, Lua, embedded general-purpose language, or
   `command("...")` wrapper.
@@ -26,7 +26,7 @@ file access. It is not available in player builds.
 A command line uses the existing grammar unchanged:
 
 ```text
-tp fjord
+tp spires
 tp 2054 -3080
 god on
 speed 120
@@ -40,7 +40,7 @@ delegates command statements to that parser.
 ### Variables and values
 
 ```text
-let target = "fjord"
+let target = "spires"
 let velocity = 120
 let enabled = true
 
@@ -116,12 +116,12 @@ fn goto(target) {
     tp $target
 }
 
-goto "fjord"
+goto "spires"
 ```
 
 - `fn name(param, ...) { ... }` declares a function. Parameters and variables
   declared inside a function are local to it.
-- A function is invoked directly by name, like a command: `goto "fjord"`.
+- A function is invoked directly by name, like a command: `goto "spires"`.
 - Functions can read top-level variables and their own locals. They cannot
   override built-in command names.
 - `return` exits the current function. It is an error outside a function.

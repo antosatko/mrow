@@ -49,7 +49,9 @@ round its shaft.
 
 `tools/blender_farm.py` and `tools/blender_landmarks.py` model the farm
 machines, smaller farm structures and landmarks from scratch, with CC0 textures.
-`tools/blender_street.py` models what stands in towns.
+`tools/blender_street.py` models what stands in towns, and
+`tools/blender_wayside.py` what lines the sea road ([spires.md](spires.md)).
+The latter's looks are all in baked textures, with no vertex colours.
 `tools/blender_props.py` builds the other fixtures from Poly Haven scans
 (sources in `assets/props/CREDITS.md`): it joins, decimates (800 to 6000
 triangles), turns, stands on the origin, scales to size and caps textures at

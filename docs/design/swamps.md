@@ -36,7 +36,7 @@ own banks. About a third of a swamp lies under pool water.
 - **Reeds** (`PropKind::Reeds`, looks in `breakables.rs`): clumps of blades
   and cattails at the water's edge, in the shallows or just above them.
   The car breaks them into a few stalks for almost no speed.
-- **Mist** (`environment/air.rs`): `SwampMist` eases over 4 s toward the
+- **Mist** (`environment/air.rs`): `LandMist` eases over 4 s toward the
   share of swamp under the car and adds a pale grey-green fog on top of
   the weather's, dimmed under clouds. It is distance fog, so it thickens
   the air rather than lying on the ground.

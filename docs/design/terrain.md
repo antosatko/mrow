@@ -9,7 +9,8 @@ broad, round-crested main ridge whose height rises and falls along its
 length into summits and saddles (so ridge lines that close on themselves
 read as chains of peaks, not crater walls), with spurs branching from it. River valleys
 and lake basins are cut into it, then the erosion filter (`erosion.rs`)
-works over the result, then fine detail, shore cliffs, and fjords are added,
+works over the result, then fine detail, and shore cliffs are added, the
+Spires replace the land where they stand,
 and the water's channels and shores are applied once more so they stay
 exact. Within 30 m of
 the origin the ground is flat (blending out over 50 m) so a new game starts
@@ -58,22 +59,8 @@ A moisture noise (about 1.6 km features) picks the land biome: Rocky
 Farmland takes over wide gentle regions by its own mask
 ([farmland.md](farmland.md)). Swamp takes over some very wet, low inland
 country by its own mask ([swamps.md](swamps.md)).
-The rare Fjord biome is placed by its own wide, low-frequency mask instead:
-inside it, the sea and the low coastal land around it (the continent layer,
-owned by `BiomeMap`) drown, but only beside a broad sea (the continent
-layer's first two octaves), so fjords open onto the sea instead of forming
-inland pockets. They drown into open water crossed by a network of narrow, winding
-land passages, with tall, sheer, ridged rock peaks on wide bases rising
-from the water between them (domed and ridged even when small, and
-shrinking where the broad land nears sea level, so none stands on dry
-land like a slab); hills and mountains still stand
-(`TerrainHeight::fjord_height`). Passages are two sets of domain-warped
-noise lines, so they bend, branch, and meet. Each has a rounded, rolling
-crest roughened by fine noise, wavy shores of varying width, and shallows,
-and slopes into the water at natural angles; trees grow on the crests.
-Peaks rise only well inside a fjord, never half-blended into the land at
-its edge, and fjord water cuts into the land only well inside it too, so a
-passage ends in a short head rather than a long half-depth trench. Fjords cover about 6% of the map. Elsewhere, a low-frequency
+The rare Spires replace a strait of the sea
+([spires.md](spires.md)). Elsewhere, a low-frequency
 mask puts cliffs on some sea coasts, never inland lakes (`shore_cliffs`): land just
 above the water is lifted 6–22 m over a few metres along a ragged line.
 Coves (a 90 m noise) taper the cliff away over tens of metres along the
@@ -110,7 +97,7 @@ The console's `map` command samples a square around the car at 512×512
 pixels (`TerrainHeight::stages`) and writes a folder named after the seed,
 centre, and span under the data folder's `maps/`: `map.png` (shaded relief
 with water, places, and the car), one image per generation stage (height,
-broad shape, erosion, water carving and levees, biomes, continents, fjord),
+broad shape, erosion, water carving and levees, biomes, continents, Spires),
 and `info.txt`, which explains each image's encoding and lists the seed,
 the lakes, the reaches of river, and the places. Sampling is split over half the machine's cores.
 
