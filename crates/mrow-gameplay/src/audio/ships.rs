@@ -8,7 +8,7 @@ use super::{
     clip::{Clip, ClipSound},
     loops::{LoopLevel, looping},
 };
-use crate::ships::{Ship, Trained};
+use crate::ships::{Ship, Trained, Wrecked};
 
 /// Distance (m) up to which a hull is at its loudest, and past which it is
 /// not played.
@@ -76,7 +76,7 @@ pub(super) fn drive(
 pub(super) fn hail(
     mix: Mix,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
-    ships: Query<(&Ship, &GlobalTransform), With<Trained>>,
+    ships: Query<(&Ship, &GlobalTransform), (With<Trained>, Without<Wrecked>)>,
     mut rng: ResMut<SoundRng>,
     mut cues: MessageWriter<SoundCue>,
     mut wait: Local<Option<f32>>,

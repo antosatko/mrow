@@ -2,7 +2,7 @@
 //! trains, run slowly, so that it throbs over the water.
 
 use super::*;
-use crate::ships::{Ship, Trained};
+use crate::ships::{Ship, Trained, Wrecked};
 
 /// Distance (m) of full volume, of ships that lie off the pier with steam up
 /// and of moored ones.
@@ -20,7 +20,7 @@ pub(in crate::audio) struct ShipEngine {
 
 pub(in crate::audio) fn start_ships(
     mut commands: Commands,
-    ships: Query<(Entity, &Ship, Has<Trained>), Without<HasEngine>>,
+    ships: Query<(Entity, &Ship, Has<Trained>), (Without<HasEngine>, Without<Wrecked>)>,
     loops: Res<EngineLoops>,
     mut sounds: ResMut<Assets<EngineSound>>,
 ) {

@@ -1,6 +1,7 @@
 //! The river monitor and gunboats among the Spires: one flotilla moored at
 //! the pier and two lying off it, near and deep, with their guns trained,
-//! which fire now and then for show. Nothing sails or can be hurt yet.
+//! which fire now and then for show; and the two wrecks off the Reefs, dark
+//! and silent. Nothing sails or can be hurt yet.
 
 mod guns;
 mod hitboxes;
@@ -28,7 +29,7 @@ use lights::Lights;
 use crate::{
     GameplaySet,
     settings::PlayerSettings,
-    terrain::{Spires, Terrain, TerrainFocus, WATER_LEVEL, visible_range},
+    terrain::{ReefWreck, Spires, Terrain, TerrainFocus, WATER_LEVEL, visible_range},
     textures::add_mips,
 };
 
@@ -87,6 +88,14 @@ impl Ship {
         }
     }
 
+    /// The same ship as a derelict.
+    fn wreck(self) -> &'static str {
+        match self {
+            Self::Masaryk => "ships/president-masaryk-wreck.glb",
+            Self::Omd(_) => "ships/omd-wreck.glb",
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Masaryk => "President Masaryk",
@@ -95,6 +104,11 @@ impl Ship {
         }
     }
 }
+
+/// A derelict: no lights, no crew. Of its guns only the forward ones still
+/// turn.
+#[derive(Component, Clone, Copy)]
+pub(crate) struct Wrecked;
 
 /// The way a ship's guns are trained, about its upright axis from the bow;
 /// without it they lie fore and aft.
@@ -112,14 +126,29 @@ struct Afloat {
 /// A place for ships in the world: its own frame has the water at height 0.
 struct Station {
     frame: Transform,
-    moored: bool,
+    lying: Lying,
     /// The flotilla lying there, while the car is near.
     shown: Option<Entity>,
 }
 
-/// The stations of the crossings that came near.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lying {
+    /// Along the pier of the Spires.
+    Moored,
+    /// Off it.
+    Off,
+    /// A lone wreck off the Reefs, its bow along -Z, with its forward guns
+    /// turned this way.
+    Wreck(ReefWreck, f32),
+}
+
+/// The stations of the Spires and of the Reefs that came near, by their
+/// cells.
 #[derive(Resource, Default)]
-struct Flotillas(HashMap<IVec2, Vec<Station>>);
+struct Flotillas {
+    spires: HashMap<IVec2, Vec<Station>>,
+    reefs: HashMap<IVec2, Vec<Station>>,
+}
 
 fn forget(mut flotillas: ResMut<Flotillas>, mut smoothing: ResMut<Smoothing>) {
     *flotillas = default();
@@ -152,21 +181,40 @@ fn station(
         if !crossing.claims(at, view) {
             continue;
         }
-        flotillas.0.entry(cell).or_insert_with(|| {
-            let pier = crossing.pier().map(|(root, way)| (afloat(root, way), true));
-            let offing = offing(&crossing).map(|(at, way)| (afloat(at, way), false));
-            let deep = deep(&crossing).map(|(at, way)| (afloat(at, way), false));
+        flotillas.spires.entry(cell).or_insert_with(|| {
+            let pier = crossing
+                .pier()
+                .map(|(root, way)| (afloat(root, way), Lying::Moored));
+            let offing = offing(&crossing).map(|(at, way)| (afloat(at, way), Lying::Off));
+            let deep = deep(&crossing).map(|(at, way)| (afloat(at, way), Lying::Off));
             let stations = [pier, offing, deep].into_iter().flatten();
             stations
-                .map(|(frame, moored)| Station {
+                .map(|(frame, lying)| Station {
                     frame,
-                    moored,
+                    lying,
                     shown: None,
                 })
                 .collect()
         });
     }
-    for station in flotillas.0.values_mut().flatten() {
+    for (cell, reef) in terrain.height.biomes.reefs(at, at, view + LONG) {
+        flotillas.reefs.entry(cell).or_insert_with(|| {
+            let light = reef.lighthouse().0;
+            (reef.wrecks().into_iter())
+                .map(|(wreck, at, bow)| {
+                    let frame = afloat(at, bow);
+                    let to = frame.rotation.inverse() * (light - frame.translation);
+                    Station {
+                        frame,
+                        lying: Lying::Wreck(wreck, (-to.x).atan2(-to.z)),
+                        shown: None,
+                    }
+                })
+                .collect()
+        });
+    }
+    let Flotillas { spires, reefs } = &mut *flotillas;
+    for station in spires.values_mut().chain(reefs.values_mut()).flatten() {
         let away = station.frame.translation.xz().distance(at);
         if away > view + KEEP {
             if let Some(shown) = station.shown.take() {
@@ -183,12 +231,34 @@ fn station(
                 .id();
             station.shown = Some(root);
             info!(
-                "Ships at {}, moored: {}",
-                station.frame.translation, station.moored
+                "Ships at {}: {:?}",
+                station.frame.translation, station.lying
             );
-            if !station.moored {
-                lie_off(&mut commands, &server, root);
-                continue;
+            match station.lying {
+                Lying::Moored => {}
+                Lying::Off => {
+                    lie_off(&mut commands, &server, root);
+                    continue;
+                }
+                Lying::Wreck(wreck, turn) => {
+                    let ship = match wreck {
+                        ReefWreck::Masaryk => Ship::Masaryk,
+                        ReefWreck::Omd => Ship::Omd(1),
+                    };
+                    let look = launch(
+                        &mut commands,
+                        &server,
+                        root,
+                        ship,
+                        ship.wreck(),
+                        Transform::default(),
+                        1.3,
+                        turn,
+                        Some(Trained(turn)),
+                    );
+                    commands.entity(look).insert(Wrecked);
+                    continue;
+                }
             }
             let look = match &rope {
                 Some(rope) => rope.0.clone(),
@@ -238,6 +308,7 @@ fn moor(commands: &mut Commands, server: &AssetServer, root: Entity) -> Vec<Mesh
             server,
             root,
             ship,
+            ship.model(),
             place,
             0.35,
             i as f32 * 1.7,
@@ -248,24 +319,25 @@ fn moor(commands: &mut Commands, server: &AssetServer, root: Entity) -> Vec<Mesh
             let ashore = (along + end * 2.5).clamp(5.0, 79.0);
             // The landing at the pier's end is wider.
             let edge = if ashore > 67.0 { 7.85 } else { 3.15 };
-            lines.push(line(
+            lines.push(hanging_line(
                 Vec3::new(aside - aside.signum() * half, high, -along),
                 Vec3::new(edge * aside.signum(), PIER + 0.3, -ashore),
+                0.09,
             ));
         }
     }
     lines
 }
 
-/// A rope hanging from `a` to `b`.
-fn line(a: Vec3, b: Vec3) -> Mesh {
+/// A rope from `a` to `b`, hanging by this share of its length.
+pub(crate) fn hanging_line(a: Vec3, b: Vec3, sag: f32) -> Mesh {
     const STEPS: usize = 12;
     const SIDES: usize = 6;
     const THICK: f32 = 0.035;
     let along = (b - a).normalize_or(Vec3::Z);
     let side = along.cross(Vec3::Y).normalize_or(Vec3::X);
     let up = side.cross(along);
-    let sag = a.distance(b) * 0.09;
+    let sag = a.distance(b) * sag;
     let (mut positions, mut normals, mut indices) = (Vec::new(), Vec::new(), Vec::new());
     for step in 0..=STEPS {
         let t = step as f32 / STEPS as f32;
@@ -334,6 +406,7 @@ fn lie_off(commands: &mut Commands, server: &AssetServer, root: Entity) {
             server,
             root,
             ship,
+            ship.model(),
             place,
             1.0,
             i as f32 * 2.3,
@@ -342,16 +415,19 @@ fn lie_off(commands: &mut Commands, server: &AssetServer, root: Entity) {
     }
 }
 
+/// Puts a ship on the water and gives the entity of its look.
+#[allow(clippy::too_many_arguments)]
 fn launch(
     commands: &mut Commands,
     server: &AssetServer,
     root: Entity,
     ship: Ship,
+    model: &'static str,
     place: Transform,
     roll: f32,
     phase: f32,
     trained: Option<Trained>,
-) {
+) -> Entity {
     let hull = commands
         .spawn((
             Name::new(ship.name()),
@@ -368,7 +444,7 @@ fn launch(
             roll: roll * small,
             phase,
         },
-        WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(ship.model()))),
+        WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(model))),
         Transform::default(),
         ChildOf(hull),
     ));
@@ -376,12 +452,13 @@ fn launch(
     if let Some(trained) = trained {
         look.insert(trained);
     }
+    look.id()
 }
 
 /// Sets what differs between ships of one model, once it is there.
 fn fit_out(
     ready: On<WorldInstanceReady>,
-    ships: Query<(&Ship, Option<&Trained>)>,
+    ships: Query<(&Ship, Option<&Trained>, Has<Wrecked>)>,
     children: Query<&Children>,
     mut parts: Query<(&Name, &mut Transform)>,
     looks: Query<&MeshMaterial3d<StandardMaterial>>,
@@ -390,10 +467,12 @@ fn fit_out(
     lights: Res<Lights>,
     mut commands: Commands,
 ) {
-    let Ok((ship, trained)) = ships.get(ready.entity) else {
+    let Ok((ship, trained, wrecked)) = ships.get(ready.entity) else {
         return;
     };
-    lights::hang(&mut commands, &lights, ready.entity, *ship);
+    if !wrecked {
+        lights::hang(&mut commands, &lights, ready.entity, *ship);
+    }
     for part in children.iter_descendants(ready.entity) {
         if let Ok(look) = looks.get(part)
             && let Some(material) = materials.get(&look.0)
@@ -407,6 +486,16 @@ fn fit_out(
             && *ship != Ship::Omd(number.parse().unwrap_or(0))
         {
             commands.entity(part).insert(Visibility::Hidden);
+        }
+        if wrecked {
+            if let Some(Trained(turn)) = trained
+                && matches!(name.as_str(), "turret-fore" | "gun-fore")
+            {
+                place.rotation = Quat::from_rotation_y(*turn);
+            } else if matches!(name.as_str(), "guns-fore" | "barrel-fore") {
+                place.rotation = Quat::from_rotation_x(RAISED);
+            }
+            continue;
         }
         if name.as_str() == "searchlight" {
             // Moored, it looks over the open water beside the pier.
@@ -448,9 +537,9 @@ fn sway(time: Res<Time>, mut ships: Query<(&Afloat, &mut Transform)>) {
 /// Textures of ships, which come without mipmaps: each is given them on the
 /// task pool, as they are large.
 #[derive(Resource, Default)]
-struct Smoothing(HashMap<AssetId<Image>, Texture>);
+pub(crate) struct Smoothing(HashMap<AssetId<Image>, Texture>);
 
-struct Texture {
+pub(crate) struct Texture {
     /// The materials that show it.
     users: Vec<AssetId<StandardMaterial>>,
     task: Option<Task<Image>>,
@@ -458,7 +547,8 @@ struct Texture {
 }
 
 impl Smoothing {
-    fn want(&mut self, id: AssetId<StandardMaterial>, material: &StandardMaterial) {
+    /// Has the textures of `material`, whose id this is, smoothed.
+    pub(crate) fn want(&mut self, id: AssetId<StandardMaterial>, material: &StandardMaterial) {
         let textures = [
             &material.base_color_texture,
             &material.normal_map_texture,
