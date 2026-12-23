@@ -297,9 +297,9 @@ impl VehicleBuild {
             reverse_force: base.reverse_force * mass_scale,
             brake_force: base.brake_force * mass_scale,
             top_speed: lerp(Stat::TopSpeed, 28.0, 62.0),
-            friction: lerp(Stat::Grip, 0.95, 1.7),
+            friction: lerp(Stat::Grip, 1.2, 2.05),
             rear_grip: lerp(Stat::Grip, 0.85, 1.0),
-            steering: lerp(Stat::Handling, 0.8, 1.3),
+            steering: lerp(Stat::Handling, 0.95, 1.35),
             durability: lerp(Stat::Armor, 60.0, 320.0),
             downforce: base.downforce * mass_scale,
             ..base

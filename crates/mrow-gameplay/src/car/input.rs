@@ -18,11 +18,11 @@ const REVERSE_BELOW: f32 = 1.0;
 /// `STEER_RATE_START` per second and speeds up to `STEER_RATE_FULL` over
 /// `STEER_RAMP` seconds of holding, so taps make small corrections and a
 /// held key reaches full lock quickly.
-const STEER_RATE_START: f32 = 2.5;
-const STEER_RATE_FULL: f32 = 9.0;
-const STEER_RAMP: f32 = 0.35;
+const STEER_RATE_START: f32 = 3.5;
+const STEER_RATE_FULL: f32 = 12.0;
+const STEER_RAMP: f32 = 0.25;
 /// How fast the steering input returns to centre when released, per second.
-const RETURN_RATE: f32 = 7.0;
+const RETURN_RATE: f32 = 9.0;
 
 /// What the driver asks of the car this frame.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
@@ -42,7 +42,7 @@ pub struct CarControls {
 /// speed so the car stays controllable.
 pub fn steer_limit(speed: f32) -> f32 {
     let t = (speed.abs() / 40.0).clamp(0.0, 1.0);
-    0.68 + (0.22 - 0.68) * t
+    0.74 + (0.27 - 0.74) * t
 }
 
 pub(super) fn read_controls(

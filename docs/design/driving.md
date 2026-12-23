@@ -15,12 +15,17 @@ step, `car/physics.rs` casts a ray down from each wheel mount:
   inward as they rise past rest, so hard landings keep them behind the wings.
 - **Tires** (`tire_forces`): engine force (all-wheel drive, full until close
   to top speed and fading to zero there, so drag and the engine balance at
-  about 96% of top speed on the flat), brakes (each wheel's taking at most 85% of its grip, like ABS,
-  so the car still steers under hard braking) and rolling resistance (never
+  about 96% of top speed on the flat), brakes (a braking wheel grips up to 40% harder along its way, of which
+  the brake leaves some, like ABS, so the car still steers under hard braking) and rolling resistance (never
   more than stops the wheel in one step), and a lateral force that removes a share of sideways slip
   (`front_grip`, `rear_grip`, `handbrake_grip`). The sum is limited to the
   friction circle `load * friction`, scaled down on slopes past about 30°
   to `slope_grip` (`slope_traction`).
+- **Standing still**: below 0.4 m/s without throttle, each wheel remembers
+  where it stands (`Wheel::hold`), takes up its share of gravity and pulls
+  back to that spot, all within its grip. So a stopped car stays put on
+  slopes and in currents, until it drives off, is shoved, or the ground is
+  too steep or slippery to hold it.
 - **Footing** (`terrain/footing.rs`): each ground kind has a grip
   multiplier on that friction limit, a share of it rain takes, and a
   multiplier on rolling resistance. Grass is the reference, asphalt grips
@@ -88,7 +93,7 @@ its wheel rays). Wheel rays hit only `Ground`.
 `read_controls` turns actions into `CarControls`. Brake brakes while rolling
 forward and reverses below 1 m/s; Accelerate brakes while reversing.
 Steering is progressive: the steering input starts moving slowly, so taps make
-small corrections, and speeds up to full rate over 0.35 s of holding;
+small corrections, and speeds up to full rate over 0.25 s of holding;
 counter-steering is immediate, and releasing recentres quickly. The input
 scales the lock, which narrows with speed (`steer_limit`). Reset car puts the car upright above the ground where it is.
 All input is ignored while an overlay is open.

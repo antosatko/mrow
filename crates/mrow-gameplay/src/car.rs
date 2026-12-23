@@ -118,13 +118,13 @@ const BASE_TUNING: CarTuning = CarTuning {
     damper: 5_000.0,
     engine_force: 7_200.0,
     reverse_force: 4_000.0,
-    brake_force: 26_000.0,
+    brake_force: 40_000.0,
     top_speed: 48.0,
     reverse_top_speed: 11.0,
     front_grip: 1.0,
     rear_grip: 0.95,
     handbrake_grip: 0.18,
-    friction: 1.3,
+    friction: 1.6,
     rolling_resistance: 0.015,
     air_drag: 0.32,
     downforce: 4.0,
@@ -195,6 +195,8 @@ pub struct Wheel {
     pub in_water: bool,
     /// The ground it last touched.
     pub footing: Footing,
+    /// Where it stands while it holds a stopped car.
+    pub hold: Option<Vec3>,
 }
 
 /// Where a new car is placed: from the save, a Blender `CarSpawn`, or the
@@ -400,6 +402,7 @@ fn build_car(commands: &mut Commands, car: Entity, tuning: &CarTuning, ai: bool)
                 slip: 0.0,
                 in_water: false,
                 footing: Footing::PAVED,
+                hold: None,
             },
             Transform::from_translation(mount),
             Visibility::default(),

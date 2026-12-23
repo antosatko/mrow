@@ -22,7 +22,7 @@ const RING_LANDING: f32 = 0.15;
 /// Suspension length (m) under which a wheel counts as bottomed out.
 const BOTTOMED_LENGTH: f32 = 0.06;
 /// Extra tire friction computer-driven cars get, so they hold their line.
-const AI_FRICTION: f32 = 1.5;
+const AI_FRICTION: f32 = 1.25;
 use crate::{
     GameMode,
     camera::CameraShake,
@@ -33,8 +33,17 @@ use crate::{
     weather::Weather,
 };
 
-/// Most of a wheel's grip its brake may take (the rest still steers).
-const BRAKE_SHARE: f32 = 0.85;
+/// Tires grip this much harder along the wheel under full braking, and the
+/// brake may take `BRAKE_SHARE` of the plain grip (the rest still steers).
+const BRAKE_GRIP: f32 = 1.4;
+const BRAKE_SHARE: f32 = 1.2;
+/// Below this speed (m/s), with no throttle, the wheels hold the car where
+/// it stands.
+const HOLD_BELOW: f32 = 0.4;
+/// How fast a held wheel goes back to where it stood, per second.
+const HOLD_RETURN: f32 = 4.0;
+/// A wheel shoved farther than this from its spot (m) holds where it is now.
+const HOLD_REACH: f32 = 0.2;
 
 /// Grip left on a surface with this normal: full up to about 30°, falling
 /// to `least` (a share) by about 52°, so steep slopes cannot be climbed.
@@ -86,6 +95,9 @@ pub struct TireInput {
     /// The car's mass carried by one wheel, divided by the time step: the
     /// force that cancels one m/s of slip in one step.
     pub slip_stiffness: f32,
+    /// For a wheel holding a standing car: the force forward and to the
+    /// right that takes up gravity and brings it back to its spot.
+    pub hold: Option<Vec2>,
 }
 
 /// Forces along the wheel's forward and right directions.
@@ -115,22 +127,22 @@ pub fn tire_forces(tuning: &CarTuning, input: TireInput) -> TireForces {
     // step, so they cannot push the car backwards.
     let limit = input.load * tuning.friction * input.traction;
     let stop = (input.forward_speed * input.slip_stiffness).abs();
-    // Like ABS, the brakes take at most most of the grip, so the wheel
-    // keeps some to steer with.
+    // Like ABS, the brakes leave some of the grip to steer with.
     let braking = (tuning.brake_force * 0.25 * input.brake).min(limit * BRAKE_SHARE);
     let resist = braking + input.load * tuning.rolling_resistance * input.drag;
     forward -= resist.min(stop) * input.forward_speed.signum();
 
-    let side = -input.side_speed * input.slip_stiffness * input.grip;
+    let mut side = -input.side_speed * input.slip_stiffness * input.grip;
+    if let Some(hold) = input.hold {
+        forward = hold.x - input.forward_speed * input.slip_stiffness;
+        side = hold.y - input.side_speed * input.slip_stiffness;
+    }
 
-    let total = Vec2::new(forward, side);
-    let total = if total.length() > limit {
-        total.normalize_or_zero() * limit
-    } else {
-        total
-    };
+    // The friction circle, stretched along the wheel while it brakes.
+    let stretch = 1.0 + (BRAKE_GRIP - 1.0) * input.brake;
+    let total = Vec2::new(forward / stretch, side).clamp_length_max(limit);
     TireForces {
-        forward: total.x,
+        forward: total.x * stretch,
         side: total.y,
     }
 }
@@ -255,6 +267,7 @@ pub(super) fn drive(
             let was_grounded = wheel.grounded;
             let Some(hit) = spatial.cast_ray(mount, down, ray_length, true, &filter) else {
                 wheel.grounded = false;
+                wheel.hold = None;
                 wheel.slip = 0.0;
                 wheel.length = tuning.rest_length;
                 wheel.spin += forward_spin(&tuning, body_velocity, wheel_forward, dt) * 0.98;
@@ -311,6 +324,21 @@ pub(super) fn drive(
                     .brake
                     .max(if controls.handbrake { 1.0 } else { 0.0 })
             };
+            // Standing without throttle, the wheel keeps its spot, on a slope
+            // or pushed by a current. On a train it only keeps still.
+            let slow = point_velocity.length() < HOLD_BELOW;
+            wheel.hold = (slow && controls.throttle.abs() < 0.02).then(|| {
+                let kept = wheel
+                    .hold
+                    .filter(|spot| carried == Vec3::ZERO && spot.distance(contact) < HOLD_REACH);
+                kept.unwrap_or(contact)
+            });
+            let hold = wheel.hold.map(|spot| {
+                let share = tuning.mass * 0.25;
+                let back = (spot - contact) * HOLD_RETURN / dt;
+                let push = (Vec3::Y * 9.81 + back) * share;
+                Vec2::new(push.dot(forward), push.dot(right))
+            });
             let tire = tire_forces(
                 &tuning,
                 TireInput {
@@ -324,6 +352,7 @@ pub(super) fn drive(
                     traction: slope_traction(normal, tuning.slope_grip) * footing.grip(wet),
                     drag: footing.drag,
                     slip_stiffness: tuning.mass * 0.25 / dt,
+                    hold,
                 },
             );
             forces.apply_force_at_point(forward * tire.forward + right * tire.side, contact);
