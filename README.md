@@ -56,7 +56,25 @@ cargo quick  # nearly so, but sooner built
 To release, set the version in `Cargo.toml`, commit, and push a tag for it
 (`v0.1.0`). `.github/workflows/release.yml` then builds the game and leaves a
 draft release to try and publish. `cargo dist` and `tools/package.py` make the
-same zip here.
+same zip on Windows, with the sounds if they are in `assets/audio/`.
+
+On Linux, `cargo dist-windows` replaces `cargo dist`. It needs clang and LLD on
+the `PATH` (on Debian and Ubuntu they may sit in `/usr/lib/llvm-<version>/bin`),
+and once:
+
+```sh
+rustup target add x86_64-pc-windows-msvc
+cargo install cargo-xwin --locked
+```
+
+The first build downloads Microsoft's C runtime and Windows SDK (over 1 GB);
+using them means accepting
+[their licence](https://go.microsoft.com/fwlink/?LinkId=2086102).
+
+**To do:** `cargo dist-windows` has only been tried on one small crate, not the
+whole game. Finish a full build, pack it with `tools/package.py`, check that
+the zip has the sounds and `Mrow.exe` its icon and no need for
+`vcruntime140.dll`, and play it on Windows. Then remove this note.
 
 ## Source layout
 

@@ -11,6 +11,13 @@ dist = [
     "build", "--profile", "dist", "--no-default-features",
     "--config", "target.x86_64-pc-windows-msvc.rustflags=['-Ctarget-feature=+crt-static']",
 ]
+# The same Windows build made from Linux. See "Building" in README.md for what
+# it needs.
+dist-windows = [
+    "xwin", "build", "--profile", "dist", "--no-default-features",
+    "--target", "x86_64-pc-windows-msvc",
+    "--config", "target.x86_64-pc-windows-msvc.rustflags=['-Ctarget-feature=+crt-static']",
+]
 
 [build]
 # Leave most of the machine free: cargo otherwise uses every core. The limit

@@ -1,4 +1,5 @@
-"""Packs the build for players (`cargo dist`) into a zip.
+"""Packs the build for players into a zip: `cargo dist` on Windows, `cargo
+dist-windows` elsewhere.
 
 Run from anywhere: python tools/package.py [folder to put it in, default target]
 The zip holds one folder with the executable, the assets the game loads, how
@@ -14,7 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = "x86_64-pc-windows-msvc"
-EXECUTABLE = ROOT / "target" / "dist" / "mrow.exe"
+ON_WINDOWS = sys.platform == "win32"
+BUILD = "cargo dist" if ON_WINDOWS else "cargo dist-windows"
+# Cross-compiled builds land in a folder named after their target.
+EXECUTABLE = ROOT / "target" / ("" if ON_WINDOWS else TARGET) / "dist" / "mrow.exe"
 # Assets only those who work on the game need.
 LEFT_OUT = {"README.md", "strings.schema.json"}
 LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|unlicense)", re.IGNORECASE)
@@ -107,7 +111,7 @@ def third_party(data):
 
 def main():
     if not EXECUTABLE.exists():
-        sys.exit(f"{EXECUTABLE} is missing; run `cargo dist` first")
+        sys.exit(f"{EXECUTABLE} is missing; run `{BUILD}` first")
     data = metadata()
     version = next(p["version"] for p in data["packages"] if p["id"] == data["resolve"]["root"])
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "target"
