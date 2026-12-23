@@ -25,6 +25,7 @@ use mrow_core::{state::AppState, storage::Storage};
 
 use crate::{
     GameMode, GameStartMode, GameplaySet,
+    audio::{Score, SoundCue},
     camera::{Freecam, FreecamRequest},
     car::{Car, CarDamage, heading, upright},
     enemies::{Enemy, EnemyOrders},
@@ -41,7 +42,7 @@ use crate::{
 };
 
 use background::{BackgroundSearch, run_background_search};
-use command::{Command, parse};
+use command::{Command, Heard, parse};
 pub use command::{CommandName, ParseError, TeleportTarget};
 use pace::Pace;
 
@@ -157,6 +158,8 @@ pub enum ConsoleOutcome {
     Tuned(Vec<(String, f32)>),
     /// The weather that will stay, or that it changes by itself again.
     Weather(Option<WeatherKind>),
+    /// A sound was played, or the score changed.
+    Heard,
 }
 
 /// What the console has switched on for this drive.
@@ -236,6 +239,8 @@ struct Game<'w, 's> {
     scrap: ResMut<'w, Scrap>,
     orders: ResMut<'w, EnemyOrders>,
     weather: ResMut<'w, Weather>,
+    score: ResMut<'w, Score>,
+    cues: MessageWriter<'w, SoundCue>,
     freecam: Res<'w, Freecam>,
     freecam_request: ResMut<'w, FreecamRequest>,
     time: ResMut<'w, Time<Virtual>>,
@@ -394,6 +399,15 @@ impl Game<'_, '_> {
             Command::Weather(kind) => {
                 self.weather.forced = kind;
                 ConsoleOutcome::Weather(kind)
+            }
+            Command::Hear(heard) => {
+                match heard {
+                    Heard::Sound(sfx) => {
+                        self.cues.write(SoundCue::flat(sfx));
+                    }
+                    Heard::Score(movement) => self.score.0 = movement,
+                }
+                ConsoleOutcome::Heard
             }
             Command::Tune(values) => {
                 for (name, value) in &values {

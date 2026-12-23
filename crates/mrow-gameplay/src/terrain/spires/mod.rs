@@ -246,6 +246,12 @@ impl Crossing {
         smoothstep(WIDE.1, WIDE.0, off) * smoothstep(LONG.1, LONG.0, local.y.abs())
     }
 
+    /// What the sea road is like where it passes nearest to world `at`, if
+    /// that is within `reach` metres.
+    pub(crate) fn road_near(&self, at: Vec2, reach: f32) -> Option<course::Near> {
+        self.course.near(self.to_local(at), reach)
+    }
+
     /// Whether world `at` is within `margin` metres of the Spires, so that
     /// nothing else is built there.
     pub fn claims(&self, at: Vec2, margin: f32) -> bool {

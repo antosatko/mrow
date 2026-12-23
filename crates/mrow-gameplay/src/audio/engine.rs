@@ -100,7 +100,7 @@ struct Dials {
     rev: AtomicU32,
     load: AtomicU32,
     wear: AtomicU32,
-    /// How far the listener is inside a tunnel.
+    /// How strongly walls around the listener ring.
     inside: AtomicU32,
     volume: AtomicU32,
 }
@@ -242,7 +242,7 @@ impl Engine {
     }
 
     fn apply(&mut self, sink: &mut impl AudioSinkPlayback, volume: f32, near: bool, mix: &Mix) {
-        let inside = mix.inside().to_bits();
+        let inside = mix.ring().to_bits();
         self.dials.inside.store(inside, Ordering::Relaxed);
         let ease = 1.0 - (-6.0 * mix.dt()).exp();
         self.volume += (volume - self.volume) * ease;
@@ -433,7 +433,7 @@ pub(super) fn start_trains(
                 .with_spatial(true)
                 .with_spatial_scale(SpatialScale::new(1.0 / TRAIN_EARSHOT.0));
             commands.spawn((
-                looping(rails, &mut loops_playing, settings),
+                looping(rails, &mut loops_playing, 0.0, settings),
                 Transform::IDENTITY,
                 RailRumble,
                 ChildOf(entity),

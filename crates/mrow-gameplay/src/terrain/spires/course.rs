@@ -67,7 +67,7 @@ impl Point {
 
 /// What a place knows of the road.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Near {
+pub(crate) struct Near {
     pub distance: f32,
     pub y: f32,
     pub open: f32,

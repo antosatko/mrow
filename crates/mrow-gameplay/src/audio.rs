@@ -8,6 +8,8 @@ mod clip;
 mod cues;
 mod engine;
 mod loops;
+mod score;
+mod spires;
 mod tunnel;
 
 use avian3d::prelude::*;
@@ -22,6 +24,7 @@ use crate::{GameplaySet, camera::GameplayCamera, settings::PlayerSettings};
 pub use bank::Sfx;
 use bank::SoundBank;
 use clip::{Clip, ClipLoader, ClipSound, Knobs};
+pub use score::{Movement, Score};
 
 /// Play `sfx` once, at a point in the world (heard from the camera) or, with
 /// no point, straight to the speakers.
@@ -120,7 +123,17 @@ impl Mix<'_> {
 
     /// How far the listener is inside a tunnel, 0 to 1.
     fn inside(&self) -> f32 {
-        self.inside.0
+        self.inside.tunnel
+    }
+
+    /// How strongly walls around the listener ring, 0 to 1.
+    fn ring(&self) -> f32 {
+        self.inside.ring
+    }
+
+    /// What music's volume is multiplied by. Bangs push it down less.
+    fn music(&self) -> f32 {
+        master(&self.settings) * (1.0 - 0.4 * self.duck.0)
     }
 
     fn dt(&self) -> f32 {
@@ -145,6 +158,10 @@ impl Plugin for AudioPlugin {
             .init_resource::<Duck>()
             .init_resource::<engine::EngineLoops>()
             .init_resource::<tunnel::Inside>()
+            .init_resource::<spires::Surroundings>()
+            .init_resource::<Score>()
+            .add_audio_source::<score::ScoreSound>()
+            .add_systems(OnEnter(AppState::InGame), score::reset)
             .init_resource::<tunnel::EchoInbox>()
             .add_audio_source::<tunnel::TunnelSound>()
             .add_systems(Startup, (bank::load_sounds, engine::load_loops))
@@ -159,7 +176,9 @@ impl Plugin for AudioPlugin {
                         loops::start,
                         ambience::start,
                         tunnel::start,
-                        tunnel::listen,
+                        score::start,
+                        spires::start_falls,
+                        (spires::look, spires::below::stir, tunnel::listen).chain(),
                     ),
                     (
                         engine::drive_player,
@@ -172,6 +191,9 @@ impl Plugin for AudioPlugin {
                         cues::water,
                         cues::enemies,
                         cues::notices,
+                        spires::drive_falls,
+                        spires::break_waves,
+                        score::conduct,
                     ),
                 )
                     .after(GameplaySet::Simulation)
@@ -265,10 +287,11 @@ fn play_cues(
         let sound = ClipSound {
             clip: clip.clone(),
             endless: false,
+            from: 0.0,
             knobs: Knobs::new(speed, 1.0),
         };
-        if inside.0 > 0.0 && sfx.echoes() {
-            echo.send(&sound, heard * inside.0);
+        if inside.ring > 0.0 && sfx.echoes() {
+            echo.send(&sound, heard * inside.ring);
         }
         let settings = PlaybackSettings::DESPAWN
             .with_volume(Volume::Linear(cue.gain * master))

@@ -1,4 +1,5 @@
-//! Sound inside tunnels: whether the camera is in one, and the one echo that
+//! Sound inside tunnels, and a little of it between the walls of the Spires:
+//! whether the camera is there, and the one echo that
 //! every one-shot heard there is sent to. Engines ring in an `Echo` of their
 //! own (`audio/engine.rs`), and the other loops change their levels.
 
@@ -20,6 +21,7 @@ use mrow_core::state::AppState;
 use super::{
     clip::{ClipSound, ClipStream, output_rate},
     master,
+    spires::Surroundings,
 };
 use crate::{
     settings::PlayerSettings,
@@ -37,9 +39,17 @@ const LEVEL: f32 = 0.75;
 /// Most sounds fed into the echo at once.
 const MOST: usize = 24;
 
-/// How far the listener is inside a tunnel, 0 to 1.
+/// How strongly the walls of the Spires ring, beside a tunnel's.
+const GORGE: f32 = 0.5;
+
+/// What is around the listener.
 #[derive(Resource, Default)]
-pub(super) struct Inside(pub f32);
+pub(super) struct Inside {
+    /// How far inside a tunnel, 0 to 1.
+    pub tunnel: f32,
+    /// How strongly sounds ring, 0 to 1: in tunnels, and between tall rocks.
+    pub ring: f32,
+}
 
 /// Sounds on their way into the echo, each with its loudness.
 #[derive(Resource, Clone, Default)]
@@ -155,6 +165,7 @@ pub(super) fn listen(
     physics: Res<Time<Physics>>,
     settings: Res<PlayerSettings>,
     terrain: Res<Terrain>,
+    around: Res<Surroundings>,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
     mut inside: ResMut<Inside>,
     mut echoes: Query<(&mut TunnelEcho, &mut AudioSink)>,
@@ -167,9 +178,12 @@ pub(super) fn listen(
         }
     });
     let step = CLOSING * time.delta_secs();
-    inside.0 += (target - inside.0).clamp(-step, step);
+    let tunnel = inside.tunnel + (target - inside.tunnel).clamp(-step, step);
+    inside.tunnel = tunnel;
+    let ring = tunnel.max(GORGE * around.closed);
+    inside.ring += (ring - inside.ring).clamp(-step, step);
     for (mut echo, mut sink) in &mut echoes {
-        echo.outside = if inside.0 > 0.0 {
+        echo.outside = if inside.ring > 0.0 {
             0.0
         } else {
             echo.outside + time.delta_secs()

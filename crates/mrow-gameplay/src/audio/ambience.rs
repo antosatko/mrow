@@ -1,6 +1,6 @@
 //! The land around the player, heard when the car is slow or still: birds,
 //! insects, frogs, leaves and water, by the biome, the height and the
-//! weather.
+//! weather. The Spires are loud enough to be heard at speed.
 
 use bevy::prelude::*;
 use mrow_core::state::AppState;
@@ -9,11 +9,12 @@ use super::{
     Mix, Sfx, SoundBank,
     clip::{Clip, ClipSound},
     loops::{LoopLevel, looping},
+    spires::Surroundings,
 };
 use crate::{
     camera::GameplayCamera,
     car::{Car, CarTelemetry},
-    terrain::{Biome, SNOW_LINE, Terrain, smoothstep},
+    terrain::{Biome, SNOW_LINE, Terrain, WATER_LEVEL, smoothstep},
     weather::Weather,
 };
 
@@ -23,6 +24,8 @@ const LOOK_EVERY: f32 = 0.6;
 /// is left of it.
 const DROWNED: (f32, f32) = (6.0, 28.0);
 const LEFT: f32 = 0.2;
+/// The same for the sea and wind of the Spires.
+const LEFT_SPIRES: f32 = 0.6;
 /// How near water is heard (m).
 const BANK: f32 = 22.0;
 /// How far a loop's level moves toward its target per second.
@@ -37,12 +40,17 @@ pub(super) struct Surrounding {
     target: f32,
 }
 
-const SOUNDS: [Sfx; 5] = [
+const SOUNDS: [Sfx; 10] = [
     Sfx::Leaves,
     Sfx::Birds,
     Sfx::Insects,
     Sfx::Frogs,
     Sfx::Water,
+    Sfx::Surf,
+    Sfx::Howl,
+    Sfx::Seabirds,
+    Sfx::Drips,
+    Sfx::Pier,
 ];
 
 pub(super) fn start(
@@ -61,7 +69,7 @@ pub(super) fn start(
             && let Some(clip) = bank.looping(sfx, &clips)
         {
             commands.spawn((
-                looping(clip, &mut sounds, PlaybackSettings::ONCE),
+                looping(clip, &mut sounds, 0.0, PlaybackSettings::ONCE),
                 Surrounding {
                     sfx,
                     now: 0.0,
@@ -78,6 +86,7 @@ pub(super) fn drive(
     terrain: Res<Terrain>,
     weather: Res<Weather>,
     telemetry: Res<CarTelemetry>,
+    around: Res<Surroundings>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
     mut wait: Local<f32>,
     mut loops: Query<(&mut Surrounding, &mut LoopLevel, &mut AudioSink)>,
@@ -105,7 +114,7 @@ pub(super) fn drive(
                 Sfx::Leaves => {
                     let trees = in_any(&[
                         (Biome::FOREST, 1.0),
-                        (Biome::SPIRES, 0.5),
+                        (Biome::SPIRES, 0.2),
                         (Biome::MEADOW, 0.6),
                         (Biome::FARMLAND, 0.6),
                         (Biome::SWAMP, 0.5),
@@ -118,7 +127,6 @@ pub(super) fn drive(
                         (Biome::FOREST, 1.0),
                         (Biome::MEADOW, 0.7),
                         (Biome::FARMLAND, 0.7),
-                        (Biome::SPIRES, 0.5),
                         (Biome::SWAMP, 0.3),
                         (Biome::ROCKY, 0.2),
                     ]);
@@ -136,16 +144,34 @@ pub(super) fn drive(
                 // Frogs do not mind the rain.
                 Sfx::Frogs => biomes[Biome::SWAMP] * warm,
                 Sfx::Water if terrain.height.near_water(at.xz(), BANK) => 1.0,
+                // Tight walls keep the sea out, and make the wind sing.
+                Sfx::Surf => around.share * (0.75 - 0.35 * around.closed + 0.4 * look.storm),
+                Sfx::Howl => {
+                    let high = smoothstep(8.0, 60.0, at.y - WATER_LEVEL);
+                    let sung = 0.2 + 0.5 * around.closed + 0.3 * high + 0.4 * look.storm;
+                    around.share * sung
+                }
+                Sfx::Seabirds => around.share * calm * (0.8 - 0.4 * around.closed),
+                Sfx::Drips => around.share * around.closed * 0.8,
+                Sfx::Pier => around.pier,
                 _ => 0.0,
             };
         }
     }
     let drowned = smoothstep(DROWNED.0, DROWNED.1, telemetry.speed.abs());
-    let heard = 1.0 - (1.0 - LEFT) * drowned;
     let step = FADE * mix.dt();
     for (mut sound, mut level, mut sink) in &mut loops {
         let toward = (sound.target - sound.now).clamp(-step, step);
         sound.now += toward;
+        let left = match sound.sfx {
+            Sfx::Surf | Sfx::Howl => LEFT_SPIRES,
+            _ => LEFT,
+        };
+        let hush = match sound.sfx {
+            Sfx::Seabirds => around.hush,
+            _ => 0.0,
+        };
+        let heard = (1.0 - (1.0 - left) * drowned) * (1.0 - hush);
         level.follow(
             &mut *sink,
             1.0,

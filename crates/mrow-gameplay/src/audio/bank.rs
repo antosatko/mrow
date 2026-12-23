@@ -51,6 +51,21 @@ pub enum Sfx {
     Thunder,
     /// A train's horn.
     Horn,
+    // The Spires.
+    /// A wave striking rock.
+    Breaker,
+    /// Hints of what is below: a far call, a groan, a swell close by.
+    Call,
+    Groan,
+    Swell,
+    /// What is below, when it comes: its breath and growls, its roar, its
+    /// leap out of the water, the bite, and its strikes.
+    Growl,
+    Roar,
+    Breach,
+    Bite,
+    Lunge,
+    ShipHorn,
     // Interface and rewards.
     UiClick,
     /// A round found an enemy, and an enemy wrecked.
@@ -83,11 +98,24 @@ pub enum Sfx {
     Frogs,
     Water,
     Rails,
+    // Loops of the Spires; all but the falls are in stereo.
+    Falls,
+    Surf,
+    Howl,
+    Seabirds,
+    Drips,
+    Pier,
+    ScoreBed,
+    ScorePulse,
+    ScoreDrums,
+    ScoreStrings,
+    ScoreVoices,
+    ScoreDeep,
 }
 
 /// Each sound's file stem and number of variations: one file is
 /// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-const FILES: [(Sfx, &str, usize); 56] = [
+const FILES: [(Sfx, &str, usize); 78] = [
     (Sfx::MachineGun, "machine-gun", 5),
     (Sfx::Cannon, "cannon", 3),
     (Sfx::Scattergun, "scattergun", 3),
@@ -144,9 +172,38 @@ const FILES: [(Sfx, &str, usize); 56] = [
     (Sfx::Frogs, "frogs", 1),
     (Sfx::Water, "water", 1),
     (Sfx::Rails, "rails", 1),
+    (Sfx::Breaker, "breaker", 5),
+    (Sfx::Call, "call", 4),
+    (Sfx::Groan, "groan", 3),
+    (Sfx::Swell, "swell", 2),
+    (Sfx::Growl, "growl", 4),
+    (Sfx::Roar, "roar", 3),
+    (Sfx::Breach, "breach", 2),
+    (Sfx::Bite, "bite", 1),
+    (Sfx::Lunge, "lunge", 3),
+    (Sfx::ShipHorn, "ship-horn", 1),
+    (Sfx::Falls, "falls", 1),
+    (Sfx::Surf, "surf", 1),
+    (Sfx::Howl, "howl", 1),
+    (Sfx::Seabirds, "seabirds", 1),
+    (Sfx::Drips, "drips", 1),
+    (Sfx::Pier, "pier", 1),
+    (Sfx::ScoreBed, "score-bed", 1),
+    (Sfx::ScorePulse, "score-pulse", 1),
+    (Sfx::ScoreDrums, "score-drums", 1),
+    (Sfx::ScoreStrings, "score-strings", 1),
+    (Sfx::ScoreVoices, "score-voices", 1),
+    (Sfx::ScoreDeep, "score-deep", 1),
 ];
 
 impl Sfx {
+    /// The sound whose files are named `stem`.
+    pub fn named(stem: &str) -> Option<Self> {
+        (FILES.iter())
+            .find(|(_, other, _)| *other == stem)
+            .map(|(sfx, ..)| *sfx)
+    }
+
     /// Most copies of this sound playing at once; more are dropped, so
     /// rapid fire does not pile up into noise.
     pub(super) const fn max_voices(self) -> usize {
@@ -154,7 +211,7 @@ impl Sfx {
             Self::MachineGun => 10,
             Self::HitWood | Self::HitRock | Self::HitMetal | Self::HitDirt => 7,
             Self::Explosion | Self::FarBoom | Self::FarGun => 5,
-            Self::Horn => 1,
+            Self::Horn | Self::ShipHorn | Self::Bite | Self::Call => 1,
             _ => 3,
         }
     }
@@ -163,9 +220,12 @@ impl Sfx {
     /// falls off with the square of the distance.
     pub(super) const fn reach(self) -> f32 {
         match self {
-            Self::FarBoom => 95.0,
+            Self::Call | Self::Roar | Self::Bite | Self::ShipHorn => 140.0,
+            Self::Breach | Self::FarBoom => 95.0,
             Self::FarGun | Self::Horn => 65.0,
-            Self::Explosion => 42.0,
+            Self::Groan => 70.0,
+            Self::Explosion | Self::Growl | Self::Lunge | Self::Swell => 42.0,
+            Self::Breaker => 26.0,
             Self::Cannon | Self::RailFire | Self::Mortar | Self::Scattergun => 30.0,
             Self::MachineGun | Self::TreeFall => 24.0,
             _ => 18.0,
@@ -193,7 +253,8 @@ impl Sfx {
             | Self::Praise
             | Self::Repair
             | Self::Purchase
-            | Self::Horn => 0.0,
+            | Self::Horn
+            | Self::ShipHorn => 0.0,
             Self::UiClick | Self::HitMarker | Self::MachineGun => 0.04,
             _ => 0.08,
         }
@@ -229,6 +290,9 @@ impl Sfx {
                 | Self::Pulse
                 | Self::Crash
                 | Self::Thunder
+                | Self::Roar
+                | Self::Breach
+                | Self::Bite
         )
     }
 }

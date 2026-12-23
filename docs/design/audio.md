@@ -62,6 +62,43 @@ shared `Echo`, which rings for about two seconds and dies away after leaving.
 Engines ring in an `Echo` of their own. Tyres and gadgets grow louder, and
 rain, wind and the land's own sounds fade.
 
+Between the walls of the Spires sounds ring too, at half strength, but
+nothing is shut out (`Inside::ring` beside `Inside::tunnel`).
+
+## The Spires (`audio/spires.rs`)
+
+`Surroundings` says how closely rock stands about the camera, from the sea
+road's course, and how near the pier is. In the open, surf and seabirds lead;
+between walls they give way to dripping and to wind that sings in the arches.
+These beds are in stereo and stay up at speed. Every waterfall
+(`spires::Waterfall`) has its own roar, and waves break on the rocks nearby.
+
+`audio/spires/below.rs` hints at what is to come: every minute or two a far
+call, a groan of the deep, or, when the car lingers, a heavy swell. The birds
+fall silent a few seconds before. Nothing hints while a fight plays, and no
+string says what it was.
+
+## The score (`audio/score.rs`)
+
+Six loops in one key and time, played by one source so that they cannot drift
+apart. `Score` holds the `Movement`, which sets their levels:
+
+| Movement | For | Plays |
+| --- | --- | --- |
+| `Calm` | exploring | a dark bed, only in the Spires |
+| `Watch` | ships in sight | a heartbeat |
+| `Fleet` | the fight with the ships | drums and driving strings |
+| `Deep` | what comes after them | huge blows, a horn, a climbing choir |
+
+Layers enter on the next bar and fade out over two seconds; `Deep` strikes up from its
+start the moment it is set, so set it with the bite. Whoever runs a fight sets
+`Score` and returns it to `Calm`; every drive starts calm. Ready for the
+fight: `Sfx::ShipHorn`, `Breach`, `Bite`, `Roar`, `Growl` and `Lunge`. The
+water of a `Breach` goes up 1.1 s in, after a rumble.
+
+The console's `hear` plays any sound by its file name (`hear roar`) or a
+movement (`hear fleet`).
+
 ## Volume
 
 `PlayerSettings::volume` (0–100 %, Settings → Sound) scales everything on a
@@ -72,6 +109,6 @@ squared curve. One-shots take it when they start; loops every frame.
 `assets/audio/*.ogg` and the recordings they are built from (`recordings/`)
 are kept out of git, because their licence does not allow publishing them as
 sound files: see `assets/audio/CREDITS.md`. They ship inside the packaged
-game. `tools/make_sounds.py` builds them from `tools/sounds/effects.py` and
-`engines.py`, and levels each by perceived loudness. To add a sound, add it
+game. `tools/make_sounds.py` builds them from `tools/sounds/effects.py`,
+`engines.py`, `spires.py` and `score.py`, and levels each by perceived loudness. To add a sound, add it
 there, add an `Sfx`, and its row in `FILES`.

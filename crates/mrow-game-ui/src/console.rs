@@ -249,6 +249,7 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
             "console.weather",
             &[("weather", text(&weather_name(strings, *kind)))],
         ),
+        ConsoleOutcome::Heard => plain("console.heard", &[]),
         ConsoleOutcome::Weather(None) => plain("console.weather_auto", &[]),
         ConsoleOutcome::NoEnemies => plain("console.no_enemies", &[]),
         ConsoleOutcome::NotInRace => plain("console.not_in_race", &[]),

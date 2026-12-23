@@ -23,7 +23,7 @@ use crate::{
     settings::PlayerSettings,
     terrain::{
         Imposters, PropAssets, PropPlacement, Spires, SpiresPart, SpiresPiece, SpiresShape,
-        Terrain, TerrainFocus, spawn_prop, visible_range,
+        Terrain, TerrainFocus, WATER_LEVEL, spawn_prop, visible_range,
     },
 };
 use look::SpiresLook;
@@ -99,6 +99,12 @@ struct Standing {
     fine: Stage,
 }
 
+/// Where a waterfall lands, for its sound: how far it falls, in metres.
+#[derive(Component, Clone, Copy)]
+pub(crate) struct Waterfall {
+    pub height: f32,
+}
+
 /// What a task makes. Meshes are placed about the piece's middle.
 enum Built {
     Rock {
@@ -109,7 +115,7 @@ enum Built {
         plants: Vec<PropPlacement>,
         /// Water and spray of the falls down it, with the coarse mesh: they
         /// come and go with the rock.
-        falls: Vec<[Mesh; 2]>,
+        falls: Vec<([Mesh; 2], Waterfall, Vec3)>,
     },
     Viaduct {
         deck: Mesh,
@@ -291,7 +297,13 @@ fn make(crossing: &Spires, piece: &SpiresPiece, fine: bool) -> Built {
                     plant.position -= middle;
                 }
                 falls = (crossing.falls(index).into_iter())
-                    .map(|fall| [fall.water, fall.spray].map(|shape| mesh(shape, middle, 1.0)))
+                    .map(|fall| {
+                        let foot = fall.foot.extend(WATER_LEVEL + 3.0).xzy() - middle;
+                        let top = fall.water.positions.iter().map(|p| p.y);
+                        let height = top.fold(WATER_LEVEL, f32::max) - WATER_LEVEL;
+                        let meshes = [fall.water, fall.spray].map(|shape| mesh(shape, middle, 1.0));
+                        (meshes, Waterfall { height }, foot)
+                    })
                     .collect();
             }
             Built::Rock {
@@ -413,9 +425,16 @@ fn show(
                         for plant in plants {
                             spawn_prop(&mut commands, &props, &imposters, root, plant);
                         }
+                        for (_, fall, foot) in &falls {
+                            commands.spawn((
+                                *fall,
+                                Transform::from_translation(*foot),
+                                ChildOf(root),
+                            ));
+                        }
                         for (mesh, material) in falls
                             .into_iter()
-                            .flat_map(|fall| fall.into_iter().zip([&look.water, &look.spray]))
+                            .flat_map(|(fall, ..)| fall.into_iter().zip([&look.water, &look.spray]))
                         {
                             commands.spawn((
                                 Mesh3d(meshes.add(mesh)),

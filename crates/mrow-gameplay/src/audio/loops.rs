@@ -32,16 +32,19 @@ pub(super) struct LoopLevel {
     knobs: Arc<Knobs>,
 }
 
-/// A loop, silent until `LoopLevel::follow` is called.
+/// A loop, silent until `LoopLevel::follow` is called. It begins at `from`,
+/// a share of its length.
 pub(super) fn looping(
     clip: Clip,
     sounds: &mut Assets<ClipSound>,
+    from: f32,
     settings: PlaybackSettings,
 ) -> impl Bundle + use<> {
     let knobs = Knobs::new(1.0, 0.0);
     let sound = ClipSound {
         clip,
         endless: true,
+        from,
         knobs: knobs.clone(),
     };
     let level = LoopLevel {
@@ -108,7 +111,7 @@ pub(super) fn start(
             && let Some(clip) = bank.looping(sfx, &clips)
         {
             commands.spawn((
-                looping(clip, &mut sounds, PlaybackSettings::ONCE),
+                looping(clip, &mut sounds, 0.0, PlaybackSettings::ONCE),
                 CarLoop(sfx),
                 DespawnOnExit(AppState::InGame),
             ));

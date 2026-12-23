@@ -73,5 +73,7 @@ stone with a ship in a serpent's mouth; a fang on a cairn; a boat with a
 bite out of it. The last three are variants of ordinary roadside models, so
 most crossings show only some.
 
+How the place, the hints and the fights sound is in [audio.md](audio.md).
+
 `Biome::Spires` was once `Biome::Fjord`: Blender files or console scripts
 that name the biome need the new name. No shipped world names it.

@@ -25,14 +25,47 @@ pub const fn output_rate() -> SampleRate {
     NonZero::new(RATE).unwrap()
 }
 
-/// A sound file, one channel.
+pub fn channel_count(channels: usize) -> ChannelCount {
+    NonZero::new(channels as u16).unwrap_or(NonZero::<u16>::MIN)
+}
+
+/// A sound file. In stereo, left and right samples take turns.
 #[derive(Asset, TypePath, Clone, Debug)]
 pub struct Clip {
     pub samples: Arc<[i16]>,
     pub rate: u32,
+    pub stereo: bool,
 }
 
 impl Clip {
+    pub fn channels(&self) -> usize {
+        1 + usize::from(self.stereo)
+    }
+
+    /// Its length, counting left and right as one.
+    pub fn frames(&self) -> usize {
+        self.samples.len() / self.channels()
+    }
+
+    /// One channel at `place` frames in, going round at the end if `endless`.
+    pub fn at(&self, place: f64, channel: usize, endless: bool) -> f32 {
+        let (count, step) = (self.frames(), self.channels());
+        let first = place as isize;
+        let near = [-1, 0, 1, 2].map(|away| {
+            let i = first + away;
+            if endless {
+                level(self.samples[i.rem_euclid(count as isize) as usize * step + channel])
+            } else {
+                // Silence before the start and after the end.
+                usize::try_from(i)
+                    .ok()
+                    .and_then(|i| self.samples.get(i * step + channel))
+                    .map_or(0.0, |sample| level(*sample))
+            }
+        });
+        between(near, place.fract() as f32)
+    }
+
     pub fn floats(&self) -> Vec<f32> {
         self.samples.iter().map(|s| level(*s)).collect()
     }
@@ -68,13 +101,19 @@ impl AssetLoader for ClipLoader {
         .decoder();
         let rate = decoder.sample_rate().get();
         let channels = usize::from(decoder.channels().get());
+        if channels > 2 {
+            return Err(std::io::Error::other("more than two channels"));
+        }
         let samples = decoder
-            .step_by(channels)
             // The last block runs past the end, which a loop would repeat.
-            .take(length)
+            .take(length * channels)
             .map(|sample| (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16)
             .collect();
-        Ok(Clip { samples, rate })
+        Ok(Clip {
+            samples,
+            rate,
+            stereo: channels == 2,
+        })
     }
 
     fn extensions(&self) -> &[&str] {
@@ -132,6 +171,8 @@ impl Knobs {
 pub struct ClipSound {
     pub clip: Clip,
     pub endless: bool,
+    /// Where in it to begin, as a share of its length.
+    pub from: f32,
     pub knobs: Arc<Knobs>,
 }
 
@@ -142,7 +183,8 @@ impl Decodable for ClipSound {
         let (speed, volume) = self.knobs.read();
         ClipStream {
             sound: self.clone(),
-            place: 0.0,
+            place: f64::from(self.from) * self.clip.frames() as f64,
+            channel: 0,
             speed,
             volume,
             wanted: (speed, volume),
@@ -160,6 +202,8 @@ pub struct ClipStream {
     sound: ClipSound,
     /// Exact: rounding here is heard as grit.
     place: f64,
+    /// The one put out next.
+    channel: usize,
     speed: f32,
     volume: f32,
     wanted: (f32, f32),
@@ -170,39 +214,31 @@ impl Iterator for ClipStream {
     type Item = Sample;
 
     fn next(&mut self) -> Option<Sample> {
-        let samples = &self.sound.clip.samples;
-        let count = samples.len();
+        let clip = &self.sound.clip;
+        let count = clip.frames();
         if count == 0 || (self.place >= count as f64 && !self.sound.endless) {
             return None;
         }
-        if self.left == 0 {
-            self.left = LOOK_EVERY;
-            self.wanted = self.sound.knobs.read();
-        }
-        self.left -= 1;
-        let ease = RESPONSE / RATE as f32;
-        self.speed += (self.wanted.0 - self.speed) * ease;
-        self.volume += (self.wanted.1 - self.volume) * ease;
-
-        let at = self.place as isize;
-        let near = [-1, 0, 1, 2].map(|step| {
-            let i = at + step;
-            if self.sound.endless {
-                level(samples[i.rem_euclid(count as isize) as usize])
-            } else {
-                // Silence before the start and after the end.
-                usize::try_from(i)
-                    .ok()
-                    .and_then(|i| samples.get(i))
-                    .map_or(0.0, |sample| level(*sample))
+        if self.channel == 0 {
+            if self.left == 0 {
+                self.left = LOOK_EVERY;
+                self.wanted = self.sound.knobs.read();
             }
-        });
-        let out = between(near, self.place.fract() as f32);
-        self.place += f64::from(self.speed) * f64::from(self.sound.clip.rate) / f64::from(RATE);
-        if self.sound.endless {
-            self.place %= count as f64;
+            self.left -= 1;
+            let ease = RESPONSE / RATE as f32;
+            self.speed += (self.wanted.0 - self.speed) * ease;
+            self.volume += (self.wanted.1 - self.volume) * ease;
         }
-        Some(out * self.volume)
+        let out = clip.at(self.place, self.channel, self.sound.endless) * self.volume;
+        self.channel += 1;
+        if self.channel == clip.channels() {
+            self.channel = 0;
+            self.place += f64::from(self.speed) * f64::from(clip.rate) / f64::from(RATE);
+            if self.sound.endless {
+                self.place %= count as f64;
+            }
+        }
+        Some(out)
     }
 }
 
@@ -212,7 +248,7 @@ impl Source for ClipStream {
     }
 
     fn channels(&self) -> ChannelCount {
-        NonZero::<u16>::MIN
+        channel_count(self.sound.clip.channels())
     }
 
     fn sample_rate(&self) -> SampleRate {

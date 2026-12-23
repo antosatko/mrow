@@ -909,6 +909,7 @@
       "freecam": "freecam, freecam on, or freecam off - flies the camera free of the car.",
       "tune": "tune or tune <name> <number> - lists the numbers of the Cinematic look, or changes one until the game closes.",
       "weather": "weather clear, cloudy, fog, rain, or storm - keeps that weather. weather auto lets it change by itself again.",
+      "hear": "hear <sound> or hear calm, watch, fleet, or deep - plays a sound file by its name, as in hear thunder, or changes what the score plays once you close the console.",
       "stop": "stop - stops a tp started with & that is still searching.",
       "clear": "clear - empties this log."
     },
@@ -942,6 +943,7 @@
     "not_in_race": "Not during a race.",
     "weather": "This weather stays from now on: {weather}. It moves in within half a minute.",
     "weather_auto": "The weather changes by itself again.",
+    "heard": "Listen.",
     "not_found": "No {target} found within reach.",
     "searching": "Still looking for the nearest {target}. Keep driving: you will be taken there once it is found. Type stop or press Stop to give up.",
     "stopped": "Stopped: {line}",

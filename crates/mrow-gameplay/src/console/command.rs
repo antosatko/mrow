@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    audio::{Movement, Sfx},
     terrain::{Biome, LandmarkKind, MAP_SPAN, Sight, SiteKind, TownKind, Trade},
     utilities::Utility,
     weapons::Upgrade,
@@ -43,6 +44,7 @@ pub enum CommandName {
     Spawn,
     Kill,
     Weather,
+    Hear,
     Freecam,
     Tune,
     Stop,
@@ -50,7 +52,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -67,6 +69,7 @@ impl CommandName {
         Self::Spawn,
         Self::Kill,
         Self::Weather,
+        Self::Hear,
         Self::Freecam,
         Self::Tune,
         Self::Stop,
@@ -92,6 +95,7 @@ impl CommandName {
             Self::Spawn => "spawn",
             Self::Kill => "kill",
             Self::Weather => "weather",
+            Self::Hear => "hear",
             Self::Freecam => "freecam",
             Self::Tune => "tune",
             Self::Stop => "stop",
@@ -210,6 +214,13 @@ impl TeleportTarget {
     }
 }
 
+/// What `hear` plays: a sound, or a movement of the score.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Heard {
+    Sound(Sfx),
+    Score(Movement),
+}
+
 /// A parsed line.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Command {
@@ -236,6 +247,7 @@ pub(super) enum Command {
     Kill,
     /// This weather from now on, or the usual changes again.
     Weather(Option<WeatherKind>),
+    Hear(Heard),
     /// `None` switches it over.
     Freecam(Option<bool>),
     /// Renderer numbers to set (`tuning.rs`), or none to list them.
@@ -380,6 +392,14 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
                     .ok_or_else(usage)?,
             ),
         }),
+        CommandName::Hear => {
+            let word = first.ok_or_else(usage)?;
+            let movement = Movement::ALL.into_iter().find(|other| other.id() == word);
+            Command::Hear(match movement {
+                Some(movement) => Heard::Score(movement),
+                None => Heard::Sound(Sfx::named(word).ok_or_else(usage)?),
+            })
+        }
         CommandName::Freecam => Command::Freecam(switch()?),
         CommandName::Tune => Command::Tune(
             rest.chunks(2)
