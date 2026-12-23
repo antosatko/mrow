@@ -319,10 +319,10 @@ pub(super) fn fire(
     }
     let muzzle = barrel.translation + ahead * MUZZLE;
     commands.burst(move |p| {
-        particles::muzzle_flash(p, muzzle, ahead, 1.3);
-        for _ in 0..3 {
-            particles::gun_smoke(p, muzzle, ahead, 1.6);
-        }
+        // Little of either: the eye is right behind the muzzle, and has to
+        // follow the iron.
+        particles::muzzle_flash(p, muzzle, ahead, 0.6);
+        particles::gun_smoke(p, muzzle, ahead, 0.45);
     });
     cues.write(SoundCue::at(Sfx::Cannon, muzzle).gain(0.9));
     shake.add(0.45);
