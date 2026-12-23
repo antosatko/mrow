@@ -27,6 +27,8 @@ use crate::{
 
 /// How much farther than the land is seen a flotilla is kept.
 const KEEP: f32 = 60.0;
+/// Nothing of a crossing is farther than this from its middle.
+const LONG: f32 = 1500.0;
 /// How far guns are raised that are trained on something.
 const RAISED: f32 = 0.1;
 /// The pier's deck over the water.
@@ -185,7 +187,11 @@ fn station(
 ) {
     let at = focus.0.xz();
     let view = visible_range(settings.graphics.view_chunks()).y;
-    for (cell, crossing) in terrain.height.biomes.crossings(at, at, view) {
+    // By their middles, which are far from their shores.
+    for (cell, crossing) in terrain.height.biomes.crossings(at, at, view + LONG) {
+        if !crossing.claims(at, view) {
+            continue;
+        }
         flotillas.0.entry(cell).or_insert_with(|| {
             let pier = crossing.pier().map(|(root, way)| (afloat(root, way), true));
             let offing = offing(&crossing).map(|(at, way)| (afloat(at, way), false));
