@@ -32,7 +32,7 @@ pub struct Ramp {
 
 /// The ramp truck on `road`, if it gets one.
 pub(super) fn ramp(road: &Road) -> Option<Ramp> {
-    if road.climb {
+    if road.climb || !road.viaducts.is_empty() {
         return None;
     }
     let points = &road.points;

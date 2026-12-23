@@ -30,6 +30,8 @@ const RIVER_RINGS: i32 = 4;
 /// Spacing of the grid mud is searched on, and its rings (1.5 km).
 const MUD_STEP: f32 = 16.0;
 const MUD_RINGS: i32 = 94;
+/// How far along each axis Spires are looked for, in metres.
+const SPIRES_REACH: f32 = 30_000.0;
 /// A point counts as mud above this share of it.
 const MUDDY: f32 = 0.35;
 
@@ -97,6 +99,22 @@ pub(super) fn biome_center(
         height.height(at.x, at.y) > WATER_LEVEL + 1.0
     })?;
     dry_spot(height, from + middle.as_vec2() * STEP)
+}
+
+/// Where the sea road leaves the nearer shore of the nearest Spires, looking
+/// along it.
+pub(super) fn spires_shore(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
+    let crossings = height.biomes.crossings(from, from, SPIRES_REACH);
+    let ways = crossings.iter().flat_map(|(_, crossing)| {
+        let road = crossing.road();
+        // On the bank between the rune stones, looking out to sea.
+        let last = road.len().saturating_sub(1);
+        [(16, 28), (last.saturating_sub(16), last.saturating_sub(28))]
+            .map(|(at, ahead)| (road[at.min(last)].at, road[ahead.min(last)].at))
+    });
+    let (at, ahead) = ways.min_by(|a, b| from.distance(a.0).total_cmp(&from.distance(b.0)))?;
+    let way = (ahead - at).normalize_or(Vec2::NEG_Y);
+    Some((at, (-way.x).atan2(-way.y)))
 }
 
 /// The way into the nearest `kind` of place from `from`: a spot just inside

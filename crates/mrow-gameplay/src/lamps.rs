@@ -22,6 +22,14 @@ pub(crate) const BEACON: Lamp = Lamp {
 };
 pub(crate) const BEACON_COLOR: Color = Color::srgb(1.0, 0.12, 0.08);
 pub(crate) const BEACON_GLOW: LinearRgba = LinearRgba::rgb(5.0, 0.25, 0.15);
+/// A lantern on the sea road over the Spires, lit against the mist by day
+/// too.
+pub(crate) const LANTERN: Lamp = Lamp {
+    lumens: LAMPLIGHT * 0.45,
+    always: true,
+};
+pub(crate) const LANTERN_COLOR: Color = Color::srgb(1.0, 0.68, 0.36);
+pub(crate) const LANTERN_GLOW: LinearRgba = LinearRgba::rgb(4.6, 2.2, 0.8);
 /// How dark it gets, as `Look::gloom` plus some of its haze, where lamps
 /// start to come on and where they are at their brightest.
 const DUSK: (f32, f32) = (0.28, 0.45);
@@ -61,6 +69,11 @@ impl LampGlass {
         glow: LAMP_GLOW,
         overlay: false,
         always: false,
+    };
+    pub const LANTERN: Self = Self {
+        glow: LANTERN_GLOW,
+        overlay: false,
+        always: true,
     };
     pub const BEACON: Self = Self {
         glow: BEACON_GLOW,

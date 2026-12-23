@@ -8,6 +8,7 @@ mod air;
 mod clouds;
 mod lens;
 mod lightning;
+mod mist;
 mod rain;
 mod sea;
 mod sky;
@@ -25,37 +26,45 @@ pub struct EnvironmentPlugin;
 
 impl Plugin for EnvironmentPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((clouds::CloudPlugin, sea::plugin, rain::plugin, lens::plugin))
-            .init_resource::<lightning::Lightning>()
-            .init_resource::<air::SwampMist>()
-            .add_observer(sky::dress_camera)
-            .add_systems(Startup, lightning::setup_bolts)
-            // During loading, so the loading screen covers their first
-            // frames and shader compiles (`warmup`).
-            .add_systems(
-                OnEnter(AppState::Loading),
+        app.add_plugins((
+            clouds::CloudPlugin,
+            sea::plugin,
+            rain::plugin,
+            lens::plugin,
+            mist::plugin,
+        ))
+        .init_resource::<lightning::Lightning>()
+        .init_resource::<air::LandMist>()
+        .add_observer(sky::dress_camera)
+        .add_systems(Startup, lightning::setup_bolts)
+        // During loading, so the loading screen covers their first
+        // frames and shader compiles (`warmup`).
+        .add_systems(
+            OnEnter(AppState::Loading),
+            (
+                (sky::spawn_sky, sea::spawn_sea, clouds::spawn_clouds).chain(),
+                rain::spawn_rain,
+                mist::spawn_mist,
+                lightning::reset_lightning,
+            ),
+        )
+        .add_systems(
+            Update,
+            (
+                sea::follow_sea,
+                lightning::strike,
                 (
-                    (sky::spawn_sky, sea::spawn_sea, clouds::spawn_clouds).chain(),
-                    rain::spawn_rain,
-                    lightning::reset_lightning,
-                ),
-            )
-            .add_systems(
-                Update,
-                (
-                    sea::follow_sea,
-                    lightning::strike,
-                    (
-                        clouds::drift_clouds,
-                        (air::breathe_swamp, air::shade_the_day).chain(),
-                        air::wet_the_ground,
-                        rain::fall,
-                        lens::wet_the_lens,
-                    )
-                        .after(lightning::strike),
+                    clouds::drift_clouds,
+                    (air::breathe_mist, air::shade_the_day).chain(),
+                    air::wet_the_ground,
+                    rain::fall,
+                    mist::lay_mist,
+                    lens::wet_the_lens,
                 )
-                    .in_set(GameplaySet::Simulation)
-                    .run_if(in_state(AppState::InGame)),
-            );
+                    .after(lightning::strike),
+            )
+                .in_set(GameplaySet::Simulation)
+                .run_if(in_state(AppState::InGame)),
+        );
     }
 }

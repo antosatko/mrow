@@ -506,6 +506,7 @@ fn find(
     pace: &Pace,
 ) -> Option<(Vec2, f32)> {
     match target {
+        TeleportTarget::Biome(Biome::Spires) => search::spires_shore(height, from),
         TeleportTarget::Biome(biome) => {
             search::biome_center(height, from, biome, pace).map(|at| (at, yaw))
         }
@@ -531,9 +532,11 @@ fn find(
 }
 
 /// The pose of a car dropped at `at`, onto the sea where the ground is under
-/// it.
+/// it, or onto the deck of a viaduct over it.
 fn dropped_at(terrain: &Terrain, at: Vec2, yaw: f32) -> Transform {
     let ground = terrain.height.height(at.x, at.y).max(WATER_LEVEL);
+    let deck = (terrain.height.biomes.crossing_near(at, 0.0)).and_then(|spires| spires.deck(at));
+    let ground = deck.unwrap_or(ground);
     Transform::from_xyz(at.x, ground + DROP, at.y).with_rotation(upright(yaw))
 }
 
@@ -542,6 +545,7 @@ fn dropped_at(terrain: &Terrain, at: Vec2, yaw: f32) -> Transform {
 /// that is moved along with the physics position.
 fn hold_teleported_car(
     mut hold: ResMut<TeleportHold>,
+    (spires, terrain): (Res<crate::spires::SpiresShown>, Res<Terrain>),
     chunks: Res<TerrainChunks>,
     mut car: Query<
         (
@@ -566,7 +570,9 @@ fn hold_teleported_car(
     rotation.0 = target.rotation;
     linear.0 = Vec3::ZERO;
     angular.0 = Vec3::ZERO;
-    if chunks.ready_around(target.translation, crate::terrain::READY_RADIUS) {
+    if chunks.ready_around(target.translation, crate::terrain::READY_RADIUS)
+        && spires.ready_around(target.translation, &terrain)
+    {
         hold.0 = None;
     }
 }

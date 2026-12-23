@@ -54,6 +54,10 @@ pub(super) fn line(
     sample: &impl Fn(Vec2) -> Option<(usize, bool, RoadSample)>,
     found: &mut HashMap<usize, Roadside>,
 ) {
+    // No wires cross the sea.
+    if !roads[index].viaducts.is_empty() {
+        return;
+    }
     let points = &roads[index].points;
     let earlier = &roads[..index];
     let Some(first) = points.first() else {

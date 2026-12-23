@@ -11,7 +11,7 @@ use std::{
 use bevy::prelude::*;
 
 use super::challenges::{Challenge, Land, RaceKind};
-use crate::terrain::{Biome, SplitMix, TerrainHeight, WATER_LEVEL};
+use crate::terrain::{SplitMix, TerrainHeight, WATER_LEVEL};
 
 /// Spacing of a course's points, in metres.
 const STEP: f32 = 4.0;
@@ -54,11 +54,8 @@ const INLAND: f32 = 6.0;
 /// where a race is to be a search for a way, and the slope that stops a car.
 const BLOCKED: f32 = 0.06;
 const WALL: f32 = 0.45;
-/// Share of a fjord race's line that is fjord, the share of it that is
-/// water, and how many arms of it there are to cross at least.
-const FJORD: f32 = 0.6;
-const SEA: std::ops::Range<f32> = 0.2..0.75;
-const ARMS: usize = 2;
+/// Rings of cells around the world's start searched for Spires.
+const SPIRES_RINGS: i32 = 3;
 /// Clearance over the sea for a place to count as dry.
 const DRY: f32 = 1.0;
 
@@ -236,6 +233,7 @@ pub(super) fn plan(
         RaceKind::TimedRun | RaceKind::RoadRace => starts
             .into_iter()
             .find_map(|from| along_road(height, from, wanted, progress)),
+        RaceKind::CrossCountry if challenge.land == Land::Spires => across_spires(height),
         RaceKind::CrossCountry => across_country(height, &starts, wanted, challenge.land),
     }
 }
@@ -308,10 +306,7 @@ fn across_country(
                         look.sea < 0.05 && drop > DOWNHILL && ground(end) > WATER_LEVEL + INLAND,
                         drop,
                     ),
-                    Land::Fjord => (
-                        look.fjord > FJORD && SEA.contains(&look.sea) && look.arms >= ARMS,
-                        look.arms as f32 - look.blocked * 10.0,
-                    ),
+                    Land::Spires => return None,
                 };
                 fits.then_some((score, end))
             })
@@ -321,55 +316,61 @@ fn across_country(
             if height.on_site(start, 20.0) || height.on_site(end, 20.0) {
                 return None;
             }
-            // With sea in the way there is no driving round it to look for.
-            let way = if land == Land::Fjord {
-                vec![start, end]
-            } else {
-                drivable_way(height, start, end)?
-            };
+            let way = drivable_way(height, start, end)?;
             let line: Vec<Vec3> = way.iter().map(|at| at.extend(0.0).xzy()).collect();
-            let mut points = resample(&line, f32::INFINITY);
-            for point in &mut points {
-                point.y = height.height(point.x, point.z).max(WATER_LEVEL);
-            }
-            Some(Course::new(points, false))
+            Some(over_ground(height, &line))
         })
     })
+}
+
+/// Straight over the strait of the Spires nearest the world's start, from a
+/// little up one shore to a little up the other. Their road winds across;
+/// the water does not.
+fn across_spires(height: &TerrainHeight) -> Option<Course> {
+    let rings = -SPIRES_RINGS..SPIRES_RINGS;
+    let spires = rings
+        .clone()
+        .flat_map(|x| rings.clone().map(move |z| IVec2::new(x, z)))
+        .filter_map(|cell| height.biomes.crossing_in_cell(cell))
+        .min_by(|a, b| a.center().length().total_cmp(&b.center().length()))?;
+    let line = spires.shores().map(|at| at.extend(0.0).xzy());
+    Some(over_ground(height, &line))
+}
+
+/// The course along `line` over the land and the sea.
+fn over_ground(height: &TerrainHeight, line: &[Vec3]) -> Course {
+    let mut points = resample(line, f32::INFINITY);
+    for point in &mut points {
+        point.y = height.height(point.x, point.z).max(WATER_LEVEL);
+    }
+    Course::new(points, false)
 }
 
 /// What lies on the straight line between two places, as shares of it.
 struct Look {
     sea: f32,
-    fjord: f32,
     /// Too steep to drive, or under water.
     blocked: f32,
-    /// Stretches of water.
-    arms: usize,
 }
 
 impl Look {
     fn along(height: &TerrainHeight, start: Vec2, end: Vec2) -> Self {
         const STEP: f32 = 16.0;
         let steps = (start.distance(end) / STEP).ceil().max(1.0);
-        let (mut sea, mut fjord, mut blocked, mut arms) = (0, 0, 0, 0);
+        let (mut sea, mut blocked) = (0, 0);
         let mut low = height.river_base(start);
-        let mut wet = false;
         for step in 1..=steps as usize {
             let at = start.lerp(end, step as f32 / steps);
             let high = height.river_base(at);
             let under = high < WATER_LEVEL;
-            arms += usize::from(under && !wet);
             sea += usize::from(under);
             blocked += usize::from(under || (high - low).abs() > WALL * STEP);
-            fjord += usize::from(height.biomes.dominant(at.x, at.y) == Biome::Fjord);
-            (low, wet) = (high, under);
+            low = high;
         }
         let share = |count: usize| count as f32 / steps;
         Self {
             sea: share(sea),
-            fjord: share(fjord),
             blocked: share(blocked),
-            arms,
         }
     }
 }

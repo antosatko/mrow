@@ -41,8 +41,8 @@ pub enum Land {
     /// Where no straight line gets there: hills, bays and cliffs lie
     /// between.
     Broken,
-    /// Across the arms of a fjord.
-    Fjord,
+    /// Over the strait the Spires stand in, by their road or by water.
+    Spires,
 }
 
 /// The car a race is driven with.
@@ -172,7 +172,7 @@ pub const CHALLENGES: [Challenge; 10] = [
         kind: RaceKind::CrossCountry,
         seed: 10_563,
         length: 2000.0,
-        land: Land::Fjord,
+        land: Land::Spires,
         car: given(
             VehicleModel::Rally,
             [9, 9, 9, 6],

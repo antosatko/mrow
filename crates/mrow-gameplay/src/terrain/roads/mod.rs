@@ -5,7 +5,8 @@
 //! with bridges over rivers (`profile.rs`) and railings where a car might
 //! leave it (`railings.rs`), cached per pair of sites, and
 //! indexed per 64 m cell like the water. A town's other ways out get
-//! roads of their own (`links.rs`). From these, winding roads climb to
+//! roads of their own (`links.rs`), and the road over the Spires joins
+//! them last (`sea_road.rs`). From these, winding roads climb to
 //! the forecast stations (`climb.rs`), and through farmland dirt tracks
 //! branch off across country (`track.rs`) between canals and lines of trees
 //! (`canal.rs`, `channel.rs`, `roadside.rs`). Some roads have a rest site
@@ -29,6 +30,7 @@ mod roadside;
 mod route;
 mod sample;
 mod scout;
+mod sea_road;
 mod strip;
 mod track;
 mod trunk;
@@ -52,6 +54,7 @@ pub(super) use tunnels::{OPEN, bore, opens};
 
 use std::{
     collections::HashMap,
+    ops::Range,
     sync::{Arc, PoisonError, RwLock},
 };
 
@@ -112,6 +115,9 @@ pub struct Road {
     pub climb: bool,
     /// The rest site beside this road, if it has one.
     pub rest: Option<Rest>,
+    /// The points of a sea road over the Spires (`sea_road.rs`): the bridges
+    /// among them are viaducts, which are built with the rock around them.
+    viaducts: Range<usize>,
 }
 
 impl Road {
@@ -133,7 +139,7 @@ impl Road {
         let mut bridges = Vec::new();
         let mut start = None;
         for (index, point) in self.points.iter().enumerate() {
-            match (point.bridge, start) {
+            match (point.bridge && !self.viaducts.contains(&index), start) {
                 (true, None) => start = Some(index),
                 (false, Some(first)) => {
                     bridges.push(self.deck(first, index - 1));
@@ -237,7 +243,7 @@ fn lay(height: &TerrainHeight, a: &Site, b: &Site) -> Option<Road> {
         let Some(route) = route::route(height, a, b, &avoid) else {
             break;
         };
-        let road = profile::profile(height, &route, &[a, b], None);
+        let road = profile::profile(height, &route, &[a, b], &[]);
         let banks = profile::banks(&road, height);
         if best.as_ref().is_none_or(|(least, _)| banks.len() < *least) {
             best = Some((banks.len(), road));
@@ -278,6 +284,10 @@ pub struct RoadMap {
     scouted: OnceMap<(IVec2, IVec2), Option<[Vec2; 2]>>,
     /// The links out of each town and place, by its region.
     links: OnceMap<IVec2, Arc<[links::Link]>>,
+    /// The roads over the Spires, by their cell, and the ways on from each of
+    /// their two shores.
+    sea_roads: OnceMap<IVec2, Arc<Road>>,
+    spurs: OnceMap<(IVec2, usize), Option<Arc<sea_road::Spur>>>,
 }
 
 impl RoadMap {
@@ -386,6 +396,8 @@ impl RoadMap {
         let stations = climb::stations_near(low, high, height);
         roads.extend(stations.filter_map(|(cell, _)| self.climb(cell, height)));
         roads.extend(self.link_roads(low, high, height));
+        let over_sea = self.sea_roads(low, high, 0.0, height);
+        roads.extend(over_sea);
         roads
     }
 
@@ -635,6 +647,8 @@ impl RoadMap {
         let stations = climb::stations_near(low, high, height);
         near.extend(stations.filter_map(|(cell, _)| self.climb(cell, height)));
         near.extend(self.link_roads(low - reach, high + reach, height));
+        let over_sea = self.sea_roads(low, high, reach, height);
+        near.extend(over_sea);
         for bridge in near.iter().flat_map(|road| road.bridges()) {
             // Roads sharing a trunk share its bridges too.
             if let Some(slot) = slot((bridge.start.xz() + bridge.end.xz()) / 2.0)

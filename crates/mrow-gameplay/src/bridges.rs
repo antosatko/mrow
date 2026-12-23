@@ -39,10 +39,10 @@ impl Plugin for BridgesPlugin {
 }
 
 #[derive(Resource)]
-struct BridgeAssets {
+pub(crate) struct BridgeAssets {
     planks: Handle<StandardMaterial>,
-    stones: Handle<StandardMaterial>,
-    cobbles: Handle<StandardMaterial>,
+    pub(crate) stones: Handle<StandardMaterial>,
+    pub(crate) cobbles: Handle<StandardMaterial>,
 }
 
 fn setup_bridge_assets(

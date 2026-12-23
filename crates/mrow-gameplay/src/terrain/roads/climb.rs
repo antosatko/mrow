@@ -162,7 +162,7 @@ impl RoadMap {
                 points,
                 rails,
                 climb: true,
-                rest: None,
+                ..default()
             }))
         })
     }

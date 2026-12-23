@@ -6,7 +6,7 @@
 //! countryside (`landmarks.rs`: forest lodges with their yards, radio masts,
 //! hunting stands, fire lookouts), and the ground cover of `cover.rs`
 //! (ferns, weeds, wild flowers, dry branches, mossy rocks), drawn only near
-//! the camera. A fixture stands only where
+//! the camera, and what lines the sea road over the Spires. A fixture stands only where
 //! its `props/<name>.glb` exists, so without the models the world is as
 //! plain as before. Light ones are knocked over like other props; machines
 //! and structures are solid. Where they stand is in `fixtures/place.rs`, the
@@ -30,7 +30,10 @@ use super::{
 };
 use crate::{
     audio::Sfx,
-    lamps::{BEACON, BEACON_COLOR, LAMP_COLOR, LAMPLIGHT, Lamp, LampGlass, LampPost, lamp_light},
+    lamps::{
+        BEACON, BEACON_COLOR, LAMP_COLOR, LAMPLIGHT, LANTERN, LANTERN_COLOR, Lamp, LampGlass,
+        LampPost, lamp_light,
+    },
     layers::GameLayer,
 };
 pub(super) use place::placed;
@@ -99,10 +102,17 @@ pub enum Fixture {
     Signpost,
     Topiary,
     ParkedCar,
+    // The sea road over the Spires (`spires/wayside.rs`).
+    SeaLantern,
+    ParapetLantern,
+    RuneStone,
+    Cairn,
+    WayShrine,
+    Rowboat,
 }
 
 impl Fixture {
-    const ALL: [Self; 55] = [
+    const ALL: [Self; 61] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
@@ -158,6 +168,12 @@ impl Fixture {
         Self::Signpost,
         Self::Topiary,
         Self::ParkedCar,
+        Self::SeaLantern,
+        Self::ParapetLantern,
+        Self::RuneStone,
+        Self::Cairn,
+        Self::WayShrine,
+        Self::Rowboat,
     ];
 
     /// The name of its model files (see `assets/props/CREDITS.md`).
@@ -218,6 +234,12 @@ impl Fixture {
             Self::Signpost => "signpost",
             Self::Topiary => "topiary",
             Self::ParkedCar => "parked-car",
+            Self::SeaLantern => "sea-lantern",
+            Self::ParapetLantern => "parapet-lantern",
+            Self::RuneStone => "rune-stone",
+            Self::Cairn => "cairn",
+            Self::WayShrine => "way-shrine",
+            Self::Rowboat => "rowboat",
         }
     }
 
@@ -242,6 +264,9 @@ impl Fixture {
                 | Self::Bandstand
                 | Self::Statue
                 | Self::GatePost
+                | Self::RuneStone
+                | Self::WayShrine
+                | Self::Rowboat
         )
     }
 
@@ -278,6 +303,9 @@ impl Fixture {
             Self::PostBox => (90.0, 0.03),
             Self::CafeTable => (25.0, 0.008),
             Self::BikeRack | Self::Topiary | Self::Signpost => (45.0, 0.018),
+            Self::SeaLantern => (90.0, 0.03),
+            Self::ParapetLantern => (40.0, 0.01),
+            Self::Cairn => (400.0, 0.12),
             _ => (1000.0, 0.0),
         }
     }
@@ -286,7 +314,7 @@ impl Fixture {
     pub(super) fn toughness(self) -> f32 {
         match self {
             Self::Barrel | Self::Generator | Self::Sacks => 10.0,
-            Self::MossRock => 60.0,
+            Self::MossRock | Self::Cairn => 60.0,
             Self::Pole => 25.0,
             Self::CrossingSign | Self::StationLamp | Self::StreetLamp => 15.0,
             Self::ParkedCar => 60.0,
@@ -306,7 +334,8 @@ impl Fixture {
             Self::ParkedCar | Self::BusShelter => (Sfx::HitMetal, 1.0),
             Self::Pole => (Sfx::HitWood, 0.9),
             Self::Sacks | Self::Tyre => (Sfx::HitDirt, 0.8),
-            Self::MossRock => (Sfx::HitRock, 0.6),
+            Self::MossRock | Self::Cairn => (Sfx::HitRock, 0.6),
+            Self::SeaLantern => (Sfx::HitWood, 0.7),
             _ => (Sfx::HitMetal, 0.5),
         }
     }
@@ -325,6 +354,9 @@ impl Fixture {
                 | Self::Lookout
                 | Self::TownBench
                 | Self::GardenFence
+                | Self::SeaLantern
+                | Self::WayShrine
+                | Self::Rowboat
         )
     }
 
@@ -350,6 +382,14 @@ impl Fixture {
         }
     }
 
+    /// Whether its lamp lights the sea road, in mist day and night.
+    fn by_the_sea_road(self) -> bool {
+        matches!(
+            self,
+            Self::SeaLantern | Self::ParapetLantern | Self::WayShrine
+        )
+    }
+
     fn index(self) -> usize {
         self as usize
     }
@@ -361,6 +401,9 @@ impl Fixture {
             Self::StationLamp => Some((Vec3::new(0.0, 3.2, 0.68), 0)),
             Self::StreetLamp => Some((Vec3::new(0.0, 4.1, 0.0), 2)),
             Self::RadioMast => Some((Vec3::new(0.0, 24.1, 0.0), 5)),
+            Self::SeaLantern => Some((Vec3::new(0.62, 2.52, 0.0), 0)),
+            Self::ParapetLantern => Some((Vec3::new(0.0, 0.62, 0.0), 0)),
+            Self::WayShrine => Some((Vec3::new(0.75, 1.25, 0.0), 0)),
             _ => None,
         }
     }
@@ -437,7 +480,11 @@ fn shape(fixture: Fixture, bounds: Option<(Vec3, Vec3)>) -> (Collider, Transform
     let size = (high - low).max(Vec3::splat(0.05));
     let post = matches!(
         fixture,
-        Fixture::Pole | Fixture::StationLamp | Fixture::StreetLamp | Fixture::Signpost
+        Fixture::Pole
+            | Fixture::StationLamp
+            | Fixture::StreetLamp
+            | Fixture::Signpost
+            | Fixture::SeaLantern
     );
     if post {
         return (
@@ -507,6 +554,8 @@ pub(super) fn spawn(
     let lamp = fixture.lamp();
     let (light, color, glass) = if fixture == Fixture::RadioMast {
         (BEACON, BEACON_COLOR, LampGlass::BEACON)
+    } else if fixture.by_the_sea_road() {
+        (LANTERN, LANTERN_COLOR, LampGlass::LANTERN)
     } else {
         let lumens = LAMPLIGHT;
         let always = false;

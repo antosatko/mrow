@@ -109,7 +109,10 @@ pub fn export(height: &TerrainHeight, request: &MapRequest) -> Result<PathBuf, S
         &folder.join("continents.png"),
         &layer(&|p| diverging(p.stages.continents * 2.0)),
     )?;
-    save(&folder.join("fjord.png"), &layer(&|p| [p.stages.fjord; 3]))?;
+    save(
+        &folder.join("spires.png"),
+        &layer(&|p| [p.stages.spires; 3]),
+    )?;
 
     let info = info(height, request, span, step, (low, high));
     std::fs::write(folder.join("info.txt"), info).map_err(|error| error.to_string())?;
@@ -391,10 +394,10 @@ fn info(
          erosion.png    erosion's change: red raised, blue cut, full at 4 m\n\
          water.png      red: depth water carved below broad (full 15 m), green: levee raise\n\
          \x20              (full 3 m), blue: closeness to water (full at the water, none at 90 m)\n\
-         biomes.png     meadow green, forest dark green, rocky grey, fjord purple,\n\
+         biomes.png     meadow green, forest dark green, rocky grey, Spires purple,\n\
          \x20              farmland gold, swamp olive\n\
          continents.png continent layer: red land, blue sea, full at +-0.5\n\
-         fjord.png      fjord biome weight\n",
+         spires.png     Spires biome weight\n",
     );
 
     let (lakes, reaches) = waters(height, request.center, half);

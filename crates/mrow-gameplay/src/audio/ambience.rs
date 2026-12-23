@@ -105,7 +105,7 @@ pub(super) fn drive(
                 Sfx::Leaves => {
                     let trees = in_any(&[
                         (Biome::FOREST, 1.0),
-                        (Biome::FJORD, 0.8),
+                        (Biome::SPIRES, 0.5),
                         (Biome::MEADOW, 0.6),
                         (Biome::FARMLAND, 0.6),
                         (Biome::SWAMP, 0.5),
@@ -118,7 +118,7 @@ pub(super) fn drive(
                         (Biome::FOREST, 1.0),
                         (Biome::MEADOW, 0.7),
                         (Biome::FARMLAND, 0.7),
-                        (Biome::FJORD, 0.6),
+                        (Biome::SPIRES, 0.5),
                         (Biome::SWAMP, 0.3),
                         (Biome::ROCKY, 0.2),
                     ]);

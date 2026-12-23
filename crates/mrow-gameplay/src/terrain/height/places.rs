@@ -16,6 +16,9 @@ use crate::terrain::{
 /// Open land between a town's rim and another site's pad, in metres:
 /// room for a driveway from each.
 const TOWN_CLEAR: f32 = 160.0;
+/// Open land between a site's rim and the Spires, where their road comes
+/// ashore.
+const SPIRES_CLEAR: f32 = 150.0;
 
 impl TerrainHeight {
     /// The site whose pad or blend reaches world `point`, if any.
@@ -34,7 +37,7 @@ impl TerrainHeight {
         }
         self.sites
             .near(point, |x, z| self.raw(x, z), |p, m| self.near_water(p, m))
-            .filter(|site| clear_of(site, town))
+            .filter(|site| clear_of(site, town) && self.off_spires(site))
             .map(|site| self.turned(site))
     }
 
@@ -69,7 +72,7 @@ impl TerrainHeight {
         }
         self.sites
             .in_region(region, |x, z| self.raw(x, z), |p, m| self.near_water(p, m))
-            .filter(|site| clear_of(site, town.as_ref()))
+            .filter(|site| clear_of(site, town.as_ref()) && self.off_spires(site))
     }
 
     /// The town in a cell (`TownMap::cell_of`), if one stands there.
@@ -82,20 +85,22 @@ impl TerrainHeight {
                 .filter_map(|cell| self.station_in_cell(cell))
                 .any(|station| station.center.distance(point) < distance)
         };
-        self.towns.in_cell(
-            cell,
-            &Surroundings {
-                broad: &|p| self.broad(p.x, p.y).height,
-                raw: &|p| self.raw(p.x, p.y),
-                near_water: &|p, margin| self.near_water(p, margin),
-                near_lake: &|p, margin| {
-                    let water = self.water(p);
-                    water.lake < margin || (water.marsh && water.outside < margin)
+        self.towns
+            .in_cell(
+                cell,
+                &Surroundings {
+                    broad: &|p| self.broad(p.x, p.y).height,
+                    raw: &|p| self.raw(p.x, p.y),
+                    near_water: &|p, margin| self.near_water(p, margin),
+                    near_lake: &|p, margin| {
+                        let water = self.water(p);
+                        water.lake < margin || (water.marsh && water.outside < margin)
+                    },
+                    reaches: &|low, high| self.reaches_between(low, high),
+                    station_near: &station_near,
                 },
-                reaches: &|low, high| self.reaches_between(low, high),
-                station_near: &station_near,
-            },
-        )
+            )
+            .filter(|town| self.off_spires(&town.site))
     }
 
     /// The river reaches in the square from `low` to `high`, each once.
@@ -163,11 +168,20 @@ impl TerrainHeight {
     /// The forecast station in a cell (`SummitMap::cell_of`), if a peak
     /// there has one.
     pub fn station_in_cell(&self, cell: IVec2) -> Option<Site> {
-        self.summits.in_cell(
-            cell,
-            |p| self.broad(p.x, p.y).height,
-            |p| self.raw(p.x, p.y),
-        )
+        self.summits
+            .in_cell(
+                cell,
+                |p| self.broad(p.x, p.y).height,
+                |p| self.raw(p.x, p.y),
+            )
+            .filter(|station| self.off_spires(station))
+    }
+
+    /// Whether `site` stands clear of any Spires and the ends of their
+    /// road.
+    fn off_spires(&self, site: &Site) -> bool {
+        let margin = site.radius() + SPIRES_CLEAR;
+        self.biomes.crossing_near(site.center, margin).is_none()
     }
 
     /// Where roads may join `site`.

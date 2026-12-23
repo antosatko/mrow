@@ -130,31 +130,41 @@ impl RoadMap {
                 }
                 open.push(Reached::new(other, points, false));
             }
-            // And on by the links that start or end here.
+            // And on by the links and sea roads that start or end here.
             let center = here.site.1.center;
-            for (town, links) in links::links_near(self, center, center, height) {
-                for link in links.iter() {
-                    let mut onward = surface(&link.way);
-                    let other = if town.0 == here.site.0 {
-                        link.to
-                    } else if link.to.0 == here.site.0 {
-                        onward.reverse();
-                        town
-                    } else {
-                        continue;
-                    };
-                    if done.contains_key(&other.0.into()) {
-                        continue;
-                    }
-                    let points = join(&here.points, &onward, &here.site.1, height);
-                    if stations {
-                        open.extend(self.climbs_along(&points, &wanted, height));
-                    }
-                    open.push(Reached::new(other, points, false));
+            for (from, to, mut onward) in self.joins_near(center, height) {
+                let other = if from.0 == here.site.0 {
+                    to
+                } else if to.0 == here.site.0 {
+                    onward.reverse();
+                    from
+                } else {
+                    continue;
+                };
+                if done.contains_key(&other.0.into()) {
+                    continue;
                 }
+                let points = join(&here.points, &onward, &here.site.1, height);
+                if stations {
+                    open.extend(self.climbs_along(&points, &wanted, height));
+                }
+                open.push(Reached::new(other, points, false));
             }
         }
         None
+    }
+
+    /// The links and sea roads around `at`: the places each leads between, and
+    /// the way.
+    fn joins_near(&self, at: Vec2, height: &TerrainHeight) -> Vec<(Placed, Placed, Vec<Vec3>)> {
+        let mut joins = Vec::new();
+        for (home, links) in links::links_near(self, at, at, height) {
+            joins.extend(links.iter().map(|link| (home, link.to, surface(&link.way))));
+        }
+        for ([from, to], way) in self.sea_joins(at, height) {
+            joins.push((from, to, surface(&way)));
+        }
+        joins
     }
 
     /// The climbs to wanted stations that branch off `points`, each with the
@@ -222,12 +232,9 @@ impl RoadMap {
                 }
             }
         }
-        for (town, links) in links::links_near(self, from, from, height) {
-            for link in links.iter() {
-                let points = surface(&link.way);
-                if let Some((_, distance)) = nearest_point(&points, from) {
-                    roads.push((distance, (points, town, link.to)));
-                }
+        for (start, end, points) in self.joins_near(from, height) {
+            if let Some((_, distance)) = nearest_point(&points, from) {
+                roads.push((distance, (points, start, end)));
             }
         }
         let nearest = roads.iter().map(|(d, _)| *d).fold(f32::INFINITY, f32::min);

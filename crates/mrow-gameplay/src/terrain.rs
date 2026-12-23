@@ -38,6 +38,7 @@ mod rocks;
 mod scatter;
 mod shores;
 mod sites;
+mod spires;
 mod summits;
 mod survey;
 mod swamp;
@@ -95,8 +96,10 @@ use imposters::Detail;
 use lod::GroundLevel;
 use mesh::ChunkData;
 use mrow_core::state::AppState;
-use scatter::spawn_prop;
-pub(crate) use scatter::{PropAssets, body_collider};
+pub(crate) use scatter::{PropAssets, body_collider, spawn_prop};
+pub(crate) use spires::{
+    Crossing as Spires, Part as SpiresPart, Piece as SpiresPiece, Shape as SpiresShape,
+};
 
 use crate::settings::PlayerSettings;
 

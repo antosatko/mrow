@@ -82,8 +82,7 @@ pub(super) fn lay(
             tracks.push(Arc::new(Road {
                 rails: [vec![false; points.len()], vec![false; points.len()]],
                 points,
-                climb: false,
-                rest: None,
+                ..default()
             }));
         }
     }

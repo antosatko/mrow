@@ -310,6 +310,9 @@ impl TerrainHeight {
             SAND,
             1.0 - smoothstep(WATER_LEVEL + 1.0, WATER_LEVEL + 3.0, height),
         );
+        // The Spires' beaches are of dark stones.
+        let beach = 1.0 - smoothstep(WATER_LEVEL + 1.5, WATER_LEVEL + 3.5, height);
+        cover(ROCK, beach * land.broad.spires() * 0.92);
         // A canal's banks are earth, however steep.
         let bank = (built.road.as_ref())
             .and_then(|road| road.canal.as_ref())

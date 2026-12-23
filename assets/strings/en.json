@@ -67,7 +67,7 @@
     },
     "strait-crossing": {
       "name": "Strait crossing",
-      "description": "A fjord cuts the way into islands. Drive where there is land; where there is none, the float ring keeps you up and the propeller pushes."
+      "description": "The Spires stand in the strait. Their road winds across; the straight way is wet. The float ring keeps you up and the propeller pushes."
     },
     "open-country": {
       "name": "Open country",
@@ -887,7 +887,7 @@
   "console": {
     "title": "Developer console",
     "help": "Type a command and press Enter. Up and Down bring back earlier commands. The drive is paused while the console is open. Start tp with & to keep driving while a slow search finishes, as in &tp rivercity.",
-    "placeholder": "help, tp fjord, tp 2054 -3080, give all",
+    "placeholder": "help, tp spires, tp 2054 -3080, give all",
     "command": "> {line}",
     "welcome": "Type help for the list of commands.",
     "commands": {

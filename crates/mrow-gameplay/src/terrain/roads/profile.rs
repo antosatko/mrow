@@ -37,7 +37,7 @@ pub(super) fn profile(
     height: &TerrainHeight,
     route: &Route,
     sites: &[&Site],
-    meet: Option<RoadPoint>,
+    meets: &[RoadPoint],
 ) -> Road {
     // The driveways stay as they are: straight, and clear of buildings.
     let mut path = route.leave.to_vec();
@@ -92,7 +92,7 @@ pub(super) fn profile(
             }
         }
         meet_towns(&mut heights);
-        if let Some(meet) = meet {
+        for meet in meets {
             for (h, point) in heights.iter_mut().zip(&line) {
                 let blend = smoothstep(80.0, 10.0, meet.position.distance(*point));
                 *h += (meet.height - *h) * blend;
@@ -119,13 +119,20 @@ pub(super) fn profile(
                 (0..line.len()).rev().for_each(&mut settle);
             }
         }
-        if let Some(meet) = meet {
+        for meet in meets {
             // Level across the other road, then no steeper than the limit.
             let mut reach = meet.height;
-            for (back, (h, rise)) in heights.iter_mut().zip(rises).rev().enumerate() {
+            let mut settle = |(back, (h, rise)): (usize, (&mut f32, &f32))| {
                 let rise = if back < 3 { 0.0 } else { *rise };
                 *h = h.clamp(reach - rise, reach + rise);
                 reach = *h;
+            };
+            let along = heights.iter_mut().zip(rises);
+            let to = |at: &Vec2| meet.position.distance(*at);
+            if to(&line[0]) < to(&line[line.len() - 1]) {
+                along.enumerate().for_each(&mut settle);
+            } else {
+                along.rev().enumerate().for_each(&mut settle);
             }
         }
         meet_towns(&mut heights);
@@ -203,9 +210,7 @@ pub(super) fn profile(
                 tilt: Vec2::ZERO,
             })
             .collect(),
-        rails: default(),
-        climb: false,
-        rest: None,
+        ..default()
     }
 }
 

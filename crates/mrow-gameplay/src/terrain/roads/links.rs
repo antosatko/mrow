@@ -34,7 +34,7 @@ const JUNCTION: f32 = 1500.0;
 /// How far from other roads a link keeps.
 const CLEAR: f32 = 28.0;
 /// Length of the straight run into a junction.
-const APPROACH: f32 = 46.0;
+pub(super) const APPROACH: f32 = 46.0;
 /// Road points (4 m apart) between places junctions are tried at, without
 /// one near a road's end, and without a bridge or canal around one.
 const EVERY: usize = 8;
@@ -133,19 +133,7 @@ impl RoadMap {
                 .chain(laid.iter().cloned())
                 .chain(links.iter().map(|link| link.road.clone()))
                 .collect();
-            let used = |door: &Entrance| {
-                let leaves = |points: [Option<&RoadPoint>; 2]| {
-                    let [Some(end), Some(next)] = points else {
-                        return false;
-                    };
-                    end.position.distance(door.inner) < USES
-                        && (next.position - end.position).dot(door.out) > 0.0
-                };
-                roads.iter().map(|road| &road.points).any(|points| {
-                    leaves([points.first(), points.get(1)])
-                        || leaves([points.last(), points.iter().nth_back(1)])
-                })
-            };
+            let used = |door: &Entrance| roads.iter().any(|road| uses(road, door));
             if used(&gate) {
                 continue;
             }
@@ -187,7 +175,7 @@ impl RoadMap {
                     targets.push(Target::Road(index, i));
                 }
             }
-            let built: HashSet<IVec2> = roads
+            let built: Grid = roads
                 .iter()
                 .flat_map(|road| road.points.iter().step_by(2))
                 .flat_map(|point| near_cells(point.position))
@@ -213,13 +201,13 @@ impl RoadMap {
                 };
                 Some(match &targets[goal] {
                     Target::Place(to) => {
-                        let road = profile::profile(height, &route, &[&home.1, &to.1], None);
+                        let road = profile::profile(height, &route, &[&home.1, &to.1], &[]);
                         (road, *to, Vec::new())
                     }
                     Target::Road(index, i) => {
                         let Met { ends, road: host } = &met[*index];
                         let meet = host.points[*i];
-                        let road = profile::profile(height, &route, &[&home.1], Some(meet));
+                        let road = profile::profile(height, &route, &[&home.1], &[meet]);
                         // On to the end of that road that is not here.
                         if ends[1].0 == home.0 {
                             let back = host.points[..*i].iter().rev().copied().collect();
@@ -265,6 +253,19 @@ impl RoadMap {
     }
 }
 
+/// Whether `road` starts or ends at `door`.
+pub(super) fn uses(road: &Road, door: &Entrance) -> bool {
+    let points = &road.points;
+    let leaves = |points: [Option<&RoadPoint>; 2]| {
+        let [Some(end), Some(next)] = points else {
+            return false;
+        };
+        end.position.distance(door.inner) < USES
+            && (next.position - end.position).dot(door.out) > 0.0
+    };
+    leaves([points.first(), points.get(1)]) || leaves([points.last(), points.iter().nth_back(1)])
+}
+
 /// The links that may come within reach of the square from `low` to `high`,
 /// by the town or place they start at.
 pub(super) fn links_near(
@@ -308,7 +309,7 @@ pub(super) fn towns_near(
 
 /// Where another road may meet `road`: the point, and the side it comes
 /// from.
-fn junctions(road: &Road) -> impl Iterator<Item = (usize, Vec2)> {
+pub(super) fn junctions(road: &Road) -> impl Iterator<Item = (usize, Vec2)> {
     let points = &road.points;
     let ramp = road.ramp().map(|ramp| ramp.foot.xz());
     (END_CLEAR..points.len().saturating_sub(END_CLEAR))
@@ -331,13 +332,15 @@ fn junctions(road: &Road) -> impl Iterator<Item = (usize, Vec2)> {
 
 /// Side of the cells that tell whether a point is near a road, in metres.
 const CELL: f32 = 8.0;
+/// Such cells.
+pub(super) type Grid = HashSet<IVec2>;
 
-fn cell_of(at: Vec2) -> IVec2 {
+pub(super) fn cell_of(at: Vec2) -> IVec2 {
     (at / CELL).floor().as_ivec2()
 }
 
 /// The cells within `CLEAR` of a point.
-fn near_cells(at: Vec2) -> impl Iterator<Item = IVec2> {
+pub(super) fn near_cells(at: Vec2) -> impl Iterator<Item = IVec2> {
     let cells = (CLEAR / CELL).ceil() as i32;
     let middle = cell_of(at);
     (-cells..=cells)

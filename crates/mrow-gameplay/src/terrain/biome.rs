@@ -3,11 +3,15 @@
 //! density). Biomes blend smoothly, so every parameter is a weighted mix and
 //! the ground has no seams. Moisture picks between the land biomes; Farmland
 //! takes over wide regions of gentle land, Swamp some very wet, low inland
-//! country, and the rare Fjord stretches of open sea, so the map also owns the continent noise that says where the sea
-//! is. Add a land biome by adding a `Biome` variant and its `BiomeParams`.
+//! country, and the rare Spires straits of the sea (`spires/`), so the map also
+//! owns the continent noise that says where the sea is. Add a land biome by adding a `Biome` variant and its `BiomeParams`.
+
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use noise::{Fbm, MultiFractal, NoiseFn, Perlin};
+
+use super::spires::{Crossing, SpiresMap};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Biome {
@@ -17,9 +21,9 @@ pub enum Biome {
     Forest,
     /// Dry, rocky scrubland with rougher ground.
     Rocky,
-    /// Where deep sea would be: water crossed by narrow, winding wooded
-    /// land passages, so wide water can be driven across. Rare.
-    Fjord,
+    /// A drowned forest of rock in a strait, crossed by one long sea road
+    /// (`spires/`). Rare.
+    Spires,
     /// Large fields between grassy hills (`farmland.rs`).
     Farmland,
     /// Flat, wet lowland of mud and marsh pools (`rivers/marsh.rs`).
@@ -31,7 +35,7 @@ impl Biome {
         Self::Meadow,
         Self::Forest,
         Self::Rocky,
-        Self::Fjord,
+        Self::Spires,
         Self::Farmland,
         Self::Swamp,
     ];
@@ -44,8 +48,8 @@ impl Biome {
     pub const FOREST: usize = 1;
     /// Index of `Rocky` in `ALL`.
     pub const ROCKY: usize = 2;
-    /// Index of `Fjord` in `ALL`.
-    pub const FJORD: usize = 3;
+    /// Index of `Spires` in `ALL`.
+    pub const SPIRES: usize = 3;
     /// Index of `Farmland` in `ALL`.
     pub const FARMLAND: usize = 4;
     /// Index of `Swamp` in `ALL`.
@@ -83,10 +87,11 @@ impl Biome {
                 rock_density: 0.95,
                 mud: 0.0,
             },
-            Self::Fjord => BiomeParams {
+            // Cold and mossy.
+            Self::Spires => BiomeParams {
                 moisture: 0.7,
-                ground_dry: Vec3::new(0.30, 0.42, 0.22),
-                ground_lush: Vec3::new(0.20, 0.36, 0.18),
+                ground_dry: Vec3::new(0.26, 0.35, 0.18),
+                ground_lush: Vec3::new(0.18, 0.30, 0.15),
                 rock: Vec3::new(0.40, 0.42, 0.44),
                 relief: 1.2,
                 tree_density: 0.65,
@@ -145,11 +150,7 @@ pub struct BiomeMap {
     /// The largest height layer: below about -0.16 is sea.
     continents: Fbm<Perlin>,
     moisture: Fbm<Perlin>,
-    /// Where fjords may replace the sea; high values are rare.
-    fjords: Perlin,
-    /// The continent layer's first two octaves: only its broad seas, without
-    /// the small inland dips the finer octaves add.
-    seas: Fbm<Perlin>,
+    spires: SpiresMap,
     /// Where farmland replaces the land's own biome.
     farms: Perlin,
     /// Where swamp replaces it.
@@ -166,11 +167,7 @@ impl BiomeMap {
             moisture: Fbm::<Perlin>::new(seed.wrapping_add(10))
                 .set_octaves(3)
                 .set_frequency(1.0 / 1600.0),
-            fjords: Perlin::new(seed.wrapping_add(11)),
-            seas: Fbm::<Perlin>::new(seed)
-                .set_octaves(2)
-                .set_frequency(1.0 / 1500.0)
-                .set_persistence(0.5),
+            spires: SpiresMap::new(seed),
             farms: Perlin::new(seed.wrapping_add(14)),
             swamps: Perlin::new(seed.wrapping_add(15)),
         }
@@ -181,21 +178,41 @@ impl BiomeMap {
         self.continents.get([f64::from(x), f64::from(z)]) as f32
     }
 
-    /// How much the Fjord biome takes over a point whose continent layer is
-    /// `continents`: only in rare, wide regions, where it drowns the sea and
-    /// the low land around it, leaving hills and mountains standing. Only
-    /// land beside a broad sea drowns, so fjords always open onto the sea
-    /// and never form inland pockets.
-    fn fjord(&self, x: f32, z: f32, continents: f32) -> f32 {
-        let p = [f64::from(x), f64::from(z)];
-        let region = self.fjords.get([p[0] / 5000.0, p[1] / 5000.0]) as f32;
-        if region < 0.5 {
-            return 0.0;
-        }
-        let seas = self.seas.get(p) as f32;
-        super::smoothstep(0.5, 0.6, region)
-            * super::smoothstep(0.06, -0.06, continents)
-            * super::smoothstep(-0.04, -0.16, seas)
+    /// The Spires in a cell (`SpiresMap::cell_of`), if it has them.
+    pub fn crossing_in_cell(&self, cell: IVec2) -> Option<Arc<Crossing>> {
+        self.spires.in_cell(cell, &|at| self.continents(at.x, at.y))
+    }
+
+    /// The Spires centred within `reach` of the square from `low` to `high`,
+    /// with their cells.
+    pub(crate) fn crossings(
+        &self,
+        low: Vec2,
+        high: Vec2,
+        reach: f32,
+    ) -> Vec<(IVec2, Arc<Crossing>)> {
+        let (low, high) = (low - reach, high + reach);
+        let (first, last) = (SpiresMap::cell_of(low), SpiresMap::cell_of(high));
+        (first.x..=last.x)
+            .flat_map(|x| (first.y..=last.y).map(move |z| IVec2::new(x, z)))
+            .filter_map(|cell| Some((cell, self.crossing_in_cell(cell)?)))
+            .filter(|(_, crossing)| {
+                let at = crossing.center();
+                at.cmpge(low).all() && at.cmple(high).all()
+            })
+            .collect()
+    }
+
+    /// The Spires that claim the land within `margin` metres of `at`, if any
+    /// do. They keep well inside their cells, so only one cell is looked at.
+    pub fn crossing_near(&self, at: Vec2, margin: f32) -> Option<Arc<Crossing>> {
+        self.crossing_in_cell(SpiresMap::cell_of(at))
+            .filter(|crossing| crossing.claims(at, margin))
+    }
+
+    fn spires_share(&self, at: Vec2) -> f32 {
+        self.crossing_in_cell(SpiresMap::cell_of(at))
+            .map_or(0.0, |crossing| crossing.share(at))
     }
 
     /// How much the Farmland biome takes over a point: in wide regions of
@@ -265,7 +282,7 @@ impl BiomeMap {
         for (index, share) in [
             (Biome::FARMLAND, self.farmland(x, z, continents, moisture)),
             (Biome::SWAMP, self.swamp(x, z, continents, moisture)),
-            (Biome::FJORD, self.fjord(x, z, continents)),
+            (Biome::SPIRES, self.spires_share(Vec2::new(x, z))),
         ] {
             for weight in &mut weights {
                 *weight *= 1.0 - share;

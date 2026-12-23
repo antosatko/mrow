@@ -239,9 +239,14 @@ pub(crate) fn finish_loading(
     warmth: Res<crate::warmup::Warmth>,
     chunks: Res<TerrainChunks>,
     focus: Res<TerrainFocus>,
+    (spires, terrain): (Res<crate::spires::SpiresShown>, Res<Terrain>),
     mut next_state: ResMut<NextState<AppState>>,
 ) {
-    if ready.0 && chunks.ready_around(focus.0, READY_RADIUS) && warmth.ready() {
+    if ready.0
+        && chunks.ready_around(focus.0, READY_RADIUS)
+        && spires.ready_around(focus.0, &terrain)
+        && warmth.ready()
+    {
         info!(
             "Terrain is ready ({} chunks); entering play",
             chunks.loaded_count()

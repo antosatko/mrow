@@ -1,5 +1,5 @@
 //! The terrain height field: seeded noise layers shaped by the biome, the
-//! erosion filter, rivers and lakes, fjord passages, shore cliffs, the
+//! erosion filter, rivers and lakes, the Spires, shore cliffs, the
 //! flattened start area and site pads. Pure functions of the seed, so chunks
 //! generated in any order meet without seams. `cover.rs` says what the
 //! ground is made of, `places.rs` what is built where.
@@ -10,7 +10,7 @@ mod places;
 use std::sync::{Arc, OnceLock};
 
 use bevy::prelude::*;
-use noise::{Fbm, MultiFractal, NoiseFn, Perlin, RidgedMulti};
+use noise::{Fbm, MultiFractal, NoiseFn, Perlin};
 
 use super::{
     biome::{Biome, BiomeMap, BiomeParams, blend},
@@ -21,6 +21,7 @@ use super::{
     rivers::{Feature, Lake, Reach, RiverMap, WaterSample},
     roads::{Bore, RoadMap, RoadSample},
     sites::{PAD_BLEND, Site, SiteMap},
+    spires,
     summits::{self, SummitMap},
     towns::{Town, TownMap},
     vegetation::Vegetation,
@@ -43,15 +44,10 @@ const HILLS: f32 = 15.0;
 /// Samples terrain height and colour for one world seed.
 pub struct TerrainHeight {
     hills: Fbm<Perlin>,
-    mountains: RidgedMulti<Perlin>,
     ranges: Perlin,
     detail: Perlin,
     tint: Perlin,
-    /// Fjord passages run where this is near zero.
-    channels: Perlin,
-    /// Bends the fjord passages.
-    fjord_warp: Perlin,
-    /// Fine bumps that keep fjord passages from looking graded.
+    /// Fine bumps that fray the edges of cliffs.
     roughness: Fbm<Perlin>,
     /// Where shores rise in cliffs, and how high.
     cliffs: Perlin,
@@ -78,13 +74,8 @@ impl TerrainHeight {
                 .set_octaves(3)
                 .set_frequency(1.0 / 250.0)
                 .set_persistence(0.38),
-            mountains: RidgedMulti::<Perlin>::new(seed.wrapping_add(2))
-                .set_octaves(5)
-                .set_frequency(1.0 / 1100.0),
             detail: Perlin::new(seed.wrapping_add(3)),
             tint: Perlin::new(seed.wrapping_add(4)),
-            channels: Perlin::new(seed.wrapping_add(5)),
-            fjord_warp: Perlin::new(seed.wrapping_add(6)),
             roughness: Fbm::<Perlin>::new(seed.wrapping_add(7))
                 .set_octaves(3)
                 .set_frequency(1.0 / 16.0)
@@ -139,7 +130,6 @@ impl TerrainHeight {
                 + mask * mountains
                 + farm_hills,
             continents,
-            hills,
             biome,
             weights,
         }
@@ -178,15 +168,20 @@ impl TerrainHeight {
         self.shaped(point.x, point.y, &broad, broad.height)
     }
 
-    /// What roads are routed by: `river_base`, and the share of forest.
+    /// What roads are routed by: `river_base`, and the share of forest. The
+    /// Spires count as sea: only their own road crosses them.
     pub(super) fn route_base(&self, point: Vec2) -> (f32, f32) {
         let broad = self.broad(point.x, point.y);
-        let ground = self.shaped(point.x, point.y, &broad, broad.height);
+        let ground = if broad.spires() > 0.0 {
+            spires::CLOSED
+        } else {
+            self.shaped(point.x, point.y, &broad, broad.height)
+        };
         (ground, broad.weights[Biome::FOREST])
     }
 
     /// `land` (the broad height, eroded or not) with detail, shore cliffs,
-    /// and fjords added.
+    /// and the Spires added.
     fn shaped(&self, x: f32, z: f32, broad: &Broad, land: f32) -> f32 {
         let p = [f64::from(x) / 22.0, f64::from(z) / 22.0];
         self.shaped_with(x, z, broad, land, self.detail.get(p) as f32)
@@ -197,19 +192,13 @@ impl TerrainHeight {
         let p = [f64::from(x), f64::from(z)];
         let land = land + detail * 0.3 * broad.biome.relief;
         let land = self.shore_cliffs(p, broad.continents, land);
-        if broad.fjord() > 0.0 {
-            let fjord = self.fjord_height(p, broad, detail);
-            // Fjord water cuts into the land only well inside the fjord, so
-            // a passage ends in a short head rather than a long trench.
-            let weight = if fjord < land {
-                smoothstep(0.8, 0.95, broad.fjord())
-            } else {
-                broad.fjord()
-            };
-            land + (fjord - land) * weight
-        } else {
-            land
+        let share = broad.spires();
+        if share <= 0.0 {
+            return land;
         }
+        let at = Vec2::new(x, z);
+        (self.biomes.crossing_near(at, 0.0))
+            .map_or(land, |spires| land + (spires.ground(at) - land) * share)
     }
 
     /// The terrain rivers run down: `river_base` without its small bumps,
@@ -340,63 +329,6 @@ impl TerrainHeight {
         water.carved(self.shaped(point.x, point.y, broad, land))
     }
 
-    /// Fjord land: open water crossed by a network of narrow, winding land
-    /// passages (two warped noise line sets, so they meet and branch), with
-    /// steep rocky peaks rising from the water between them. A passage has
-    /// a rolling, bumpy crest and wavy shores, and slopes into the water like
-    /// a natural ridge.
-    fn fjord_height(&self, p: [f64; 2], broad: &Broad, detail: f32) -> f32 {
-        let (hills, weight) = (broad.hills, broad.fjord());
-        let noise = |scale: f64, offset: f64| {
-            self.fjord_warp
-                .get([p[0] / scale + offset, p[1] / scale - offset]) as f32
-        };
-        // Warp the lines so passages wander and double back.
-        let q = [
-            p[0] + f64::from(noise(380.0, 0.0)) * 110.0,
-            p[1] + f64::from(noise(380.0, 41.3)) * 110.0,
-        ];
-        let line = |offset: f64| {
-            (self
-                .channels
-                .get([q[0] / 360.0 + offset, q[1] / 360.0 - offset * 0.7]) as f32)
-                .abs()
-        };
-        // Distance from the passage spine in noise units (about 1/250 per
-        // metre); the shoreline
-        // noise makes the width wander.
-        let distance =
-            line(0.0).min(line(57.1)) + noise(45.0, 13.7) * 0.015 + noise(120.0, 7.9) * 0.03;
-        let crest = WATER_LEVEL + 4.0 + noise(90.0, 23.1) * 2.0 + hills * 2.0 + detail * 0.5;
-        // Fine bumps and wobble: stronger on the flanks than on the spine.
-        let rough = self.roughness.get(p) as f32;
-        let distance = distance + rough * 0.02;
-        // Shallows along the passages, deep water between them.
-        let floor = WATER_LEVEL - 3.0 - 8.0 * smoothstep(0.1, 0.35, distance);
-        // A rounded profile: flat only on the spine.
-        let ridge = smoothstep(0.14, 0.0, distance);
-        let passage = floor + (crest - floor) * ridge + rough * (1.2 + 1.2 * (1.0 - ridge));
-        // Peaks: a wide footprint with sheer sides, ridged and rising toward
-        // the middle.
-        let footprint = noise(300.0, 91.0);
-        // Peaks rise only well inside the fjord, never half-blended into
-        // the land at its edge.
-        let wall = smoothstep(0.26, 0.34, footprint) * smoothstep(0.7, 0.95, weight);
-        // They rise out of the water, not out of dry land, where a sheer
-        // rock would stand like a slab: near land they shrink, gated by
-        // the smooth broad height so the shrinking follows no bumps.
-        let wall = wall * smoothstep(WATER_LEVEL + 10.0, WATER_LEVEL + 1.0, broad.height);
-        let core = smoothstep(0.3, 0.6, footprint);
-        // Even a small peak domes up from its walls and carries ridges, so
-        // none is a flat-topped slab.
-        let dome = smoothstep(0.28, 0.42, footprint);
-        let ridges = (self.mountains.get([p[0] * 3.0, p[1] * 3.0]) as f32 * 0.5 + 0.5).powi(2);
-        let peak = floor
-            + wall * (9.0 + dome * 12.0 + ridges * 8.0 + core * core * (18.0 + ridges * 40.0))
-            + rough * 2.0 * wall;
-        smooth_max(passage, peak, 2.0)
-    }
-
     /// Cliffs on some sea coasts: where the cliff mask is on, land just
     /// above the water is lifted by the cliff height over a narrow band, so
     /// the shore becomes a wall that drops into the water. The band follows
@@ -525,7 +457,7 @@ impl TerrainHeight {
         Stages {
             broad: broad.height,
             continents: broad.continents,
-            fjord: broad.fjord(),
+            spires: broad.spires(),
             carved,
             erosion: raw - unseen,
             height: self.finish(point, raw, &water, &self.built(point)),
@@ -567,15 +499,14 @@ fn shelf(continents: f32) -> f32 {
 struct Broad {
     height: f32,
     continents: f32,
-    hills: f32,
     biome: BiomeParams,
     /// Each biome's share, in `Biome::ALL` order.
     weights: [f32; Biome::ALL.len()],
 }
 
 impl Broad {
-    fn fjord(&self) -> f32 {
-        self.weights[Biome::FJORD]
+    fn spires(&self) -> f32 {
+        self.weights[Biome::SPIRES]
     }
 }
 
@@ -626,8 +557,8 @@ pub struct Stages {
     pub broad: f32,
     /// The continent layer: below about -0.1 is open sea.
     pub continents: f32,
-    /// Weight of the fjord biome, 0 to 1.
-    pub fjord: f32,
+    /// Weight of the Spires biome, 0 to 1.
+    pub spires: f32,
     /// `broad` with valleys, lake basins, and levees carved in.
     pub carved: f32,
     /// What erosion added (negative where it cut).
@@ -635,13 +566,6 @@ pub struct Stages {
     /// The final height, as chunks are built from.
     pub height: f32,
     pub water: WaterSample,
-}
-
-/// The larger of `a` and `b`, rounded over a band `k` wide so the two
-/// surfaces meet without a crease.
-fn smooth_max(a: f32, b: f32, k: f32) -> f32 {
-    let h = (0.5 + 0.5 * (a - b) / k).clamp(0.0, 1.0);
-    b + (a - b) * h + k * h * (1.0 - h)
 }
 
 pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {

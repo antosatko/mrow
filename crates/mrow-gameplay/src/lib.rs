@@ -30,6 +30,7 @@ pub mod screenshots;
 pub mod settings;
 mod sheet;
 pub mod shops;
+mod spires;
 mod systems;
 pub mod terrain;
 mod textures;
@@ -98,6 +99,7 @@ impl Plugin for GameplayPlugin {
                 railings::RailingsPlugin,
                 ramp_trucks::RampTrucksPlugin,
                 railways::RailwaysPlugin,
+                spires::SpiresPlugin,
             ),
             console::ConsolePlugin,
             (enemies::EnemiesPlugin, race::RacePlugin),

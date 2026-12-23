@@ -1,6 +1,7 @@
 //! What the weather does to light and air: clouds dim the sun and leave
 //! softer light from the sky, haze closes in, and rain darkens the ground.
-//! Swamps add a pale mist of their own, whatever the weather (`SwampMist`).
+//! Swamps and the Spires add a pale mist of their own, whatever the weather
+//! (`LandMist`).
 //! `haze_color` is what the air fades to, shared with the cloud sheet so
 //! the land, the horizon and the clouds meet in one colour.
 
@@ -22,6 +23,10 @@ const THICKEST: f32 = 0.011;
 const MIST: f32 = 0.0045;
 /// The mist's colour in sunshine: pale and a little green.
 const MIST_COLOR: Vec3 = Vec3::new(0.64, 0.71, 0.64);
+/// The same for the haze between the Spires, which is thin and cold; the
+/// thick of their mist is `mist.rs`.
+const SPIRES_MIST: f32 = 0.0013;
+const SPIRES_COLOR: Vec3 = Vec3::new(0.70, 0.78, 0.83);
 /// Seconds the mist takes to close in or lift as the car comes and goes.
 const MIST_EASE: f32 = 4.0;
 /// How much clouds add to the light from the sky, as a share of a clear
@@ -41,24 +46,40 @@ pub(super) fn clear_air() -> DistanceFog {
     }
 }
 
-/// How deep in swamp mist the car is, 0 to 1, eased toward the share of
-/// swamp under it.
-#[derive(Resource, Clone, Copy, Debug, Default)]
-pub(super) struct SwampMist(f32);
+/// How deep the car is in the mist of a swamp and of the Spires, each 0 to
+/// 1, eased toward their shares of the land under it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct LandMist {
+    swamp: f32,
+    spires: f32,
+}
 
-pub(super) fn breathe_swamp(
+pub(super) fn breathe_mist(
     time: Res<Time>,
     terrain: Res<Terrain>,
     focus: Res<TerrainFocus>,
-    mut mist: ResMut<SwampMist>,
+    mut mist: ResMut<LandMist>,
 ) {
     let at = focus.0;
-    let swamp = terrain.height.biomes.weights(at.x, at.z)[Biome::SWAMP];
+    let weights = terrain.height.biomes.weights(at.x, at.z);
     let step = time.delta_secs() / MIST_EASE;
-    let eased = mist.0 + (swamp - mist.0).clamp(-step, step);
-    if eased != mist.0 {
-        mist.0 = eased;
-    }
+    let ease = |now: f32, goal: f32| now + (goal - now).clamp(-step, step);
+    let eased = LandMist {
+        swamp: ease(mist.swamp, weights[Biome::SWAMP]),
+        spires: ease(mist.spires, weights[Biome::SPIRES]),
+    };
+    mist.set_if_neq(eased);
+}
+
+/// `color` of a mist in sunshine, dimmed under clouds as the haze is and lit
+/// up by lightning.
+fn dimmed(color: Vec3, look: &Look, flash: f32) -> Vec3 {
+    color * (1.0 - 0.7 * look.gloom) * (1.0 + 1.5 * flash)
+}
+
+/// The colour of the mist that lies between the Spires.
+pub(super) fn mist_light(look: &Look, flash: f32) -> Vec3 {
+    dimmed(Vec3::new(0.80, 0.85, 0.88), look, flash)
 }
 
 /// The colour of thick air: bright in fog, slate under storm clouds, and lit
@@ -73,7 +94,7 @@ pub(super) fn shade_the_day(
     weather: Res<Weather>,
     lightning: Res<Lightning>,
     mut suns: Query<&mut DirectionalLight, With<Sun>>,
-    mist: Res<SwampMist>,
+    mist: Res<LandMist>,
     mut cameras: Query<(&mut DistanceFog, &mut EnvironmentMapLight)>,
 ) {
     let look = weather.look();
@@ -86,13 +107,25 @@ pub(super) fn shade_the_day(
         }
     }
     let haze = THICKEST * look.haze.powf(1.5);
-    let mist_density = MIST * mist.0;
-    let density = haze + mist_density;
-    // The mist dims under clouds as the haze does, and colours the air as
-    // much as it thickens it.
-    let mist_color = MIST_COLOR * (1.0 - 0.7 * look.gloom) * (1.0 + 1.5 * flash);
-    let share = mist_density / density.max(1e-6);
-    let color = haze_color(&look, flash).lerp(mist_color, share);
+    // Each colours the air as much as it thickens it.
+    let layers = [
+        (haze, haze_color(&look, flash)),
+        (MIST * mist.swamp, dimmed(MIST_COLOR, &look, flash)),
+        (
+            SPIRES_MIST * mist.spires,
+            dimmed(SPIRES_COLOR, &look, flash),
+        ),
+    ];
+    let density: f32 = layers.iter().map(|(density, _)| density).sum();
+    let color = if density > 0.0 {
+        layers
+            .iter()
+            .map(|(density, color)| *color * *density)
+            .sum::<Vec3>()
+            / density
+    } else {
+        layers[0].1
+    };
     let color = Color::linear_rgb(color.x, color.y, color.z);
     // Most under bright clouds and little under black ones. The sky dims
     // with the sun, so undo that too.

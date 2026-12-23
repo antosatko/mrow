@@ -25,7 +25,7 @@ use super::{
     imposters::{Detail, Imposters},
     landmarks, plants,
     prop_models::{Part, PropModels},
-    rocks, shores,
+    rocks, shores, spires,
     swamp::{self, DEAD},
     treelines,
     vegetation::{self, Species},
@@ -138,6 +138,14 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     props.extend(rocks::placed(height, seed, coord));
     props.extend(landmarks::placed(height, coord));
     props.extend(cover::placed(height, seed, coord));
+    if let Some(spires) = height.biomes.crossing_near(coord.center(), CHUNK_SIZE) {
+        // Nothing stands inside its rock.
+        props.retain(|prop| {
+            let at = coord.center() + prop.position.xz();
+            spires.open_ground(at, prop.position.y)
+        });
+        props.extend(spires::placed(height, coord));
+    }
     props
 }
 

@@ -107,6 +107,15 @@ impl TerrainMaterial {
         self.pending.is_empty()
     }
 
+    /// The colour and normal arrays of the ground kinds.
+    pub(crate) fn textures(
+        &self,
+        materials: &Assets<GroundMaterial>,
+    ) -> Option<[Handle<Image>; 2]> {
+        let ground = &materials.get(self.levels.first()?)?.extension;
+        Some([ground.albedo.clone(), ground.normal.clone()])
+    }
+
     /// Darkens and polishes the ground by how wet it is, from 0 to 1.
     pub(crate) fn set_wet(&self, materials: &mut Assets<GroundMaterial>, wet: f32) {
         for level in &self.levels {
