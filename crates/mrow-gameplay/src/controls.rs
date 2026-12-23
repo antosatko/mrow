@@ -7,13 +7,28 @@
 //! is bindable and still clicks the interface. Bindings are saved to
 //! `keybinds.txt` whenever they change and loaded at startup.
 //!
+//! Controllers and wheels have inputs of their own for the same actions
+//! (`pad.rs`), saved to the same file.
+//!
 //! While a text field has keyboard focus, key bindings are ignored so typing
 //! does not trigger actions; mouse bindings still work.
+
+mod names;
+pub(crate) mod pad;
 
 use bevy::{ecs::system::SystemParam, input_focus::InputFocus, prelude::*, text::EditableText};
 use mrow_core::storage::{DataFile, Storage};
 
-use crate::{camera::Freecam, reefs::Manning};
+use crate::{
+    camera::{Freecam, LOOK_SENSITIVITY},
+    reefs::Manning,
+};
+use names::{KEY_NAMES, MOUSE_NAMES};
+pub use pad::{ActivePad, PadBinds, PadCapture, PadInput, PadKind, PadMenu, Pads};
+
+/// How fast the right stick, fully pushed, turns the view, in radians a
+/// second.
+const LOOK_RATE: f32 = 2.8;
 
 /// A player action that can be bound to keys or mouse buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -240,108 +255,6 @@ impl Binding {
     }
 }
 
-/// Bindable keys: key, save-file name, and display label.
-const KEY_NAMES: &[(KeyCode, &str, &str)] = &[
-    (KeyCode::KeyA, "a", "A"),
-    (KeyCode::KeyB, "b", "B"),
-    (KeyCode::KeyC, "c", "C"),
-    (KeyCode::KeyD, "d", "D"),
-    (KeyCode::KeyE, "e", "E"),
-    (KeyCode::KeyF, "f", "F"),
-    (KeyCode::KeyG, "g", "G"),
-    (KeyCode::KeyH, "h", "H"),
-    (KeyCode::KeyI, "i", "I"),
-    (KeyCode::KeyJ, "j", "J"),
-    (KeyCode::KeyK, "k", "K"),
-    (KeyCode::KeyL, "l", "L"),
-    (KeyCode::KeyM, "m", "M"),
-    (KeyCode::KeyN, "n", "N"),
-    (KeyCode::KeyO, "o", "O"),
-    (KeyCode::KeyP, "p", "P"),
-    (KeyCode::KeyQ, "q", "Q"),
-    (KeyCode::KeyR, "r", "R"),
-    (KeyCode::KeyS, "s", "S"),
-    (KeyCode::KeyT, "t", "T"),
-    (KeyCode::KeyU, "u", "U"),
-    (KeyCode::KeyV, "v", "V"),
-    (KeyCode::KeyW, "w", "W"),
-    (KeyCode::KeyX, "x", "X"),
-    (KeyCode::KeyY, "y", "Y"),
-    (KeyCode::KeyZ, "z", "Z"),
-    (KeyCode::Digit0, "0", "0"),
-    (KeyCode::Digit1, "1", "1"),
-    (KeyCode::Digit2, "2", "2"),
-    (KeyCode::Digit3, "3", "3"),
-    (KeyCode::Digit4, "4", "4"),
-    (KeyCode::Digit5, "5", "5"),
-    (KeyCode::Digit6, "6", "6"),
-    (KeyCode::Digit7, "7", "7"),
-    (KeyCode::Digit8, "8", "8"),
-    (KeyCode::Digit9, "9", "9"),
-    (KeyCode::F1, "f1", "F1"),
-    (KeyCode::F2, "f2", "F2"),
-    (KeyCode::F3, "f3", "F3"),
-    (KeyCode::F4, "f4", "F4"),
-    (KeyCode::F5, "f5", "F5"),
-    (KeyCode::F6, "f6", "F6"),
-    (KeyCode::F7, "f7", "F7"),
-    (KeyCode::F8, "f8", "F8"),
-    (KeyCode::F9, "f9", "F9"),
-    (KeyCode::F10, "f10", "F10"),
-    (KeyCode::F11, "f11", "F11"),
-    (KeyCode::F12, "f12", "F12"),
-    (KeyCode::ArrowUp, "up", "Up"),
-    (KeyCode::ArrowDown, "down", "Down"),
-    (KeyCode::ArrowLeft, "left", "Left"),
-    (KeyCode::ArrowRight, "right", "Right"),
-    (KeyCode::Space, "space", "Space"),
-    (KeyCode::Enter, "enter", "Enter"),
-    (KeyCode::Tab, "tab", "Tab"),
-    (KeyCode::Backspace, "backspace", "Backspace"),
-    (KeyCode::Delete, "delete", "Delete"),
-    (KeyCode::Insert, "insert", "Insert"),
-    (KeyCode::Home, "home", "Home"),
-    (KeyCode::End, "end", "End"),
-    (KeyCode::PageUp, "page-up", "Page Up"),
-    (KeyCode::PageDown, "page-down", "Page Down"),
-    (KeyCode::ShiftLeft, "shift-left", "Left Shift"),
-    (KeyCode::ShiftRight, "shift-right", "Right Shift"),
-    (KeyCode::ControlLeft, "control-left", "Left Ctrl"),
-    (KeyCode::ControlRight, "control-right", "Right Ctrl"),
-    (KeyCode::AltLeft, "alt-left", "Left Alt"),
-    (KeyCode::AltRight, "alt-right", "Right Alt"),
-    (KeyCode::CapsLock, "caps-lock", "Caps Lock"),
-    (KeyCode::Backquote, "backquote", "`"),
-    (KeyCode::Minus, "minus", "-"),
-    (KeyCode::Equal, "equal", "="),
-    (KeyCode::BracketLeft, "bracket-left", "["),
-    (KeyCode::BracketRight, "bracket-right", "]"),
-    (KeyCode::Backslash, "backslash", "\\"),
-    (KeyCode::Semicolon, "semicolon", ";"),
-    (KeyCode::Quote, "quote", "'"),
-    (KeyCode::Comma, "comma", ","),
-    (KeyCode::Period, "period", "."),
-    (KeyCode::Slash, "slash", "/"),
-    (KeyCode::Numpad0, "numpad-0", "Numpad 0"),
-    (KeyCode::Numpad1, "numpad-1", "Numpad 1"),
-    (KeyCode::Numpad2, "numpad-2", "Numpad 2"),
-    (KeyCode::Numpad3, "numpad-3", "Numpad 3"),
-    (KeyCode::Numpad4, "numpad-4", "Numpad 4"),
-    (KeyCode::Numpad5, "numpad-5", "Numpad 5"),
-    (KeyCode::Numpad6, "numpad-6", "Numpad 6"),
-    (KeyCode::Numpad7, "numpad-7", "Numpad 7"),
-    (KeyCode::Numpad8, "numpad-8", "Numpad 8"),
-    (KeyCode::Numpad9, "numpad-9", "Numpad 9"),
-];
-
-const MOUSE_NAMES: &[(MouseButton, &str, &str)] = &[
-    (MouseButton::Left, "left", "Left mouse"),
-    (MouseButton::Right, "right", "Right mouse"),
-    (MouseButton::Middle, "middle", "Middle mouse"),
-    (MouseButton::Back, "back", "Mouse back"),
-    (MouseButton::Forward, "forward", "Mouse forward"),
-];
-
 fn key_name(key: KeyCode) -> Option<(&'static str, &'static str)> {
     KEY_NAMES
         .iter()
@@ -370,16 +283,20 @@ pub struct Swap {
 /// Version written to `keybinds.txt`.
 const KEYBINDS_VERSION: u32 = 1;
 
-/// Current bindings: a primary and secondary slot per action.
+/// Current bindings: a primary and secondary slot per action, and one input
+/// each on a controller and a wheel.
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
 pub struct Keybinds {
     slots: [[Option<Binding>; 2]; InputAction::ALL.len()],
+    /// What a controller and a steering wheel do.
+    pub pads: PadBinds,
 }
 
 impl Default for Keybinds {
     fn default() -> Self {
         Self {
             slots: InputAction::ALL.map(InputAction::defaults),
+            pads: PadBinds::default(),
         }
     }
 }
@@ -453,7 +370,7 @@ impl Keybinds {
                 .collect();
             text.push_str(&format!("{}={}\n", action.save_key(), values.join(",")));
         }
-        text
+        text + &self.pads.to_text()
     }
 
     /// Reads saved bindings. Actions missing from the file keep their
@@ -467,6 +384,7 @@ impl Keybinds {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
+            keybinds.pads.read(key.trim(), value);
             let Some(action) = InputAction::ALL
                 .into_iter()
                 .find(|action| action.save_key() == key.trim())
@@ -502,6 +420,14 @@ impl Keybinds {
     }
 }
 
+/// Which part of a press is asked for.
+#[derive(Clone, Copy)]
+enum Phase {
+    Held,
+    Began,
+    Ended,
+}
+
 /// Reads input by action. Use this instead of `ButtonInput` for anything the
 /// player can rebind. Key bindings read as released while a text field has
 /// focus, and driving actions while the camera flies free.
@@ -509,6 +435,8 @@ impl Keybinds {
 pub struct ActionInput<'w, 's> {
     keys: Res<'w, ButtonInput<KeyCode>>,
     mouse: Res<'w, ButtonInput<MouseButton>>,
+    pads: Res<'w, Pads>,
+    active: Res<'w, ActivePad>,
     keybinds: Res<'w, Keybinds>,
     focus: Option<Res<'w, InputFocus>>,
     text_fields: Query<'w, 's, (), With<EditableText>>,
@@ -526,75 +454,105 @@ impl ActionInput<'_, '_> {
     }
 
     pub fn pressed(&self, action: InputAction) -> bool {
-        self.any(action, |keys, mouse, binding| match binding {
-            Binding::Key(key) => keys.pressed(key),
-            Binding::Mouse(button) => mouse.pressed(button),
-        })
+        self.works(action) && self.bound(action, Phase::Held)
     }
 
     pub fn just_pressed(&self, action: InputAction) -> bool {
-        self.any(action, |keys, mouse, binding| match binding {
-            Binding::Key(key) => keys.just_pressed(key),
-            Binding::Mouse(button) => mouse.just_pressed(button),
-        })
+        self.works(action) && self.bound(action, Phase::Began)
     }
 
     pub fn just_released(&self, action: InputAction) -> bool {
-        self.any(action, |keys, mouse, binding| match binding {
-            Binding::Key(key) => keys.just_released(key),
-            Binding::Mouse(button) => mouse.just_released(button),
-        })
+        self.works(action) && self.bound(action, Phase::Ended)
     }
 
-    /// Whether `action` is held to fly the free camera with.
-    pub(crate) fn flying(&self, action: InputAction) -> bool {
-        self.freecam.flying()
-            && self.bound(action, |keys, mouse, binding| match binding {
-                Binding::Key(key) => keys.pressed(key),
-                Binding::Mouse(button) => mouse.pressed(button),
-            })
+    /// How far `action` is pressed, from 0 to 1. A key is pressed fully.
+    pub(crate) fn amount(&self, action: InputAction) -> f32 {
+        if self.pressed_key(action) {
+            1.0
+        } else {
+            self.pad_amount(action)
+        }
     }
 
-    fn any(
-        &self,
-        action: InputAction,
-        test: impl Fn(&ButtonInput<KeyCode>, &ButtonInput<MouseButton>, Binding) -> bool,
-    ) -> bool {
-        (action.works_in_freecam() || !self.freecam.flying())
-            && (action.works_at_gun() || self.manning.0.is_none())
-            && self.bound(action, test)
+    /// How far `action` is pressed on a controller or wheel.
+    pub(crate) fn pad_amount(&self, action: InputAction) -> f32 {
+        if self.works(action) {
+            self.pads.value(action)
+        } else {
+            0.0
+        }
+    }
+
+    /// Whether a key or mouse button holds `action`.
+    pub(crate) fn pressed_key(&self, action: InputAction) -> bool {
+        self.works(action) && self.key_bound(action, Phase::Held)
+    }
+
+    /// Whether the player drives with a steering wheel.
+    pub(crate) fn at_wheel(&self) -> bool {
+        self.active.0 == Some(PadKind::Wheel)
+    }
+
+    /// How far the right stick turned the view in `dt` seconds, in the units
+    /// of mouse motion.
+    pub(crate) fn look(&self, dt: f32) -> Vec2 {
+        self.pads.look() * LOOK_RATE / LOOK_SENSITIVITY * dt
+    }
+
+    /// How far `action` is pressed to fly the free camera with.
+    pub(crate) fn flying(&self, action: InputAction) -> f32 {
+        if !self.freecam.flying() {
+            0.0
+        } else if self.key_bound(action, Phase::Held) {
+            1.0
+        } else {
+            self.pads.value(action)
+        }
     }
 
     /// Whether `action` is held at the manned harpoon gun.
     pub(crate) fn manned(&self, action: InputAction) -> bool {
-        self.manning.0.is_some()
-            && self.bound(action, |keys, mouse, binding| match binding {
-                Binding::Key(key) => keys.pressed(key),
-                Binding::Mouse(button) => mouse.pressed(button),
-            })
+        self.manning.0.is_some() && self.bound(action, Phase::Held)
     }
 
     /// Whether `action` was just pressed at the manned harpoon gun.
     pub(crate) fn manned_now(&self, action: InputAction) -> bool {
-        self.manning.0.is_some()
-            && self.bound(action, |keys, mouse, binding| match binding {
-                Binding::Key(key) => keys.just_pressed(key),
-                Binding::Mouse(button) => mouse.just_pressed(button),
-            })
+        self.manning.0.is_some() && self.bound(action, Phase::Began)
     }
 
-    fn bound(
-        &self,
-        action: InputAction,
-        test: impl Fn(&ButtonInput<KeyCode>, &ButtonInput<MouseButton>, Binding) -> bool,
-    ) -> bool {
+    fn works(&self, action: InputAction) -> bool {
+        (action.works_in_freecam() || !self.freecam.flying())
+            && (action.works_at_gun() || self.manning.0.is_none())
+    }
+
+    fn bound(&self, action: InputAction, phase: Phase) -> bool {
+        let (held, before) = (self.pads.held(action), self.pads.was_held(action));
+        let on_pad = match phase {
+            Phase::Held => held,
+            Phase::Began => held && !before,
+            Phase::Ended => before && !held,
+        };
+        on_pad || self.key_bound(action, phase)
+    }
+
+    fn key_bound(&self, action: InputAction, phase: Phase) -> bool {
+        fn test<T: Copy + Eq + std::hash::Hash + Send + Sync + 'static>(
+            input: &ButtonInput<T>,
+            button: T,
+            phase: Phase,
+        ) -> bool {
+            match phase {
+                Phase::Held => input.pressed(button),
+                Phase::Began => input.just_pressed(button),
+                Phase::Ended => input.just_released(button),
+            }
+        }
         let typing = self.typing();
-        self.keybinds
-            .bindings(action)
-            .into_iter()
-            .flatten()
-            .filter(|binding| !(typing && matches!(binding, Binding::Key(_))))
-            .any(|binding| test(&self.keys, &self.mouse, binding))
+        let bindings = self.keybinds.bindings(action);
+        bindings.into_iter().flatten().any(|binding| match binding {
+            Binding::Key(key) => !typing && test(&self.keys, key, phase),
+            Binding::Mouse(button) => test(&self.mouse, button, phase),
+        })
     }
 }
 

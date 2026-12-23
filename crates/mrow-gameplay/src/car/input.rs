@@ -1,5 +1,6 @@
 //! Turns driver input into `CarControls`: throttle, brake or reverse, a
-//! speed-limited steering angle, the handbrake, and the reset key.
+//! steering angle (limited by speed, except from a steering wheel), the
+//! handbrake, and the reset key.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -23,6 +24,16 @@ const STEER_RATE_FULL: f32 = 12.0;
 const STEER_RAMP: f32 = 0.25;
 /// How fast the steering input returns to centre when released, per second.
 const RETURN_RATE: f32 = 9.0;
+
+/// A stick moves the front wheels at most this fast (full locks per second)
+/// away from the middle, and faster back and across it to catch a slide.
+const STICK_RATE: f32 = 6.0;
+const STICK_RETURN: f32 = 14.0;
+/// A stick steers finer near the middle.
+const STICK_CURVE: f32 = 1.5;
+/// The front wheels' angle with a steering wheel turned all the way. It is
+/// passed on as it is, at any speed.
+const WHEEL_LOCK: f32 = 0.74;
 
 /// What the driver asks of the car this frame.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
@@ -54,38 +65,40 @@ pub(super) fn read_controls(
     mut controls: ResMut<CarControls>,
     // How long the current steering direction has been held, in seconds.
     mut held: Local<f32>,
+    // The brake pedal has been down since the car was rolling.
+    mut stopping: Local<bool>,
 ) {
     if !ui.is_empty() {
         *held = 0.0;
         controls.set_if_neq(CarControls::default());
         return;
     }
-    let accelerate = input.pressed(InputAction::Accelerate);
-    let brake = input.pressed(InputAction::Brake);
     let speed = telemetry.speed;
-    let (throttle, braking) = match (accelerate, brake) {
-        (true, false) if speed < -REVERSE_BELOW => (0.0, 1.0),
-        (true, false) => (1.0, 0.0),
-        (false, true) if speed > REVERSE_BELOW => (0.0, 1.0),
-        (false, true) => (-1.0, 0.0),
-        _ => (0.0, 0.0),
+    let mut go = input.amount(InputAction::Accelerate);
+    let mut stop = input.amount(InputAction::Brake);
+    if input.pressed_key(InputAction::Accelerate) && input.pressed_key(InputAction::Brake) {
+        (go, stop) = (0.0, 0.0);
+    }
+    // A brake pedal kept down after stopping holds the car; it reverses once
+    // it is let go and pressed again.
+    *stopping = input.at_wheel() && stop > 0.0 && (*stopping || speed > REVERSE_BELOW);
+    let (throttle, braking) = if speed < -REVERSE_BELOW {
+        (if go > 0.0 { 0.0 } else { -stop }, go)
+    } else if speed > REVERSE_BELOW || *stopping {
+        (go, stop)
+    } else {
+        (go - stop, 0.0)
     };
 
-    let wanted = match (
-        input.pressed(InputAction::SteerLeft),
-        input.pressed(InputAction::SteerRight),
-    ) {
-        (true, false) => 1.0,
-        (false, true) => -1.0,
-        _ => 0.0,
-    };
+    let left = input.pressed_key(InputAction::SteerLeft);
+    let right = input.pressed_key(InputAction::SteerRight);
+    let turned =
+        input.pad_amount(InputAction::SteerLeft) - input.pad_amount(InputAction::SteerRight);
     let dt = time.delta_secs();
     let mut steer_input = controls.steer_input;
-    if wanted == 0.0 {
-        *held = 0.0;
-        let step = RETURN_RATE * dt;
-        steer_input -= steer_input.clamp(-step, step);
-    } else {
+    let mut limit = steer_limit(speed);
+    if left != right {
+        let wanted = if left { 1.0 } else { -1.0 };
         // Reversing direction counter-steers at full rate.
         if steer_input * wanted < 0.0 {
             *held = STEER_RAMP;
@@ -95,8 +108,22 @@ pub(super) fn read_controls(
         let rate = STEER_RATE_START + (STEER_RATE_FULL - STEER_RATE_START) * ramp;
         let step = rate * dt;
         steer_input += (wanted - steer_input).clamp(-step, step);
+    } else if input.at_wheel() {
+        *held = 0.0;
+        steer_input = turned;
+        limit = WHEEL_LOCK;
+    } else if turned != 0.0 {
+        *held = 0.0;
+        let wanted = turned.signum() * turned.abs().powf(STICK_CURVE);
+        let outward = wanted * steer_input >= 0.0 && wanted.abs() > steer_input.abs();
+        let step = if outward { STICK_RATE } else { STICK_RETURN } * dt;
+        steer_input += (wanted - steer_input).clamp(-step, step);
+    } else {
+        *held = 0.0;
+        let step = RETURN_RATE * dt;
+        steer_input -= steer_input.clamp(-step, step);
     }
-    let steer_angle = steer_input * steer_limit(speed) * tuning.steering;
+    let steer_angle = steer_input * limit * tuning.steering;
 
     controls.set_if_neq(CarControls {
         throttle,

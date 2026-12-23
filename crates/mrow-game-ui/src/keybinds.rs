@@ -8,8 +8,10 @@
 //! by `capture_mouse_binding`. The click that started the capture can never
 //! end it. A left click on a button acts on that button instead of being
 //! bound (another slot moves the capture, closing the menu cancels it); a
-//! left click anywhere else binds the left button. Keyboard navigation is off during a capture so the key goes
-//! to the binding.
+//! left click anywhere else binds the left button. Keyboard navigation is off
+//! during a capture so the key goes
+//! to the binding. The third slot takes an input of the controller or wheel
+//! last used (`capture_pad_binding`); Delete and Escape work the same there.
 
 use bevy::{
     input::{ButtonState, keyboard::KeyboardInput},
@@ -22,9 +24,30 @@ use mrow_ui::{CarbonInline, CarbonNavigation, CarbonStrings};
 
 use crate::{
     confirm::{ConfirmButton, confirm_activation},
-    strings::{action_key, binding_label},
+    strings::{action_key, binding_label, pad_label},
 };
-use mrow_gameplay::controls::{Binding, InputAction, Keybinds};
+use mrow_gameplay::controls::{
+    ActivePad, Binding, InputAction, Keybinds, PadCapture, PadInput, PadKind, Pads,
+};
+
+/// The slot of the controller's input, after the two for keys.
+pub(super) const PAD_SLOT: usize = 2;
+
+/// Any input a slot can hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Input {
+    Key(Binding),
+    Pad(PadKind, PadInput),
+}
+
+impl Input {
+    fn label(self, strings: &CarbonStrings) -> String {
+        match self {
+            Self::Key(binding) => binding_label(strings, binding),
+            Self::Pad(kind, input) => pad_label(strings, kind, input),
+        }
+    }
+}
 
 /// A binding slot waiting for input. The capture is `armed` only once every
 /// key and mouse button has been released after it started, so the click or
@@ -54,7 +77,9 @@ pub(super) fn record_slot_press(press: On<PointerPress>, mut last: ResMut<SlotPr
 /// Display-only labels for the keybinds menu.
 #[derive(Resource, Debug, Default)]
 pub(super) struct KeybindsViewModel {
-    labels: Vec<[String; 2]>,
+    labels: Vec<[String; 3]>,
+    /// The kind of controller whose inputs are shown: the last one used.
+    pad: PadKind,
     status: String,
     /// Names the essential actions left without a key; empty when none are.
     warning: String,
@@ -71,24 +96,28 @@ impl KeybindsViewModel {
         self.labels = InputAction::ALL
             .iter()
             .map(|action| {
-                let bindings = keybinds.bindings(*action);
-                [0, 1].map(|slot| {
+                let [first, second] = keybinds.bindings(*action).map(|key| key.map(Input::Key));
+                let pad = keybinds.pads.get(self.pad, *action);
+                let bindings = [first, second, pad.map(|input| Input::Pad(self.pad, input))];
+                [0, 1, PAD_SLOT].map(|slot| {
                     if capture
                         .is_some_and(|capture| (capture.action, capture.slot) == (*action, slot))
                     {
                         strings.text("keybinds.capture")
                     } else {
-                        bindings[slot].map_or_else(
-                            || "-".to_owned(),
-                            |binding| binding_label(strings, binding),
-                        )
+                        bindings[slot]
+                            .map_or_else(|| "-".to_owned(), |binding| binding.label(strings))
                     }
                 })
             })
             .collect();
         self.status = match (capture, status.0) {
             (Some(capture), _) => strings.plain(
-                "keybinds.waiting",
+                if capture.slot == PAD_SLOT {
+                    "keybinds.waiting_pad"
+                } else {
+                    "keybinds.waiting"
+                },
                 &[("action", action_name(strings, capture.action))],
             ),
             (None, Some(message)) => message.text(strings),
@@ -114,7 +143,7 @@ impl KeybindsViewModel {
             .iter()
             .position(|candidate| *candidate == action)
             .and_then(|index| self.labels.get(index))
-            .map_or("", |labels| labels[slot.min(1)].as_str())
+            .map_or("", |labels| labels[slot.min(PAD_SLOT)].as_str())
     }
 }
 
@@ -127,24 +156,24 @@ pub(super) struct KeybindStatus(Option<StatusMessage>);
 pub(super) enum StatusMessage {
     Cleared(InputAction),
     Restored,
-    NotBindable(Binding),
+    NotBindable(Input),
     /// `binding` was taken from `previous`, which got `replacement`, the
     /// input the slot held before, in exchange (or nothing).
     Moved {
-        binding: Binding,
+        binding: Input,
         action: InputAction,
         previous: InputAction,
-        replacement: Option<Binding>,
+        replacement: Option<Input>,
     },
     Assigned {
-        binding: Binding,
+        binding: Input,
         action: InputAction,
     },
 }
 
 impl StatusMessage {
     fn text(self, strings: &CarbonStrings) -> String {
-        let input = |binding| CarbonInline::text(binding_label(strings, binding));
+        let input = |binding: Input| CarbonInline::text(binding.label(strings));
         match self {
             Self::Cleared(action) => strings.plain(
                 "keybinds.cleared",
@@ -264,6 +293,7 @@ pub(super) fn capture_key_binding(
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut navigation: ResMut<CarbonNavigation>,
     mut last_press: ResMut<SlotPressButton>,
+    view_model: Res<KeybindsViewModel>,
 ) {
     // A key press may activate the slot next; it is not a pointer press.
     last_press.0 = None;
@@ -288,8 +318,15 @@ pub(super) fn capture_key_binding(
     status.0 = match input.key_code {
         KeyCode::Escape => None,
         KeyCode::Delete => {
-            keybinds.clear(active.action, active.slot);
+            if active.slot == PAD_SLOT {
+                keybinds.pads.clear(view_model.pad, active.action);
+            } else {
+                keybinds.clear(active.action, active.slot);
+            }
             Some(StatusMessage::Cleared(active.action))
+        }
+        key if active.slot == PAD_SLOT => {
+            Some(StatusMessage::NotBindable(Input::Key(Binding::Key(key))))
         }
         key => Some(assign(&mut keybinds, active, Binding::Key(key))),
     };
@@ -309,14 +346,16 @@ pub(super) fn capture_mouse_binding(
     hover: Res<HoverMap>,
     buttons: Query<(), With<Button>>,
     parents: Query<&ChildOf>,
+    pads: Res<Pads>,
 ) {
     let Some(active) = capture.0 else {
         return;
     };
     if !active.armed {
         // Listen only once the input that started the capture is fully released.
-        let all_released =
-            mouse.get_pressed().next().is_none() && keys.get_pressed().next().is_none();
+        let all_released = mouse.get_pressed().next().is_none()
+            && keys.get_pressed().next().is_none()
+            && pads.quiet();
         if all_released && let Some(capture) = capture.0.as_mut() {
             capture.armed = true;
         }
@@ -340,7 +379,50 @@ pub(super) fn capture_mouse_binding(
         return;
     };
     mouse.clear_just_pressed(button);
-    status.0 = Some(assign(&mut keybinds, active, Binding::Mouse(button)));
+    status.0 =
+        (active.slot != PAD_SLOT).then(|| assign(&mut keybinds, active, Binding::Mouse(button)));
+    capture.0 = None;
+    navigation.enabled = true;
+}
+
+/// Takes the next button pressed or axis moved on a controller for the third
+/// slot. Its menu button cancels any capture, and its back button one for a
+/// key.
+pub(super) fn capture_pad_binding(
+    mut pads: ResMut<Pads>,
+    mut capture: ResMut<KeybindCapture>,
+    mut keybinds: ResMut<Keybinds>,
+    mut status: ResMut<KeybindStatus>,
+    mut navigation: ResMut<CarbonNavigation>,
+    mut since: Local<PadCapture>,
+) {
+    let Some(active) = capture.0.filter(|capture| capture.armed) else {
+        if !since.is_empty() {
+            *since = PadCapture::default();
+        }
+        return;
+    };
+    let captured = pads.captured(&mut since);
+    // The buttons do nothing else during a capture.
+    let menu = pads.take_menu();
+    let for_pad = active.slot == PAD_SLOT;
+    if menu.start || (menu.back && !for_pad) {
+        status.0 = None;
+    } else if let Some((kind, input)) = captured.filter(|_| for_pad) {
+        let binding = Input::Pad(kind, input);
+        let action = active.action;
+        status.0 = Some(match keybinds.pads.assign(kind, action, input) {
+            Some((previous, replacement)) => StatusMessage::Moved {
+                binding,
+                action,
+                previous,
+                replacement: replacement.map(|input| Input::Pad(kind, input)),
+            },
+            None => StatusMessage::Assigned { binding, action },
+        });
+    } else {
+        return;
+    }
     capture.0 = None;
     navigation.enabled = true;
 }
@@ -356,18 +438,19 @@ pub(super) fn cancel_capture(
 }
 
 fn assign(keybinds: &mut Keybinds, active: Capture, binding: Binding) -> StatusMessage {
+    let input = Input::Key(binding);
     if !binding.is_bindable() {
-        return StatusMessage::NotBindable(binding);
+        return StatusMessage::NotBindable(input);
     }
     match keybinds.assign(active.action, active.slot, binding) {
         Some(swap) => StatusMessage::Moved {
-            binding,
+            binding: input,
             action: active.action,
             previous: swap.action,
-            replacement: swap.replacement,
+            replacement: swap.replacement.map(Input::Key),
         },
         None => StatusMessage::Assigned {
-            binding,
+            binding: input,
             action: active.action,
         },
     }
@@ -388,9 +471,21 @@ pub(super) fn reset_keybinds(
     status.0 = Some(StatusMessage::Restored);
 }
 
-/// The name of `action`'s first binding, as prompts show it, or a marker
-/// that it has none.
-fn action_key_label(keybinds: &Keybinds, strings: &CarbonStrings, action: InputAction) -> String {
+/// The name of `action`'s input, as prompts show it: on the controller in
+/// use, or its first key, or a marker that it has none.
+fn action_key_label(
+    keybinds: &Keybinds,
+    active: ActivePad,
+    strings: &CarbonStrings,
+    action: InputAction,
+) -> String {
+    let on_pad = active.0.and_then(|kind| {
+        let input = keybinds.pads.get(kind, action)?;
+        Some(pad_label(strings, kind, input))
+    });
+    if let Some(label) = on_pad {
+        return label;
+    }
     keybinds
         .bindings(action)
         .into_iter()
@@ -411,13 +506,17 @@ pub(super) fn key_argument(action: InputAction) -> String {
 /// Keeps the `{key-<action>}` strings arguments on each action's current key,
 /// so help text and glossary entries name the keys the player bound. Writes
 /// only what changed: every text projection re-runs when strings change.
-pub(super) fn sync_key_arguments(keybinds: Res<Keybinds>, mut strings: ResMut<CarbonStrings>) {
-    if !keybinds.is_changed() && !strings.is_changed() {
+pub(super) fn sync_key_arguments(
+    keybinds: Res<Keybinds>,
+    active: Res<ActivePad>,
+    mut strings: ResMut<CarbonStrings>,
+) {
+    if !keybinds.is_changed() && !active.is_changed() && !strings.is_changed() {
         return;
     }
     for action in InputAction::ALL {
         let name = key_argument(action);
-        let value = CarbonInline::text(action_key_label(&keybinds, &strings, action));
+        let value = CarbonInline::text(action_key_label(&keybinds, *active, &strings, action));
         if strings.shared(&name) != Some(&value) {
             strings.set_shared(&name, value);
         }
@@ -427,15 +526,16 @@ pub(super) fn sync_key_arguments(keybinds: Res<Keybinds>, mut strings: ResMut<Ca
 /// Shows each action's first binding wherever the UI names its key.
 pub(super) fn sync_action_key_texts(
     keybinds: Res<Keybinds>,
+    active: Res<ActivePad>,
     strings: Res<CarbonStrings>,
     mut texts: Query<(&super::components::ActionKeyText, &mut Text)>,
     added: Query<(), Added<super::components::ActionKeyText>>,
 ) {
-    if !keybinds.is_changed() && !strings.is_changed() && added.is_empty() {
+    if !keybinds.is_changed() && !active.is_changed() && !strings.is_changed() && added.is_empty() {
         return;
     }
     for (key, mut text) in &mut texts {
-        let label = action_key_label(&keybinds, &strings, key.0);
+        let label = action_key_label(&keybinds, *active, &strings, key.0);
         if text.0 != label {
             text.0 = label;
         }
@@ -451,6 +551,7 @@ pub(super) fn sync_keybinds_view_model(
     keybinds: Res<Keybinds>,
     capture: Res<KeybindCapture>,
     status: Res<KeybindStatus>,
+    active: Res<ActivePad>,
     strings: Res<CarbonStrings>,
     mut view_model: ResMut<KeybindsViewModel>,
     mut labels: Query<(&KeybindSlotLabel, &mut Text), SlotLabelFilter>,
@@ -468,10 +569,14 @@ pub(super) fn sync_keybinds_view_model(
     if !keybinds.is_changed()
         && !capture.is_changed()
         && !status.is_changed()
+        && !active.is_changed()
         && !strings.is_changed()
         && added.is_empty()
     {
         return;
+    }
+    if let Some(kind) = active.0 {
+        view_model.pad = kind;
     }
     view_model.update(&keybinds, capture.0, &status, &strings);
     for (label, mut text) in &mut labels {

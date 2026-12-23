@@ -111,7 +111,7 @@ impl Plugin for GameplayPlugin {
                 reefs::ReefsPlugin,
                 ships::ShipsPlugin,
             ),
-            console::ConsolePlugin,
+            (console::ConsolePlugin, controls::pad::plugin),
             (enemies::EnemiesPlugin, race::RacePlugin),
             audio::AudioPlugin,
         ))

@@ -150,15 +150,14 @@ fn fly(
     }
     let dt = time.delta_secs().min(0.1);
 
-    let turn = motion.delta * LOOK_SENSITIVITY * settings.mouse_sensitivity;
+    let turn = (motion.delta + input.look(dt)) * LOOK_SENSITIVITY * settings.mouse_sensitivity;
     let (yaw, pitch, _) = place.rotation.to_euler(EulerRot::YXZ);
     let pitch = (pitch - turn.y).clamp(-STEEPEST, STEEPEST);
     place.rotation = Quat::from_euler(EulerRot::YXZ, yaw - turn.x, pitch, 0.0);
 
     let speed = flight.speed * 1.15_f32.powf(scroll.delta.y);
     flight.speed = speed.clamp(SPEED_RANGE.0, SPEED_RANGE.1);
-    let held = |action| f32::from(u8::from(input.flying(action)));
-    let along = |more, less| held(more) - held(less);
+    let along = |more, less| input.flying(more) - input.flying(less);
     let wish = place.rotation
         * Vec3::new(
             along(InputAction::SteerRight, InputAction::SteerLeft),
@@ -166,7 +165,7 @@ fn fly(
             along(InputAction::Brake, InputAction::Accelerate),
         )
         + Vec3::Y * along(InputAction::Handbrake, InputAction::FreecamDown);
-    let hurry = 1.0 + (HURRY - 1.0) * held(InputAction::UseFront);
+    let hurry = 1.0 + (HURRY - 1.0) * input.flying(InputAction::UseFront);
     let wanted = wish.clamp_length_max(1.0) * flight.speed * hurry;
     flight.velocity = flight.velocity.lerp(wanted, smoothing(EASE, dt));
     let mut next = place.translation + flight.velocity * dt;

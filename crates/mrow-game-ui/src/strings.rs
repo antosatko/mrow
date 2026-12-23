@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use mrow_ui::{CarbonDropdown, CarbonInline, CarbonReferenceIndex, CarbonStrings, StringTable};
 
 use mrow_core::storage::{DataFile, Storage};
-use mrow_gameplay::controls::{Binding, InputAction};
+use mrow_gameplay::controls::{Binding, InputAction, PadInput, PadKind};
 
 const ENGLISH_ID: &str = "en";
 const ENGLISH_JSON: &str = include_str!("../../../assets/strings/en.json");
@@ -181,6 +181,12 @@ pub(super) fn binding_label(strings: &CarbonStrings, binding: Binding) -> String
         .id()
         .and_then(|(kind, id)| strings.get(&format!("binding.{kind}.{id}")))
         .unwrap_or_else(|| binding.label().to_owned())
+}
+
+/// The name of an input of a controller or wheel, from `binding.pad`.
+pub(super) fn pad_label(strings: &CarbonStrings, kind: PadKind, input: PadInput) -> String {
+    let (id, count) = input.id(kind);
+    strings.plain(&format!("binding.pad.{id}"), &[("number", number(count))])
 }
 
 /// Selects the language at `index` in `CarbonStrings::languages` order, the

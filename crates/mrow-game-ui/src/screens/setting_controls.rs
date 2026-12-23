@@ -105,6 +105,17 @@ impl NumberSetting {
         }
     }
 
+    /// Changes the value by one step up or down.
+    pub(crate) fn step(self, settings: &mut PlayerSettings, up: bool) {
+        let (range, step, decimals) = self.range();
+        let step = if up { step } else { -step } as f32;
+        let value = self.of(settings);
+        *value = round_decimals(
+            (*value + step).clamp(*range.start(), *range.end()),
+            decimals,
+        );
+    }
+
     fn of(self, settings: &mut PlayerSettings) -> &mut f32 {
         let graphics = &mut settings.graphics;
         match self {

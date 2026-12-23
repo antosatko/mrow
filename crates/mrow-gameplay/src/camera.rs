@@ -253,22 +253,23 @@ fn camera_input(
     }
 
     let dt = time.delta_secs();
-    if motion.delta != Vec2::ZERO {
+    let turn = motion.delta + input.look(dt);
+    if turn != Vec2::ZERO {
         camera.idle = 0.0;
         // Magnified, the same movement crosses the same part of the screen.
         let sensitivity =
             LOOK_SENSITIVITY * settings.mouse_sensitivity / 1.0_f32.lerp(AIM_ZOOM, camera.aim);
-        camera.orbit_yaw -= motion.delta.x * sensitivity;
+        camera.orbit_yaw -= turn.x * sensitivity;
         camera.orbit_yaw = wrap_angle(camera.orbit_yaw);
         camera.orbit_pitch =
-            (camera.orbit_pitch + motion.delta.y * sensitivity).clamp(PITCH_RANGE.0, PITCH_RANGE.1);
+            (camera.orbit_pitch + turn.y * sensitivity).clamp(PITCH_RANGE.0, PITCH_RANGE.1);
         return;
     }
     camera.idle += dt;
     if camera.aiming || input.pressed(InputAction::FireMain) {
         camera.idle = 0.0;
     }
-    // Swing back behind the car once the mouse rests, but only while
+    // Swing back behind the car once the mouse or stick rests, but only while
     // driving, so the car can be looked at standing still.
     let moving = cars
         .single()

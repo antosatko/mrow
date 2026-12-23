@@ -15,7 +15,7 @@ use mrow_ui::{
 use crate::{
     confirm::confirm_button,
     keybinds::{
-        KeybindSlot, KeybindSlotLabel, KeybindsStatusText, KeybindsWarningText,
+        KeybindSlot, KeybindSlotLabel, KeybindsStatusText, KeybindsWarningText, PAD_SLOT,
         capture_key_binding, record_slot_press, reset_keybinds, start_capture,
     },
     strings::action_key,
@@ -24,6 +24,9 @@ use mrow_core::state::AppState;
 use mrow_gameplay::{controls::InputAction, ui_stack::UiLayer};
 
 use super::window::{app_window, game_window};
+
+/// Width of the button of each binding.
+const SLOT_WIDTH: f32 = 128.0;
 
 fn spec() -> WindowSpec {
     WindowSpec::new("keybinds.title", WindowSize::Medium)
@@ -71,11 +74,14 @@ fn keybinds_contents() -> impl SceneList {
             Node { flex_grow: 1.0 }
             Children [ @eyebrow_text("keybinds.action") ]
             --
-            Node { width: px(136) }
+            Node { width: px(SLOT_WIDTH) }
             Children [ @eyebrow_text("keybinds.primary") ]
             --
-            Node { width: px(136) }
+            Node { width: px(SLOT_WIDTH) }
             Children [ @eyebrow_text("keybinds.secondary") ]
+            --
+            Node { width: px(SLOT_WIDTH) }
+            Children [ @eyebrow_text("keybinds.controller") ]
         ]
         --
         {rows}
@@ -85,6 +91,17 @@ fn keybinds_contents() -> impl SceneList {
         @fixed_row("keybinds.fixed_menu", "keybinds.fixed_menu_input")
         --
         @fixed_row("keybinds.fixed_click", "keybinds.fixed_click_input")
+        --
+        @section_header("keybinds.experimental")
+        --
+        Text("")
+        CarbonText("keybinds.experimental_note")
+        TextFont { font_size: px(13) }
+        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().warning)))
+        --
+        @fixed_row("keybinds.fixed_menu_pad", "keybinds.fixed_menu_pad_input")
+        --
+        @fixed_row("keybinds.fixed_click_pad", "keybinds.fixed_click_pad_input")
         --
         @window_actions(bsn_list! {
             @confirm_button("keybinds.reset", "keybinds.reset_confirm", CarbonButtonTone::Ghost)
@@ -114,6 +131,8 @@ fn binding_row(action: InputAction) -> impl Scene {
             @slot_button(KeybindSlot { action, slot: 0 })
             --
             @slot_button(KeybindSlot { action, slot: 1 })
+            --
+            @slot_button(KeybindSlot { action, slot: PAD_SLOT })
         ]
     }
 }
@@ -127,7 +146,7 @@ fn slot_button(slot: KeybindSlot) -> impl Scene {
             @caption: bsn! { @caption("") KeybindSlotLabel(slot) }
         }
         template(move |_| Ok(slot))
-        Node { width: px(136) }
+        Node { width: px(SLOT_WIDTH) }
         on(record_slot_press)
         on(start_capture)
         on(capture_key_binding)

@@ -206,8 +206,9 @@ pub(super) fn aim(
         let zoomed = manned && input.manned(InputAction::Aim);
         gun.zoom += (f32::from(u8::from(zoomed)) - gun.zoom) * ease(12.0);
         if manned {
-            let turn = motion.delta * LOOK_SENSITIVITY * settings.mouse_sensitivity
-                / 1.0_f32.lerp(ZOOM, gun.zoom);
+            let turn =
+                (motion.delta + input.look(dt)) * LOOK_SENSITIVITY * settings.mouse_sensitivity
+                    / 1.0_f32.lerp(ZOOM, gun.zoom);
             gun.wanted.x = (gun.wanted.x - turn.x).clamp(-SIDE, SIDE);
             gun.wanted.y = (gun.wanted.y - turn.y).clamp(TILT.0, TILT.1);
         }

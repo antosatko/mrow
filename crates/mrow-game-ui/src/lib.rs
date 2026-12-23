@@ -10,6 +10,7 @@ mod hud;
 mod keybinds;
 mod minimap;
 mod notifications;
+mod pad;
 mod race_hud;
 mod races;
 mod saves;
@@ -39,7 +40,11 @@ impl Plugin for UiPlugin {
                 Update,
                 update_mode::apply_update_mode
                     .in_set(UiSet::Projection)
-                    .run_if(state_changed::<AppState>),
+                    .run_if(update_mode::rate_changed),
+            )
+            .add_systems(
+                PreUpdate,
+                pad::press_menu_keys.before(bevy::input::InputSystems),
             )
             .add_systems(Last, update_mode::hurry_state_change)
             .init_resource::<notifications::NotificationViewModel>()
@@ -160,7 +165,12 @@ impl Plugin for UiPlugin {
             .add_systems(
                 Update,
                 (
-                    keybinds::capture_mouse_binding.in_set(UiSet::Input),
+                    (
+                        keybinds::capture_pad_binding,
+                        keybinds::capture_mouse_binding,
+                    )
+                        .chain()
+                        .in_set(UiSet::Input),
                     keybinds::sync_keybinds_view_model.in_set(UiSet::Projection),
                 )
                     .run_if(|state: Res<State<AppState>>| {
@@ -323,5 +333,6 @@ mod tests {
         assert_parameters_are_valid(saves::save_slots_projection);
         assert_parameters_are_valid(keybinds::sync_keybinds_view_model);
         assert_parameters_are_valid(keybinds::capture_mouse_binding);
+        assert_parameters_are_valid(pad::press_menu_keys);
     }
 }
