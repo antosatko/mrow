@@ -20,8 +20,8 @@ use mrow_core::state::AppState;
 
 use super::{
     clip::{ClipSound, ClipStream, output_rate},
-    master,
     spires::Surroundings,
+    world,
 };
 use crate::{
     settings::PlayerSettings,
@@ -192,7 +192,7 @@ pub(super) fn listen(
             sink.pause();
         } else {
             sink.play();
-            sink.set_volume(Volume::Linear(LEVEL * master(&settings)));
+            sink.set_volume(Volume::Linear(LEVEL * world(&settings)));
         }
     }
 }

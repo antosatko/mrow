@@ -27,7 +27,7 @@ const RIM: (f32, f32) = (40.0, 75.0);
 const PIER: (f32, f32) = (25.0, 85.0);
 /// Distance (m) up to which a waterfall is at its loudest, and past which it
 /// is not played.
-const FALL_REACH: f32 = 46.0;
+const FALL_REACH: f32 = 60.0;
 const FALL_LOST: f32 = 420.0;
 /// A fall this high (m) is at full loudness.
 const FALL_HIGH: f32 = 70.0;

@@ -223,12 +223,14 @@ impl Sfx {
     /// falls off with the square of the distance.
     pub(super) const fn reach(self) -> f32 {
         match self {
-            Self::Call | Self::Roar | Self::Bite | Self::ShipHorn => 140.0,
+            Self::Call => 220.0,
+            Self::Roar | Self::Bite | Self::ShipHorn => 140.0,
+            Self::Groan => 130.0,
             Self::Breach | Self::FarBoom => 95.0,
             Self::FarGun | Self::Horn => 65.0,
-            Self::Groan => 70.0,
-            Self::Explosion | Self::Growl | Self::Lunge | Self::Swell => 42.0,
-            Self::Breaker => 26.0,
+            Self::Swell => 60.0,
+            Self::Breaker => 48.0,
+            Self::Explosion | Self::Growl | Self::Lunge => 42.0,
             Self::Cannon | Self::RailFire | Self::Mortar | Self::Scattergun => 30.0,
             Self::MachineGun | Self::TreeFall => 24.0,
             _ => 18.0,
@@ -265,10 +267,15 @@ impl Sfx {
 
     /// Whether it happens in the world, and so rings in a tunnel.
     pub(super) const fn echoes(self) -> bool {
-        !matches!(
+        !self.interface() && !matches!(self, Self::Thunder)
+    }
+
+    /// Whether it belongs to the interface and its rewards, which have a
+    /// volume of their own, and not to the world.
+    pub(super) const fn interface(self) -> bool {
+        matches!(
             self,
-            Self::Thunder
-                | Self::UiClick
+            Self::UiClick
                 | Self::HitMarker
                 | Self::Kill
                 | Self::Countdown

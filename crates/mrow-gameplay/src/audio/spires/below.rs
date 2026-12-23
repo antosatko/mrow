@@ -75,7 +75,7 @@ pub(in crate::audio) fn stir(
     if let Some((wait, at)) = &mut hints.answer {
         *wait -= dt;
         if *wait <= 0.0 {
-            cues.write(SoundCue::at(Sfx::Call, *at).gain(0.4));
+            cues.write(SoundCue::at(Sfx::Call, *at).gain(0.6));
             hints.answer = None;
         }
     }
@@ -89,7 +89,7 @@ pub(in crate::audio) fn stir(
     let (sfx, away, gain) = if lingering && pick < 0.4 {
         (Sfx::Swell, (35.0, 70.0), 0.8)
     } else if pick < 0.6 {
-        (Sfx::Groan, (90.0, 170.0), 0.6)
+        (Sfx::Groan, (90.0, 170.0), 1.0)
     } else {
         (Sfx::Call, (170.0, 300.0), 0.75)
     };

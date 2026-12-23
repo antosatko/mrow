@@ -33,6 +33,9 @@ fn to_text(settings: &PlayerSettings) -> String {
         ("mouse-sensitivity", settings.mouse_sensitivity.to_string()),
         ("camera-follow", settings.camera_follow.to_string()),
         ("volume", settings.volume.to_string()),
+        ("sounds-volume", settings.sounds_volume.to_string()),
+        ("music-volume", settings.music_volume.to_string()),
+        ("interface-volume", settings.interface_volume.to_string()),
         ("speed-unit", settings.speed_unit.key().into()),
         ("show-hud", settings.show_hud.to_string()),
         (
@@ -99,6 +102,9 @@ fn from_text(text: &str, defaults: PlayerSettings) -> PlayerSettings {
             }
             "camera-follow" => set(&mut settings.camera_follow, flag),
             "volume" => set(&mut settings.volume, number(VOLUME_RANGE)),
+            "sounds-volume" => set(&mut settings.sounds_volume, number(VOLUME_RANGE)),
+            "music-volume" => set(&mut settings.music_volume, number(VOLUME_RANGE)),
+            "interface-volume" => set(&mut settings.interface_volume, number(VOLUME_RANGE)),
             "speed-unit" => set(&mut settings.speed_unit, SpeedUnit::from_key(value)),
             "show-hud" => set(&mut settings.show_hud, flag),
             "pronouns" => settings.pronouns = Pronouns::from_key(value),

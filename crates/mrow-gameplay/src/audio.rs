@@ -33,7 +33,7 @@ pub use score::{Movement, Score};
 pub struct SoundCue {
     pub sfx: Sfx,
     pub at: Option<Vec3>,
-    /// Loudness before the master volume, about 0 to 1.
+    /// Loudness before the volume settings, about 0 to 1.
     pub gain: f32,
 }
 
@@ -99,11 +99,16 @@ const FAR: f32 = 110.0;
 /// One-shots that would be quieter than this are not played.
 const FAINT: f32 = 0.012;
 
-/// The master volume as an amplitude: the setting's percent on a squared
-/// curve, so the slider's low end stays usable.
-fn master(settings: &PlayerSettings) -> f32 {
-    let share = settings.volume / 100.0;
+/// A volume setting under the master volume, as an amplitude: percents on a
+/// squared curve, so the low end stays usable.
+fn amplitude(settings: &PlayerSettings, percent: f32) -> f32 {
+    let share = settings.volume / 100.0 * percent / 100.0;
     share * share
+}
+
+/// The amplitude of the world's sounds.
+fn world(settings: &PlayerSettings) -> f32 {
+    amplitude(settings, settings.sounds_volume)
 }
 
 /// What every loop needs to follow the mix.
@@ -112,6 +117,7 @@ struct Mix<'w> {
     settings: Res<'w, PlayerSettings>,
     duck: Res<'w, Duck>,
     inside: Res<'w, tunnel::Inside>,
+    score: Res<'w, Score>,
     time: Res<'w, Time>,
     physics: Res<'w, Time<Physics>>,
 }
@@ -119,13 +125,14 @@ struct Mix<'w> {
 impl Mix<'_> {
     /// What a loop's volume is multiplied by.
     fn loops(&self) -> f32 {
-        master(&self.settings) * (1.0 - self.duck.0)
+        world(&self.settings) * (1.0 - self.duck.0)
     }
 
     /// The same for the player's own engine, which bangs push down less, as
-    /// it is what tells the car's speed.
+    /// it is what tells the car's speed. It gives way to a fight's music.
     fn engine(&self) -> f32 {
-        master(&self.settings) * (1.0 - 0.3 * self.duck.0)
+        let music = if self.score.0.fight() { 0.75 } else { 1.0 };
+        world(&self.settings) * music * (1.0 - 0.3 * self.duck.0)
     }
 
     /// How far the listener is inside a tunnel, 0 to 1.
@@ -140,7 +147,7 @@ impl Mix<'_> {
 
     /// What music's volume is multiplied by. Bangs push it down less.
     fn music(&self) -> f32 {
-        master(&self.settings) * (1.0 - 0.4 * self.duck.0)
+        amplitude(&self.settings, self.settings.music_volume) * (1.0 - 0.4 * self.duck.0)
     }
 
     fn dt(&self) -> f32 {
@@ -267,7 +274,8 @@ fn play_cues(
         }
     }
 
-    let master = master(&settings);
+    let world = world(&settings);
+    let interface = amplitude(&settings, settings.interface_volume);
     let mut playing: Vec<Sfx> = voices.iter().map(|voice| voice.0).collect();
     for cue in due {
         let distance = distance(&cue);
@@ -275,11 +283,12 @@ fn play_cues(
             Some(far) if distance > FAR => far,
             _ => cue.sfx,
         };
+        let volume = if sfx.interface() { interface } else { world };
         let reach = sfx.reach();
         let heard = cue.gain * (reach / distance.max(reach)).powi(2);
         let variants = bank.variants(sfx);
         let voices = playing.iter().filter(|other| **other == sfx).count();
-        if variants.is_empty() || heard * master < FAINT || voices >= sfx.max_voices() {
+        if variants.is_empty() || heard * volume < FAINT || voices >= sfx.max_voices() {
             continue;
         }
         let pick = (rng.next() * variants.len() as f32) as usize % variants.len();
@@ -301,7 +310,7 @@ fn play_cues(
             echo.send(&sound, heard * inside.ring);
         }
         let settings = PlaybackSettings::DESPAWN
-            .with_volume(Volume::Linear(cue.gain * master))
+            .with_volume(Volume::Linear(cue.gain * volume))
             .with_spatial(cue.at.is_some())
             .with_spatial_scale(SpatialScale::new(1.0 / reach));
         commands.spawn((

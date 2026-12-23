@@ -25,7 +25,9 @@ const LOOK_EVERY: f32 = 0.6;
 const DROWNED: (f32, f32) = (6.0, 28.0);
 const LEFT: f32 = 0.2;
 /// The same for the sea and wind of the Spires.
-const LEFT_SPIRES: f32 = 0.6;
+const LEFT_SPIRES: f32 = 0.8;
+/// And for their birds, dripping and pier.
+const LEFT_NEAR: f32 = 0.6;
 /// How near water is heard (m).
 const BANK: f32 = 22.0;
 /// How far a loop's level moves toward its target per second.
@@ -145,15 +147,15 @@ pub(super) fn drive(
                 Sfx::Frogs => biomes[Biome::SWAMP] * warm,
                 Sfx::Water if terrain.height.near_water(at.xz(), BANK) => 1.0,
                 // Tight walls keep the sea out, and make the wind sing.
-                Sfx::Surf => around.share * (0.75 - 0.35 * around.closed + 0.4 * look.storm),
+                Sfx::Surf => around.share * (1.5 - 0.7 * around.closed + 0.8 * look.storm),
                 Sfx::Howl => {
                     let high = smoothstep(8.0, 60.0, at.y - WATER_LEVEL);
-                    let sung = 0.2 + 0.5 * around.closed + 0.3 * high + 0.4 * look.storm;
+                    let sung = 0.45 + 1.1 * around.closed + 0.6 * high + 0.8 * look.storm;
                     around.share * sung
                 }
-                Sfx::Seabirds => around.share * calm * (0.8 - 0.4 * around.closed),
-                Sfx::Drips => around.share * around.closed * 0.8,
-                Sfx::Pier => around.pier,
+                Sfx::Seabirds => around.share * calm * (2.0 - around.closed),
+                Sfx::Drips => around.share * around.closed * 2.0,
+                Sfx::Pier => around.pier * 1.6,
                 _ => 0.0,
             };
         }
@@ -165,6 +167,7 @@ pub(super) fn drive(
         sound.now += toward;
         let left = match sound.sfx {
             Sfx::Surf | Sfx::Howl => LEFT_SPIRES,
+            Sfx::Seabirds | Sfx::Drips | Sfx::Pier => LEFT_NEAR,
             _ => LEFT,
         };
         let hush = match sound.sfx {

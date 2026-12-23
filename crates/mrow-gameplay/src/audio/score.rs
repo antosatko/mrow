@@ -50,11 +50,16 @@ impl Movement {
         }
     }
 
+    /// Whether this is a fight, which the player's engine gives way to.
+    pub(super) const fn fight(self) -> bool {
+        matches!(self, Self::Fleet | Self::Deep)
+    }
+
     /// How loud each of `LAYERS` is.
     const fn levels(self) -> [f32; LAYERS.len()] {
         match self {
-            Self::Calm => [0.6, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Watch => [0.85, 0.8, 0.0, 0.0, 0.0, 0.0],
+            Self::Calm => [1.6, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::Watch => [1.6, 1.0, 0.0, 0.0, 0.0, 0.0],
             Self::Fleet => [0.7, 0.8, 1.0, 0.9, 0.0, 0.0],
             Self::Deep => [0.7, 0.0, 0.9, 0.9, 1.0, 1.0],
         }
@@ -81,7 +86,7 @@ const BAR: f64 = 2.5;
 const IN: f32 = 5.0;
 const OUT: f32 = 0.5;
 /// Loudness of the whole.
-const LEVEL: f32 = 0.8;
+const LEVEL: f32 = 1.0;
 /// Seconds of silence after which it stops running.
 const DONE: f32 = 12.0;
 

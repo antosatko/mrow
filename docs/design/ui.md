@@ -27,7 +27,7 @@ documents the widget library.
 - **Settings** (screen and in-game window), in tabs (`SettingsTab`): General
   (language, pronouns, mph, UI scale), Display (window, brightness and colour,
   lens effects), Graphics (presets and what they set, see
-  [environment.md](environment.md#graphics-settings)), Audio (volume), Camera
+  [environment.md](environment.md#graphics-settings)), Audio (master, sounds, music and interface volume), Camera
   (chase distance, follow, field of view), Controls (mouse sensitivity,
   keybinds). Most rows are a `NumberSetting`, `ToggleSetting` or
   `ChoiceSetting` (`screens/setting_controls.rs`); a new setting is one more

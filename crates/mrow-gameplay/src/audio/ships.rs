@@ -12,7 +12,7 @@ use crate::ships::{Ship, Trained};
 
 /// Distance (m) up to which a hull is at its loudest, and past which it is
 /// not played.
-const REACH: f32 = 12.0;
+const REACH: f32 = 20.0;
 const LOST: f32 = 120.0;
 /// How near (m) the car must be for the horn, seconds until it first sounds,
 /// and between soundings: at least, and at most this much more.

@@ -106,8 +106,10 @@ movement (`hear fleet`).
 
 ## Volume
 
-`PlayerSettings::volume` (0–100 %, Settings → Sound) scales everything on a
-squared curve. One-shots take it when they start; loops every frame.
+`PlayerSettings::volume` (0–100 %, Settings → Audio) scales everything on a
+squared curve. Under it the world, the music (`Score`) and the interface with
+its rewards (`Sfx::interface`) each have a volume of their own. One-shots take
+theirs when they start; loops every frame.
 
 ## Sound files
 

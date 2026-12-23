@@ -40,6 +40,9 @@ pub(crate) enum NumberSetting {
     CameraDistance,
     MouseSensitivity,
     Volume,
+    SoundsVolume,
+    MusicVolume,
+    InterfaceVolume,
     ViewDistance,
     GrassDistance,
     GrassDensity,
@@ -63,6 +66,9 @@ impl NumberSetting {
                 "settings.mouse_sensitivity_tip",
             ),
             Self::Volume => ("settings.volume", "settings.volume_tip"),
+            Self::SoundsVolume => ("settings.sounds_volume", "settings.sounds_volume_tip"),
+            Self::MusicVolume => ("settings.music_volume", "settings.music_volume_tip"),
+            Self::InterfaceVolume => ("settings.interface_volume", "settings.interface_volume_tip"),
             Self::ViewDistance => ("settings.view_distance", "settings.view_distance_tip"),
             Self::GrassDistance => ("settings.grass_distance", "settings.grass_distance_tip"),
             Self::GrassDensity => ("settings.grass_density", "settings.grass_density_tip"),
@@ -82,7 +88,9 @@ impl NumberSetting {
         match self {
             Self::CameraDistance => (CAMERA_DISTANCE_RANGE, 0.5, 1),
             Self::MouseSensitivity => (MOUSE_SENSITIVITY_RANGE, 0.1, 1),
-            Self::Volume => (VOLUME_RANGE, 5.0, 0),
+            Self::Volume | Self::SoundsVolume | Self::MusicVolume | Self::InterfaceVolume => {
+                (VOLUME_RANGE, 5.0, 0)
+            }
             Self::ViewDistance => (VIEW_DISTANCE_RANGE, 1.0, 0),
             Self::GrassDistance => (GRASS_DISTANCE_RANGE, 25.0, 0),
             Self::GrassDensity => (GRASS_DENSITY_RANGE, 10.0, 0),
@@ -103,6 +111,9 @@ impl NumberSetting {
             Self::CameraDistance => &mut settings.camera_distance,
             Self::MouseSensitivity => &mut settings.mouse_sensitivity,
             Self::Volume => &mut settings.volume,
+            Self::SoundsVolume => &mut settings.sounds_volume,
+            Self::MusicVolume => &mut settings.music_volume,
+            Self::InterfaceVolume => &mut settings.interface_volume,
             Self::ViewDistance => &mut graphics.view_distance,
             Self::GrassDistance => &mut graphics.grass_distance,
             Self::GrassDensity => &mut graphics.grass_density,

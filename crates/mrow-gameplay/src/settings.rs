@@ -11,7 +11,7 @@ pub const UI_SCALE_RANGE: RangeInclusive<f32> = 0.75..=1.5;
 /// Chase camera distance behind the car, in metres.
 pub const CAMERA_DISTANCE_RANGE: RangeInclusive<f32> = 4.0..=14.0;
 pub const MOUSE_SENSITIVITY_RANGE: RangeInclusive<f32> = 0.1..=3.0;
-/// Master volume, in percent.
+/// Every volume, in percent.
 pub const VOLUME_RANGE: RangeInclusive<f32> = 0.0..=100.0;
 
 /// How the game refers to the player.
@@ -83,6 +83,11 @@ pub struct PlayerSettings {
     pub graphics: GraphicsSettings,
     /// Master volume of every sound, in percent.
     pub volume: f32,
+    /// The shares of it that the world, the music, and the interface with its
+    /// rewards play at, in percent.
+    pub sounds_volume: f32,
+    pub music_volume: f32,
+    pub interface_volume: f32,
     pub speed_unit: SpeedUnit,
     /// The overlay shown while driving, crosshair and all.
     pub show_hud: bool,
@@ -99,6 +104,9 @@ impl Default for PlayerSettings {
             camera_follow: false,
             graphics: GraphicsSettings::default(),
             volume: 80.0,
+            sounds_volume: 100.0,
+            music_volume: 100.0,
+            interface_volume: 100.0,
             speed_unit: SpeedUnit::default(),
             show_hud: true,
             pronouns: None,

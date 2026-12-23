@@ -175,6 +175,12 @@ fn settings_contents() -> impl SceneList {
             --
             @page(SettingsTab::Audio, bsn_list! {
                 @number_setting(NumberSetting::Volume)
+                --
+                @number_setting(NumberSetting::SoundsVolume)
+                --
+                @number_setting(NumberSetting::MusicVolume)
+                --
+                @number_setting(NumberSetting::InterfaceVolume)
             })
             --
             @page(SettingsTab::Camera, bsn_list! {
