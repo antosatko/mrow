@@ -12,6 +12,7 @@
 //! and structures are solid. Where they stand is in `fixtures/place.rs`, the
 //! wires in `fixtures/wires.rs`.
 
+mod pier;
 mod place;
 mod wires;
 
@@ -109,10 +110,14 @@ pub enum Fixture {
     Cairn,
     WayShrine,
     Rowboat,
+    SerpentPillar,
+    SeaJaws,
+    Pier,
+    PierHead,
 }
 
 impl Fixture {
-    const ALL: [Self; 61] = [
+    const ALL: [Self; 65] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
@@ -174,6 +179,10 @@ impl Fixture {
         Self::Cairn,
         Self::WayShrine,
         Self::Rowboat,
+        Self::SerpentPillar,
+        Self::SeaJaws,
+        Self::Pier,
+        Self::PierHead,
     ];
 
     /// The name of its model files (see `assets/props/CREDITS.md`).
@@ -240,6 +249,10 @@ impl Fixture {
             Self::Cairn => "cairn",
             Self::WayShrine => "way-shrine",
             Self::Rowboat => "rowboat",
+            Self::SerpentPillar => "serpent-pillar",
+            Self::SeaJaws => "sea-jaws",
+            Self::Pier => "pier",
+            Self::PierHead => "pier-head",
         }
     }
 
@@ -267,6 +280,10 @@ impl Fixture {
                 | Self::RuneStone
                 | Self::WayShrine
                 | Self::Rowboat
+                | Self::SerpentPillar
+                | Self::SeaJaws
+                | Self::Pier
+                | Self::PierHead
         )
     }
 
@@ -386,7 +403,7 @@ impl Fixture {
     fn by_the_sea_road(self) -> bool {
         matches!(
             self,
-            Self::SeaLantern | Self::ParapetLantern | Self::WayShrine
+            Self::SeaLantern | Self::ParapetLantern | Self::WayShrine | Self::PierHead
         )
     }
 
@@ -404,6 +421,7 @@ impl Fixture {
             Self::SeaLantern => Some((Vec3::new(0.62, 2.52, 0.0), 0)),
             Self::ParapetLantern => Some((Vec3::new(0.0, 0.62, 0.0), 0)),
             Self::WayShrine => Some((Vec3::new(0.75, 1.25, 0.0), 0)),
+            Self::PierHead => Some((Vec3::new(38.8, 3.9, 6.6), 0)),
             _ => None,
         }
     }
@@ -490,6 +508,12 @@ fn shape(fixture: Fixture, bounds: Option<(Vec3, Vec3)>) -> (Collider, Transform
         return (
             Collider::cylinder(0.16, size.y),
             Transform::from_xyz(0.0, low.y + size.y / 2.0, 0.0),
+        );
+    }
+    if matches!(fixture, Fixture::Pier | Fixture::PierHead) {
+        return (
+            pier::shape(fixture == Fixture::PierHead),
+            Transform::IDENTITY,
         );
     }
     if fixture == Fixture::ParkedCar {

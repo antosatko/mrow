@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use super::{
     course::{Course, REACH},
     noise::{Field, lerp, smooth_max},
+    pier::Pier,
     rock::Rock,
 };
 use crate::terrain::{WATER_LEVEL, smoothstep};
@@ -34,14 +35,26 @@ impl Ground {
         }
     }
 
+    /// How far inland `at` is from the wandering shore; negative at sea.
+    pub fn inland(&self, at: Vec2) -> f32 {
+        at.y.abs() - (REACH - 150.0)
+            + self.warp.flat(at, 130.0, 5.0) * 46.0
+            + self.warp.flat(at, 37.0, 8.0) * 12.0
+    }
+
     /// The land's height at `at`, where `rocks` are those near.
-    pub fn at<'a>(&self, at: Vec2, course: &Course, rocks: impl Iterator<Item = &'a Rock>) -> f32 {
+    pub fn at<'a>(
+        &self,
+        at: Vec2,
+        course: &Course,
+        pier: Option<&Pier>,
+        rocks: impl Iterator<Item = &'a Rock>,
+    ) -> f32 {
         let noise = |size: f32, offset: f32| self.warp.flat(at, size, offset);
         let rough = self.rough.flat(at, 5.0, 0.0) * 0.6 + self.rough.flat(at, 1.9, 3.0) * 0.25;
 
         // The mainland rises beyond a wandering shore.
-        let shore =
-            at.y.abs() - (REACH - 150.0) + noise(130.0, 5.0) * 46.0 + noise(37.0, 8.0) * 12.0;
+        let shore = self.inland(at);
         let mut y = if shore < 0.0 {
             (WATER_LEVEL + shore * 0.5).max(DEEP)
         } else {
@@ -70,7 +83,8 @@ impl Ground {
             y = smooth_max(y, apron, 2.0);
         }
 
-        if let Some(near) = course.near(at, 90.0) {
+        let near = course.near(at, 90.0);
+        if let Some(near) = &near {
             // The bank: a level top, a verge that comes and goes, and a
             // broken slope into the water.
             let verge = BANK + (0.8 + noise(52.0, 13.0) * 9.0).max(0.0) + noise(13.0, 37.0) * 1.6;
@@ -89,6 +103,9 @@ impl Ground {
                 // And nothing pokes through its deck.
                 y = lerp(y, y.min(near.y - 4.0), smoothstep(16.0, 8.0, near.distance));
             }
+        }
+        if let Some(pier) = pier {
+            y = pier.shape(at, y, near.map_or(90.0, |near| near.distance));
         }
         y.max(DEEP)
     }

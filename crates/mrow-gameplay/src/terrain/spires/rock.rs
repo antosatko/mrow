@@ -156,7 +156,7 @@ impl Rock {
         if d > WORN.0 * big + reach {
             Some(false)
         } else if d < -WORN.1 * big - reach
-            && self.holes.is_empty()
+            && (self.holes.iter()).all(|hole| hole.distance(p, 0.62) > reach + 3.0)
             // The road may hollow it anywhere low down.
             && p.y - reach > WATER_LEVEL + 45.0
         {

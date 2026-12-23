@@ -1,7 +1,8 @@
 //! What people left along the sea road: lanterns that light the way through
 //! the mist, on posts along the bank and on the viaducts' parapets; rune
 //! stones at each end and where the land changes, cairns, shrines looking
-//! over open water, and boats drawn up on the shore.
+//! over open water, and boats drawn up on the shore. Here and there
+//! something hints at what lives in the deep.
 
 use bevy::prelude::*;
 
@@ -9,6 +10,7 @@ use super::{
     Crossing,
     course::{Beat, Point, STEP},
     noise::between,
+    pier::{self, Pier},
     viaduct::{PARAPET, ROADWAY},
 };
 use crate::terrain::{
@@ -106,10 +108,51 @@ pub(super) fn along(crossing: &Crossing) -> Vec<Stand> {
                 put(Fixture::Cairn, stretch.from, (6.4, 8.0), (1.8, 9.0));
             }
             Beat::Arch => put(Fixture::RuneStone, stretch.from, (6.8, 8.5), (1.8, 9.0)),
-            Beat::Viaduct => {}
+            Beat::Viaduct => put(
+                Fixture::SerpentPillar,
+                stretch.from - 24.0,
+                (6.2, 7.6),
+                (1.8, 14.0),
+            ),
+        }
+    }
+    let body = crossing.body();
+    if let Some(pier) = &body.pier {
+        at_the_pier(&mut stands, pier);
+    }
+    for spring in body.layout.springs.iter().filter(|spring| spring.cave) {
+        if let Some(fall) = crossing.fall(spring) {
+            stands.push(Stand {
+                fixture: Fixture::SeaJaws,
+                at: fall.foot - fall.out * 4.6,
+                y: Some(WATER_LEVEL),
+                faces: fall.out,
+                variant: 0,
+            });
         }
     }
     stands
+}
+
+/// The pier's halves, and lanterns and serpents where its deck begins.
+fn at_the_pier(stands: &mut Vec<Stand>, pier: &Pier) {
+    let mut stand = |fixture, along: f32, aside: f32, y, faces| {
+        stands.push(Stand {
+            fixture,
+            at: pier.root + pier.way * along + pier.way.perp() * aside,
+            y,
+            faces,
+            variant: 0,
+        });
+    };
+    let deck = Some(pier::DECK);
+    stand(Fixture::Pier, 0.0, 0.0, deck, pier.way);
+    stand(Fixture::PierHead, pier::HALF, 0.0, deck, pier.way);
+    for side in [-1.0, 1.0] {
+        let inward = pier.way.perp() * -side;
+        stand(Fixture::SerpentPillar, -5.5, side * 4.6, None, -pier.way);
+        stand(Fixture::SeaLantern, -14.0, side * 5.0, None, inward);
+    }
 }
 
 /// `fixture` standing `away` to the side of `point`, facing the road.
@@ -143,7 +186,11 @@ pub(in crate::terrain) fn placed(height: &TerrainHeight, coord: ChunkCoord) -> V
                 position: (at - coord.center()).extend(y).xzy(),
                 yaw: (-faces.y).atan2(faces.x),
                 pitch: 0.0,
-                scale: 1.0,
+                scale: match stand.fixture {
+                    // Big enough to fill the cave's mouth.
+                    Fixture::SeaJaws => 1.4,
+                    _ => 1.0,
+                },
                 variant: stand.variant,
             })
         })

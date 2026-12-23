@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use super::{
     course::{Beat, Course, REACH},
     noise::{Field, between, lerp},
+    pier::Pier,
     rock::{Column, Rock, Span},
 };
 use crate::terrain::{SplitMix, WATER_LEVEL, smoothstep};
@@ -18,6 +19,21 @@ pub(super) struct Spring {
     pub rock: usize,
     pub toward: Vec2,
     pub width: f32,
+    /// Whether a cave is hidden behind it, with something in it.
+    pub cave: bool,
+}
+
+impl Spring {
+    /// The column of `rock` the water comes over: the one nearest to who
+    /// looks.
+    pub fn column<'a>(&self, rock: &'a Rock) -> Option<&'a Column> {
+        (rock.columns.iter())
+            .filter(|column| column.top > rock.max.y * 0.45)
+            .min_by(|a, b| {
+                let away = |at: Vec2| at.distance_squared(self.toward);
+                away(a.at).total_cmp(&away(b.at))
+            })
+    }
 }
 
 #[derive(Default)]
@@ -27,7 +43,7 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    pub fn new(seed: u32, course: &Course) -> Self {
+    pub fn new(seed: u32, course: &Course, pier: Option<&Pier>) -> Self {
         let mut layout = Self::default();
         for (i, stretch) in course.stretches.iter().enumerate() {
             let rng = &mut SplitMix::new(seed, IVec2::new(100 + i as i32, 0));
@@ -75,8 +91,10 @@ impl Layout {
                             rock: layout.rocks.len() - 1,
                             toward: course.at(share(k + between(rng, -0.05, 0.05))).at,
                             width: between(rng, 8.0, 15.0),
+                            cave: false,
                         });
                     }
+                    layout.cave();
                 }
                 Beat::Viaduct => {
                     // Pillars on both sides of the piers, some with their
@@ -100,6 +118,9 @@ impl Layout {
         }
         layout.frame(seed, course);
         layout.scatter(seed, course);
+        if let Some(pier) = pier {
+            layout.keep_clear(pier);
+        }
         layout
     }
 
@@ -170,6 +191,7 @@ impl Layout {
             rock: self.rocks.len() - 1,
             toward: road + Vec2::new(30.0, -40.0),
             width: 5.5,
+            cave: false,
         });
     }
 
@@ -186,6 +208,54 @@ impl Layout {
         self.rocks.push(Rock {
             cliff: true,
             ..Rock::new(columns, Vec::new(), Vec::new(), cell)
+        });
+    }
+
+    /// Hollows the cliff behind the middle one of the last three falls.
+    fn cave(&mut self) {
+        let Some(index) = self.springs.len().checked_sub(2) else {
+            return;
+        };
+        let spring = &mut self.springs[index];
+        let rock = &mut self.rocks[spring.rock];
+        let Some(column) = spring.column(rock) else {
+            return;
+        };
+        let out = (spring.toward - column.at).normalize_or(Vec2::X);
+        let place = |r: f32| (column.at + out * r).extend(WATER_LEVEL + 3.6).xzy();
+        let hollow = Span {
+            a: place(column.r * 0.3),
+            b: place(column.r * 1.9),
+            rise: 0.0,
+            thick: 5.2,
+        };
+        rock.holes.push(hollow);
+        spring.cave = true;
+        // Wide enough to hide it.
+        spring.width = 16.5;
+    }
+
+    /// Takes away small rocks where ships come in to `pier`.
+    fn keep_clear(&mut self, pier: &Pier) {
+        let blocks = |rock: &Rock| {
+            let middle = (rock.min + rock.max).xz() / 2.0;
+            let r = (rock.max.x - rock.min.x) / 2.0 - 5.0;
+            !rock.cliff && rock.arches.is_empty() && pier.blocks(middle, r)
+        };
+        let mut index = 0;
+        let mut moved = Vec::new();
+        self.rocks.retain(|rock| {
+            let stays = !blocks(rock);
+            moved.push(stays.then_some(index));
+            index += usize::from(stays);
+            stays
+        });
+        self.springs.retain_mut(|spring| {
+            let Some(now) = moved[spring.rock] else {
+                return false;
+            };
+            spring.rock = now;
+            true
         });
     }
 
@@ -217,6 +287,7 @@ impl Layout {
                         rock: self.rocks.len() - 1,
                         toward: from + Vec2::new(-side * 200.0, between(rng, -30.0, 30.0)),
                         width: between(rng, 10.0, 18.0),
+                        cave: false,
                     });
                 }
                 z += long + between(rng, 50.0, 130.0);

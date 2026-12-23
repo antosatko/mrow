@@ -41,7 +41,9 @@ middle, as the fade between the two is measured from there.
 
 `rock.wesl` draws them with the ground's textures, moss on ledges and wet
 near the sea. `fall.wesl` draws the falls, threads of white water that
-follow the rock face (`falls.rs`), and their spray.
+follow the rock face (`falls.rs`), and their spray. A fall is built with its
+rock's coarse mesh and fades about the same middle, so the two appear
+together. Each cliff of falls beside the road has a cave behind its middle one.
 
 ## Mist (`environment/mist.rs`)
 
@@ -53,6 +55,23 @@ depth prepass. `LandMist` (`environment/air.rs`) adds thin haze there on top.
 Lanterns on posts and parapets, always lit; rune stones, cairns, shrines and
 boats. They are fixtures ([fixtures.md](fixtures.md)), so light ones are
 knocked over.
+
+## The pier (`pier.rs`)
+
+One shore has a pier into deep water, with a track down to it from the sea
+road. Of many spots beside the road, `Pier` takes the one with the deepest
+water and the most room, and keeps rocks and skerries out of a berth beside
+it. It is two fixtures, so the outer half can go on its own.
+`Crossing::pier` gives its place, and `tp pier` leads there.
+
+## What lives in the deep
+
+A sea serpent is to come. Until it does, only the world hints at it, and no
+text names it: small pillars with a serpent wound round them, before
+viaducts and at the pier; stone jaws in the cave behind a waterfall; a rune
+stone with a ship in a serpent's mouth; a fang on a cairn; a boat with a
+bite out of it. The last three are variants of ordinary roadside models, so
+most crossings show only some.
 
 `Biome::Spires` was once `Biome::Fjord`: Blender files or console scripts
 that name the biome need the new name. No shipped world names it.

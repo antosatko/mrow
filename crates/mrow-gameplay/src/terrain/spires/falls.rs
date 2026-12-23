@@ -26,16 +26,13 @@ const PUFFS: f32 = 1.4;
 pub(crate) struct Fall {
     pub water: Shape,
     pub spray: Shape,
+    /// Where the middle of it meets the sea, and the way it looks.
+    pub foot: Vec2,
+    pub out: Vec2,
 }
 
 pub(super) fn build(rock: &Rock, spring: &Spring, course: &Course, grain: &Grain) -> Option<Fall> {
-    // Over the column nearest to who looks.
-    let column = (rock.columns.iter())
-        .filter(|column| column.top > rock.max.y * 0.45)
-        .min_by(|a, b| {
-            let away = |at: Vec2| at.distance_squared(spring.toward);
-            away(a.at).total_cmp(&away(b.at))
-        })?;
+    let column = spring.column(rock)?;
     let out_way = (spring.toward - column.at).normalize_or(Vec2::X);
     let side = |y: f32| {
         let mut r = column.r * 1.5 + 6.0;
@@ -102,6 +99,8 @@ pub(super) fn build(rock: &Rock, spring: &Spring, course: &Course, grain: &Grain
         }
     }
     let &(out, _, half) = rows.last()?;
+    fall.foot = column.at + out_way * out;
+    fall.out = out_way;
     let mut rng = SplitMix::new(column.top.to_bits(), column.at.as_ivec2());
     for _ in 0..(half * 2.0 * PUFFS).ceil() as u32 {
         let along = (rng.unit() * 2.0 - 1.0) * half;

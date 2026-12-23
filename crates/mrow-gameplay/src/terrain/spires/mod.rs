@@ -12,6 +12,7 @@ mod falls;
 mod ground;
 mod layout;
 mod noise;
+mod pier;
 mod plants;
 mod rock;
 mod surface;
@@ -26,6 +27,7 @@ use super::{PropPlacement, SplitMix, WATER_LEVEL, once_map::OnceMap, smoothstep}
 use course::{Course, REACH, STEP};
 use ground::{APRON, Ground};
 use layout::Layout;
+use pier::Pier;
 use rock::{Grain, Rock};
 
 pub(crate) use falls::Fall;
@@ -139,6 +141,7 @@ struct Body {
     layout: Layout,
     grain: Grain,
     ground: Ground,
+    pier: Option<Pier>,
     /// The rocks whose fallen stone reaches each square.
     near: Vec<Vec<u16>>,
     wayside: OnceLock<Vec<wayside::Stand>>,
@@ -157,7 +160,6 @@ pub(crate) struct Piece {
 pub(crate) enum Part {
     Rock(usize),
     Viaduct(usize, usize),
-    Fall(usize),
 }
 
 /// A point of a sea road, in the world.
@@ -181,7 +183,9 @@ impl Crossing {
 
     fn body(&self) -> &Body {
         self.body.get_or_init(|| {
-            let layout = Layout::new(self.seed, &self.course);
+            let ground = Ground::new(self.seed);
+            let pier = Pier::new(&self.course, &ground);
+            let layout = Layout::new(self.seed, &self.course, pier.as_ref());
             let mut near = vec![Vec::new(); (SQUARES * SQUARES) as usize];
             for (i, rock) in layout.rocks.iter().enumerate() {
                 for (square, list) in near.iter_mut().enumerate() {
@@ -195,7 +199,8 @@ impl Crossing {
             Body {
                 layout,
                 grain: Grain::new(self.seed),
-                ground: Ground::new(self.seed),
+                ground,
+                pier,
                 near,
                 wayside: OnceLock::new(),
             }
@@ -264,7 +269,7 @@ impl Crossing {
             &[]
         };
         let rocks = near.iter().map(|&i| &body.layout.rocks[i as usize]);
-        body.ground.at(at, &self.course, rocks)
+        body.ground.at(at, &self.course, body.pier.as_ref(), rocks)
     }
 
     /// Whether rock stands within about `margin` of a place in the frame, up
@@ -286,6 +291,9 @@ impl Crossing {
     pub(super) fn open_ground(&self, at: Vec2, y: f32) -> bool {
         let body = self.body();
         let at = self.to_local(at);
+        if body.pier.as_ref().is_some_and(|pier| pier.takes(at, 1.6)) {
+            return false;
+        }
         !(body.layout.rocks.iter()).any(|rock| {
             rock.holds(at, 0.0) && rock.solid(at.extend(y + 1.0).xzy(), None, &body.grain) < 0.8
         })
@@ -325,15 +333,7 @@ impl Crossing {
                 high: high.unwrap_or_default() + 6.0,
             }
         });
-        let falls = layout.springs.iter().enumerate().map(|(i, spring)| {
-            let rock = &layout.rocks[spring.rock];
-            Piece {
-                part: Part::Fall(i),
-                low: rock.min.xz(),
-                high: rock.max.xz(),
-            }
-        });
-        rocks.chain(viaducts).chain(falls).collect()
+        rocks.chain(viaducts).collect()
     }
 
     /// The surface of a rock: fine enough to stand beside, or `coarse`.
@@ -355,19 +355,40 @@ impl Crossing {
         viaduct::build(&self.course, first, last)
     }
 
-    pub(crate) fn fall(&self, index: usize) -> Option<Fall> {
+    /// The waterfalls that come down a rock.
+    pub(crate) fn falls(&self, rock: usize) -> Vec<Fall> {
         let body = self.body();
-        let spring = &body.layout.springs[index];
+        (body.layout.springs.iter())
+            .filter(|spring| spring.rock == rock)
+            .filter_map(|spring| self.fall(spring))
+            .collect()
+    }
+
+    fn fall(&self, spring: &layout::Spring) -> Option<Fall> {
+        let body = self.body();
         let rock = &body.layout.rocks[spring.rock];
         falls::build(rock, spring, &self.course, &body.grain)
     }
 
-    /// The height of the viaduct at `at`, if one is there.
+    /// How worn the ground is at world `at` by the way to the pier.
+    pub(super) fn trodden(&self, at: Vec2) -> f32 {
+        let pier = self.body().pier.as_ref();
+        pier.map_or(0.0, |pier| pier.trodden(self.to_local(at)))
+    }
+
+    /// Where the pier leaves the shore in the world, and the way it runs.
+    pub fn pier(&self) -> Option<(Vec2, Vec2)> {
+        let pier = self.body().pier.as_ref()?;
+        Some((self.to_world(pier.root), self.turned(pier.way)))
+    }
+
+    /// The height of the viaduct or pier at `at`, if one is there.
     pub fn deck(&self, at: Vec2) -> Option<f32> {
         (self.road().into_iter())
             .filter(|spot| spot.bridge && spot.at.distance(at) < 4.0)
             .min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)))
             .map(|spot| spot.y)
+            .or_else(|| self.body().pier.as_ref()?.deck(self.to_local(at)))
     }
 
     /// World points along its middle, for finding it: the shores.

@@ -75,8 +75,7 @@ enum Stage {
     #[default]
     Absent,
     Building(Task<Built>),
-    /// Built, with nothing to show for a fall that found no lip.
-    Shown(Option<Entity>),
+    Shown(Entity),
 }
 
 impl Stage {
@@ -85,7 +84,7 @@ impl Stage {
     }
 
     fn clear(&mut self, commands: &mut Commands) {
-        if let Self::Shown(Some(entity)) = std::mem::take(self) {
+        if let Self::Shown(entity) = std::mem::take(self) {
             commands.entity(entity).try_despawn();
         }
     }
@@ -108,13 +107,15 @@ enum Built {
         collider: Option<Collider>,
         /// With the coarse mesh.
         plants: Vec<PropPlacement>,
+        /// Water and spray of the falls down it, with the coarse mesh: they
+        /// come and go with the rock.
+        falls: Vec<[Mesh; 2]>,
     },
     Viaduct {
         deck: Mesh,
         stone: Mesh,
         collider: Option<Collider>,
     },
-    Fall(Option<[Mesh; 2]>),
 }
 
 /// The Spires standing around the car.
@@ -240,7 +241,7 @@ fn build(
                 wanted.push((away, *cell, index, false));
             }
             if rock && from_middle > fine + KEEP {
-                if let Stage::Shown(Some(whole)) = &standing.whole
+                if let Stage::Shown(whole) = &standing.whole
                     && !standing.fine.absent()
                 {
                     commands.entity(*whole).try_insert(coarse_range(None, view));
@@ -283,17 +284,21 @@ fn make(crossing: &Spires, piece: &SpiresPiece, fine: bool) -> Built {
     match piece.part {
         SpiresPart::Rock(index) => {
             let shape = crossing.rock(index, !fine);
-            let mut plants = Vec::new();
+            let (mut plants, mut falls) = (Vec::new(), Vec::new());
             if !fine {
                 plants = crossing.plants(index, &shape);
                 for plant in &mut plants {
                     plant.position -= middle;
                 }
+                falls = (crossing.falls(index).into_iter())
+                    .map(|fall| [fall.water, fall.spray].map(|shape| mesh(shape, middle, 1.0)))
+                    .collect();
             }
             Built::Rock {
                 collider: fine.then(|| solid(&[&shape], middle)).flatten(),
                 mesh: mesh(shape, middle, 1.0),
                 plants,
+                falls,
             }
         }
         SpiresPart::Viaduct(first, last) => {
@@ -304,11 +309,6 @@ fn make(crossing: &Spires, piece: &SpiresPiece, fine: bool) -> Built {
                 stone: tangents(mesh(viaduct.stone, middle, 1.0 / 2.2)),
             }
         }
-        SpiresPart::Fall(index) => Built::Fall(
-            crossing
-                .fall(index)
-                .map(|fall| [fall.water, fall.spray].map(|shape| mesh(shape, middle, 1.0))),
-        ),
     }
 }
 
@@ -397,9 +397,14 @@ fn show(
                         DespawnOnExit::<AppState>(AppState::InGame),
                     ))
                     .id();
-                standing.whole = Stage::Shown(Some(root));
+                standing.whole = Stage::Shown(root);
                 match built {
-                    Built::Rock { mesh, plants, .. } => {
+                    Built::Rock {
+                        mesh,
+                        plants,
+                        falls,
+                        ..
+                    } => {
                         commands.entity(root).insert((
                             Mesh3d(meshes.add(mesh)),
                             MeshMaterial3d(look.rock.clone()),
@@ -407,6 +412,19 @@ fn show(
                         ));
                         for plant in plants {
                             spawn_prop(&mut commands, &props, &imposters, root, plant);
+                        }
+                        for (mesh, material) in falls
+                            .into_iter()
+                            .flat_map(|fall| fall.into_iter().zip([&look.water, &look.spray]))
+                        {
+                            commands.spawn((
+                                Mesh3d(meshes.add(mesh)),
+                                MeshMaterial3d(material.clone()),
+                                NotShadowCaster,
+                                coarse_range(None, view),
+                                Transform::default(),
+                                ChildOf(root),
+                            ));
                         }
                     }
                     Built::Viaduct {
@@ -427,27 +445,10 @@ fn show(
                             ));
                         }
                     }
-                    Built::Fall(None) => {}
-                    Built::Fall(Some([water, spray])) => {
-                        commands.spawn((
-                            Mesh3d(meshes.add(water)),
-                            MeshMaterial3d(look.water.clone()),
-                            NotShadowCaster,
-                            Transform::default(),
-                            ChildOf(root),
-                        ));
-                        commands.spawn((
-                            Mesh3d(meshes.add(spray)),
-                            MeshMaterial3d(look.spray.clone()),
-                            NotShadowCaster,
-                            Transform::default(),
-                            ChildOf(root),
-                        ));
-                    }
                 }
             }
             // The fine mesh is the coarse one's child, so it waits for it.
-            if let Stage::Shown(Some(root)) = standing.whole
+            if let Stage::Shown(root) = standing.whole
                 && let Stage::Building(task) = &mut standing.fine
                 && let Some(built) = block_on(poll_once(task))
             {
@@ -471,7 +472,7 @@ fn show(
                 if let Some(collider) = collider {
                     fine.insert(collider);
                 }
-                standing.fine = Stage::Shown(Some(fine.id()));
+                standing.fine = Stage::Shown(fine.id());
                 commands.entity(root).insert(coarse_range(Some(from), view));
             }
         }

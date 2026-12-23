@@ -319,6 +319,11 @@ impl TerrainHeight {
         // The Spires' beaches are of dark stones.
         let beach = 1.0 - smoothstep(WATER_LEVEL + 1.5, WATER_LEVEL + 3.5, height);
         cover(ROCK, beach * land.broad.spires() * 0.92);
+        if land.broad.spires() > 0.0
+            && let Some(spires) = self.biomes.crossing_near(point, 0.0)
+        {
+            cover(DIRT, spires.trodden(point) * (0.8 + 0.2 * tint));
+        }
         // A canal's banks are earth, however steep.
         let bank = (built.road.as_ref())
             .and_then(|road| road.canal.as_ref())

@@ -11,6 +11,7 @@ import bevy_pbr::render::{
     mesh_view_bindings::{view, globals},
     view_transformations::{position_world_to_clip, depth_ndc_to_view_z},
 };
+import bevy_pbr::render::pbr_functions::visibility_range_dither;
 @if(DEPTH_PREPASS)
 import bevy_pbr::prepass::utils::prepass_depth;
 
@@ -75,6 +76,8 @@ fn vertex(packed: Vertex) -> VertexOutput {
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+@if(VISIBILITY_RANGE_DITHER)
+    visibility_range_dither(in.position, in.visibility_range_dither);
     var color = vec3(0.88, 0.92, 0.94);
     var alpha = 0.0;
 @if(SPRAY) {
