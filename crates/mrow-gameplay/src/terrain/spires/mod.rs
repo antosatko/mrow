@@ -11,11 +11,9 @@ mod course;
 mod falls;
 mod ground;
 mod layout;
-mod noise;
 mod pier;
 mod plants;
 mod rock;
-mod surface;
 mod viaduct;
 mod wayside;
 
@@ -23,12 +21,17 @@ use std::sync::{Arc, OnceLock};
 
 use bevy::prelude::*;
 
-use super::{PropPlacement, SplitMix, WATER_LEVEL, once_map::OnceMap, smoothstep};
+use super::{
+    PropPlacement, SplitMix, WATER_LEVEL,
+    once_map::OnceMap,
+    smoothstep,
+    solids::{noise, surface},
+};
 use course::{Course, REACH, STEP};
 use ground::{APRON, Ground};
 use layout::Layout;
 use pier::Pier;
-use rock::{Grain, Rock};
+use rock::{Grain, Rock, Standing};
 
 pub(crate) use falls::Fall;
 pub(crate) use surface::Shape;
@@ -347,7 +350,12 @@ impl Crossing {
         let body = self.body();
         let rock = &body.layout.rocks[index];
         let cell = if coarse { COARSE } else { rock.cell };
-        surface::mesh(rock, &self.course, &body.grain, cell)
+        let standing = Standing {
+            rock,
+            course: &self.course,
+            grain: &body.grain,
+        };
+        surface::mesh(&standing, cell)
     }
 
     /// What grows on the rock whose coarse surface is `shape`.

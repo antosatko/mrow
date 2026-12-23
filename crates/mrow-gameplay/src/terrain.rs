@@ -40,6 +40,7 @@ mod scatter;
 mod shatter;
 mod shores;
 mod sites;
+mod solids;
 mod spires;
 mod summits;
 mod survey;

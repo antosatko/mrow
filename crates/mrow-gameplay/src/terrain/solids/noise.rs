@@ -1,11 +1,11 @@
-//! Gradient noise in single precision for the Spires, whose rock needs far
-//! more samples than the rest of the land.
+//! Gradient noise in single precision for rock solids, which need far more
+//! samples than the rest of the land.
 
 use crate::terrain::SplitMix;
 use bevy::prelude::*;
 
 /// One noise field, about -1 to 1.
-pub(super) struct Field {
+pub(in crate::terrain) struct Field {
     order: [u8; 512],
 }
 
@@ -102,21 +102,21 @@ impl Field {
     }
 }
 
-pub(super) fn lerp(a: f32, b: f32, t: f32) -> f32 {
+pub(in crate::terrain) fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
 /// The larger of two, rounded over `k` where they meet.
-pub(super) fn smooth_max(a: f32, b: f32, k: f32) -> f32 {
+pub(in crate::terrain) fn smooth_max(a: f32, b: f32, k: f32) -> f32 {
     let h = (0.5 + 0.5 * (a - b) / k).clamp(0.0, 1.0);
     b + (a - b) * h + k * h * (1.0 - h)
 }
 
-pub(super) fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
+pub(in crate::terrain) fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
     -smooth_max(-a, -b, k)
 }
 
 /// A draw between `low` and `high`.
-pub(super) fn between(rng: &mut SplitMix, low: f32, high: f32) -> f32 {
+pub(in crate::terrain) fn between(rng: &mut SplitMix, low: f32, high: f32) -> f32 {
     lerp(low, high, rng.unit())
 }

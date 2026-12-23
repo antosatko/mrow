@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use super::{
     course::Course,
     noise::{Field, lerp, smooth_max, smooth_min},
+    surface::Solid,
 };
 use crate::terrain::{WATER_LEVEL, smoothstep};
 
@@ -72,6 +73,33 @@ pub(super) struct Over {
     distance: f32,
     y: f32,
     half: f32,
+}
+
+/// A rock where it stands, by the road that may hollow it.
+pub(super) struct Standing<'a> {
+    pub rock: &'a Rock,
+    pub course: &'a Course,
+    pub grain: &'a Grain,
+}
+
+impl Solid for Standing<'_> {
+    type Upright = Option<Over>;
+
+    fn bounds(&self) -> (Vec3, Vec3) {
+        (self.rock.min, self.rock.max)
+    }
+
+    fn upright(&self, at: Vec2) -> Option<Over> {
+        Rock::over(self.course, self.grain, at)
+    }
+
+    fn distance(&self, p: Vec3, over: Option<Over>) -> f32 {
+        self.rock.solid(p, over, self.grain)
+    }
+
+    fn settled(&self, p: Vec3, reach: f32) -> Option<bool> {
+        self.rock.settled(p, reach)
+    }
 }
 
 impl Rock {

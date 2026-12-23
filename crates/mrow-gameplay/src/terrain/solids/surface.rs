@@ -1,19 +1,32 @@
-//! Turning a rock's solid into triangles, by surface nets: one vertex in
+//! Turning a solid into triangles, by surface nets: one vertex in
 //! each cell the surface passes through, where its edges cross it.
 
 use bevy::prelude::*;
 
-use super::{
-    course::Course,
-    noise::lerp,
-    rock::{Grain, Rock},
-};
+use super::noise::lerp;
+
+/// Something solid, given by about how far a point is from its surface.
+pub(in crate::terrain) trait Solid {
+    /// What is worked out once for all points over one spot.
+    type Upright: Copy;
+    fn bounds(&self) -> (Vec3, Vec3);
+    fn upright(&self, at: Vec2) -> Self::Upright;
+    /// Signed distance, negative inside.
+    fn distance(&self, p: Vec3, upright: Self::Upright) -> f32;
+    /// Whether every point within `reach` of `p` is clear of the surface:
+    /// `Some(true)` all inside, `Some(false)` all outside.
+    fn settled(&self, p: Vec3, reach: f32) -> Option<bool>;
+    /// Whether the surface at `p` can be seen at all.
+    fn shows(&self, _p: Vec3) -> bool {
+        true
+    }
+}
 
 /// Cells along the side of a block that is skipped where all of it lies
 /// clear of the surface.
 const BLOCK: usize = 5;
 
-/// A mesh in its crossing's frame.
+/// A mesh in the frame of the Spires or Reefs it is part of.
 #[derive(Default)]
 pub(crate) struct Shape {
     pub positions: Vec<Vec3>,
@@ -50,20 +63,21 @@ struct Lattice {
 }
 
 impl Lattice {
-    fn new(rock: &Rock, course: &Course, grain: &Grain, cell: f32) -> Self {
-        let size: [usize; 3] = ((rock.max - rock.min) / cell)
+    fn new<S: Solid>(solid: &S, cell: f32) -> Self {
+        let (min, max) = solid.bounds();
+        let size: [usize; 3] = ((max - min) / cell)
             .to_array()
             .map(|n| n.ceil() as usize + 2);
         let [nx, ny, nz] = size;
         let mut lattice = Self {
-            min: rock.min,
+            min,
             cell,
             size,
             field: vec![1.0; nx * ny * nz],
         };
         let overs: Vec<_> = (0..nz)
             .flat_map(|z| (0..nx).map(move |x| (x, z)))
-            .map(|(x, z)| Rock::over(course, grain, lattice.point(x, 0, z).xz()))
+            .map(|(x, z)| solid.upright(lattice.point(x, 0, z).xz()))
             .collect();
         // Half a block's diagonal.
         let reach = BLOCK as f32 * cell * 0.87;
@@ -72,7 +86,7 @@ impl Lattice {
                 for by in (0..ny).step_by(BLOCK) {
                     let middle =
                         lattice.point(bx, by, bz) + Vec3::splat((BLOCK - 1) as f32 * cell / 2.0);
-                    let settled = rock.settled(middle, reach);
+                    let settled = solid.settled(middle, reach);
                     if settled == Some(false) {
                         continue;
                     }
@@ -83,7 +97,7 @@ impl Lattice {
                                 let id = lattice.id(x, y, z);
                                 lattice.field[id] = match settled {
                                     Some(_) => -1.0,
-                                    None => rock.solid(lattice.point(x, y, z), over, grain),
+                                    None => solid.distance(lattice.point(x, y, z), over),
                                 };
                             }
                         }
@@ -148,9 +162,9 @@ impl Lattice {
     }
 }
 
-/// The surface of `rock` in cells of `cell` metres.
-pub(super) fn mesh(rock: &Rock, course: &Course, grain: &Grain, cell: f32) -> Shape {
-    let lattice = Lattice::new(rock, course, grain, cell);
+/// The surface of `solid` in cells of `cell` metres.
+pub(in crate::terrain) fn mesh<S: Solid>(solid: &S, cell: f32) -> Shape {
+    let lattice = Lattice::new(solid, cell);
     let [nx, ny, nz] = lattice.size;
     let mut shape = Shape::default();
     let mut vertices = vec![u32::MAX; lattice.field.len()];
@@ -160,6 +174,9 @@ pub(super) fn mesh(rock: &Rock, course: &Course, grain: &Grain, cell: f32) -> Sh
                 let Some(p) = lattice.crossing(x, y, z) else {
                     continue;
                 };
+                if !solid.shows(p) {
+                    continue;
+                }
                 let e = cell * 0.8;
                 let slope =
                     |axis: Vec3| lattice.sample(p + axis * e) - lattice.sample(p - axis * e);
