@@ -367,4 +367,5 @@ def main():
             export(OUT / f"{name}.glb", [finish_tiled(build(), folder, occlusion=1.0)])
 
 
-main()
+if __name__ == "__main__":
+    main()
