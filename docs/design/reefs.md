@@ -1,8 +1,9 @@
 # The Reefs
 
 `gameplay/terrain/reefs/`, `gameplay/reefs.rs`. A short stretch of rocky
-coast: cliffs, stacks and skerries, a lighthouse on a headland, and a cove
-with an earth pier that ends in a harpoon gun. Two wrecks lie offshore. It is
+coast: cliffs, stacks and skerries, a lighthouse on a headland, and close
+by it a cove with an earth pier that ends in a harpoon gun. Two wrecks lie
+within a few hundred metres of the shore. It is
 as rare a find as the Spires; `tp reefs`, `tp lighthouse` and `tp harpoon`
 lead there.
 

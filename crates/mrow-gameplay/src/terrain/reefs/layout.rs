@@ -132,17 +132,17 @@ impl Layout {
         let to_cove = Vec2::new(ground.cove - ground.head, 0.0).normalize();
         let door = (to_cove - Vec2::Y * 0.4).normalize();
 
-        // The wrecks lie well out, in line with the gun, broadside to it.
+        // The wrecks lie a short way out, in line with the gun, broadside to it.
         let mut wrecks = Vec::new();
         for (wreck, reach, turn) in [
             (
                 Wreck::Masaryk,
-                400.0 + rng.unit() * 90.0,
+                190.0 + rng.unit() * 45.0,
                 0.18 + rng.unit() * 0.14,
             ),
             (
                 Wreck::Omd,
-                300.0 + rng.unit() * 70.0,
+                120.0 + rng.unit() * 35.0,
                 -0.2 - rng.unit() * 0.16,
             ),
         ] {
@@ -239,13 +239,19 @@ impl Layout {
         }
 
         let stands = stands(ground, light, door, rng.next() as u32);
-        // One path bends from the door round the cove and down to the pier.
+        // One path bends from the door inland, round the cove's steep side,
+        // and down its beach to the pier.
         let from = light + door * 5.0;
-        let bends = [from, Vec2::new(ground.cove, shore - 110.0), root];
+        let bends = [
+            from,
+            Vec2::new(light.x.lerp(ground.cove, 0.2), shore - 95.0),
+            Vec2::new(ground.cove, shore - 150.0),
+            root,
+        ];
         let on_path = |i: usize| {
             let t = i as f32 / BENDS as f32;
-            let (a, b) = (bends[0].lerp(bends[1], t), bends[1].lerp(bends[2], t));
-            a.lerp(b, t)
+            let [a, b, c] = [0, 1, 2].map(|k| bends[k].lerp(bends[k + 1], t));
+            a.lerp(b, t).lerp(b.lerp(c, t), t)
         };
         let paths = (0..BENDS).map(|i| (on_path(i), on_path(i + 1))).collect();
         Self {

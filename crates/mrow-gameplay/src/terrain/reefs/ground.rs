@@ -38,9 +38,10 @@ impl Ground {
     pub fn new(seed: u32) -> Self {
         let mut rng = super::SplitMix::new(seed, IVec2::new(7, 11));
         let head = (rng.unit() - 0.5) * 220.0;
-        // The cove lies to the side of the headland with more room.
+        // The cove lies to the side of the headland with more room, close by
+        // but clear of the lighthouse's level ground.
         let side = if head > 0.0 { -1.0 } else { 1.0 };
-        let cove = head + side * (140.0 + rng.unit() * 60.0);
+        let cove = head + side * (90.0 + rng.unit() * 20.0);
         Self {
             noise: Perlin::new(seed),
             head,
