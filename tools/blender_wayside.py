@@ -35,6 +35,7 @@ PALETTE = {
     "stone": Surface("concrete", (0.47, 0.48, 0.48), 1.1, contrast=1.8, bump=1.8, wear=0.3, bare=(0.62, 0.62, 0.6), bare_metal=0.0),
     "slate": Surface("concrete", (0.33, 0.36, 0.38), 0.9, contrast=1.9, bump=2.0, wear=0.4, bare=(0.52, 0.55, 0.56), bare_metal=0.0),
     "moss": Surface("grain", (0.25, 0.34, 0.12), 0.35, contrast=1.8, bump=2.5),
+    "bone": Surface("concrete", (0.72, 0.67, 0.55), 0.5, rough=0.7, contrast=1.3, bump=1.0, grime=0.8),
     "rope": Surface("canvas", (0.55, 0.45, 0.3), 0.12, contrast=1.3),
     # What fills a carving: old red paint.
     "dark": Surface("grain", (0.62, 0.17, 0.09), 0.5, contrast=1.0, grime=0.05),
@@ -106,6 +107,35 @@ def dragon(part, surface, points, thick):
     for y in (-1, 1):
         part.hull(surface, [at(-0.45, y * 0.3, 0.3), at(-0.1, y * 0.34, 0.45), at(-0.2, y * 0.2, 0.5), at(-1.15, y * 0.42, 0.85)], s * 0.03)
         part.ball("iron", at(0.3, y * 0.29, 0.3), 0.1 * s, 4, 7)
+
+
+def tooth(part, surface, root, way, long, thick, curl=(0, 0, 0)):
+    """A fang from `root` along `way`, bending toward `curl`."""
+    root, way, curl = Vector(root), Vector(way).normalized(), Vector(curl)
+    count, sides = 7, 9
+    rows, side = [], way.orthogonal().normalized()
+    for i in range(count):
+        t = i / (count - 1)
+        at = root + way * long * t + curl * long * t * t * 0.6
+        along = (way + curl * 1.2 * t).normalized()
+        side = (side - along * side.dot(along)).normalized()
+        up = along.cross(side)
+        r = thick * (1 - t) ** 0.7 + 0.004
+        rows.append([at + (side * math.cos(math.tau * k / sides) + up * math.sin(math.tau * k / sides)) * r for k in range(sides)])
+    skin(part, surface, rows)
+
+
+def skin(part, surface, rows, smooth=50):
+    """A closed tube through rings of points."""
+    bm = bmesh.new()
+    rings = [[bm.verts.new(p) for p in row] for row in rows]
+    n = len(rows[0])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(n):
+            bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+    part._add(bm, surface, smooth=smooth)
 
 
 def lantern(part, glass, foot, radius, tall, sides=6):
@@ -251,8 +281,30 @@ def sun(middle, half, tall):
     return lines + [(at(i * 2.5, r * 0.36), at(i * 2.5 + 1.6, r)) for i in range(8)]
 
 
-def cairn(name, count, wide):
-    """Stones piled up by those who came by."""
+def swallow(middle, half, tall):
+    """A serpent coiled below, its jaws open round a little ship."""
+    y, z = middle.x, middle.y
+    lines = []
+    def path(points):
+        lines.extend(zip(points, points[1:]))
+    for off in (0.0, 0.055):
+        w = half * 0.46 - off * 0.6
+        path([Vector((y + w * math.cos(a) * (1 - 0.05 * a), z - tall * 0.07 - tall * 0.135 * math.sin(a) * (1 - 0.05 * a) + (0.03 * a))) for a in [0.32 * i for i in range(30)]])
+    for s in (-1, 1):
+        jaw = [Vector((y + s * half * f, z + tall * g)) for f, g in ((0.1, 0.09), (0.3, 0.13), (0.4, 0.22), (0.3, 0.3))]
+        path(jaw)
+        for a, b in zip(jaw[1:], jaw[2:]):
+            m = (a + b) / 2
+            lines.append((m, m + Vector((-s * half * 0.12, tall * 0.012))))
+    keel = [Vector((y + half * 0.15 * f, z + tall * 0.2 + 0.05 * abs(f) ** 3)) for f in (-1, -0.6, 0, 0.6, 1)]
+    path(keel)
+    lines.append((keel[2], keel[2] + Vector((0, 0.16))))
+    return lines
+
+
+def cairn(name, count, wide, fang=False):
+    """Stones piled up by those who came by, one of them round a `fang` that
+    washed ashore."""
 
     def build():
         part = Part(name, PALETTE)
@@ -270,7 +322,10 @@ def cairn(name, count, wide):
                 boulder(part, "slate", (0, 0, z + thick * 0.8), (r * 0.6, r * 0.6, thick), 0)
             z += thick * 1.5
             r -= wide / count
-        boulder(part, "slate", (0.01, 0.0, z + 0.2), (0.09, 0.13, 0.27), 0.4)
+        if fang:
+            tooth(part, "bone", (0.05, 0.0, z - 0.12), (0.35, 0.1, 1.0), 1.05, 0.13, (-0.5, 0, 0.2))
+        else:
+            boulder(part, "slate", (0.01, 0.0, z + 0.2), (0.09, 0.13, 0.27), 0.4)
         part.ball("moss", (wide * 0.72, 0.1, 0.2), 0.13, 5, 9, 0.5)
         part.ball("moss", (-wide * 0.3, wide * 0.62, 0.18), 0.12, 5, 9, 0.5)
         return part, None, 512
@@ -338,11 +393,12 @@ def way_shrine():
     return part, glass, 1024
 
 
-def rowboat():
-    """A clinker-built boat, drawn up and leaning on its side."""
-    part = Part("rowboat", PALETTE)
+def rowboat(bitten=False):
+    """A clinker-built boat, drawn up and leaning on its side. Something has
+    `bitten` a piece out of one."""
+    part = Part("rowboat-1" if bitten else "rowboat", PALETTE)
     part.vary = 0.12
-    length, beam, strakes, cuts = 2.45, 0.78, 6, 18
+    length, beam, strakes, cuts = 2.45, 0.78, 6, 36 if bitten else 18
 
     def shell(t, k):
         """A point on the hull: `t` from stern to bow, `k` from keel to rail."""
@@ -353,6 +409,14 @@ def rowboat():
         rise = 0.55 * abs(x) ** 3
         rail = 0.56 + 0.42 * abs(x) ** 2.6
         return Vector((x * length * (0.86 + 0.14 * k), y, rise * (1 - k) + rail * k ** 1.5))
+
+    def whole(*points):
+        """Whether a plank there is still there: the edge has a row of teeth."""
+        if not bitten:
+            return True
+        away = sum(points, Vector()) / len(points) - Vector((0.95, 0.62, 0.55))
+        turn = math.atan2(away.z, away.x)
+        return away.length > 0.78 + 0.09 * abs(math.sin(turn * 4.5))
 
     solids = []
     for side in (-1, 1):
@@ -366,6 +430,8 @@ def rowboat():
                     # Each plank laps over the one below.
                     out = Vector((0, side, -0.4)) * (0.024 if k == k0 else 0.004)
                     quad.append(Vector((p.x, p.y * side, p.z)) + out)
+                if not whole(*quad):
+                    continue
                 back = Vector((0, -side, 0.35)).normalized() * 0.022
                 points = quad + [p + back for p in quad]
                 wide = (quad[3] - quad[0]).length
@@ -381,7 +447,7 @@ def rowboat():
     for side in (-1, 1):
         rail = [shell(0.004 + 0.992 * i / cuts, 1.0) for i in range(cuts + 1)]
         rail = [Vector((p.x, p.y * side, p.z)) for p in rail]
-        part.beams("red", [(a, b, 0.055, 0.05) for a, b in zip(rail, rail[1:])])
+        part.beams("red", [(a, b, 0.055, 0.05) for a, b in zip(rail, rail[1:]) if whole(a, b)])
     # Keel, stems, ribs and thwarts.
     keel = [shell(0.004 + 0.992 * i / cuts, 0.0) - Vector((0, 0, 0.03)) for i in range(cuts + 1)]
     part.beams("tarred", [(a, b, 0.055, 0.08) for a, b in zip(keel, keel[1:])])
@@ -393,12 +459,14 @@ def rowboat():
     for t in (0.2, 0.32, 0.44, 0.56, 0.68, 0.8):
         rib = [shell(t, k / 6) for k in range(7)]
         inner = lambda p, s: Vector((p.x, p.y * s * 0.955, p.z + 0.035))
-        part.beams("timber", [(inner(a, s), inner(b, s), 0.05, 0.035) for s in (-1, 1) for a, b in zip(rib, rib[1:])])
+        part.beams("timber", [(inner(a, s), inner(b, s), 0.05, 0.035) for s in (-1, 1) for a, b in zip(rib, rib[1:]) if whole(inner(a, s), inner(b, s))])
     for t in (0.3, 0.5, 0.7):
         p = shell(t, 0.78)
-        part.beams("timber", [((p.x, -p.y * 0.96, p.z), (p.x, p.y * 0.96, p.z), 0.22, 0.035)])
+        planks = [Vector((p.x, p.y * 0.96 * (i / 4 - 1), p.z)) for i in range(9)]
+        planks = [(a, b, 0.22, 0.035) for a, b in zip(planks, planks[1:]) if whole(a, b)] if bitten else [(planks[0], planks[-1], 0.22, 0.035)]
+        part.beams("timber", planks)
     # Oars laid along the thwarts, and a coil of rope.
-    for y, turn in ((0.2, 0.05), (-0.12, -0.04)):
+    for y, turn in ((-0.12, -0.04),) if bitten else ((0.2, 0.05), (-0.12, -0.04)):
         a, b = Vector((-1.5, y, 0.5)), Vector((1.35, y + turn, 0.49))
         part.rod("timber", a, b, 0.022, 0.026, 8)
         part.box("timber", a - Vector((0.28, 0, 0)), (0.6, 0.13, 0.022), 0.008)
@@ -417,10 +485,13 @@ PROPS = {
     "rune-stone": rune_stone("rune-stone", "far wel um mist ok haf", 0.62, 2.15, 0.05, ship),
     "rune-stone-1": rune_stone("rune-stone-1", "hrafn reist runar at sul", 0.52, 2.5, -0.08, knot),
     "rune-stone-2": rune_stone("rune-stone-2", "sol lisi um weg", 0.7, 1.75, 0.03, sun),
+    "rune-stone-3": rune_stone("rune-stone-3", "hafgufa wakir", 0.64, 2.3, 0.06, swallow),
     "cairn": cairn("cairn", 6, 0.62),
     "cairn-1": cairn("cairn-1", 4, 0.5),
+    "cairn-2": cairn("cairn-2", 5, 0.56, True),
     "way-shrine": way_shrine,
     "rowboat": rowboat,
+    "rowboat-1": lambda: rowboat(True),
 }
 
 
@@ -442,9 +513,9 @@ def glazed(body, glass, folder):
     return pane
 
 
-def main():
-    folder, only = arguments(__doc__)
-    for name, build in PROPS.items():
+def build_all(props, doc):
+    folder, only = arguments(doc)
+    for name, build in props.items():
         if only is None or name in only:
             reset()
             part, glass, size = build()
@@ -455,4 +526,5 @@ def main():
             export(ASSETS / "props" / f"{name}.glb", [obj])
 
 
-main()
+if __name__ == "__main__":
+    build_all(PROPS, __doc__)

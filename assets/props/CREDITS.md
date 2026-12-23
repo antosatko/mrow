@@ -13,6 +13,8 @@ the sources are:
 | `props/town-kit.glb` | Modelled for this game; its textures are `textures/towns/` | CC0 textures | `tools/blender_towns.py` |
 | `props/street-lamp*.glb`, `town-bench.glb`, `litter-bin.glb`, `bollard.glb`, `planter*.glb`, `flower-bed*.glb`, `garden-fence*.glb`, `park-fence.glb`, `hedge.glb`, `gate-post.glb`, `bandstand.glb`, `statue.glb`, `swings.glb`, `slide.glb`, `bus-shelter.glb`, `phone-box.glb`, `post-box.glb`, `cafe-table*.glb`, `bike-rack.glb`, `signpost.glb`, `topiary.glb`, `parked-car*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_street.py` |
 | `props/sea-lantern.glb`, `parapet-lantern.glb`, `rune-stone*.glb`, `cairn*.glb`, `way-shrine.glb`, `rowboat.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_wayside.py` |
+| `props/serpent-pillar*.glb`, `sea-jaws.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_serpent.py` |
+| `props/pier.glb`, `pier-head.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_pier.py` |
 | `weapons/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_guns.py` |
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_farm.py` |
 | `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_landmarks.py` |
