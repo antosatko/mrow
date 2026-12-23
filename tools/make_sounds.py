@@ -10,6 +10,7 @@ numpy and ffmpeg.
 import argparse
 from pathlib import Path
 
+from sounds import score, spires  # noqa: F401 - they add to SOUNDS
 from sounds.effects import DULL, SOUNDS
 from sounds.engines import ENGINES, engine, train
 from sounds.kit import encode, finish, trimmed

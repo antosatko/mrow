@@ -10,16 +10,43 @@ RATE = 44100
 RECORDINGS = Path(__file__).resolve().parents[2] / "recordings"
 
 
-@functools.lru_cache(4)
+# Which side of stereo recordings is read: 0, 1, or None for both as one.
+_side = None
+
+
+def wide(build):
+    """What `build()` makes, once for each ear."""
+    global _side
+    try:
+        ears = []
+        for _side in (0, 1):
+            ears.append(build())
+    finally:
+        _side = None
+    n = min(map(len, ears))
+    return np.stack([ear[:n] for ear in ears])
+
+
+def side():
+    """The ear being built: 0 or 1."""
+    return _side or 0
+
+
 def recording(start):
     """The recording whose file name begins with `start`, as one channel."""
+    return _recording(start, _side)
+
+
+@functools.lru_cache(6)
+def _recording(start, ear):
     found = [f for f in sorted(RECORDINGS.iterdir()) if f.name.startswith(start)]
     if not found:
         raise FileNotFoundError(f"no recording named {start}* in {RECORDINGS}")
     command = ["ffmpeg", "-loglevel", "error", "-i", str(found[0])]
-    command += ["-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"]
+    command += ["-ac", "1" if ear is None else "2", "-ar", str(RATE), "-f", "f32le", "-"]
     raw = subprocess.run(command, capture_output=True, check=True).stdout
-    return np.frombuffer(raw, np.float32).astype(float)
+    x = np.frombuffer(raw, np.float32)
+    return (x if ear is None else x[ear::2]).astype(float)
 
 
 def shaped(signal, gain):
@@ -146,27 +173,78 @@ def bed(name, start, length, low, high, rate=1.0, amount=0.8, fade=0.8):
     return seamless(even(piece, amount=amount), fade)
 
 
+def space(signal, seconds, wet=0.5, dark=2500, early=0.02, tail=True):
+    """Puts a sound in a huge stone hall that rings for `seconds` and swallows
+    what is over `dark` Hz. Without `tail` the ring goes round to the start,
+    for loops. Each ear hears a hall of its own."""
+    n = int(seconds * 1.2 * RATE)
+    t = np.arange(n) / RATE
+    noise = np.random.default_rng(11 + side()).standard_normal(n)
+    ring = band(noise * 10 ** (-3 * t / seconds) * attack(t, early), 60, dark)
+    ring /= np.sqrt(np.sum(ring**2))
+    if tail:
+        signal = np.pad(signal, (0, n))
+    size = len(signal)
+    if len(ring) > size:
+        ring = ring[:size]
+    back = np.fft.irfft(np.fft.rfft(signal) * np.fft.rfft(ring, size), size)
+    return signal * (1 - wet) + back * wet
+
+
+def ring_mix(length, *parts):
+    """Like `mix`, but what runs over the end goes round to the start."""
+    size = round(length * RATE)
+    out = np.zeros(size)
+    for piece, when, gain in parts:
+        at = round(when * RATE) % size
+        while len(piece):
+            n = min(len(piece), size - at)
+            out[at : at + n] += piece[:n] * gain
+            piece, at = piece[n:], 0
+    return out
+
+
+def held(name, start, length, seconds, rate=1.0, grain=0.28, low=None, high=None, seed=0):
+    """Holds the moment of a recording from `start` for `seconds`, in many
+    overlapping grains."""
+    source = cut(name, start, length + grain * 2, 1, low, high, fade=0.001)
+    rng = np.random.default_rng(seed + 100 * side())
+    size = int(grain * RATE)
+    shape = np.hanning(size)
+    out = np.zeros(int(seconds * RATE) + size)
+    step = size // 4
+    for at in range(0, len(out) - size, step):
+        first = rng.uniform(0, length * RATE)
+        places = first + np.arange(size) * rate * rng.uniform(0.997, 1.003)
+        out[at : at + size] += np.interp(places, np.arange(len(source)), source) * shape
+    out = out[: int(seconds * RATE)]
+    return out / (np.max(np.abs(out)) + 1e-9)
+
+
 def encode(signal, path):
-    """Writes one channel as Ogg Vorbis."""
+    """Writes one channel, or two as stereo, as Ogg Vorbis."""
+    channels = 1 if signal.ndim == 1 else len(signal)
     command = ["ffmpeg", "-y", "-loglevel", "error", "-threads", "1"]
-    command += ["-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-"]
-    command += ["-c:a", "libvorbis", "-q:a", "5", str(path)]
-    subprocess.run(command, input=signal.astype(np.float32).tobytes(), check=True)
+    command += ["-f", "f32le", "-ar", str(RATE), "-ac", str(channels), "-i", "-"]
+    # Wide beds and music are long, and soft enough at the top for less.
+    command += ["-c:a", "libvorbis", "-q:a", "5" if channels == 1 else "3", str(path)]
+    subprocess.run(command, input=signal.T.astype(np.float32).tobytes(), check=True)
 
 
 def crisp(signal, share, most=16):
     """Lifts everything over about 1.5 kHz, by `most` dB at most, until `share`
     of the sound's energy lies above 2 kHz. Without it, sounds seem to come
     through a wall."""
-    power = np.abs(np.fft.rfft(signal)) ** 2
-    freqs = np.fft.rfftfreq(len(signal), 1 / RATE)
+    n = signal.shape[-1]
+    power = (np.abs(np.fft.rfft(np.atleast_2d(signal))) ** 2).sum(0)
+    freqs = np.fft.rfftfreq(n, 1 / RATE)
     rise = (freqs / 1500) ** 2 / (1 + (freqs / 1500) ** 2)
     for lift in range(0, most + 1):
         gain = 1 + (10 ** (lift / 20) - 1) * rise
         lifted = power * gain**2
         if lifted[freqs > 2000].sum() >= share * lifted.sum():
             break
-    return np.fft.irfft(np.fft.rfft(signal) * gain, len(signal))
+    return np.fft.irfft(np.fft.rfft(signal) * gain, n)
 
 
 def finish(signal, loud, share=0.0):
