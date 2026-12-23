@@ -77,7 +77,7 @@ These beds are in stereo and stay up at speed. Every waterfall
 
 Each ship has water and creaking frames at its side and a slow diesel, which
 idles when moored and carries far over the water when the ship lies off the
-pier with steam up (`audio/engine/ships.rs`). The monitor lying off
+pier with steam up (`audio/engine/ships.rs`). A big ship lying off
 the pier sounds its horn now and then (`audio/ships.rs`).
 
 `audio/spires/below.rs` hints at what is to come: every minute or two a far

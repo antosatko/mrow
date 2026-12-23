@@ -71,24 +71,27 @@ it. It is two fixtures, so the outer half can go on its own.
 
 ## The ships (`ships.rs`)
 
-The river monitor President Masaryk and the gunboats OMd 1 and 2 stand at
-each pier three times: moored along it, lying off it in deep water with their
-guns trained on it, and the same again at least 120 m farther out
+The patrol ship President Masaryk ([masaryk.md](masaryk.md)) and the gunboats
+OMd 1 and 2 stand at each pier twice: moored along it, and lying off it in
+deep water with their guns trained on it. At least 120 m farther out the
+gunboats lie once more, with a nameless river monitor that flies no flag
 (`Crossing::offing` finds the room, and
 `tp ships` faces them from the end of the pier). Their shapes are solid, but
-they neither sail nor take damage. The trained guns fire a salvo now and then
+they neither sail nor take damage. Only the Masaryk's raft sails, when it is
+sent out with a machine gun or a mine ([masaryk.md](masaryk.md#the-raft)). The trained guns fire a salvo now and then
 (`ships/guns.rs`), only for show: the shells fall into the water short of the
 pier and hurt nothing. A flotilla is there while the land around it is in view.
 
 Their lights (`ships/lights.rs`) burn day and night, as the mist hides grey
-ships: lit portholes, lamps under the yards that show the decks, side lamps, and the monitor's searchlight. That
-sweeps about the way the guns are trained, or over the open water when
-moored, and its beam ends at the first rock.
+ships: lit portholes, lamps under the yards that show the decks, side lamps, and the
+big ships' searchlights. These
+sweep about the way the guns are trained, or over the open water when
+moored, and their beams end at the first rock.
 
 A ship's body is one plain hull up to its deck. On it, each thing worth
 aiming at has its own box or drum (`ships/hitboxes.rs`): turrets, machine
 guns, bridge, searchlight, funnels and engine room, and the mines on each
-side of the stern. Each is a child entity with its collider and a `ShipPart`,
+side of the monitor's stern. Each is a child entity with its collider and a `ShipPart`,
 so a hit names the part, and `ColliderOf` the ship. Nothing reads that yet
 but the sparks of a shot. The console's `tune hitboxes 1` draws them. They
 keep still while the model sways.
