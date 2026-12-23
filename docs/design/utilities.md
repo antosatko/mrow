@@ -15,7 +15,7 @@ the shield's bubble are always primitives. `VehicleSpec` says where they go:
 `hood_mount` on the hood, `back_mount` in the middle of the tail's face.
 
 `Utilities` (saved) is what the player owns and has fitted. All owned ones
-are kept and swapped in the gun-building window (`FitUtility`). A new run
+are kept and swapped in the vehicle designer (`FitUtility`). A new run
 starts with the one picked in the garage (`StarterUtility`); zen drives own
 all but the weapons among them, and a race brings its own.
 

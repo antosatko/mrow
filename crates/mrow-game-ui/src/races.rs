@@ -8,9 +8,11 @@ use bevy::{
     prelude::*,
     ui_widgets::{Activate, ValueChange},
 };
-use mrow_ui::{CarbonInline, CarbonStrings, CarbonTab};
+use mrow_ui::{
+    CarbonInline, CarbonReferenceIndex, CarbonReveal, CarbonRichText, CarbonStrings, CarbonTab,
+};
 
-use crate::{forecast::weather_name, gun_building::utility_name, strings::number};
+use crate::{forecast::weather_name, gun_building::utility_name};
 use mrow_core::state::AppState;
 use mrow_gameplay::{
     GameMode, GameStartMode,
@@ -93,6 +95,7 @@ pub(crate) struct RacesViewModel {
     no_course: bool,
     rows: Vec<String>,
     texts: Vec<(RaceText, String)>,
+    lines: Vec<(RaceText, CarbonRichText)>,
     /// Seeds of worlds raced in before, the latest first.
     recent: Vec<u32>,
 }
@@ -134,6 +137,7 @@ fn best(strings: &CarbonStrings, records: &RaceRecords, race: &Challenge) -> Opt
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn sync_races_view_model(
     entry: Res<RaceEntry>,
     custom: Res<CustomRace>,
@@ -141,6 +145,8 @@ pub(crate) fn sync_races_view_model(
     worlds: Res<RaceWorlds>,
     no_course: Res<NoCourse>,
     strings: Res<CarbonStrings>,
+    index: Res<CarbonReferenceIndex>,
+    reveal: Res<CarbonReveal>,
     mut view_model: ResMut<RacesViewModel>,
 ) {
     let race = entry.0;
@@ -155,8 +161,8 @@ pub(crate) fn sync_races_view_model(
             }
         })
         .collect();
-    let text = |value: String| CarbonInline::text(value);
-    let kilometres = text(format!("{:.1}", race.length / 1000.0));
+    let rich = |key: &str, args: &[(&str, CarbonInline)]| strings.rich(key, &index, &reveal, args);
+    let emphasis = |value: String| CarbonInline::emphasis(&value);
     let (car, utilities) = match race.car {
         RaceCar::Given { build, utilities } => {
             let names: Vec<String> = utilities
@@ -165,60 +171,65 @@ pub(crate) fn sync_races_view_model(
                 .collect();
             let model = strings.text(&format!("garage.model.{}", build.model.key()));
             (
-                strings.plain("race.car_given", &[("car", text(model))]),
+                rich("race.car_given", &[("car", emphasis(model))]),
                 (!names.is_empty()).then(|| names.join(", ")),
             )
         }
         RaceCar::Own { utility } => (
-            strings.text("race.car_own"),
+            rich("race.car_own", &[]),
             utility.then(|| strings.text("race.utility_own")),
         ),
     };
     let utilities = utilities.map_or_else(
-        || strings.text("race.no_utilities"),
-        |names| strings.plain("race.utilities", &[("names", text(names))]),
+        || rich("race.no_utilities", &[]),
+        |names| rich("race.utilities", &[("names", emphasis(names))]),
     );
-    let goal = match (race.kind, race.rivals) {
-        (RaceKind::TimedRun, _) => "race.goal.timed",
-        (RaceKind::CrossCountry, _) => "race.goal.cross-country",
-        (RaceKind::RoadRace, _) => "race.goal.road",
+    let goal = match race.kind {
+        RaceKind::TimedRun => "race.goal.timed",
+        RaceKind::CrossCountry => "race.goal.cross-country",
+        RaceKind::RoadRace => "race.goal.road",
     };
     let rivals = if race.rivals == 0 {
-        strings.text("race.rivals_none")
+        rich("race.rivals_none", &[])
     } else {
-        strings.plain("race.rivals", &[("count", number(race.rivals))])
+        rich(
+            "race.rivals",
+            &[("count", emphasis(race.rivals.to_string()))],
+        )
     };
-    let sky = weather_name(&strings, race.weather);
-    let mut texts = vec![
-        (RaceText::Title, race_name(&strings, &race)),
+    let kilometres = emphasis(format!("{:.1}", race.length / 1000.0));
+    let sky = emphasis(weather_name(&strings, race.weather));
+    let best = match records.get(&race) {
+        Some(record) => {
+            let time = emphasis(race_time(record.time));
+            match record.medal {
+                Some(medal) => {
+                    let medal = emphasis(medal_name(&strings, medal));
+                    rich("race.best_medal", &[("time", time), ("medal", medal)])
+                }
+                None => rich("race.best", &[("time", time)]),
+            }
+        }
+        None if race.is_custom() => rich("race.unrecorded", &[]),
+        None => rich("race.no_best", &[]),
+    };
+    let lines = vec![
         (
             RaceText::Description,
-            strings.text(&format!("race.{}.description", race.id)),
+            rich(&format!("race.{}.description", race.id), &[]),
         ),
-        (RaceText::Goal, strings.text(goal)),
+        (RaceText::Goal, rich(goal, &[])),
         (
             RaceText::Course,
-            strings.plain("race.course", &[("distance", kilometres)]),
+            rich("race.course", &[("distance", kilometres)]),
         ),
         (RaceText::Car, car),
         (RaceText::Utilities, utilities),
         (RaceText::Rivals, rivals),
-        (
-            RaceText::Weather,
-            strings.plain("race.weather", &[("weather", text(sky))]),
-        ),
-        (
-            RaceText::Best,
-            best(&strings, &records, &race).unwrap_or_else(|| {
-                let key = if race.is_custom() {
-                    "race.unrecorded"
-                } else {
-                    "race.no_best"
-                };
-                strings.text(key)
-            }),
-        ),
+        (RaceText::Weather, rich("race.weather", &[("weather", sky)])),
+        (RaceText::Best, best),
     ];
+    let mut texts = vec![(RaceText::Title, race_name(&strings, &race))];
     let recent: Vec<u32> = (0..RaceWorlds::KEPT)
         .filter_map(|index| worlds.get(index))
         .collect();
@@ -230,6 +241,7 @@ pub(crate) fn sync_races_view_model(
         no_course: no_course.0,
         rows,
         texts,
+        lines,
         recent,
     });
 }
@@ -237,7 +249,8 @@ pub(crate) fn sync_races_view_model(
 pub(crate) fn races_projection(
     view_model: Res<RacesViewModel>,
     added: Query<(), Or<(Added<RaceText>, Added<RaceButton>, Added<RaceSection>)>>,
-    mut texts: Query<(&RaceText, &mut Text)>,
+    mut texts: Query<(&RaceText, &mut Text), Without<CarbonRichText>>,
+    mut lines: Query<(&RaceText, &mut CarbonRichText)>,
     mut tabs: Query<(&RaceButton, &mut CarbonTab)>,
     mut sections: Query<(&RaceSection, &mut Node, &mut Visibility)>,
     seeds: Query<(Entity, &NumberInputValue), With<SeedInput>>,
@@ -253,6 +266,13 @@ pub(crate) fn races_projection(
     for (entity, shown) in &seeds {
         if *shown != seed {
             commands.entity(entity).insert(seed);
+        }
+    }
+    for (kind, mut line) in &mut lines {
+        if let Some((_, value)) = view_model.lines.iter().find(|(text, _)| text == kind)
+            && *line != *value
+        {
+            line.clone_from(value);
         }
     }
     for (kind, mut text) in &mut texts {

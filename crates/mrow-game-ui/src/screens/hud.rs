@@ -5,7 +5,7 @@
 //! race stands at the top.
 
 use bevy::prelude::*;
-use mrow_ui::{CarbonText, CarbonTheme};
+use mrow_ui::{CarbonText, CarbonTextTone, CarbonTheme, rich_label};
 
 use crate::{
     components::HudRoot,
@@ -104,10 +104,7 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
             }
             template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.7))))
             Children [
-                Text("")
-                CarbonText(hint)
-                TextFont { font_size: px(13) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+                @rich_label(hint, 48, 13.0, CarbonTextTone::Quiet)
             ]
         ]
     }

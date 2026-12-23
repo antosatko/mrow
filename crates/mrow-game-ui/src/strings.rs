@@ -35,12 +35,6 @@ pub(super) fn english() -> StringTable {
     })
 }
 
-/// Terms `[label](id)` links in strings can name. The game has no glossary
-/// yet, so the index is empty.
-pub(super) fn glossary_index() -> CarbonReferenceIndex {
-    CarbonReferenceIndex::default()
-}
-
 /// The translations folder, found the way Bevy finds its asset folder (next
 /// to the executable, or the crate root under `cargo run`), not from the
 /// working directory.
@@ -74,7 +68,7 @@ pub(super) fn load_strings(
         ),
     }
     *strings = loaded;
-    *index = glossary_index();
+    *index = crate::glossary::index();
 }
 
 /// Every `*.json` in `dir` except English and the schema. Unreadable files
@@ -233,7 +227,7 @@ mod tests {
 
     /// Markup problems, unknown link targets, and unknown gate keys.
     fn problems(table: &StringTable) -> Vec<String> {
-        let index = glossary_index();
+        let index = crate::glossary::index();
         let mut problems = Vec::new();
         for (key, source) in sources(table) {
             let markup = Markup::parse(&source);

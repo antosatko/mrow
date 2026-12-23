@@ -5,12 +5,14 @@ mod confirm;
 mod console;
 mod forecast;
 mod garage;
+mod glossary;
 mod gun_building;
 mod hud;
 mod keybinds;
 mod minimap;
 mod notifications;
 mod pad;
+mod preview;
 mod race_hud;
 mod races;
 mod saves;
@@ -53,6 +55,7 @@ impl Plugin for UiPlugin {
             .init_resource::<console::ConsoleViewModel>()
             .init_resource::<screens::settings::ShownSettings>()
             .init_resource::<garage::GarageViewModel>()
+            .init_resource::<garage::ShownPage>()
             .init_resource::<hud::HudViewModel>()
             .init_resource::<race_hud::RaceHudViewModel>()
             .init_resource::<races::RacesViewModel>()
@@ -80,6 +83,10 @@ impl Plugin for UiPlugin {
                     systems::cursor_projection,
                 )
                     .in_set(UiSet::Projection),
+            )
+            .add_systems(
+                Update,
+                preview::choose_previewed_car.in_set(UiSet::Projection),
             )
             // Key names in strings follow the bindings on every screen;
             // projections that render strings run after.
@@ -130,7 +137,10 @@ impl Plugin for UiPlugin {
                 screens::settings::scene.spawn(),
             )
             .add_systems(OnEnter(AppState::Credits), screens::credits::scene.spawn())
-            .add_systems(OnEnter(AppState::Garage), screens::garage::spawn)
+            .add_systems(
+                OnEnter(AppState::Garage),
+                (garage::reset_page, screens::garage::spawn),
+            )
             .add_systems(OnEnter(AppState::ModeSelect), screens::modes::scene.spawn())
             .add_systems(OnEnter(AppState::RaceSelect), screens::races::scene.spawn())
             .add_systems(
@@ -264,7 +274,7 @@ impl Plugin for UiPlugin {
                     )
                         .chain(),
                     (
-                        gun_building::track_hovered_upgrade,
+                        gun_building::track_hovered_part,
                         gun_building::sync_gun_building_view_model,
                         gun_building::gun_building_projection,
                     )

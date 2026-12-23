@@ -25,69 +25,72 @@
     "choose": "Choose",
     "survival": {
       "name": "Survival",
-      "description": "Drive as far as you can while armed enemies hunt you. Build a gun out of upgrades, earn scrap, trade it in towns, and keep the car in one piece."
+      "description": "Armed enemies hunt you. Earn {em: scrap}, build up your {em: gun}, and see how far you get."
     },
     "race": {
       "name": "Racing",
-      "description": "Races against the clock or against rivals, on roads and across country, in a car the race provides or one you set up. No guns."
+      "description": "Beat the {em: clock} or your {em: rivals}, on roads and across country. No guns."
     },
     "zen": {
       "name": "Zen",
-      "description": "Just the open land and a car at its best. No guns, no enemies, no damage."
+      "description": "Open land and a car at its best. {good: No enemies, no damage.}"
     }
   },
   "race": {
     "title": "Races",
-    "help": "Pick a race to see what it is like. Some provide the car, others let you set up your own. The last one is yours to put together. Best times and medals are kept for the races that come with the game.",
+    "help": [
+      "Some races provide the car, others let you set up your own.",
+      "Best times and medals are kept, except in {em: Your own race}."
+    ],
     "start": "Race",
     "set_up_car": "Set up the car",
     "restart": "Race again",
     "choose": "Choose another race",
     "main_menu": "Main menu",
-    "no_course": "No course like this fits near the start of this world. Try another length or a new world.",
+    "no_course": "No course like this fits this world. Try another length or world.",
     "first-lap": {
       "name": "First lap",
-      "description": "A nimble little car, a country road, and a clock that forgives a mistake or two."
+      "description": "A nimble car, a country road and a forgiving clock."
     },
     "afterburner": {
       "name": "Afterburner",
-      "description": "A rally car with a rocket on its back. The straights are yours; the bends are up to you."
+      "description": "A rally car with a rocket on its back."
     },
     "wet-delivery": {
       "name": "Wet delivery",
-      "description": "A loaded truck, a wet road, and somebody who wants it there on time."
+      "description": "A loaded truck, a wet road and a deadline."
     },
     "crow-flies": {
       "name": "As the crow flies",
-      "description": "One finish line, four cars, and water and hills where the straight line goes. Find the way round that the others miss."
+      "description": "One finish line, with water and hills in the way. Find a better way round than the others."
     },
     "summit-drop": {
       "name": "Summit drop",
-      "description": "Start high up and get down fast. Spread the wings where the ground falls away."
+      "description": "Start high, get down fast, and glide where the ground falls away."
     },
     "strait-crossing": {
       "name": "Strait crossing",
-      "description": "The Spires stand in the strait. Their road winds across; the straight way is wet. The float ring keeps you up and the propeller pushes."
+      "description": "The road winds across the strait. The straight way is wet, but this car floats."
     },
     "open-country": {
       "name": "Open country",
-      "description": "A long way round hills and bays, in a car and with a utility of your choice."
+      "description": "A long way round hills and bays, in your car."
     },
     "country-road": {
       "name": "Country road",
-      "description": "Through the fields against three rivals in the same car as you, with room to pass if you are brave."
+      "description": "Three rivals in the same car as yours, on a road with room to pass."
     },
     "heavy-haulage": {
       "name": "Heavy haulage",
-      "description": "Six trucks on one mountain road. Keep up your speed for the climbs, and mind the way down."
+      "description": "Six trucks on a mountain road. Keep your speed for the climbs."
     },
     "grand-tour": {
       "name": "Grand tour",
-      "description": "The long one: ten kilometres of farmland, forest, hills and bridges against five rivals, in your own car."
+      "description": "Ten kilometres against five rivals, in your car."
     },
     "custom": {
       "name": "Your own race",
-      "description": "Put a race together yourself: what kind, how far, against how many, and in which world."
+      "description": "Choose the kind, length, rivals and world."
     },
     "medal": {
       "gold": "gold",
@@ -95,13 +98,13 @@
       "bronze": "bronze"
     },
     "goal": {
-      "timed": "Timed run: reach each checkpoint before the clock runs out. Every checkpoint adds time.",
-      "cross-country": "Cross-country: reach the finish, whichever way you like.",
-      "road": "Road race: follow the road through every checkpoint."
+      "timed": "{em: Timed run:} every checkpoint adds time to the clock.",
+      "cross-country": "{em: Cross-country:} reach the finish any way you like.",
+      "road": "{em: Road race:} follow the road through every checkpoint."
     },
     "course": "About {distance} km",
     "car_given": "Car provided: {car}",
-    "car_own": "Your own car",
+    "car_own": "{em: Your own} car",
     "utilities": "Utilities: {names}",
     "utility_own": "one of your choice",
     "no_utilities": "No utilities",
@@ -111,7 +114,7 @@
     "best": "Best time {time}",
     "best_medal": "Best time {time}, {medal}",
     "no_best": "No time set yet",
-    "unrecorded": "Times in your own races are not kept",
+    "unrecorded": "Times here are not kept",
     "kind_title": "Kind of race",
     "kind": {
       "timed": "Timed run",
@@ -159,7 +162,7 @@
       "no_medal": "No medal this time",
       "targets": "Gold {gold}, silver {silver}, bronze {bronze}",
       "record": "A new best time!",
-      "hint": "During a race, {key-reset-car} puts the car back on the course."
+      "hint": "{key-reset-car} puts the car back on the course during a race."
     }
   },
   "loading": {
@@ -169,18 +172,18 @@
     "roads": "Building roads",
     "land": "Raising the land",
     "view": "Planting trees and grass",
-    "tip_1": "Ramp trucks park along long, straight roads. Hit the ramp fast.",
-    "tip_2": "Railings hold a car that scrapes along them, and snap when you drive straight into them.",
-    "tip_3": "Wrecked enemies drop scrap. Farms, warehouses and towns take it.",
-    "tip_4": "Enemies chase you without looking at the map. Cliffs are on your side.",
-    "tip_5": "Farms sell utilities, warehouses and towns sell gun upgrades, and gas stations repair your car for free.",
-    "tip_6": "With a float ring, hit the sea fast enough and the car skips across it.",
-    "tip_7": "Some upgrades open new sockets for more upgrades.",
-    "tip_8": "The longer a drive lasts, the more upgrades the enemies' guns carry."
+    "tip_1": "Ramp trucks park on long, straight roads. Hit the ramp fast.",
+    "tip_2": "Railings hold a scraping car, but snap when hit head on.",
+    "tip_3": "Wrecked enemies drop scrap to spend at farms, warehouses and towns.",
+    "tip_4": "Enemies chase without looking at the map. Cliffs are on your side.",
+    "tip_5": "Gas stations repair your car for free.",
+    "tip_6": "With a float ring, a fast car skips across the sea.",
+    "tip_7": "Some upgrades open sockets for more upgrades.",
+    "tip_8": "The longer you drive, the better the enemies' guns."
   },
   "settings": {
     "title": "Settings",
-    "help": "Changes apply immediately and are kept for your next session.",
+    "help": "Changes apply at once and are kept.",
     "tab": {
       "general": "General",
       "display": "Display",
@@ -193,21 +196,21 @@
     "restore": "Restore all defaults",
     "restore_confirm": "Click again to restore every tab",
     "language": "Language",
-    "language_tip": "The language of game text. Text a translation lacks is shown in English.",
+    "language_tip": "Text a translation lacks shows in English.",
     "ui_scale": "UI scale (%)",
-    "ui_scale_tip": "Size of all text and windows. The new size applies when you release the slider.",
+    "ui_scale_tip": "Size of text and windows. Applies when you release the slider.",
     "mph": "Show speed in mph",
-    "mph_tip": "Shows the speedometer in miles per hour instead of kilometres per hour.",
+    "mph_tip": "Miles per hour instead of kilometres per hour.",
     "volume": "Master volume (%)",
-    "volume_tip": "Loudness of everything you hear. The volumes below are shares of it.",
+    "volume_tip": "Everything you hear. The volumes below are shares of it.",
     "sounds_volume": "Sounds (%)",
-    "sounds_volume_tip": "Loudness of the world: engines, guns, impacts, weather, and the land around you.",
+    "sounds_volume_tip": "Engines, guns, weather and the land around you.",
     "music_volume": "Music (%)",
     "music_volume_tip": "Loudness of the music.",
     "interface_volume": "Interface (%)",
-    "interface_volume_tip": "Loudness of menu clicks, hit ticks, race signals, and the chimes for finds and rewards.",
+    "interface_volume_tip": "Menu clicks, hit ticks, race signals and reward chimes.",
     "camera_distance": "Chase distance (m)",
-    "camera_distance_tip": "How far behind the car the chase camera follows. The far chase view doubles back further.",
+    "camera_distance_tip": "How far behind the car the camera follows. The far view doubles it.",
     "pronouns": "Pronouns",
     "pronouns_tip": "How the game refers to you.",
     "pronouns_option": {
@@ -216,15 +219,24 @@
       "they": "They/them"
     },
     "show_hud": "Show the HUD",
-    "show_hud_tip": "The speedometer, bars, crosshair and hints shown over the game while driving. Always hidden in the free camera.",
+    "show_hud_tip": "Speedometer, bars, crosshair and hints while driving.",
     "camera_follow": "Camera follows the car",
-    "camera_follow_tip": "The chase camera turns with the car and swings back behind it when you stop moving the mouse. Off, only the mouse turns it.",
+    "camera_follow_tip": [
+      "{em: On:} the camera swings back behind the car when the mouse rests.",
+      "{em: Off:} only the mouse turns it."
+    ],
     "mouse_sensitivity": "Camera sensitivity",
-    "mouse_sensitivity_tip": "How fast moving the mouse or a controller's right stick turns the camera around the car.",
+    "mouse_sensitivity_tip": "How fast the mouse or right stick turns the camera.",
     "view_distance": "View distance (chunks)",
-    "view_distance_tip": "How many 64 m terrain chunks are kept around the car in each direction. Higher shows more land but costs more to generate and draw.",
+    "view_distance_tip": [
+      "How many 64 m chunks of land show in each direction.",
+      "{bad: High values are slow.}"
+    ],
     "preset": "Preset",
-    "preset_tip": "Sets everything on this page at once. High is how the game was designed to look; pick a lower one for more frames per second. Cinematic is for looking around and taking pictures, and slow on any computer. Changing a setting below makes it Custom.",
+    "preset_tip": [
+      "Sets everything on this page at once.",
+      "{em: High} is how the game is meant to look. {em: Cinematic} is for pictures, and {bad: slow on any computer}."
+    ],
     "preset_option": {
       "cinematic": "Cinematic",
       "custom": "Custom"
@@ -237,20 +249,26 @@
       "ultra": "Ultra"
     },
     "antialiasing": "Anti-aliasing",
-    "antialiasing_tip": "Smooths jagged edges. TAA is the smoothest and steadies grass in motion, at the cost of a little sharpness. SMAA is crisp, FXAA is the cheapest.",
+    "antialiasing_tip": [
+      "Smooths jagged edges.",
+      "{em: TAA} is smoothest but a little soft, {em: SMAA} is crisp, {em: FXAA} is cheapest."
+    ],
     "antialiasing_option": {
       "fxaa": "FXAA",
       "smaa": "SMAA",
       "taa": "TAA"
     },
     "ambient_occlusion": "Ambient occlusion",
-    "ambient_occlusion_tip": "Soft darkening where things touch, such as under the car. It looks grainy without TAA.",
+    "ambient_occlusion_tip": "Soft shade where things touch. Grainy without {em: TAA}.",
     "shadows": "Shadows",
-    "shadows_tip": "How fine the sun's shadows are and how far away they are drawn. Off saves the most.",
+    "shadows_tip": "How fine the sun's shadows are, and how far they reach. {good: Off saves the most.}",
     "reflections": "Reflections",
-    "reflections_tip": "How sharp the sky looks in water and how finely it lights the scene. From Medium up, water also mirrors the land around it. Low helps slower GPUs most.",
+    "reflections_tip": [
+      "How sharp the sky looks in water. From {em: Medium}, water mirrors the land too.",
+      "{good: Low helps slower GPUs most.}"
+    ],
     "grass": "Grass",
-    "grass_tip": "Grass and crops in the fields. Off saves a lot.",
+    "grass_tip": "Grass and crops in the fields. {good: Off saves a lot.}",
     "grass_distance": "Grass distance (m)",
     "grass_distance_tip": "How far from the camera grass and crops grow.",
     "grass_density": "Grass density (%)",
@@ -262,37 +280,44 @@
     "fullscreen": "Full screen",
     "fullscreen_tip": "Covers the whole screen, without a window frame.",
     "vsync": "V-sync",
-    "vsync_tip": "Draws in step with the screen, so the picture does not tear. Off gives more frames per second and quicker controls.",
+    "vsync_tip": [
+      "{em: On:} no tearing.",
+      "{em: Off:} more frames per second and quicker controls."
+    ],
     "brightness": "Brightness (%)",
     "brightness_tip": "How much light the camera lets in.",
     "gamma": "Gamma (%)",
-    "gamma_tip": "Lightens or darkens the middle tones, and leaves black and white alone. Raise it if shadows are hard to see into.",
+    "gamma_tip": "Lightens the middle tones. Raise it if shadows are hard to see into.",
     "contrast": "Contrast (%)",
     "contrast_tip": "The difference between dark and light.",
     "saturation": "Colour (%)",
     "saturation_tip": "How strong colours are. At 0 the picture is black and white.",
     "render_scale": "Render scale (%)",
-    "render_scale_tip": "How much of the screen's resolution the world is drawn at. Lower is faster and softer; menus and the HUD stay sharp.",
+    "render_scale_tip": "Resolution of the world. {good: Lower is faster}, but softer. Menus stay sharp.",
     "sharpening": "Sharpening (%)",
-    "sharpening_tip": "Brings out fine detail, which TAA softens.",
+    "sharpening_tip": "Brings back fine detail that {em: TAA} softens.",
     "motion_blur": "Motion blur (%)",
     "motion_blur_tip": "Smears what moves fast across the screen.",
     "cinematic": "Cinematic effects",
-    "cinematic_tip": "Sunbeams, contact shadows, a picture that adapts to light and dark, and the look of a film lens. The free camera focuses on what is in the middle.",
+    "cinematic_tip": "Sunbeams, contact shadows and the look of a film lens.",
     "raindrops": "Raindrops on the lens",
-    "raindrops_tip": "Drops run down the picture while it rains.",
+    "raindrops_tip": "Drops run down the picture in the rain.",
     "field_of_view": "Field of view (°)",
-    "field_of_view_tip": "How wide the camera sees when the car stands still. Speed widens it further."
+    "field_of_view_tip": "How wide the camera sees at rest. Speed widens it."
   },
   "keybinds": {
     "title": "Keybinds",
-    "help": "Select a binding, then press a key or mouse button. Each action has two bindings. The third column is for a controller or steering wheel, whichever you used last. Wheels differ: if a pedal or button does the wrong thing, select its binding here and press it. Delete clears the selected binding and Escape cancels. Choosing an input another action uses swaps the two. Escape and the left mouse button are fixed. Changes are saved at once.",
+    "help": [
+      "Select a binding, then press its new input. If another action uses it, the two swap.",
+      "{em: Delete} clears a binding, {em: Escape} cancels.",
+      "The third column is for the controller or wheel you used last."
+    ],
     "action": "Action",
     "primary": "Primary",
     "secondary": "Secondary",
     "controller": "Controller (experimental)",
     "experimental": "Controllers and steering wheels (experimental)",
-    "experimental_note": "Support for controllers and steering wheels is experimental: it has not been tried with real devices yet, so some may be read wrongly.",
+    "experimental_note": "Not yet tried with real devices: some inputs may be read wrongly.",
     "fixed": "Fixed",
     "fixed_menu": "Game menu, close window, cancel",
     "fixed_menu_input": "Escape",
@@ -306,16 +331,16 @@
     "reset_confirm": "Click again to reset all keys",
     "capture": "Press a key...",
     "idle": "Select a binding to change it.",
-    "waiting": "Press a key or mouse button for {action}, or click outside the buttons for the left button. Delete clears it, Escape cancels.",
-    "waiting_pad": "Press a button, pedal or stick for {action}. Delete clears it, Escape or the menu button cancels.",
+    "waiting": "Press a key or mouse button for {action}. Click outside the buttons for the left button. Delete clears, Escape cancels.",
+    "waiting_pad": "Press a button, pedal or stick for {action}. Delete clears, Escape or the menu button cancels.",
     "cleared": "Cleared a binding for {action}.",
     "restored": "All bindings restored to their defaults.",
     "not_bindable": "{input} cannot be bound.",
-    "moved": "{input} now does {action}. {previous} has no key in that slot now.",
+    "moved": "{input} now does {action}. {previous} has no key there now.",
     "swapped": "{input} now does {action}, and {previous} now uses {replacement}.",
     "assigned": "{input} now does {action}.",
     "unbound": "(unbound)",
-    "unbound_warning": "No key for: {actions}. Bind one so you can play."
+    "unbound_warning": "No key for: {actions}. You need one to play."
   },
   "action": {
     "accelerate": "Accelerate",
@@ -418,7 +443,7 @@
   },
   "game_menu": {
     "title": "Game menu",
-    "help": "The drive is paused while this menu is open.",
+    "help": "The drive is paused.",
     "continue": "Continue",
     "save": "Save game",
     "load": "Load game",
@@ -429,10 +454,16 @@
   "saves": {
     "load_title": "Load game",
     "save_title": "Save game",
-    "load_help": "The autosave is written whenever you leave the game. The numbered slots hold the games you saved yourself from the game menu; Rename gives one a name. Delete asks for a second click and cannot be undone.",
-    "load_game_help": "Loading leaves the current game. It is saved to the autosave first, so nothing is lost; Continue in the main menu brings it back.",
-    "save_help": "Save the current drive into a slot. Saving over a slot that holds a game asks for a second click and keeps the slot's name. Rename names a slot; press Enter or OK to keep the name, and leave it blank to show the slot number again.",
-    "none": "No saved games yet. Leaving a drive writes the autosave.",
+    "load_help": [
+      "The autosave is written whenever you leave the game. The slots hold your own saves.",
+      "{bad: Deleting cannot be undone.}"
+    ],
+    "load_game_help": "Your current drive is kept in the {em: autosave}, so nothing is lost.",
+    "save_help": [
+      "Pick a slot for the current drive. Saving over a game asks for a second click.",
+      "A blank name shows the slot number."
+    ],
+    "none": "No saved games yet.",
     "autosave": "Autosave",
     "slot": "Slot {number}",
     "empty": "Empty",
@@ -462,7 +493,7 @@
   },
   "pause": {
     "title": "Paused",
-    "help": "The game is paused. Close this window or press {key-pause} to resume.",
+    "help": "{key-pause} resumes the game.",
     "open_menu": "Open game menu"
   },
   "hud": {
@@ -470,9 +501,9 @@
     "mph": "mph",
     "odometer": "{distance} km",
     "hint": {
-      "survival": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-fire-main} fire  {key-aim} aim  {key-gun-building} gun and utilities  {key-navigate} find the way  {key-reset-car} reset  {key-camera-view} camera",
-      "race": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-use-front} / {key-use-back} utilities  {key-reset-car} back to the course  {key-camera-view} camera",
-      "zen": "{key-accelerate} drive  {key-brake} brake  {key-handbrake} handbrake  {key-gun-building} utilities  {key-navigate} find the way  {key-reset-car} reset  {key-camera-view} camera"
+      "survival": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-fire-main} fire · {key-aim} aim · {key-gun-building} build · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera",
+      "race": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-use-front} / {key-use-back} utilities · {key-reset-car} reset · {key-camera-view} camera",
+      "zen": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-gun-building} utilities · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera"
     },
     "durability": "Durability",
     "energy": "Energy",
@@ -481,9 +512,9 @@
       "farm": "farm",
       "gas": "gas station",
       "station": "forecast station",
-      "searching": "Looking for a way to a {place}...",
-      "guiding": "Follow the arrows to the nearest {place}",
-      "behind": "Turn around: the way to the nearest {place} is behind you",
+      "searching": "Looking for a {place}...",
+      "guiding": "Follow the arrows to the {place}",
+      "behind": "Turn around: the {place} is behind you",
       "no_way": "No road leads to a {place} from here"
     },
     "scrap": "{scrap} scrap",
@@ -495,14 +526,14 @@
       "passive": "Always on"
     },
     "prompt": {
-      "farm": "{key-interact}   Browse the farm's utilities",
-      "town": "{key-interact}   Browse the market's gun stall",
-      "gunsmith": "{key-interact}   Browse the gunsmith's guns and upgrades",
-      "outfitter": "{key-interact}   Browse the outfitter's utilities",
-      "warehouse": "{key-interact}   Browse the warehouse's guns and upgrades",
+      "farm": "{key-interact}   Farm: utilities",
+      "town": "{key-interact}   Market: gun upgrades",
+      "gunsmith": "{key-interact}   Gunsmith: guns and upgrades",
+      "outfitter": "{key-interact}   Outfitter: utilities",
+      "warehouse": "{key-interact}   Warehouse: guns and upgrades",
       "gas": "{key-interact}   Repair your car",
       "gas_full": "Your car needs no repairs",
-      "station": "{key-interact}   Read the weather forecast",
+      "station": "{key-interact}   Weather forecast",
       "lighthouse_on": "{key-interact}   Light the lighthouse",
       "lighthouse_off": "{key-interact}   Put out the lighthouse",
       "harpoon": "{key-interact}   Man the harpoon",
@@ -511,7 +542,7 @@
   },
   "welcome": {
     "title": "Welcome to Mrow",
-    "body": "Before you hit the road: how should the game refer to you? You can change this later in Settings."
+    "body": "How should the game refer to you? You can change this in Settings."
   },
   "garage": {
     "title": {
@@ -520,26 +551,30 @@
       "zen": "Set up your drive"
     },
     "help": {
-      "survival": "Pick a vehicle, spend its upgrade points, and choose its gun and the first utility. Each slider spans what that vehicle allows for the stat; drag it, or use − and + for one level at a time. Every level above the lowest costs a point. The weather and how hard enemies press you are up to you too.",
-      "race": "Pick a vehicle and spend its points on how it drives; what only matters in a fight is left out. Each slider spans what that vehicle allows for the stat. Every level above the lowest costs a point.",
-      "zen": "Pick a vehicle, the utility to start with, and the weather. Every stat is at the top, whatever the vehicle."
+      "survival": [
+        "Every level above a car's lowest costs one point. Click a bar, or use − and +.",
+        "Dark steps are out of this car's reach. Point at a stat's name to read what it does."
+      ],
+      "race": [
+        "Every level above a car's lowest costs one point. Click a bar, or use − and +.",
+        "Only stats that matter for driving are shown. Point at a stat's name to read what it does."
+      ],
+      "zen": "Every stat is at its best, whatever the car."
     },
-    "vehicle": "Vehicle",
     "model": {
       "hatchback": "Hatchback",
       "rally": "Rally",
       "truck": "Truck"
     },
     "description": {
-      "hatchback": "Light and nimble with sharp steering, but fragile and on a small budget.",
-      "rally": "Built for speed and grip, with the biggest budget. Keep it off the rocks.",
-      "truck": "Heavy and slow, but shrugs off crashes that would wreck anything else."
+      "hatchback": "{good: Light and nimble.} {bad: Fragile, on a small budget.}",
+      "rally": "{good: Fast, grippy, biggest budget.} {bad: Keep it off the rocks.}",
+      "truck": "{good: Shrugs off crashes.} {bad: Heavy and slow.}"
     },
-    "upgrades": "Upgrades",
-    "points": "Upgrade points left: {left} of {budget}",
+    "points": "{left} of {budget} points left",
     "stat": {
       "power": "Power",
-      "top_speed": "Top speed",
+      "top-speed": "Top speed",
       "grip": "Grip",
       "handling": "Handling",
       "armor": "Armor",
@@ -548,7 +583,6 @@
     },
     "decrease": "−",
     "increase": "+",
-    "weapon": "Gun",
     "turret": {
       "machine-gun": "Machine gun",
       "cannon": "Cannon",
@@ -557,35 +591,46 @@
       "mortar": "Mortar"
     },
     "turret_description": {
-      "machine-gun": "Twin heavy machine guns firing tracer rounds from alternate barrels. About three seconds of fire heats the barrels until they glow, wander, and jam in a cloud of steam; let them cool.",
-      "cannon": "A tank gun. Fire control lifts the barrel for the shell’s arc. Each high-explosive shell kicks the car back and bursts on impact. A direct hit wrecks any enemy, and the burst can set trees and cars on fire.",
-      "scattergun": "A pump-action shotgun: a wide cone of pellets at close range. Holds six shells and loads them one at a time whenever you stop firing.",
-      "railgun": "Hold fire to charge the coils from the reactor until they crackle, release to fire an instant beam through everything in its path that bursts where it lands. The beam is wide enough to forgive a near miss, and a full charge wrecks every car it passes through. A short charge fires a weaker beam.",
-      "mortar": "Point near an enemy to lock on, then fire: shells climb over hills and trees and come down on it wherever it drives. With no enemy near the crosshair, they land on the marked spot. Big blasts."
+      "machine-gun": "A steady stream of tracers. {bad: Jams when it overheats}, after about {em: 3 seconds} of fire.",
+      "cannon": "Slow shells that burst where they land. {good: A direct hit wrecks any enemy.} {bad: Kicks the car back.}",
+      "scattergun": "A wide cone of pellets for close range. Holds {em: 6 shells} and reloads when you stop firing.",
+      "railgun": "{em: Hold} fire to charge, {em: release} to shoot a beam through everything in its path. {good: A full charge wrecks cars.}",
+      "mortar": "{em: Lock on} near an enemy and fire: shells climb over hills and chase it. Big blasts."
     },
-    "turret_stats": "{rate} shots a minute · {damage} damage a shot · {range} m range",
-    "weapon_help": "The gun aims at the crosshair. Every shot costs reactor energy. Warehouses and towns sometimes sell another gun.",
-    "utility": "First utility",
-    "utility_help": "Farms sell the others. A car carries one at the front or side and one on its back.",
-    "utility_race": "Utility",
-    "utility_help_race": "The car carries this one for the whole race.",
-    "utility_help_zen": "You have the others too, and can swap them while driving with {key-gun-building}.",
+    "utility_help": "The first of two [utilities](utility). Farms sell the rest.",
+    "utility_help_race": "Yours for the whole race.",
+    "utility_help_zen": "You have them all. Swap while driving with {key-gun-building}.",
     "threat": {
       "title": "Enemies",
       "calm": "Calm",
       "normal": "Normal",
       "relentless": "Relentless",
-      "help": "How often enemies arrive, and how quickly their guns gain upgrades."
+      "help": "How often enemies come, and how fast their guns improve."
     },
     "weather": "Weather",
     "weather_changing": "Changing",
-    "characteristics": "Characteristics",
-    "top_speed": "Top speed: {speed} {unit}",
-    "mass": "Mass: {mass} kg",
-    "durability": "Durability: {value}",
-    "reactor": "Reactor: {energy} energy, refills {recharge} a second",
-    "traverse": "Gun: turns {speed}° a second, {accuracy}% accuracy",
-    "start": "Start drive"
+    "start": "Start drive",
+    "points_spent": "All {budget} points spent",
+    "page": {
+      "stats": "Car",
+      "gun": "Gun",
+      "utility": "Utility",
+      "drive": "Drive"
+    },
+    "effect": {
+      "power": "{value} g",
+      "top-speed": "{value} {unit}",
+      "grip": "{value} g",
+      "handling": "{value}%",
+      "armor": "{value}",
+      "energy": "{value} · +{recharge}/s",
+      "gunnery": "{value}°/s"
+    },
+    "figure": {
+      "rate": "shots a minute",
+      "damage": "damage a shot",
+      "range": "m range"
+    }
   },
   "wrecked": {
     "title": "Wrecked",
@@ -598,7 +643,7 @@
     "repeats": " (×{count})",
     "saved": "Game saved to slot {slot}.",
     "autosaved": "Game saved.",
-    "save_failed": "Could not save the game. See the log for details.",
+    "save_failed": "Could not save the game. See the log.",
     "car_reset": "Car back on its wheels.",
     "repaired": "Good as new.",
     "praise": {
@@ -638,30 +683,21 @@
         "3": "Redecorating the town, are we? Good {who}."
       }
     },
-    "found": "Found {upgrade}. Press {key-gun-building} to fit it to a gun.",
-    "over_budget": "Over budget: this gun's shot costs {energy}, more than your reactor's {budget}. It will fire only once per full recharge."
+    "found": "Found {upgrade}. Fit it with {key-gun-building}.",
+    "over_budget": "Over budget: a shot costs {energy}, your reactor holds {budget}."
   },
   "gun_building": {
-    "title": "Gun and utilities",
-    "help": "Fit upgrades from the stash into your gun's sockets. Each socket is for one use: Barrel changes how the gun fires, Round the round itself, Trail what it leaves along its flight, On hit what happens where it lands, and On blast what happens where something bursts. Some upgrades open sockets of their own, so effects build on each other; they take effect in the order the tree lists them, top to bottom. Warehouses and towns sell upgrades, and farms sell utilities. The Front or side and Back tabs list the utilities you own; pick one to fit it. The drive is paused while this window is open.",
+    "title": "Build",
+    "help": [
+      "Your gun grows from left to right. Fit upgrades into its [sockets](socket); some open sockets of their own.",
+      "Pick a part, then a lit socket, or drag it there.",
+      "The drive is paused."
+    ],
     "utilities_title": "Utilities",
-    "utilities_help": "The car carries one utility at the front or side and one on its back. Pick one to fit it. The drive is paused while this window is open.",
-    "stash": "Stash",
-    "stash_empty": "Nothing here yet. Warehouses and towns sell upgrades for scrap.",
-    "stash_item": "{name} ×{count}",
-    "detail_none": "How it works",
-    "hint": "Point at an upgrade to read what it does. Pick one in the stash to hold it: the sockets it fits light up, and picking a lit socket fits it there. Pick a fitted upgrade to take it, and everything under it, back to the stash.",
-    "fits": "Fits: {sockets}",
-    "only": " · {turret} only",
-    "view": {
-      "gun": "Gun",
-      "front": "Front or side",
-      "back": "Back"
-    },
-    "no_utilities": "Nothing for this slot yet. Farms sell utilities.",
-    "utility_hint": "Pick a utility to fit it. One that recharges starts empty after a swap.",
-    "utility_detail": "Point at a utility to read what it does.",
-    "fitted": "{name} (fitted)",
+    "utilities_help": "The car carries one [utility] at the front or side and one on its back. The drive is paused.",
+    "hint": "Pick a part, then a {good: lit socket}. Or pick a socket to see what fits it.",
+    "only": "{turret} only",
+    "fitted": "Fitted",
     "empty": "Empty",
     "fit_here": "Fit here",
     "socket": {
@@ -671,30 +707,48 @@
       "hit": "On hit",
       "blast": "On blast"
     },
-    "holding": "Holding {name}: pick a lit socket to fit it, or pick it in the stash again to put it down.",
-    "filter": {
-      "all": "All"
-    },
-    "filter_empty": "Nothing in the stash with this tag.",
-    "energy": "Energy per shot: {energy} of your reactor's {budget}. Every round and burst an upgrade adds costs energy.",
-    "energy_over": "Over budget: a shot costs more than your reactor holds, so this gun fires only once per full recharge.",
-    "fit_over": "Over budget: {energy} of {budget}"
+    "energy": "A shot costs {energy} of {budget} [energy]",
+    "energy_over": "A shot costs {energy} of {budget} [energy]. {bad: Fires once per full recharge.}",
+    "how": "How it works",
+    "parts": "Your parts",
+    "parts_for": "Parts for {place}",
+    "show_all": "Show all",
+    "tray_empty": "Nothing fits here yet. [Shops](shops) sell more.",
+    "remove": "Remove",
+    "gun": "Gun",
+    "count": "×{count}",
+    "hint_utilities": "Pick a [utility] to fit it. One that recharges starts empty.",
+    "change": "Energy a shot: {before} → {after}",
+    "change_over": "Energy a shot: {before} → {after}. {bad: Over your} {budget}",
+    "about": {
+      "barrel": "{socket}: how the gun fires.",
+      "round": "{socket}: what the round itself is like.",
+      "trail": "{socket}: what a round leaves along its flight.",
+      "hit": "{socket}: what happens where a round lands.",
+      "blast": "{socket}: what happens where something bursts.",
+      "slot": "Room for one [utility]. Farms sell them."
+    }
   },
   "shop": {
     "title": "For sale",
-    "help": "Wrecked enemies pay scrap, and every place has a small stock that does not come back once sold. Everything gets a little dearer with each thing you buy. Farms sell utilities, warehouses and town markets sell gun upgrades and sometimes a gun. In towns, look for the big round signs: red for a gunsmith, blue for an outfitter with utilities, green for a garage that repairs your car. The drive is paused while this window is open.",
-    "farm": "The farmer has a few things in the barn.",
-    "town": "A stall on the market has a few things for your gun.",
-    "gunsmith": "The gunsmith keeps the good things behind the counter.",
-    "outfitter": "The outfitter has something for the front and the back of your car.",
-    "warehouse": "Some crates in the warehouse hold things for your gun.",
+    "help": [
+      "Each place has a small stock, and prices rise with everything you buy.",
+      "In towns, look for the round signs: {em: red} for guns, {em: blue} for utilities, {em: green} for repairs.",
+      "The drive is paused."
+    ],
+    "farm": "[Utilities](utility) from the barn.",
+    "town": "Upgrades, and sometimes a gun.",
+    "gunsmith": "Guns and upgrades.",
+    "outfitter": "[Utilities](utility) for the front and back of your car.",
+    "warehouse": "Guns and upgrades.",
     "buy": "Buy for {price} scrap",
     "short": "{price} scrap ({missing} short)",
     "sold": "Sold",
     "owned": "You have this",
     "in_stash": " · {count} in your stash",
     "wrong_gun": " · does not fit your gun",
-    "gun": "Replaces your gun ({gun}). Upgrades that fit move over, the rest go to your stash."
+    "gun": "Replaces your {gun}. Upgrades that do not fit go to your [stash].",
+    "scrap": "{scrap} [scrap]"
   },
   "utility_kind": {
     "front": "Front or side",
@@ -708,248 +762,254 @@
   "utility": {
     "float-ring": {
       "name": "Float ring",
-      "description": "A giant lifebuoy around the car. Takes most of the sting out of hard landings, and at speed the car skips across the sea."
+      "description": "{good: Softens hard landings.} At speed, the car skips across the sea."
     },
     "suction": {
       "name": "Suction fan",
-      "description": "Sucks the car onto the ground while held, even up steep slopes."
+      "description": "{em: Hold} to stick to the ground, even up steep slopes."
     },
     "shield": {
       "name": "Bubble shield",
-      "description": "Nothing hurts the car for 5 seconds. Takes 18 seconds to recharge."
+      "description": "{good: Nothing hurts the car} for {em: 5 s}. Recharges in {em: 18 s}."
     },
     "battery": {
       "name": "Battery",
-      "description": "Your reactor refills 70% faster."
+      "description": "Your [energy] refills {good: 70% faster}."
     },
     "gyro": {
       "name": "Gyro",
-      "description": "Turns the car level in the air and lines it up with the ground for landing."
+      "description": "Levels the car in the air and lines it up for landing."
     },
     "point-defense": {
       "name": "Point defense",
-      "description": "Switch it on to shoot down enemy shells, mortar rounds and bombs before they hit. While it is on, your reactor refills at less than half speed."
+      "description": "Switch on to shoot down shells and bombs. {bad: Energy refills at less than half speed} meanwhile."
     },
     "springs": {
       "name": "Jump springs",
-      "description": "Throws the car about 6 m into the air, over enemies, rivers and railings."
+      "description": "Throws the car about {em: 6 m} into the air."
     },
     "ram-plate": {
       "name": "Ram plate",
-      "description": "Driving into enemies hurts them, more the faster you hit, and throws them ahead. Trees and rocks slow and hurt you much less."
+      "description": "{good: Ramming hurts enemies}, more the faster you go. Trees and rocks hurt you much less."
     },
     "pulse": {
       "name": "Shock pulse",
-      "description": "Throws everything within 20 m away from you. Takes 9 seconds to recharge."
+      "description": "Throws away everything within {em: 20 m}. Recharges in {em: 9 s}."
     },
     "lucky-cat": {
       "name": "Lucky cat",
-      "description": "It beckons, and the money comes: wrecks pay half again as much scrap and leave upgrades three times as often."
+      "description": "Wrecks pay {good: 50% more} [scrap] and leave upgrades {good: three times as often}."
     },
     "propeller": {
       "name": "Propeller",
-      "description": "The car floats, and drives and steers on the sea, rivers and lakes."
+      "description": "The car floats, and drives on water."
     },
     "rocket-boost": {
       "name": "Rocket boost",
-      "description": "Hold for up to 3 seconds of rocket thrust, on the ground or in the air. Refills in 6 seconds."
+      "description": "{em: Hold} for up to {em: 3 s} of thrust, on the ground or in the air. Refills in {em: 6 s}."
     },
     "rocket-burst": {
       "name": "Rocket burst",
-      "description": "A sudden dash toward where the camera looks. Holds two, each back after 4 seconds."
+      "description": "A dash toward where you look. Holds {em: 2}, each back in {em: 4 s}."
     },
     "mines": {
       "name": "Mine layer",
-      "description": "Drops a mine behind you that blows up when an enemy comes near. Holds three, each back after 4 seconds."
+      "description": "Drops a mine that blows up near enemies. Holds {em: 3}, each back in {em: 4 s}."
     },
     "glider": {
       "name": "Glider",
-      "description": "Hold in the air to spread wings: the car falls slowly and you can steer it. Needs some speed to carry you."
+      "description": "{em: Hold} in the air to glide and steer. Needs some speed."
     }
   },
   "upgrade": {
     "rapid-cycle": {
       "name": "Rapid cycle",
-      "description": "Fires 30% faster, with a wider spread."
+      "description": "Fires {good: 30% faster}. {bad: Wider spread.}"
     },
     "choke": {
       "name": "Choke",
-      "description": "Tightens the spread to under half."
+      "description": "{good: Under half the spread.}"
     },
     "splitter": {
       "name": "Splitter",
-      "description": "Every round becomes three, each hitting for 45% and spreading wider. Stacks."
+      "description": "Every round becomes {good: three}, each with {bad: 45% damage} and a wider spread. Stacks."
     },
     "overclock": {
       "name": "Overclock",
-      "description": "Fires 40% faster, but each shot costs 70% more energy."
+      "description": "Fires {good: 40% faster}. Shots cost {bad: 70% more} [energy]."
     },
     "efficient-coils": {
       "name": "Efficient coils",
-      "description": "Shots cost 45% less energy."
+      "description": "Shots cost {good: 45% less} [energy]."
     },
     "stabilizer": {
       "name": "Stabilizer",
-      "description": "Soaks up 70% of the recoil and narrows the spread."
+      "description": "{good: 70% less recoil} and a narrower spread."
     },
     "heavy-rounds": {
       "name": "Heavy rounds",
-      "description": "Rounds hit 40% harder and knock things back further, but fly a little slower."
+      "description": "{good: 40% more damage} and more knockback. {bad: A little slower.}"
     },
     "hot-load": {
       "name": "Hot load",
-      "description": "Rounds leave the barrel 35% faster and hit 10% harder."
+      "description": "Rounds fly {good: 35% faster} and hit {good: 10% harder}."
     },
     "giant-rounds": {
       "name": "Giant rounds",
-      "description": "Rounds twice the size: 60% more damage and twice the knockback, but 30% slower."
+      "description": "{good: 60% more damage, twice the knockback.} {bad: 30% slower.}"
     },
     "piercing": {
       "name": "Piercing",
-      "description": "Rounds pass through two more things before they stop, running their On hit effects at each. A little less damage."
+      "description": "Rounds pass through {good: two more} things, with their [On hit](hit) effects at each. {bad: A little less damage.}"
     },
     "ricochet": {
       "name": "Ricochet",
-      "description": "Rounds bounce off the ground twice more, running their On hit effects at each bounce."
+      "description": "Rounds bounce {good: twice more}, with their [On hit](hit) effects at each bounce."
     },
     "guided": {
       "name": "Guided",
-      "description": "Rounds curve toward the point under the crosshair when they were fired."
+      "description": "Rounds curve toward the point you aimed at."
     },
     "packed-charge": {
       "name": "Packed charge",
-      "description": "Every blast is half again as wide: the gun's own, Explosive bursts, bomblets and shockwaves."
+      "description": "Every blast is {good: 50% wider}."
     },
     "bomblets": {
       "name": "Bomblets",
-      "description": "Rounds drop up to four small bombs along their flight. Opens an On hit socket for what the bomblets do."
+      "description": "Rounds drop up to {em: 4} small bombs in flight. Opens an [On hit](hit) socket for them."
     },
     "static-field": {
       "name": "Static field",
-      "description": "Rounds zap things they fly close past with lightning."
+      "description": "Rounds zap what they fly close past."
     },
     "incendiary": {
       "name": "Incendiary",
-      "description": "On hit or on blast, starts a fire there. In the Trail socket, rounds shed sparks that now and then start a fire where they pass low over the ground. Fire catches nearby trees and spreads."
+      "description": "Starts a fire where it lands. In a [Trail](trail) socket, rounds shed sparks. {bad: Fire spreads through trees.}"
     },
     "explosive": {
       "name": "Explosive",
-      "description": "Rounds burst where they hit. Opens an On blast socket for the burst."
+      "description": "Rounds burst where they hit. Opens an [On blast](blast) socket."
     },
     "shrapnel": {
       "name": "Shrapnel",
-      "description": "Throws a spray of fragments where it lands. Opens an On hit socket for what the fragments do."
+      "description": "Sprays fragments where it lands. Opens an [On hit](hit) socket for them."
     },
     "cluster": {
       "name": "Cluster",
-      "description": "Lobs five bomblets that scatter and burst. Opens an On hit socket for what the bomblets do."
+      "description": "Scatters {em: 5} bomblets. Opens an [On hit](hit) socket for them."
     },
     "chain-arc": {
       "name": "Chain arc",
-      "description": "Lightning jumps to the three nearest things within 12 m. Opens an On hit socket that runs where each bolt strikes."
+      "description": "Lightning jumps to the {em: 3} nearest things within {em: 12 m}. Opens an [On hit](hit) socket for each strike."
     },
     "shockwave": {
       "name": "Shockwave",
-      "description": "A ring of force that does little damage but throws everything nearby outward."
+      "description": "Throws everything nearby outward. {bad: Little damage.}"
     },
     "delayed-charge": {
       "name": "Delayed charge",
-      "description": "Plants a blinking charge that bursts a moment later. Opens an On hit socket that runs when it goes off."
+      "description": "Plants a charge that bursts a moment later. Opens an [On hit](hit) socket for the burst."
     },
     "belt-feed": {
       "name": "Belt feed",
-      "description": "The machine gun's barrels heat up half as fast."
+      "description": "Barrels heat up {good: half as fast}."
     },
     "spin-up": {
       "name": "Spin-up barrels",
-      "description": "The machine gun fires faster the hotter its barrels get, up to two and a half times as fast."
+      "description": "The hotter the barrels, the faster it fires: up to {good: 2.5 times}."
     },
     "slug": {
       "name": "Slug",
-      "description": "The scattergun fires one heavy slug carrying most of the pellets' damage, dead on target."
+      "description": "One heavy slug with most of the pellets' damage, {good: dead on target}."
     },
     "extended-tube": {
       "name": "Extended tube",
-      "description": "The scattergun's tube holds four more shells."
+      "description": "Holds {good: 4 more shells}."
     },
     "autoloader": {
       "name": "Autoloader",
-      "description": "The cannon fires three shells in quick succession for each pull of the trigger, with much less recoil, then takes a little longer to reload."
+      "description": "{good: Three shells} for each pull of the trigger, with much less recoil. {bad: Slower reload.}"
     },
     "canister-shot": {
       "name": "Canister shot",
-      "description": "The cannon fires a load of fourteen pellets instead of a shell: a giant shotgun that needs no careful aim at close range."
+      "description": "Fires {em: 14 pellets} instead of a shell. For close range."
     },
     "proximity-fuse": {
       "name": "Proximity fuse",
-      "description": "Cannon shells burst as they pass within 4 m of something, or skim low over the ground, unless they are about to hit an enemy head on. Near misses count."
+      "description": "Shells burst within {em: 4 m} of something or low over the ground. A direct hit still lands."
     },
     "capacitor": {
       "name": "Capacitor",
-      "description": "The railgun charges 40% faster."
+      "description": "Charges {good: 40% faster}."
     },
     "overcharge": {
       "name": "Overcharge",
-      "description": "The railgun keeps charging past full, up to 160% power."
+      "description": "Charges past full, up to {good: 160% power}."
     },
     "prism": {
       "name": "Prism",
-      "description": "The railgun's beam splits into a fan of four half-power beams where it first strikes."
+      "description": "The beam splits into {em: 4} at half power where it first strikes."
     },
     "sweep-beam": {
       "name": "Sweep beam",
-      "description": "After each shot the railgun's beam lingers for a moment and follows your aim, cutting through whatever you sweep it across. Behind a full charge it also strikes with the gun's On hit and On blast upgrades as it cuts. Much less recoil."
+      "description": "The beam lingers and follows your aim. After a full charge it carries [On hit](hit) and [On blast](blast) effects. {good: Much less recoil.}"
     },
     "repeater": {
       "name": "Repeater",
-      "description": "The railgun charges more than three times as fast and fires by itself whenever it is fully charged while you hold the trigger. Each shot is weaker, cheaper, and barely kicks."
+      "description": "Charges {good: over 3 times as fast} and fires by itself while you hold. {bad: Weaker shots}, but cheaper."
     },
     "airburst": {
       "name": "Airburst",
-      "description": "Mortar shells burst 6 m above the ground with a blast 60% wider."
+      "description": "Shells burst {em: 6 m} up, with a {good: 60% wider} blast."
     },
     "barrage": {
       "name": "Barrage",
-      "description": "The mortar fires a salvo of four shells, scattered up to 9 m around the target. Reloads a little slower."
+      "description": "Fires {good: 4 shells}, scattered up to {em: 9 m}. {bad: A little slower to reload.}"
     },
     "napalm": {
       "name": "Napalm",
-      "description": "Mortar shells spread a wide ring of fires where they burst."
+      "description": "Shells leave a wide ring of fires."
     },
     "seeker-shells": {
       "name": "Seeker shells",
-      "description": "Scattered mortar shells, such as a Barrage or a Cluster warhead, come down tightly on the locked enemy. With no lock, falling shells home in on the nearest thing within 40 m."
+      "description": "Scattered shells come down tightly on the locked enemy. With no lock, they seek the nearest thing within {em: 40 m}."
     },
     "cluster-warhead": {
       "name": "Cluster warhead",
-      "description": "Mortar shells split into six as they start to fall, raining down around the target. Each keeps 60% of the damage and blast, and everything else the shell carries."
+      "description": "Shells split into {good: 6} as they fall, each with {bad: 60%} of the damage and blast."
     },
     "rolling-thunder": {
       "name": "Rolling thunder",
-      "description": "Mortar shells burst and then roll on in a line of six blasts along their flight, each running the shell's On blast upgrades. Fires through a forest in a straight line."
+      "description": "The burst rolls on in a line of {good: 6 blasts}, each with the [On blast](blast) effects."
     },
     "quake-shell": {
       "name": "Quake shell",
-      "description": "Mortar shells burst with a shockwave 16 m wide that throws everything around outward."
+      "description": "Shells burst with a shockwave {em: 16 m} wide."
     }
   },
   "weather": {
     "title": "Weather forecast",
-    "help": "Forecast stations stand on some of the big mountains, marked by a red lamp on a mast, at the end of a winding track. {key-navigate} can lead you there. They tell the weather ahead, and it always comes as told. Afterwards the next change shows at the top of the screen for as long as the forecast reaches.",
-    "intro": "The station keeps watch from the peak. This is what is on its way.",
+    "help": [
+      "Stations stand on some big mountains, marked by a red lamp. {key-navigate} can lead you there.",
+      "The forecast always comes true, and the next change then shows at the top of the screen."
+    ],
+    "intro": "What is on its way:",
     "now": "Now, for {time} more",
     "later": "In {time}",
     "minutes": "{count} min",
     "seconds": "{count} s",
     "clear": { "name": "Clear sky", "advice": "Dry ground and a long view." },
-    "cloudy": { "name": "Clouds", "advice": "Grey, but the ground stays dry." },
-    "fog": { "name": "Fog", "advice": "You will not see far ahead." },
-    "rain": { "name": "Rain", "advice": "Wet ground has less grip. High in the mountains it snows." },
-    "storm": { "name": "Thunderstorm", "advice": "Heavy rain, slippery ground, and lightning." }
+    "cloudy": { "name": "Clouds", "advice": "Grey but dry." },
+    "fog": { "name": "Fog", "advice": "You will not see far." },
+    "rain": { "name": "Rain", "advice": "Less grip. Snow in the mountains." },
+    "storm": { "name": "Thunderstorm", "advice": "Slippery, with lightning." }
   },
   "console": {
     "title": "Developer console",
-    "help": "Type a command and press Enter. Up and Down bring back earlier commands. The drive is paused while the console is open. Start tp with & to keep driving while a slow search finishes, as in &tp rivercity.",
+    "help": [
+      "{em: Up} and {em: Down} bring back earlier commands. The drive is paused.",
+      "Start {em: tp} with {em: &} to keep driving while it searches."
+    ],
     "placeholder": "help, tp spires, tp 2054 -3080, give all",
     "command": "> {line}",
     "welcome": "Type help for the list of commands.",
@@ -994,7 +1054,7 @@
     "god_on": "Nothing damages the car now.",
     "god_off": "The car can be damaged again.",
     "enemies_on": "Enemies arrive by themselves again.",
-    "enemies_off": "No more enemies arrive by themselves. Those already here stay: type kill to wreck them.",
+    "enemies_off": "No more enemies arrive by themselves. Type kill to wreck those still here.",
     "given": "Added {count} x {upgrade} to the stash.",
     "given_all": "Added {count} of every upgrade to the stash.",
     "utility": "{utility} is yours and fitted.",
@@ -1017,7 +1077,7 @@
     "raft_off": "The raft comes back when you close the console.",
     "no_raft": "The President Masaryk is not near. Try tp ships first.",
     "not_found": "No {target} found within reach.",
-    "searching": "Still looking for the nearest {target}. Keep driving: you will be taken there once it is found. Type stop or press Stop to give up.",
+    "searching": "Still looking for the nearest {target}. Keep driving, or type stop to give up.",
     "stopped": "Stopped: {line}",
     "nothing_running": "Nothing is running in the background.",
     "stop": "Stop",
@@ -1027,5 +1087,114 @@
     "map_busy": "A map export is still being written.",
     "map_saved": "Map saved to {folder}",
     "map_failed": "Map export failed: {error}"
+  },
+  "preview": {
+    "left": "←",
+    "right": "→"
+  },
+  "glossary": {
+    "barrel": {
+      "title": "Barrel",
+      "category": "Socket",
+      "body": "How the gun fires: its rate, spread, recoil and cost."
+    },
+    "round": {
+      "title": "Round",
+      "category": "Socket",
+      "body": "The round itself: its damage, speed and flight."
+    },
+    "trail": {
+      "title": "Trail",
+      "category": "Socket",
+      "body": "What a round leaves along its flight."
+    },
+    "hit": {
+      "title": "On hit",
+      "category": "Socket",
+      "body": "What happens where a round, or something it threw, lands."
+    },
+    "blast": {
+      "title": "On blast",
+      "category": "Socket",
+      "body": "What happens where something bursts."
+    },
+    "socket": {
+      "title": "Socket",
+      "category": "Gun",
+      "body": "A place for one upgrade. Its colour tells what fits.",
+      "facts_title": "Kinds",
+      "facts": [
+        "[Barrel](barrel) | how it fires",
+        "[Round](round) | what it fires",
+        "[Trail](trail) | along the flight",
+        "[On hit](hit) | where it lands",
+        "[On blast](blast) | where it bursts"
+      ]
+    },
+    "energy": {
+      "title": "Energy",
+      "category": "Stat",
+      "body": "Every shot draws on the reactor, which refills by itself. {bad: A shot that costs more than it holds} fires once per full recharge."
+    },
+    "stash": {
+      "title": "Stash",
+      "category": "Gun",
+      "body": "Upgrades you own and have not fitted. Nothing in it is lost when you change guns."
+    },
+    "scrap": {
+      "title": "Scrap",
+      "category": "Money",
+      "body": "Wrecked enemies drop it. Spend it in [shops](shops)."
+    },
+    "shops": {
+      "title": "Shops",
+      "category": "Places",
+      "body": "Each has a small stock that does not come back.",
+      "facts_title": "Who sells what",
+      "facts": [
+        "Farm, outfitter | [utilities](utility)",
+        "Warehouse, gunsmith, market | upgrades, some guns"
+      ]
+    },
+    "utility": {
+      "title": "Utility",
+      "category": "Car",
+      "body": "A gadget such as a glider or a shield. The car carries one at the {em: front or side} and one on its {em: back}."
+    },
+    "durability": {
+      "title": "Durability",
+      "category": "Car",
+      "body": "What the car can take before it is wrecked. Gas stations restore it for free."
+    },
+    "power": {
+      "title": "Power",
+      "category": "Stat",
+      "body": "How hard the engine pushes, for the car's weight. Helps on climbs and off the line."
+    },
+    "top-speed": {
+      "title": "Top speed",
+      "category": "Stat",
+      "body": "The fastest the engine drives the car on the flat."
+    },
+    "grip": {
+      "title": "Grip",
+      "category": "Stat",
+      "body": "How well the tyres hold in bends and under braking. Rain takes some away."
+    },
+    "handling": {
+      "title": "Handling",
+      "category": "Stat",
+      "body": "How far the wheels turn. More makes tighter bends."
+    },
+    "armor": {
+      "title": "Armor",
+      "category": "Stat",
+      "body": "Raises the car's [durability]."
+    },
+    "gunnery": {
+      "title": "Gunnery",
+      "category": "Stat",
+      "body": "How fast the gun turns to your aim, and how straight it shoots."
+    }
   }
 }

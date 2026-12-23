@@ -1,39 +1,40 @@
-//! BSN scene for the garage, where a game is set up: the vehicle, and what
-//! else the chosen mode asks for. Survival has upgrade points to spend (a
-//! slider per stat, spanning the vehicle's range, or its −/+ buttons), a gun,
-//! a utility, and rules; a race only the stats that matter for driving and
-//! the utility it allows; zen no points at all.
+//! BSN scene for the garage, where a game is set up: the vehicle, turning
+//! on its stage with all that is chosen, beside a page per topic. Survival
+//! has stats, a gun, a utility and the drive's rules; a race only the stats
+//! that matter for driving and the utility it allows; zen no stats.
 
-use bevy::{
-    feathers::controls::FeathersSlider,
-    prelude::*,
-    ui_widgets::{SliderPrecision, SliderStep},
-};
+use bevy::{picking::cursor::EntityCursor, prelude::*, window::SystemCursorIcon};
 use mrow_ui::{
-    CarbonButtonTone, CarbonText, CarbonTheme, WindowSize, WindowSpec, action_button, muted_text,
-    screen_tab, screen_tabs, section_header, window_actions, window_columns_with, window_summary,
+    CarbonButtonTone, CarbonRichText, CarbonTextTone, CarbonTheme, WindowSize, WindowSpec,
+    action_button, muted_text, rich_label, rich_text, screen_tab, screen_tabs, section_header,
+    window_actions, window_summary,
 };
 
 use crate::garage::{
-    GarageText, ModelDescription, ModelTab, StatButton, StatSlider, ThreatTab, TurretDescription,
-    TurretTab, UtilityTab, WeatherTab, change_stat, choose_model, choose_threat, choose_turret,
-    choose_utility, choose_weather, model_label, slide_stat, start_drive, stat_label, turret_label,
-    utility_label,
+    GaragePage, GarageText, ModelDescription, ModelTab, Page, PageTab, StatButton, StatPip,
+    ThreatTab, TurretDescription, TurretTab, UtilityTab, WeatherTab, change_stat, choose_model,
+    choose_threat, choose_turret, choose_utility, choose_weather, model_label, pick_level,
+    show_page, start_drive, stat_label, turret_label, utility_label,
 };
+use crate::glossary::slot_label;
 use mrow_core::state::AppState;
 use mrow_gameplay::{
     GameMode, Threat,
     race::{RaceCar, RaceEntry},
-    utilities::Utility,
+    utilities::{Utility, UtilitySlot},
     vehicle::{MAX_LEVEL, Stat, VehicleModel},
     weapons::TurretKind,
     weather::WeatherKind,
 };
 
 use super::{
+    preview::car_preview,
     races::weather_label,
     window::{app_window, when},
 };
+
+/// Width of the car's picture and what stands under it.
+const STAGE: f32 = 600.0;
 
 pub(crate) fn spawn(world: &mut World) -> Result {
     let mode = *world.resource::<GameMode>();
@@ -58,12 +59,7 @@ fn scene(mode: GameMode, utility: bool) -> impl SceneList {
         ),
         GameMode::Zen => ("garage.title.zen", "garage.help.zen", AppState::ModeSelect),
     };
-    let size = if mode.has_weapons() {
-        WindowSize::Large
-    } else {
-        WindowSize::Medium
-    };
-    let spec = WindowSpec::new(title, size)
+    let spec = WindowSpec::new(title, WindowSize::Fitted)
         .with_help(title, help)
         .closable();
     bsn_list! {
@@ -81,58 +77,66 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
         "garage.start"
     };
     let models: Vec<_> = VehicleModel::ALL.into_iter().map(model_tab).collect();
-    let upgrades = when(!mode.is_zen(), upgrades(mode));
-    let gun = when(mode.has_weapons(), gun());
-    let utilities = when(utility, utilities(mode));
-    let rules = when(!mode.is_race(), rules(mode));
-    let fighting = when(
-        mode.has_weapons(),
-        bsn_list! {
-            @garage_text(GarageText::Durability, 13.0)
-            --
-            @garage_text(GarageText::Reactor, 13.0)
-            --
-            @garage_text(GarageText::Traverse, 13.0)
-        },
-    );
-    let vehicle = bsn_list! {
-        @section_header("garage.vehicle")
-        --
-        @screen_tabs()
-        Children [ {models} ]
-        --
-        @muted_text("garage.description.hatchback", 13.0)
-        ModelDescription
-        --
-        {upgrades}
-    };
-    let equipment = bsn_list! {
-        {gun}
-        --
-        {utilities}
-        --
-        {rules}
-    };
-    let characteristics = bsn_list! {
-        @section_header("garage.characteristics")
-        --
-        @window_summary(bsn_list! {
-            @garage_text(GarageText::TopSpeed, 13.0)
-            --
-            @garage_text(GarageText::Mass, 13.0)
-            --
-            {fighting}
-        })
-    };
-    // Survival has too much to set up for one column.
-    let body: Box<dyn SceneList> = if mode.has_weapons() {
-        let car = bsn_list! { {vehicle} -- {characteristics} };
-        Box::new(bsn_list! { @window_columns_with(540.0, car, equipment) })
-    } else {
-        Box::new(bsn_list! { {vehicle} -- {equipment} -- {characteristics} })
-    };
+    let pages = [
+        (GaragePage::Stats, "garage.page.stats", !mode.is_zen()),
+        (GaragePage::Gun, "garage.page.gun", mode.has_weapons()),
+        (GaragePage::Utility, "garage.page.utility", utility),
+        (GaragePage::Drive, "garage.page.drive", !mode.is_race()),
+    ];
+    let tabs: Vec<_> = pages
+        .into_iter()
+        .filter(|(_, _, wanted)| *wanted)
+        .map(|(page, label, _)| page_tab(page, label))
+        .collect();
+    let stats = when(!mode.is_zen(), page(GaragePage::Stats, stats(mode)));
+    let gun = when(mode.has_weapons(), page(GaragePage::Gun, gun()));
+    let utilities = when(utility, page(GaragePage::Utility, utilities(mode)));
+    let rules = when(!mode.is_race(), page(GaragePage::Drive, rules(mode)));
     bsn_list! {
-        {body}
+        Node {
+            width: percent(100),
+            flex_grow: 1.0,
+            flex_wrap: FlexWrap::Wrap,
+            align_content: AlignContent::Start,
+            column_gap: px(22),
+            row_gap: px(16),
+        }
+        Children [
+            Node {
+                width: px(STAGE),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+            }
+            Children [
+                @screen_tabs()
+                Children [ {models} ]
+                --
+                @car_preview(STAGE)
+                --
+                @rich_label("garage.description.hatchback", 32, 15.0, CarbonTextTone::Muted)
+                ModelDescription
+            ]
+            --
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(380),
+                min_width: px(300),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(16),
+            }
+            Children [
+                @screen_tabs()
+                Children [ {tabs} ]
+                --
+                {stats}
+                --
+                {gun}
+                --
+                {utilities}
+                --
+                {rules}
+            ]
+        ]
         --
         @window_actions(bsn_list! {
             @action_button(start, CarbonButtonTone::Primary)
@@ -141,17 +145,35 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
     }
 }
 
+fn page_tab(page: GaragePage, label: &'static str) -> impl Scene {
+    bsn! {
+        @screen_tab(label, false)
+        template(move |_| Ok(PageTab(page)))
+        on(show_page)
+    }
+}
+
+fn page(page: GaragePage, contents: impl SceneList) -> impl SceneList {
+    bsn_list! {
+        Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(12),
+        }
+        template(move |_| Ok(Page(page)))
+        Children [ {contents} ]
+    }
+}
+
 /// The points to spend, on the stats that do something in `mode`.
-fn upgrades(mode: GameMode) -> impl SceneList {
+fn stats(mode: GameMode) -> impl SceneList {
     let stats: Vec<_> = Stat::ALL
         .into_iter()
         .filter(|stat| mode.has_weapons() || stat.drives())
         .map(stat_row)
         .collect();
     bsn_list! {
-        @section_header("garage.upgrades")
-        --
-        @garage_text(GarageText::Points, 13.0)
+        @garage_line(GarageText::Points, 12, 15.0, CarbonTextTone::Muted)
         --
         {stats}
     }
@@ -160,41 +182,85 @@ fn upgrades(mode: GameMode) -> impl SceneList {
 fn gun() -> impl SceneList {
     let turrets: Vec<_> = TurretKind::ALL.into_iter().map(turret_tab).collect();
     bsn_list! {
-        @section_header("garage.weapon")
-        --
         @screen_tabs()
         Children [ {turrets} ]
         --
-        @muted_text("garage.turret_description.machine-gun", 13.0)
-        TurretDescription
+        @window_summary(bsn_list! {
+            @rich_label("garage.turret_description.machine-gun", 40, 14.0, CarbonTextTone::Muted)
+            TurretDescription
+        })
         --
-        @garage_text(GarageText::Turret, 13.0)
-        --
-        @muted_text("garage.weapon_help", 12.0)
+        Node { width: percent(100), column_gap: px(8) }
+        Children [
+            @figure(GarageText::Rate, "garage.figure.rate")
+            --
+            @figure(GarageText::Damage, "garage.figure.damage")
+            --
+            @figure(GarageText::Range, "garage.figure.range")
+        ]
     }
 }
 
-/// The utilities `mode` has a use for.
+/// A number over what it counts.
+fn figure(value: GarageText, label: &'static str) -> impl Scene {
+    bsn! {
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            padding: UiRect::all(px(10)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(2),
+            border_radius: BorderRadius::all(px(7)),
+        }
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
+        Children [
+            @garage_line(value, 2, 22.0, CarbonTextTone::Ink)
+            --
+            @muted_text(label, 12.0)
+        ]
+    }
+}
+
+/// The utilities `mode` has a use for, by where they go.
 fn utilities(mode: GameMode) -> impl SceneList {
-    let (title, help) = match mode {
-        GameMode::Survival => ("garage.utility", "garage.utility_help"),
-        GameMode::Race => ("garage.utility_race", "garage.utility_help_race"),
-        GameMode::Zen => ("garage.utility", "garage.utility_help_zen"),
+    let help = match mode {
+        GameMode::Survival => "garage.utility_help",
+        GameMode::Race => "garage.utility_help_race",
+        GameMode::Zen => "garage.utility_help_zen",
     };
+    let slots: Vec<_> = UtilitySlot::ALL
+        .into_iter()
+        .map(|slot| utility_slot(mode, slot))
+        .collect();
+    bsn_list! {
+        @rich_label(help, 24, 14.0, CarbonTextTone::Muted)
+        --
+        {slots}
+        --
+        @window_summary(bsn_list! {
+            @garage_line(GarageText::UtilityKind, 12, 12.0, CarbonTextTone::Quiet)
+            --
+            @garage_line(GarageText::UtilityBody, 40, 14.0, CarbonTextTone::Muted)
+        })
+    }
+}
+
+fn utility_slot(mode: GameMode, slot: UtilitySlot) -> impl Scene {
     let tabs: Vec<_> = Utility::ALL
         .into_iter()
+        .filter(|utility| utility.slot() == slot)
         .filter(|utility| mode.has_weapons() || !utility.fights())
         .map(utility_tab)
         .collect();
-    bsn_list! {
-        @section_header(title)
-        --
-        @screen_tabs()
-        Children [ {tabs} ]
-        --
-        @garage_text(GarageText::Utility, 13.0)
-        --
-        @muted_text(help, 12.0)
+    bsn! {
+        Node { width: percent(100), flex_direction: FlexDirection::Column, row_gap: px(6) }
+        Children [
+            @muted_text(slot_label(slot), 13.0)
+            --
+            @screen_tabs()
+            Children [ {tabs} ]
+        ]
     }
 }
 
@@ -208,7 +274,7 @@ fn rules(mode: GameMode) -> impl SceneList {
             @screen_tabs()
             Children [ {threats} ]
             --
-            @muted_text("garage.threat.help", 12.0)
+            @muted_text("garage.threat.help", 13.0)
         },
     );
     let skies: Vec<_> = std::iter::once(None)
@@ -272,46 +338,56 @@ fn weather_tab(weather: Option<WeatherKind>) -> impl Scene {
     }
 }
 
-fn garage_text(kind: GarageText, size: f32) -> impl Scene {
+fn garage_line(kind: GarageText, slots: usize, size: f32, tone: CarbonTextTone) -> impl Scene {
     bsn! {
-        Text("")
-        kind
-        TextFont { font_size: px(size) }
-        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+        @rich_text(slots, size, tone, CarbonRichText::default())
+        template(move |_| Ok(kind))
     }
 }
 
+/// A stat: its name, a bar of its levels between the buttons that change
+/// it, and what that comes to.
 fn stat_row(stat: Stat) -> impl Scene {
-    let label = stat_label(stat);
-    let max = f32::from(MAX_LEVEL);
+    let pips: Vec<_> = (1..=MAX_LEVEL).map(|level| pip(stat, level)).collect();
     bsn! {
         Node {
             width: percent(100),
-            flex_direction: FlexDirection::Row,
+            min_height: px(32),
             align_items: AlignItems::Center,
             column_gap: px(8),
         }
         Children [
-            Text(label)
-            CarbonText(label)
-            Node { width: px(110) }
-            TextFont { font_size: px(13) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+            Node { width: px(84), flex_shrink: 0.0 }
+            Children [ @rich_label(stat_label(stat), 3, 14.0, CarbonTextTone::Ink) ]
             --
             @step_button(stat, -1)
             --
-            @FeathersSlider { @min: 1.0, @max: max }
-            SliderStep(1.0)
-            SliderPrecision(0)
-            StatSlider(stat)
-            Node { flex_grow: 1.0, min_width: px(140) }
-            on(slide_stat)
+            Node { flex_grow: 1.0, min_width: px(110), height: px(24) }
+            Children [ {pips} ]
             --
             @step_button(stat, 1)
             --
-            @garage_text(GarageText::Level(stat), 13.0)
-            Node { width: px(54) }
+            Node { width: px(104), flex_shrink: 0.0 }
+            Children [ @garage_line(GarageText::Effect(stat), 5, 13.0, CarbonTextTone::Muted) ]
         ]
+    }
+}
+
+/// One level of a stat's bar, with room round it to click.
+fn pip(stat: Stat, level: u8) -> impl Scene {
+    bsn! {
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            height: percent(100),
+            border: UiRect::axes(px(1), px(5)),
+            border_radius: BorderRadius::all(px(4)),
+        }
+        BackgroundColor(Color::NONE)
+        template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().panel)))
+        StatPip { stat, level }
+        EntityCursor::System(SystemCursorIcon::Pointer)
+        on(pick_level)
     }
 }
 

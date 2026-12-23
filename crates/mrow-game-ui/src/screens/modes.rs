@@ -3,8 +3,8 @@
 
 use bevy::{prelude::*, ui_widgets::Activate};
 use mrow_ui::{
-    CarbonButtonTone, CarbonText, CarbonTheme, WindowSize, WindowSpec, action_button, muted_text,
-    window_section,
+    CarbonButtonTone, CarbonText, CarbonTextTone, CarbonTheme, WindowSize, WindowSpec,
+    action_button, rich_label, window_section,
 };
 
 use crate::races::mode_name;
@@ -64,7 +64,7 @@ fn mode_card(mode: GameMode) -> impl Scene {
                 TextFont { font_size: px(20) }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                 --
-                @muted_text(description(mode), 14.0)
+                @rich_label(description(mode), 32, 14.0, CarbonTextTone::Muted)
             ]
             --
             @action_button("mode.choose", CarbonButtonTone::Primary)

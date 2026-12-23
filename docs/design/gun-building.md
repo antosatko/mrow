@@ -81,8 +81,8 @@ a rough load counts rounds, bursts, fires and strikes through the whole
 tree (pellets, pierce, bounces, splits, trail drops, nested steps), and
 each unit beyond the bare gun's adds energy to the shot, so the reactor's
 recharge bounds how much a build can spawn. The window shows the cost per
-shot against the reactor's size, marks sockets where the held upgrade
-would go over it in red, and a notice warns when a fit does; a shot never costs more than the whole reactor, which then fires
+shot against the reactor's size, says when the upgrade under consideration
+would go over it, and a notice warns when a fit does; a shot never costs more than the whole reactor, which then fires
 once per full refill. As a backstop, at most `MAX_ROUNDS` rounds fly and `MAX_EFFECTS` weapon effects live at
 once (`flight::cull_rounds`, `effects::cull_effects`); past that the
 oldest go, so builds that multiply their rounds stay playable.
@@ -108,18 +108,33 @@ starts with every crate in place and a small starter kit in the stash
 variable `MROW_ALL_UPGRADES=1` it starts with three of every upgrade, for
 trying builds out.
 
-## Window (`ui/gun_building.rs`, `ui/screens/gun_building.rs`)
+## The designer (`ui/gun_building.rs`, `ui/screens/gun_building.rs`)
 
-The gun-building action (I or B by default) opens `UiLayer::GunBuilding`,
-which pauses the drive. Three columns fill it: the stash (upgrades with
-counts, filtered by socket tag; upgrades the shown turret cannot take are
-greyed out and listed last) and the gun's socket tree (indented by depth) each scroll on their own, and a details panel always
-describes the hovered upgrade, else the held one. Picking a stash upgrade holds
-it and lights the sockets it fits; picking a lit socket queues
-`BuildRequest::Fit`, and picking a fitted upgrade queues
-`BuildRequest::Remove`, which returns it and everything below it to the
-stash. `apply_build_requests` carries them out, also while paused. Two more tabs
-replace the tree with the utilities owned for each slot; picking one fits it.
+The gun-building action (Tab or B by default) opens `UiLayer::GunBuilding`,
+which pauses the drive. The window draws the whole car as one tree that grows
+from left to right: the car ([ui.md](ui.md#car-preview)), its gun and
+utility slots, then a card per socket with its line. An upgrade's own sockets
+stand to its right, centred on it (`gun_building/tree.rs`). Each socket kind
+has one colour, on cards, lines and in text (`socket_highlight` in
+`ui/glossary.rs`).
+
+Below the tree is the tray of loose parts, and beside it the details of the
+part or place pointed at, else the one held or selected. A place and a part
+can be picked in either order, or the part dragged onto its place:
+
+- Selecting a place lists only the parts that fit it.
+- Holding or dragging a part lights the places that take it and dims the rest.
+- Remove, or dragging a part to the tray, returns it and everything on it to
+  the stash.
+
+All three end in `BuildRequests` or `FitUtility`
+(`gun_building/input.rs`), carried out while paused. The bar at the top shows
+a shot's energy against the reactor, and what the part under consideration
+would make it. Zen shows only the utility slots.
+
+The scene authors a fixed number of node and tray cards (`NODES`, `TRAY`),
+which `gun_building/projection.rs` places, fills and hides. `NODES` must cover the largest tree
+the upgrades allow.
 
 ## Saves
 

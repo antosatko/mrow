@@ -13,8 +13,9 @@ use bevy::{
     ui_widgets::Activate,
 };
 use mrow_ui::{
-    CarbonButtonTone, CarbonTab, CarbonTheme, WindowSize, WindowSpec, action_button, muted_text,
-    screen_tab, screen_tabs, window_actions, window_columns_with, window_section, window_summary,
+    CarbonButtonTone, CarbonRichText, CarbonTab, CarbonTextTone, CarbonTheme, WindowSize,
+    WindowSpec, action_button, muted_text, rich_text, screen_tab, screen_tabs, window_actions,
+    window_columns_with, window_section, window_summary,
 };
 
 use crate::{
@@ -82,9 +83,9 @@ fn race_row(row: usize) -> impl Scene {
 
 fn details() -> impl SceneList {
     bsn_list! {
-        @race_text(RaceText::Title, 20.0, false)
+        @race_title()
         --
-        @race_text(RaceText::Description, 14.0, true)
+        @race_line(RaceText::Description, 14.0)
         --
         Node { width: percent(100) }
         RaceSection::NoCourse
@@ -96,19 +97,19 @@ fn details() -> impl SceneList {
         ]
         --
         @window_summary(bsn_list! {
-            @race_text(RaceText::Goal, 14.0, false)
+            @race_line(RaceText::Goal, 14.0)
             --
-            @race_text(RaceText::Course, 13.0, false)
+            @race_line(RaceText::Course, 13.0)
             --
-            @race_text(RaceText::Car, 13.0, false)
+            @race_line(RaceText::Car, 13.0)
             --
-            @race_text(RaceText::Utilities, 13.0, false)
+            @race_line(RaceText::Utilities, 13.0)
             --
-            @race_text(RaceText::Rivals, 13.0, false)
+            @race_line(RaceText::Rivals, 13.0)
             --
-            @race_text(RaceText::Weather, 13.0, false)
+            @race_line(RaceText::Weather, 13.0)
             --
-            @race_text(RaceText::Best, 13.0, false)
+            @race_line(RaceText::Best, 13.0)
         })
         --
         @custom_race()
@@ -253,15 +254,19 @@ pub(crate) const fn weather_label(kind: WeatherKind) -> &'static str {
     }
 }
 
-fn race_text(kind: RaceText, size: f32, muted: bool) -> impl Scene {
+fn race_title() -> impl Scene {
     bsn! {
         Text("")
+        RaceText::Title
+        TextFont { font_size: px(20) }
+        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+    }
+}
+
+fn race_line(kind: RaceText, size: f32) -> impl Scene {
+    bsn! {
+        @rich_text(32, size, CarbonTextTone::Muted, CarbonRichText::default())
         template(move |_| Ok(kind))
-        TextFont { font_size: px(size) }
-        template(move |ctx| {
-            let theme = ctx.resource::<CarbonTheme>();
-            Ok(TextColor(if muted { theme.muted } else { theme.ink }))
-        })
     }
 }
 

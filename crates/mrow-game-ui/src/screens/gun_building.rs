@@ -1,103 +1,69 @@
-//! BSN scene for the gun-building window, in three columns that fill the
-//! window: the stash of loose upgrades (scrolling on its own), tabs over the
-//! gun's socket tree or a slot's utilities (scrolling on its own), and a details panel that
-//! stays put. `ui/gun_building.rs` fills it.
+//! BSN scene for the vehicle designer: the car and the tree of what is
+//! fitted to it on a canvas, and below it the tray of loose parts beside the
+//! details of the one pointed at. `ui/gun_building.rs` fills it.
 
 use bevy::{
     feathers::{
-        controls::{ButtonVariant, FeathersButton, FeathersScrollbar, ScrollbarGutter},
-        display::caption,
+        controls::{FeathersScrollbar, ScrollbarGutter},
+        focus::FocusIndicator,
     },
+    input_focus::tab_navigation::TabIndex,
+    picking::{cursor::EntityCursor, hover::Hovered},
     prelude::*,
-    ui_widgets::{ControlOrientation, ScrollArea},
+    ui_widgets::{Button, ControlOrientation, ScrollArea},
+    window::SystemCursorIcon,
 };
 use mrow_ui::{
-    CarbonTab, CarbonTheme, WindowSize, WindowSpec, muted_text, screen_tab, screen_tabs,
-    section_header,
+    CarbonButtonTone, CarbonDropTarget, CarbonRichText, CarbonTextTone, CarbonTheme, WindowSize,
+    WindowSpec, action_button, rich_label, rich_text,
 };
 
 use crate::gun_building::{
-    BuildButton, BuildRow, BuildText, BuildView, SOCKET_ROWS, SocketIndent, UTILITY_ROWS,
-    activate_build_button,
+    BuildButton, BuildLine, BuildPart, BuildText, CAR, CARD, NODES, TRAY, activate_build_button,
+    drop_part,
 };
-use mrow_gameplay::{
-    ui_stack::UiLayer,
-    utilities::UtilitySlot,
-    weapons::{Socket, Upgrade},
-};
+use mrow_gameplay::ui_stack::UiLayer;
 
-use super::window::{game_window, when};
+use super::{
+    preview::car_preview,
+    window::{game_window, when},
+};
 
 /// Width kept for a column's scrollbar.
 const GUTTER: f32 = 12.0;
+/// The most sockets an upgrade fits.
+const EDGES: usize = 3;
 
-/// Without `weapons` the window is only for swapping utilities.
+/// Without `weapons` the car has only its two utilities.
 pub(crate) fn gun_building_panel(weapons: bool) -> impl Scene {
     let (title, help, size) = if weapons {
-        ("gun_building.title", "gun_building.help", WindowSize::Large)
+        ("gun_building.title", "gun_building.help", WindowSize::Wide)
     } else {
         (
             "gun_building.utilities_title",
             "gun_building.utilities_help",
-            WindowSize::Medium,
+            WindowSize::Large,
         )
     };
     let spec = WindowSpec::new(title, size)
         .with_help(title, help)
         .closable();
-    // The small window is as high as what is in it, and a list that scrolls
-    // has no height of its own.
-    let height = if weapons { 0.0 } else { 330.0 };
-    let rows = if weapons { SOCKET_ROWS } else { 0 };
-    let sockets: Vec<_> = (0..rows).map(socket_row).collect();
-    let stash = when(weapons, bsn_list! { @stash_column() });
-    let gun_tab = when(
-        weapons,
-        bsn_list! { @view_tab("gun_building.view.gun", BuildView::Gun) },
-    );
-    let utilities: Vec<_> = (0..UTILITY_ROWS).map(utility_button).collect();
+    let energy = when(weapons, bsn_list! { @energy() });
     bsn! {
         @game_window(31, UiLayer::GunBuilding, spec, bsn_list! {
+            {energy}
+            --
+            @canvas()
+            --
             Node {
                 width: percent(100),
                 flex_grow: 1.0,
-                min_width: px(0),
-                min_height: px(height),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Stretch,
-                column_gap: px(16),
+                flex_basis: px(0),
+                min_height: px(210),
+                column_gap: px(14),
             }
             Children [
-                {stash}
-                --
-                // The socket tree, or the utilities.
-                Node {
-                    flex_grow: 1.0,
-                    flex_basis: px(0),
-                    min_width: px(260),
-                    min_height: px(0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(8),
-                }
-                Children [
-                    @screen_tabs()
-                    Children [
-                        {gun_tab}
-                        --
-                        @view_tab("gun_building.view.front", BuildView::Utilities(UtilitySlot::Front))
-                        --
-                        @view_tab("gun_building.view.back", BuildView::Utilities(UtilitySlot::Back))
-                    ]
-                    --
-                    @build_text(BuildText::Energy, 13.0, true)
-                    --
-                    @warning_text(BuildText::EnergyOver, 13.0)
-                    --
-                    @muted_text("gun_building.no_utilities", 13.0)
-                    BuildRow::NoUtilities
-                    --
-                    @scrolling(bsn_list! { {sockets} -- {utilities} })
-                ]
+                @tray()
                 --
                 @details()
             ]
@@ -105,76 +71,270 @@ pub(crate) fn gun_building_panel(weapons: bool) -> impl Scene {
     }
 }
 
-/// The loose upgrades and their filters.
-fn stash_column() -> impl Scene {
-    let stash: Vec<_> = (0..Upgrade::ALL.len()).map(stash_button).collect();
+/// What a shot costs against the reactor, as a sentence and a bar.
+fn energy() -> impl Scene {
     bsn! {
         Node {
-            width: px(250),
+            width: percent(100),
             flex_shrink: 0.0,
-            min_height: px(0),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(8),
+            align_items: AlignItems::Center,
+            column_gap: px(14),
         }
         Children [
-            @section_header("gun_building.stash")
+            @build_line(BuildLine::Energy, 24, 13.0, CarbonTextTone::Muted)
             --
-            @screen_tabs()
+            Node {
+                flex_grow: 1.0,
+                height: px(8),
+                overflow: Overflow::clip(),
+                border_radius: BorderRadius::all(px(4)),
+            }
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
             Children [
-                @filter_tab("gun_building.filter.all", None, true)
+                @energy_bar(BuildPart::EnergyGhost)
                 --
-                @filter_tab("gun_building.socket.barrel", Some(Socket::Barrel), false)
-                --
-                @filter_tab("gun_building.socket.round", Some(Socket::Round), false)
-                --
-                @filter_tab("gun_building.socket.trail", Some(Socket::Trail), false)
-                --
-                @filter_tab("gun_building.socket.hit", Some(Socket::Hit), false)
-                --
-                @filter_tab("gun_building.socket.blast", Some(Socket::Blast), false)
+                @energy_bar(BuildPart::EnergyFill)
             ]
-            --
-            @muted_text("gun_building.stash_empty", 13.0)
-            BuildRow::StashEmpty
-            --
-            @muted_text("gun_building.filter_empty", 13.0)
-            BuildRow::FilterEmpty
-            --
-            @scrolling(bsn_list! { {stash} })
         ]
     }
 }
 
-/// A tab choosing what the middle column shows.
-fn view_tab(label: &'static str, view: BuildView) -> impl Scene {
+fn energy_bar(part: BuildPart) -> impl Scene {
     bsn! {
-        @screen_tab(label, view == BuildView::Gun)
-        template(move |_| Ok(BuildButton::View(view)))
-        on(activate_build_button)
-    }
-}
-
-/// An owned utility; picking it fits it.
-fn utility_button(index: usize) -> impl Scene {
-    bsn! {
-        @FeathersButton {
-            @variant: ButtonVariant::Normal,
-            @caption: bsn! { @caption("") template(move |_| Ok(BuildText::UtilityLabel(index))) }
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            height: percent(100),
+            border_radius: BorderRadius::all(px(4)),
         }
-        Node { width: percent(100), flex_shrink: 0.0 }
-        CarbonTab { selected: false }
-        template(move |_| Ok(BuildButton::Utility(index)))
-        template(move |_| Ok(BuildRow::Utility(index)))
+        template(move |_| Ok(part))
+        BackgroundColor(Color::NONE)
+    }
+}
+
+/// The car and its tree. It scrolls sideways where the window is narrow.
+fn canvas() -> impl Scene {
+    let lines: Vec<_> = (0..NODES).map(link).collect();
+    let cards: Vec<_> = (0..NODES).map(node_card).collect();
+    bsn! {
+        Node {
+            width: percent(100),
+            flex_shrink: 0.0,
+            overflow: Overflow::scroll_x(),
+            border_radius: BorderRadius::all(px(8)),
+        }
+        ScrollArea
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
+        Children [
+            Node { flex_shrink: 0.0 }
+            BuildPart::Canvas
+            Children [
+                {lines}
+                --
+                Node { position_type: PositionType::Absolute }
+                BuildPart::Car
+                Children [ @car_preview(CAR.x) ]
+                --
+                {cards}
+            ]
+        ]
+    }
+}
+
+/// The two halves of the line to a node.
+fn link(index: usize) -> impl Scene {
+    bsn! {
+        // Laid over the canvas's corner, so both halves are placed on it.
+        Node { position_type: PositionType::Absolute, left: px(0), top: px(0) }
+        Pickable::IGNORE
+        Children [
+            Node { position_type: PositionType::Absolute, height: px(2) }
+            template(move |_| Ok(BuildPart::Stub(index)))
+            BackgroundColor(Color::NONE)
+            Pickable::IGNORE
+            --
+            Node { position_type: PositionType::Absolute }
+            template(move |_| Ok(BuildPart::Elbow(index)))
+            BorderColor
+            Pickable::IGNORE
+        ]
+    }
+}
+
+/// A place on the car: what it is for over what is fitted there.
+fn node_card(index: usize) -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            width: px(CARD.x),
+            height: px(CARD.y),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(8)),
+        }
+        template(move |_| Ok(BuildPart::Card(index)))
+        CarbonDropTarget
+        on(drop_part)
+        Children [
+            @card_face(BuildPart::Face(index), BuildButton::Node(index))
+            Children [
+                Node {
+                    width: px(4),
+                    height: percent(100),
+                    flex_shrink: 0.0,
+                }
+                template(move |_| Ok(BuildPart::Edge(index)))
+                BackgroundColor(Color::NONE)
+                Pickable::IGNORE
+                --
+                @card_words(BuildText::NodeTag(index), BuildText::NodeName(index))
+            ]
+        ]
+    }
+}
+
+/// A loose part, drawn like the place it goes to.
+fn tray_card(index: usize) -> impl Scene {
+    let edges: Vec<_> = (0..EDGES).map(|edge| tray_edge(index, edge)).collect();
+    bsn! {
+        Node {
+            width: px(CARD.x + 12.0),
+            height: px(CARD.y),
+            flex_shrink: 0.0,
+        }
+        template(move |_| Ok(BuildPart::TrayCard(index)))
+        Children [
+            @card_face(BuildPart::TrayFace(index), BuildButton::Tray(index))
+            Children [
+                Node {
+                    width: px(4),
+                    height: percent(100),
+                    flex_shrink: 0.0,
+                    flex_direction: FlexDirection::Column,
+                }
+                Pickable::IGNORE
+                Children [ {edges} ]
+                --
+                @card_words(BuildText::TrayTag(index), BuildText::TrayName(index))
+                --
+                @card_text(BuildText::TrayCount(index), 12.0)
+                Node { margin: UiRect::right(px(8)), flex_shrink: 0.0 }
+            ]
+        ]
+    }
+}
+
+fn tray_edge(index: usize, edge: usize) -> impl Scene {
+    bsn! {
+        Node { width: percent(100), flex_grow: 1.0 }
+        template(move |_| Ok(BuildPart::TrayEdge(index, edge)))
+        BackgroundColor(Color::NONE)
+        Pickable::IGNORE
+    }
+}
+
+/// The button every card is.
+fn card_face(part: BuildPart, button: BuildButton) -> impl Scene {
+    bsn! {
+        Button
+        Hovered(false)
+        TabIndex(0)
+        FocusIndicator
+        EntityCursor::System(SystemCursorIcon::Pointer)
+        Node {
+            width: percent(100),
+            height: percent(100),
+            overflow: Overflow::clip(),
+            align_items: AlignItems::Center,
+            column_gap: px(9),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(6)),
+        }
+        BackgroundColor(Color::NONE)
+        BorderColor
+        template(move |_| Ok(part))
+        template(move |_| Ok(button))
         on(activate_build_button)
     }
 }
 
-/// A stash filter by socket tag (`None` shows everything).
-fn filter_tab(label: &'static str, filter: Option<Socket>, selected: bool) -> impl Scene {
+fn card_words(tag: BuildText, name: BuildText) -> impl Scene {
     bsn! {
-        @screen_tab(label, selected)
-        template(move |_| Ok(BuildButton::Filter(filter)))
-        on(activate_build_button)
+        Node {
+            flex_grow: 1.0,
+            min_width: px(0),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(1),
+        }
+        // The card under the words is what is dragged and dropped on.
+        Pickable::IGNORE
+        Children [
+            @card_text(tag, 11.0)
+            --
+            @card_text(name, 14.0)
+        ]
+    }
+}
+
+fn card_text(text: BuildText, size: f32) -> impl Scene {
+    bsn! {
+        Text("")
+        template(move |_| Ok(text))
+        TextFont { font_size: px(size) }
+        TextLayout { linebreak: LineBreak::NoWrap }
+        TextColor(Color::NONE)
+        Pickable::IGNORE
+    }
+}
+
+/// Loose parts: all of them, or those for the selected place.
+fn tray() -> impl Scene {
+    let cards: Vec<_> = (0..TRAY).map(tray_card).collect();
+    bsn! {
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            min_width: px(0),
+            min_height: px(0),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(8)),
+        }
+        BuildPart::Tray
+        CarbonDropTarget
+        on(drop_part)
+        Children [
+            Node {
+                width: percent(100),
+                min_height: px(28),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+            }
+            Children [
+                @card_text(BuildText::TrayTitle, 15.0)
+                --
+                @action_button("gun_building.show_all", CarbonButtonTone::Ghost)
+                BuildButton::ShowAll
+                BuildPart::ShowAll
+                on(activate_build_button)
+            ]
+            --
+            @rich_label("gun_building.tray_empty", 24, 13.0, CarbonTextTone::Muted)
+            BuildPart::TrayEmpty
+            --
+            @scrolling(bsn_list! {
+                Node {
+                    width: percent(100),
+                    flex_wrap: FlexWrap::Wrap,
+                    align_content: AlignContent::Start,
+                    column_gap: px(8),
+                    row_gap: px(8),
+                }
+                Children [ {cards} ]
+            })
+        ]
     }
 }
 
@@ -221,100 +381,40 @@ pub(super) fn scrolling(rows: impl SceneList) -> impl Scene {
     }
 }
 
-/// What the hovered or held upgrade does. Always on screen.
+/// What the part pointed at, held or selected does. Always on screen.
 fn details() -> impl Scene {
     bsn! {
         Node {
-            width: px(280),
+            width: px(380),
             flex_shrink: 0.0,
             min_height: px(0),
-            padding: UiRect::all(px(12)),
+            padding: UiRect::all(px(14)),
             flex_direction: FlexDirection::Column,
+            align_items: AlignItems::FlexStart,
             row_gap: px(8),
-            border_radius: BorderRadius::all(px(7)),
+            border_radius: BorderRadius::all(px(8)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         Children [
-            @build_text(BuildText::DetailTitle, 17.0, false)
+            @card_text(BuildText::Title, 18.0)
             --
-            @build_text(BuildText::Fits, 12.0, true)
+            @build_line(BuildLine::Kind, 16, 13.0, CarbonTextTone::Quiet)
             --
-            @build_text(BuildText::Detail, 14.0, false)
+            @build_line(BuildLine::Body, 48, 14.0, CarbonTextTone::Muted)
             --
-            @build_text(BuildText::Holding, 13.0, true)
-        ]
-    }
-}
-
-fn build_text(text: BuildText, size: f32, muted: bool) -> impl Scene {
-    bsn! {
-        Text("")
-        template(move |_| Ok(text))
-        TextFont { font_size: px(size) }
-        template(move |ctx| {
-            let theme = ctx.resource::<CarbonTheme>();
-            Ok(TextColor(if muted { theme.muted } else { theme.ink }))
-        })
-    }
-}
-
-/// Text in the theme's danger red, for budget warnings.
-fn warning_text(text: BuildText, size: f32) -> impl Scene {
-    bsn! {
-        Text("")
-        template(move |_| Ok(text))
-        TextFont { font_size: px(size) }
-        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().danger)))
-    }
-}
-
-/// A stash row: one upgrade and how many the stash holds.
-fn stash_button(index: usize) -> impl Scene {
-    bsn! {
-        @FeathersButton {
-            @variant: ButtonVariant::Normal,
-            @caption: bsn! { @caption("") template(move |_| Ok(BuildText::StashLabel(index))) }
-        }
-        Node { width: percent(100), flex_shrink: 0.0 }
-        CarbonTab { selected: false }
-        template(move |_| Ok(BuildButton::Stash(index)))
-        template(move |_| Ok(BuildRow::Stash(index)))
-        on(activate_build_button)
-    }
-}
-
-/// A socket row: indent for its depth, what the socket is for, and a
-/// button with what is fitted there.
-fn socket_row(row: usize) -> impl Scene {
-    bsn! {
-        Node {
-            width: percent(100),
-            flex_shrink: 0.0,
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: px(10),
-        }
-        template(move |_| Ok(BuildRow::Socket(row)))
-        Children [
-            Node { width: px(0), flex_shrink: 0.0 }
-            template(move |_| Ok(SocketIndent(row)))
+            @build_line(BuildLine::Change, 16, 14.0, CarbonTextTone::Muted)
             --
-            Node { width: px(86), flex_shrink: 0.0 }
-            Children [
-                @build_text(BuildText::SocketName(row), 13.0, true)
-            ]
-            --
-            @FeathersButton {
-                @variant: ButtonVariant::Normal,
-                @caption: bsn! { @caption("") template(move |_| Ok(BuildText::SocketLabel(row))) }
-            }
-            Node { flex_grow: 1.0 }
-            CarbonTab { selected: false }
-            template(move |_| Ok(BuildButton::Socket(row)))
+            @action_button("gun_building.remove", CarbonButtonTone::Secondary)
+            BuildButton::Remove
+            BuildPart::Remove
             on(activate_build_button)
-            --
-            @warning_text(BuildText::SocketOver(row), 12.0)
-            Node { flex_shrink: 0.0 }
         ]
+    }
+}
+
+fn build_line(line: BuildLine, slots: usize, size: f32, tone: CarbonTextTone) -> impl Scene {
+    bsn! {
+        @rich_text(slots, size, tone, CarbonRichText::default())
+        template(move |_| Ok(line))
     }
 }

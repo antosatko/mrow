@@ -9,10 +9,10 @@ use bevy::{
     },
     prelude::*,
 };
-use mrow_ui::{CarbonTheme, WindowSize, WindowSpec};
+use mrow_ui::{CarbonRichText, CarbonTextTone, CarbonTheme, WindowSize, WindowSpec, rich_text};
 
 use super::window::game_window;
-use crate::shop::{BuyButton, ShopRowNode, ShopText, buy_ware};
+use crate::shop::{BuyButton, ShopLine, ShopRowNode, ShopText, buy_ware};
 use mrow_gameplay::{shops::MAX_WARES, ui_stack::UiLayer};
 
 pub(crate) fn shop_panel() -> impl Scene {
@@ -32,7 +32,7 @@ pub(crate) fn shop_panel() -> impl Scene {
             Children [
                 @shop_text(ShopText::Place, 15.0, true)
                 --
-                @shop_text(ShopText::Scrap, 18.0, false)
+                @shop_line(ShopLine::Scrap, 4, 18.0, CarbonTextTone::Ink)
                 Node { flex_shrink: 0.0 }
             ]
             --
@@ -50,6 +50,13 @@ fn shop_text(text: ShopText, size: f32, muted: bool) -> impl Scene {
             let theme = ctx.resource::<CarbonTheme>();
             Ok(TextColor(if muted { theme.muted } else { theme.ink }))
         })
+    }
+}
+
+fn shop_line(line: ShopLine, slots: usize, size: f32, tone: CarbonTextTone) -> impl Scene {
+    bsn! {
+        @rich_text(slots, size, tone, CarbonRichText::default())
+        template(move |_| Ok(line))
     }
 }
 
@@ -76,9 +83,9 @@ fn ware_row(index: usize) -> impl Scene {
             Children [
                 @shop_text(ShopText::Name(index), 16.0, false)
                 --
-                @shop_text(ShopText::Kind(index), 12.0, true)
+                @shop_line(ShopLine::Kind(index), 24, 12.0, CarbonTextTone::Quiet)
                 --
-                @shop_text(ShopText::Description(index), 13.0, false)
+                @shop_line(ShopLine::Description(index), 48, 14.0, CarbonTextTone::Muted)
             ]
             --
             @FeathersButton {

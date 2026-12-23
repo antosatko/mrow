@@ -3,10 +3,13 @@
 //! The scene lives in `screens/shop.rs`.
 
 use bevy::{prelude::*, ui::InteractionDisabled, ui_widgets::Activate};
-use mrow_ui::{CarbonInline, CarbonStrings};
+use mrow_ui::{
+    CarbonInline, CarbonReferenceIndex, CarbonReveal, CarbonRichText, CarbonStatus, CarbonStrings,
+};
 
 use crate::{
     garage::turret_label,
+    glossary::slot_label,
     gun_building::{fits_line, upgrade_name, utility_name},
     strings::number,
 };
@@ -21,8 +24,8 @@ use mrow_gameplay::{
 struct ShopRow {
     name: String,
     /// What kind of thing it is and where it goes.
-    kind: String,
-    description: String,
+    kind: CarbonRichText,
+    description: CarbonRichText,
     button: String,
     can_buy: bool,
 }
@@ -30,7 +33,7 @@ struct ShopRow {
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct ShopViewModel {
     place: String,
-    scrap: String,
+    scrap: CarbonRichText,
     rows: Vec<ShopRow>,
 }
 
@@ -39,11 +42,17 @@ pub(crate) struct ShopViewModel {
 pub(crate) enum ShopText {
     #[default]
     Place,
-    Scrap,
     Name(usize),
+    Button(usize),
+}
+
+/// Rich text the projection writes.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ShopLine {
+    #[default]
+    Scrap,
     Kind(usize),
     Description(usize),
-    Button(usize),
 }
 
 /// A row, hidden past the end of the stock.
@@ -54,25 +63,26 @@ pub(crate) struct ShopRowNode(pub usize);
 pub(crate) struct BuyButton(pub usize);
 
 /// Where a utility goes and how it is worked, as in "Back · hold G".
-pub(crate) fn utility_kind(strings: &CarbonStrings, utility: Utility) -> String {
-    let (slot, hold, press) = match utility.slot() {
-        UtilitySlot::Front => (
-            "utility_kind.front",
-            "utility_kind.hold_front",
-            "utility_kind.press_front",
-        ),
-        UtilitySlot::Back => (
-            "utility_kind.back",
-            "utility_kind.hold_back",
-            "utility_kind.press_back",
-        ),
+pub(crate) fn utility_kind(strings: &CarbonStrings, utility: Utility) -> Vec<CarbonInline> {
+    let slot = slot_label(utility.slot());
+    let (hold, press) = match utility.slot() {
+        UtilitySlot::Front => ("utility_kind.hold_front", "utility_kind.press_front"),
+        UtilitySlot::Back => ("utility_kind.hold_back", "utility_kind.press_back"),
     };
     let how = match utility.activation() {
         Activation::Passive => "utility_kind.passive",
         Activation::Hold | Activation::Burn { .. } => hold,
         Activation::Toggle | Activation::Press { .. } | Activation::Timed { .. } => press,
     };
-    format!("{} · {}", strings.text(slot), strings.plain(how, &[]))
+    let how = strings.rich(
+        how,
+        &CarbonReferenceIndex::default(),
+        &CarbonReveal::default(),
+        &[],
+    );
+    let mut line = vec![CarbonInline::text(format!("{} · ", strings.text(slot)))];
+    line.extend(how.0);
+    line
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -84,6 +94,8 @@ pub(crate) fn sync_shop_view_model(
     loadout: Res<Loadout>,
     armory: Res<Armory>,
     strings: Res<CarbonStrings>,
+    index: Res<CarbonReferenceIndex>,
+    reveal: Res<CarbonReveal>,
     mut view_model: ResMut<ShopViewModel>,
 ) {
     if !nearby.is_changed()
@@ -100,32 +112,35 @@ pub(crate) fn sync_shop_view_model(
         return;
     };
     let gun = loadout.gun.kind;
+    let rich = |key: &str, args: &[(&str, CarbonInline)]| strings.rich(key, &index, &reveal, args);
     let describe = |ware: Ware| match ware {
         Ware::Utility(utility) => (
             utility_name(&strings, utility),
-            utility_kind(&strings, utility),
-            strings.text(&format!("utility.{}.description", utility.key())),
+            CarbonRichText(utility_kind(&strings, utility)),
+            rich(&format!("utility.{}.description", utility.key()), &[]),
         ),
         Ware::Upgrade(upgrade) => {
             let mut kind = fits_line(&strings, upgrade);
             let held = armory.count(upgrade);
             if upgrade.only().is_some_and(|only| only != gun) {
-                kind.push_str(&strings.text("shop.wrong_gun"));
+                let note = strings.text("shop.wrong_gun");
+                kind.push(CarbonInline::Status(note, CarbonStatus::Danger));
             } else if held > 0 {
-                kind.push_str(&strings.plain("shop.in_stash", &[("count", number(held))]));
+                let note = strings.plain("shop.in_stash", &[("count", number(held))]);
+                kind.push(CarbonInline::Status(note, CarbonStatus::Positive));
             }
             (
                 upgrade_name(&strings, upgrade),
-                kind,
-                strings.text(&format!("upgrade.{}.description", upgrade.key())),
+                CarbonRichText(kind),
+                rich(&format!("upgrade.{}.description", upgrade.key()), &[]),
             )
         }
         Ware::Gun(kind) => {
             let fitted = CarbonInline::text(strings.text(turret_label(gun)));
             (
                 strings.text(turret_label(kind)),
-                strings.plain("shop.gun", &[("gun", fitted)]),
-                strings.text(&format!("garage.turret_description.{}", kind.key())),
+                rich("shop.gun", &[("gun", fitted)]),
+                rich(&format!("garage.turret_description.{}", kind.key()), &[]),
             )
         }
     };
@@ -170,7 +185,7 @@ pub(crate) fn sync_shop_view_model(
             (_, SiteKind::Town) => "shop.town",
             _ => "shop.warehouse",
         }),
-        scrap: strings.plain("hud.scrap", &[("scrap", number(scrap.0))]),
+        scrap: rich("shop.scrap", &[("scrap", number(scrap.0))]),
         rows,
     });
 }
@@ -193,6 +208,7 @@ pub(crate) fn shop_projection(
     view_model: Res<ShopViewModel>,
     added: Query<(), Added<ShopText>>,
     mut texts: Query<(&ShopText, &mut Text)>,
+    mut lines: Query<(&ShopLine, &mut CarbonRichText)>,
     mut rows: Query<(&ShopRowNode, &mut Node, &mut Visibility)>,
     buttons: Query<(Entity, &BuyButton, Has<InteractionDisabled>)>,
 ) {
@@ -204,16 +220,25 @@ pub(crate) fn shop_projection(
     for (part, mut text) in &mut texts {
         let next = match *part {
             ShopText::Place => Some(&vm.place),
-            ShopText::Scrap => Some(&vm.scrap),
             ShopText::Name(index) => row(index, |row| &row.name),
-            ShopText::Kind(index) => row(index, |row| &row.kind),
-            ShopText::Description(index) => row(index, |row| &row.description),
             ShopText::Button(index) => row(index, |row| &row.button),
         };
         if let Some(next) = next
             && text.0 != *next
         {
             text.0.clone_from(next);
+        }
+    }
+    for (line, mut content) in &mut lines {
+        let next = match *line {
+            ShopLine::Scrap => Some(&vm.scrap),
+            ShopLine::Kind(index) => vm.rows.get(index).map(|row| &row.kind),
+            ShopLine::Description(index) => vm.rows.get(index).map(|row| &row.description),
+        };
+        if let Some(next) = next
+            && *content != *next
+        {
+            content.clone_from(next);
         }
     }
     for (row, mut node, mut visibility) in &mut rows {

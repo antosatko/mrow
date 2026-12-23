@@ -18,7 +18,7 @@
   "$defs": {
     "markup": {
       "type": "string",
-      "description": "Rich-text markup: [label](id) or [label] links a glossary term; {name} is an argument; {censor fact: text} blacks text out and {hide fact: text} leaves it out until the world fact is known; {{ }} [[ ]] are literal brackets."
+      "description": "Rich-text markup: [label](id) or [label] links a glossary term; {name} is an argument; {good: text}, {bad: text} and {em: text} colour it; {censor fact: text} blacks text out and {hide fact: text} leaves it out until the world fact is known; {{ }} [[ ]] are literal brackets."
     },
     "value": {
       "oneOf": [

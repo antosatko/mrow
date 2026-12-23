@@ -516,7 +516,7 @@ pub(super) fn sync_key_arguments(
     }
     for action in InputAction::ALL {
         let name = key_argument(action);
-        let value = CarbonInline::text(action_key_label(&keybinds, *active, &strings, action));
+        let value = CarbonInline::emphasis(&action_key_label(&keybinds, *active, &strings, action));
         if strings.shared(&name) != Some(&value) {
             strings.set_shared(&name, value);
         }

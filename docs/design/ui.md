@@ -13,14 +13,16 @@ documents the widget library.
   the custom race's options; races with the player's own car go on to the
   garage ([racing.md](racing.md)). A new mode needs its rules in
   `gameplay/mode.rs`, its strings and where its card leads.
+- **Garage**: the car on its stage beside one page at a time (`GaragePage`:
+  Car, Gun, Utility, Drive); see [vehicles.md](vehicles.md).
 - **Loading**: the step under way, a bar with the share done, and a tip that
   changes every few seconds. `gameplay/loading.rs` reports both in
   `LoadingProgress`; the steps' shares of the bar follow how long they take,
   and the bar creeps on within a step that has nothing to count.
 - **In game**: Escape opens the game menu (Continue, Save, Load, Settings,
   exit to menu or desktop); Pause opens the pause window; Back closes the
-  topmost window. The gun-building key opens and closes the gun-building
-  window ([gun-building.md](gun-building.md)). Every overlay pauses physics. Losing window focus during
+  topmost window. The gun-building key opens and closes the vehicle
+  designer ([gun-building.md](gun-building.md)). Every overlay pauses physics. Losing window focus during
   play opens the pause window.
 - **Welcome** (first launch only, while pronouns are unset): asks for the
   player's pronouns, then opens the main menu.
@@ -85,5 +87,19 @@ and keyboard events, plus a 100 ms tick for UI timers (`ui/update_mode.rs`;
 so it does not wait for the tick. Anything that animates on a menu screen
 must fit that tick or send `RequestRedraw` while it runs.
 
+## Car preview
+
+`gameplay/car/preview.rs` renders the chosen car, with its gun and utilities,
+on a stage of its own to an image (`CarPreview`): its own render layer and
+camera, which exist only while a screen shows it. `ui/preview.rs` picks the car
+(the garage's setup or the drive's) and turns it by drag or by the ← → buttons;
+`screens/preview.rs` is the picture.
+
+## Text
+
 Player-facing text lives in `assets/strings/en.json`
-([README](../../assets/strings/README.md)).
+([README](../../assets/strings/README.md)). Keep it to what the player needs
+at that moment: one idea a sentence, a number instead of a description, help
+in at most three short paragraphs. Prefer rich text (`rich_label`): game terms link their
+glossary entry (`ui/glossary.rs`), `{good:}` and `{bad:}` mark gains and
+costs, `{em:}` the word that matters.

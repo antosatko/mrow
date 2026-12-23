@@ -12,6 +12,7 @@ pub(super) mod loading;
 pub(super) mod menu;
 pub(super) mod modes;
 pub(super) mod notifications;
+pub(super) mod preview;
 pub(super) mod races;
 pub(super) mod reference;
 pub(super) mod saves;

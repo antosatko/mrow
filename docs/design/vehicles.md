@@ -15,9 +15,10 @@ with mass. To add a model, add a variant, its `spec`, and its strings.
 
 The garage (`AppState::Garage`, before Loading) edits the build in
 `GameSetup` for the mode about to start, showing only the stats that matter
-in it: one slider per stat whose range is the model's range, plus −/+
-buttons for single levels, and rows of tabs pick the gun and the first utility. A drag past the budget stops at what is
-affordable and the slider snaps back. Loading a save replaces the build with the saved one.
+in it: a bar of levels per stat, with what the level comes to on this car. A
+click on a level, or the −/+ buttons, moves the stat as far as the model's
+range and the budget allow. The gun, the first utility and the drive's rules
+have pages of their own (`ui/garage.rs`), beside the car's picture. Loading a save replaces the build with the saved one.
 
 ## Game modes (`gameplay/mode.rs`)
 

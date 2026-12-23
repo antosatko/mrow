@@ -41,7 +41,7 @@ translations.
 
 ## Markup
 
-Strings are rich text. Plain text is shown as written; five constructs add
+Strings are rich text. Plain text is shown as written; these constructs add
 formatting:
 
 | Write | Shows |
@@ -49,15 +49,18 @@ formatting:
 | `[capacity]` | The word "capacity", highlighted, opening the Capacity term's reference card. The target id is the label in lower case with spaces as `-`, so `[fast travel]` links `fast-travel`. |
 | `[the limit](capacity)` | "the limit", linking the term `capacity`. Use this when the label is not the id, such as plurals, other cases, or other languages: `[Tragkraft](capacity)`. |
 | `{price}` | An argument the game fills in: a number, or a term such as a resource name or the coin icon. Each string's arguments are listed below. |
+| `{good: text}`, `{bad: text}` | A gain in green, a cost in red. |
+| `{em: text}` | The word or number that matters, in the brightest text colour. |
 | `{censor exceeded-capacity: text}` | `text` drawn as redaction bars, one per word, until the world fact `exceeded-capacity` is known. Links and arguments inside are censored too. |
 | `{hide traded-at-shop: text}` | `text` left out until the world fact is known. A paragraph that ends up empty is not shown. |
 
-The single space after `:` in a gate is part of the syntax and not shown;
+The single space after `:` is part of the syntax and not shown;
 anything else is content. Gates can contain links, arguments and other gates.
 To write a literal bracket, double it: `{{`, `}}`, `[[`, `]]`.
 
-Link ids are glossary term keys: `gold`, `wood`, `stone`, `resources`,
-`capacity`, `pickups`, `shop`, `fast-travel`, `portals`. A link to a term the
+Link ids are glossary term keys: `barrel`, `round`, `trail`, `hit`, `blast`,
+`socket`, `energy`, `stash`, `scrap`, `shops`, `utility`, `durability`,
+`power`, `top-speed`, `grip`, `handling`, `armor`, `gunnery`. A link to a term the
 player has not discovered yet shows as plain text.
 
 Fact keys are the world facts in `crates/mrow-gameplay/src/facts.rs`: `visited-shop`,
@@ -97,7 +100,9 @@ Every on-screen text is a key here. The groups:
 | `menu.*`, `placeholder.*`, `loading.*` | Main menu, the Load Save and Credits screens, and loading-screen captions (one of `loading.caption_1` to `_6` is picked at random). |
 | `settings.*`, `keybinds.*` | Settings (in game and from the main menu) and the keybinds menu, including its status messages. |
 | `action.*` | Action names in the keybinds menu, by action id (`move-forward`, `glossary`, …). |
-| `gun_building.*` | The gun-building window, including socket names (`gun_building.socket.<socket>`). |
+| `garage.*` | The garage: its pages, `garage.effect.<stat>` (what a stat's level comes to), guns and vehicles. |
+| `preview.*` | The buttons that turn the car's picture. |
+| `gun_building.*` | The vehicle designer, including socket names (`gun_building.socket.<socket>`) and what each is for (`gun_building.about.<socket>`). |
 | `upgrade.<id>.*` | A gun upgrade's `name` and `description`, by upgrade id (`incendiary`, `belt-feed`, …). |
 | `binding.key.*`, `binding.mouse.*` | Names of keys and mouse buttons that are words (`space`, `shift-left`, `right`). Letters, digits and symbols are shown as they are. |
 | `binding.pad.*` | Names of the inputs of controllers and steering wheels. |
@@ -155,6 +160,13 @@ Arguments by key:
 | `saves.minutes_ago`, `saves.hours_ago`, `saves.days_ago` | `{count}` |
 | `notice.saved` | `{slot}` |
 | `binding.pad.button`, `binding.pad.axis` | `{number}` |
+| `garage.points`, `garage.points_spent` | `{left}`, `{budget}` |
+| `garage.effect.<stat>` | `{value}`; also `{unit}` (`top-speed`) and `{recharge}` (`energy`) |
+| `gun_building.energy`, `…energy_over` | `{energy}`, `{budget}` |
+| `gun_building.change`, `…change_over` | `{before}`, `{after}`, `{budget}` |
+| `gun_building.parts_for` | `{place}` |
+| `gun_building.about.<socket>` | `{socket}` (its name, in its colour) |
+| `shop.scrap` | `{scrap}` |
 | `keybinds.waiting`, `keybinds.waiting_pad`, `keybinds.cleared` | `{action}` |
 | `keybinds.not_bindable` | `{input}` |
 | `keybinds.moved` | `{input}`, `{action}`, `{previous}` |
