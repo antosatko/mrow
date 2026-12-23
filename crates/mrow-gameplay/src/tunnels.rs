@@ -121,7 +121,9 @@ fn spawn_tunnels(
             // The same whichever way the road is listed.
             let key = tunnel.middle().round().as_ivec3();
             standing.0.entry(key).or_insert_with(|| {
-                let root = spawn_tunnel(&mut commands, &mut meshes, &assets, key.as_vec3(), tunnel);
+                // At sea level, as the lips' heights count from there.
+                let origin = key.with_y(0).as_vec3();
+                let root = spawn_tunnel(&mut commands, &mut meshes, &assets, origin, tunnel);
                 (root, tunnel.cells())
             });
         }
