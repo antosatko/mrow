@@ -32,6 +32,7 @@ mod prop_models;
 mod railways;
 #[cfg(feature = "raytracing")]
 mod ray_ground;
+mod reefs;
 mod rivers;
 mod roads;
 mod rocks;
@@ -98,6 +99,7 @@ use imposters::Detail;
 use lod::GroundLevel;
 use mesh::ChunkData;
 use mrow_core::state::AppState;
+pub(crate) use reefs::{Reef, Wreck as ReefWreck};
 pub(crate) use scatter::{PropAssets, body_collider, spawn_prop};
 pub(crate) use shatter::{Smashed, Sturdy};
 pub(crate) use spires::{

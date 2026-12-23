@@ -395,7 +395,7 @@ fn info(
          water.png      red: depth water carved below broad (full 15 m), green: levee raise\n\
          \x20              (full 3 m), blue: closeness to water (full at the water, none at 90 m)\n\
          biomes.png     meadow green, forest dark green, rocky grey, Spires purple,\n\
-         \x20              farmland gold, swamp olive\n\
+         \x20              farmland gold, swamp olive, Reefs teal\n\
          continents.png continent layer: red land, blue sea, full at +-0.5\n\
          spires.png     Spires biome weight\n",
     );
@@ -502,6 +502,7 @@ fn biome_color(weights: [f32; Biome::ALL.len()]) -> [f32; 3] {
         [0.55, 0.3, 0.7],
         [0.9, 0.75, 0.3],
         [0.35, 0.4, 0.2],
+        [0.3, 0.6, 0.75],
     ];
     let mut color = [0.0; 3];
     for (weight, biome) in weights.iter().zip(COLORS) {

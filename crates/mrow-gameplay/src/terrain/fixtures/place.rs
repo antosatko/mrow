@@ -2,7 +2,8 @@
 //! lays the lines), now and then with a utility box at the foot; signs at
 //! level crossings; lamps, fences and name boards on station platforms; machines
 //! and clutter around each farm's yard; concrete barriers and a bin at rest
-//! sites; and what towns say stands in them.
+//! sites; what towns say stands in them; and the lighthouse's buildings on
+//! the Reefs.
 
 use std::f32::consts::PI;
 
@@ -202,6 +203,24 @@ impl Lot<'_> {
     }
 }
 
+impl Lot<'_> {
+    /// What stands round the lighthouse of the Reefs, if they reach here.
+    fn reefs(&mut self) {
+        let Some(reef) = self
+            .height
+            .biomes
+            .reef_near(self.coord.center(), CHUNK_SIZE)
+        else {
+            return;
+        };
+        for stand in reef.stands() {
+            let at = reef.to_world(stand.at);
+            let yaw = reef.yaw_of(stand.way);
+            self.stand(stand.fixture, at, yaw, stand.variant);
+        }
+    }
+}
+
 /// The yaw that turns a prop's local X axis to `axis`.
 fn yaw_of(axis: Vec2) -> f32 {
     (-axis.y).atan2(axis.x)
@@ -224,5 +243,6 @@ pub(in crate::terrain) fn placed(height: &TerrainHeight, coord: ChunkCoord) -> V
     }
     lot.rests();
     lot.towns();
+    lot.reefs();
     lot.props
 }

@@ -146,7 +146,24 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
         });
         props.extend(spires::placed(height, coord));
     }
+    if let Some(reef) = height.biomes.reef_near(coord.center(), CHUNK_SIZE) {
+        // The lighthouse's yard, the paths and the pier are kept clear.
+        props.retain(|prop| {
+            let at = coord.center() + prop.position.xz();
+            reef_stand(prop.kind)
+                || (reef.open_ground(at) && (prop.kind != PropKind::Tree || reef.sheltered(at)))
+        });
+    }
     props
+}
+
+/// Whether `kind` is one of what the Reefs set up round their lighthouse.
+fn reef_stand(kind: PropKind) -> bool {
+    use super::Fixture::*;
+    matches!(
+        kind,
+        PropKind::Fixture(OilStore | FogHorn | SignalMast | OldBuoy | SeaWall)
+    )
 }
 
 /// Whether a farm field covers `world`, where nothing else grows.

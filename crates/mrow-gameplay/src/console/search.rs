@@ -117,6 +117,37 @@ pub(super) fn spires_shore(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, 
     Some((at, (-way.x).atan2(-way.y)))
 }
 
+/// The Reefs nearest `from`.
+fn nearest_reef(
+    height: &TerrainHeight,
+    from: Vec2,
+) -> Option<std::sync::Arc<crate::terrain::Reef>> {
+    let reefs = height.biomes.reefs(from, from, SPIRES_REACH);
+    (reefs.into_iter()).map(|(_, reef)| reef).min_by(|a, b| {
+        from.distance(a.center())
+            .total_cmp(&from.distance(b.center()))
+    })
+}
+
+/// On the beach of the nearest Reefs, looking out along the earth pier.
+pub(super) fn reefs(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
+    let (root, way) = nearest_reef(height, from)?.pier();
+    Some((root - way * 8.0, (-way.x).atan2(-way.y)))
+}
+
+/// Before the door of the nearest lighthouse, facing it.
+pub(super) fn lighthouse(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
+    let (foot, door) = nearest_reef(height, from)?.lighthouse();
+    let way = -door;
+    Some((foot.xz() + door * 11.0, (-way.x).atan2(-way.y)))
+}
+
+/// Behind the harpoon gun at the end of the nearest earth pier, facing out.
+pub(super) fn harpoon(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
+    let (foot, way) = nearest_reef(height, from)?.harpoon();
+    Some((foot.xz() - way * 6.5, (-way.x).atan2(-way.y)))
+}
+
 /// Just short of the nearest pier of the Spires, looking out along it.
 pub(super) fn pier(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
     let crossings = height.biomes.crossings(from, from, SPIRES_REACH);

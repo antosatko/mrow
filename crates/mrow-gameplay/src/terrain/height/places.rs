@@ -178,10 +178,14 @@ impl TerrainHeight {
     }
 
     /// Whether `site` stands clear of any Spires and the ends of their
-    /// road.
+    /// road, and of the Reefs.
     fn off_spires(&self, site: &Site) -> bool {
         let margin = site.radius() + SPIRES_CLEAR;
         self.biomes.crossing_near(site.center, margin).is_none()
+            && self
+                .biomes
+                .reef_near(site.center, site.radius() + 40.0)
+                .is_none()
     }
 
     /// Where roads may join `site`.

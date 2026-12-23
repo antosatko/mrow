@@ -536,6 +536,9 @@ fn find(
 ) -> Option<(Vec2, f32)> {
     match target {
         TeleportTarget::Biome(Biome::Spires) => search::spires_shore(height, from),
+        TeleportTarget::Biome(Biome::Reefs) => search::reefs(height, from),
+        TeleportTarget::Lighthouse => search::lighthouse(height, from),
+        TeleportTarget::Harpoon => search::harpoon(height, from),
         TeleportTarget::Biome(biome) => {
             search::biome_center(height, from, biome, pace).map(|at| (at, yaw))
         }

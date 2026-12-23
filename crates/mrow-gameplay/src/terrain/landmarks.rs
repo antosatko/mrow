@@ -180,6 +180,7 @@ fn free(height: &TerrainHeight, at: Vec2, margin: f32) -> bool {
         && !height.railways.near(at, margin.min(55.0), height)
         && !height.near_water(at, margin + 4.0)
         && !in_field(height, at)
+        && height.biomes.reef_near(at, margin).is_none()
 }
 
 /// How much trees can grow at the height of `at`: none on the beach, and

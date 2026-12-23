@@ -3,7 +3,8 @@
 //! density). Biomes blend smoothly, so every parameter is a weighted mix and
 //! the ground has no seams. Moisture picks between the land biomes; Farmland
 //! takes over wide regions of gentle land, Swamp some very wet, low inland
-//! country, and the rare Spires straits of the sea (`spires/`), so the map also
+//! country, the rare Spires straits of the sea (`spires/`) and the rare Reefs
+//! some of its coasts (`reefs/`), so the map also
 //! owns the continent noise that says where the sea is. Add a land biome by adding a `Biome` variant and its `BiomeParams`.
 
 use std::sync::Arc;
@@ -11,7 +12,10 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use noise::{Fbm, MultiFractal, NoiseFn, Perlin};
 
-use super::spires::{Crossing, SpiresMap};
+use super::{
+    reefs::{Reef, ReefsMap},
+    spires::{Crossing, SpiresMap},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Biome {
@@ -28,16 +32,20 @@ pub enum Biome {
     Farmland,
     /// Flat, wet lowland of mud and marsh pools (`rivers/marsh.rs`).
     Swamp,
+    /// A cliffed sea coast with stacks and skerries, a lighthouse and an
+    /// earth pier (`reefs/`). Rare.
+    Reefs,
 }
 
 impl Biome {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Meadow,
         Self::Forest,
         Self::Rocky,
         Self::Spires,
         Self::Farmland,
         Self::Swamp,
+        Self::Reefs,
     ];
     /// The biomes moisture chooses between; the rest are placed by
     /// their own masks.
@@ -54,6 +62,8 @@ impl Biome {
     pub const FARMLAND: usize = 4;
     /// Index of `Swamp` in `ALL`.
     pub const SWAMP: usize = 5;
+    /// Index of `Reefs` in `ALL`.
+    pub const REEFS: usize = 6;
 
     pub const fn params(self) -> BiomeParams {
         match self {
@@ -120,6 +130,17 @@ impl Biome {
                 rock_density: 0.04,
                 mud: 0.8,
             },
+            // Wind-cut turf over grey rock, hardly a tree.
+            Self::Reefs => BiomeParams {
+                moisture: 0.4,
+                ground_dry: Vec3::new(0.42, 0.46, 0.27),
+                ground_lush: Vec3::new(0.33, 0.41, 0.21),
+                rock: Vec3::new(0.42, 0.41, 0.39),
+                relief: 0.6,
+                tree_density: 0.03,
+                rock_density: 0.6,
+                mud: 0.0,
+            },
         }
     }
 }
@@ -151,6 +172,7 @@ pub struct BiomeMap {
     continents: Fbm<Perlin>,
     moisture: Fbm<Perlin>,
     spires: SpiresMap,
+    reefs: ReefsMap,
     /// Where farmland replaces the land's own biome.
     farms: Perlin,
     /// Where swamp replaces it.
@@ -168,6 +190,7 @@ impl BiomeMap {
                 .set_octaves(3)
                 .set_frequency(1.0 / 1600.0),
             spires: SpiresMap::new(seed),
+            reefs: ReefsMap::new(seed),
             farms: Perlin::new(seed.wrapping_add(14)),
             swamps: Perlin::new(seed.wrapping_add(15)),
         }
@@ -208,6 +231,40 @@ impl BiomeMap {
     pub fn crossing_near(&self, at: Vec2, margin: f32) -> Option<Arc<Crossing>> {
         self.crossing_in_cell(SpiresMap::cell_of(at))
             .filter(|crossing| crossing.claims(at, margin))
+    }
+
+    /// The Reefs in a cell (`ReefsMap::cell_of`), if it has them.
+    pub fn reef_in_cell(&self, cell: IVec2) -> Option<Arc<Reef>> {
+        self.reefs
+            .in_cell(cell, &|at| self.continents(at.x, at.y), &|at| {
+                self.crossing_near(at, 1500.0).is_some()
+            })
+    }
+
+    /// The Reefs centred within `reach` of the square from `low` to `high`,
+    /// with their cells.
+    pub(crate) fn reefs(&self, low: Vec2, high: Vec2, reach: f32) -> Vec<(IVec2, Arc<Reef>)> {
+        let (low, high) = (low - reach, high + reach);
+        let (first, last) = (ReefsMap::cell_of(low), ReefsMap::cell_of(high));
+        (first.x..=last.x)
+            .flat_map(|x| (first.y..=last.y).map(move |z| IVec2::new(x, z)))
+            .filter_map(|cell| Some((cell, self.reef_in_cell(cell)?)))
+            .filter(|(_, reef)| {
+                let at = reef.center();
+                at.cmpge(low).all() && at.cmple(high).all()
+            })
+            .collect()
+    }
+
+    /// The Reefs that claim the land within `margin` metres of `at`, if any.
+    pub fn reef_near(&self, at: Vec2, margin: f32) -> Option<Arc<Reef>> {
+        self.reef_in_cell(ReefsMap::cell_of(at))
+            .filter(|reef| reef.claims(at, margin))
+    }
+
+    fn reefs_share(&self, at: Vec2) -> f32 {
+        self.reef_in_cell(ReefsMap::cell_of(at))
+            .map_or(0.0, |reef| reef.share(at))
     }
 
     fn spires_share(&self, at: Vec2) -> f32 {
@@ -283,6 +340,7 @@ impl BiomeMap {
             (Biome::FARMLAND, self.farmland(x, z, continents, moisture)),
             (Biome::SWAMP, self.swamp(x, z, continents, moisture)),
             (Biome::SPIRES, self.spires_share(Vec2::new(x, z))),
+            (Biome::REEFS, self.reefs_share(Vec2::new(x, z))),
         ] {
             for weight in &mut weights {
                 *weight *= 1.0 - share;

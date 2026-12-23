@@ -125,6 +125,11 @@ pub enum TeleportTarget {
     Pier,
     /// The end of that pier, facing the ships off it.
     Ships,
+    /// Before the door of the nearest lighthouse of the Reefs.
+    Lighthouse,
+    /// At the harpoon gun on the nearest earth pier of the Reefs, facing the
+    /// wrecks.
+    Harpoon,
     Road,
     /// Down the road from a ramp truck, lined up for the jump.
     Ramp,
@@ -147,13 +152,14 @@ pub enum TeleportTarget {
 }
 
 impl TeleportTarget {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 37] = [
         Self::Biome(Biome::Meadow),
         Self::Biome(Biome::Forest),
         Self::Biome(Biome::Rocky),
         Self::Biome(Biome::Spires),
         Self::Biome(Biome::Farmland),
         Self::Biome(Biome::Swamp),
+        Self::Biome(Biome::Reefs),
         Self::Place(SiteKind::Warehouse),
         Self::Place(SiteKind::Town),
         Self::Town(TownKind::RiverCity),
@@ -171,6 +177,8 @@ impl TeleportTarget {
         Self::Lake,
         Self::Pier,
         Self::Ships,
+        Self::Lighthouse,
+        Self::Harpoon,
         Self::Road,
         Self::Ramp,
         Self::Rest,
@@ -193,6 +201,7 @@ impl TeleportTarget {
             Self::Biome(Biome::Spires) => "spires",
             Self::Biome(Biome::Farmland) => "farmland",
             Self::Biome(Biome::Swamp) => "swamp",
+            Self::Biome(Biome::Reefs) => "reefs",
             Self::Place(SiteKind::Warehouse) => "warehouse",
             Self::Place(SiteKind::Town) => "town",
             Self::Town(TownKind::RiverCity) => "rivercity",
@@ -210,6 +219,8 @@ impl TeleportTarget {
             Self::Lake => "lake",
             Self::Pier => "pier",
             Self::Ships => "ships",
+            Self::Lighthouse => "lighthouse",
+            Self::Harpoon => "harpoon",
             Self::Road => "road",
             Self::Ramp => "ramp",
             Self::Rest => "rest",

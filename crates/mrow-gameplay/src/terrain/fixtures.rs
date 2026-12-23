@@ -6,7 +6,8 @@
 //! countryside (`landmarks.rs`: forest lodges with their yards, radio masts,
 //! hunting stands, fire lookouts), and the ground cover of `cover.rs`
 //! (ferns, weeds, wild flowers, dry branches, mossy rocks), drawn only near
-//! the camera, and what lines the sea road over the Spires. A fixture stands only where
+//! the camera, what lines the sea road over the Spires, and what stands
+//! round the lighthouse of the Reefs. A fixture stands only where
 //! its `props/<name>.glb` exists, so without the models the world is as
 //! plain as before. Light ones are knocked over like other props; machines
 //! and structures are solid, and what is sturdy breaks into pieces (`shatter.rs`). Where they stand is in `fixtures/place.rs`, the
@@ -115,10 +116,16 @@ pub enum Fixture {
     SeaJaws,
     Pier,
     PierHead,
+    // The Reefs' headland (`reefs/layout.rs`).
+    OilStore,
+    FogHorn,
+    SignalMast,
+    OldBuoy,
+    SeaWall,
 }
 
 impl Fixture {
-    const ALL: [Self; 65] = [
+    const ALL: [Self; 70] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
@@ -184,6 +191,11 @@ impl Fixture {
         Self::SeaJaws,
         Self::Pier,
         Self::PierHead,
+        Self::OilStore,
+        Self::FogHorn,
+        Self::SignalMast,
+        Self::OldBuoy,
+        Self::SeaWall,
     ];
 
     /// The name of its model files (see `assets/props/CREDITS.md`).
@@ -254,6 +266,11 @@ impl Fixture {
             Self::SeaJaws => "sea-jaws",
             Self::Pier => "pier",
             Self::PierHead => "pier-head",
+            Self::OilStore => "oil-store",
+            Self::FogHorn => "fog-horn",
+            Self::SignalMast => "signal-mast",
+            Self::OldBuoy => "old-buoy",
+            Self::SeaWall => "sea-wall",
         }
     }
 
@@ -285,6 +302,11 @@ impl Fixture {
                 | Self::SeaJaws
                 | Self::Pier
                 | Self::PierHead
+                | Self::OilStore
+                | Self::FogHorn
+                | Self::SignalMast
+                | Self::OldBuoy
+                | Self::SeaWall
         )
     }
 
@@ -358,6 +380,7 @@ impl Fixture {
             Self::MossRock | Self::Cairn => (Sfx::HitRock, 0.6),
             Self::RuneStone | Self::SerpentPillar | Self::Statue => (Sfx::HitRock, 1.0),
             Self::GatePost | Self::Barrier | Self::FirePit => (Sfx::HitRock, 1.0),
+            Self::OilStore | Self::SeaWall => (Sfx::HitRock, 1.0),
             Self::WayShrine | Self::Rowboat | Self::FarmStand => (Sfx::HitWood, 1.0),
             Self::HuntingStand | Self::HayWagon | Self::Bandstand => (Sfx::HitWood, 1.0),
             Self::SeaLantern => (Sfx::HitWood, 0.7),

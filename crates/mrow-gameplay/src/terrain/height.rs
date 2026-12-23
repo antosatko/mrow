@@ -1,5 +1,5 @@
 //! The terrain height field: seeded noise layers shaped by the biome, the
-//! erosion filter, rivers and lakes, the Spires, shore cliffs, the
+//! erosion filter, rivers and lakes, the Spires and the Reefs, shore cliffs, the
 //! flattened start area and site pads. Pure functions of the seed, so chunks
 //! generated in any order meet without seams. `cover.rs` says what the
 //! ground is made of, `places.rs` what is built where.
@@ -18,6 +18,7 @@ use super::{
     farmland::Farmland,
     landmarks::LandmarkMap,
     railways::{Bed, RailwayMap},
+    reefs,
     rivers::{Feature, Lake, Reach, RiverMap, WaterSample},
     roads::{Bore, RoadMap, RoadSample},
     sites::{PAD_BLEND, Site, SiteMap},
@@ -174,6 +175,8 @@ impl TerrainHeight {
         let broad = self.broad(point.x, point.y);
         let ground = if broad.spires() > 0.0 {
             spires::CLOSED
+        } else if broad.weights[Biome::REEFS] > 0.0 {
+            reefs::CLOSED
         } else {
             self.shaped(point.x, point.y, &broad, broad.height)
         };
@@ -181,7 +184,7 @@ impl TerrainHeight {
     }
 
     /// `land` (the broad height, eroded or not) with detail, shore cliffs,
-    /// and the Spires added.
+    /// the Spires and the Reefs added.
     fn shaped(&self, x: f32, z: f32, broad: &Broad, land: f32) -> f32 {
         let p = [f64::from(x) / 22.0, f64::from(z) / 22.0];
         self.shaped_with(x, z, broad, land, self.detail.get(p) as f32)
@@ -192,20 +195,33 @@ impl TerrainHeight {
         let p = [f64::from(x), f64::from(z)];
         let land = land + detail * 0.3 * broad.biome.relief;
         let land = self.shore_cliffs(p, broad.continents, land);
+        let at = Vec2::new(x, z);
+        let reefs = broad.weights[Biome::REEFS];
+        let land = if reefs > 0.0 {
+            (self.biomes.reef_near(at, 0.0))
+                .map_or(land, |reef| land + (reef.ground(at, land) - land) * reefs)
+        } else {
+            land
+        };
         let share = broad.spires();
         if share <= 0.0 {
             return land;
         }
-        let at = Vec2::new(x, z);
         (self.biomes.crossing_near(at, 0.0))
             .map_or(land, |spires| land + (spires.ground(at) - land) * share)
     }
 
     /// The terrain rivers run down: `river_base` without its small bumps,
-    /// which would hold puddles.
+    /// which would hold puddles, and with the Reefs as a hill, so that rivers
+    /// go round them instead of down the cove.
     fn drained(&self, point: Vec2) -> f32 {
         let broad = self.broad(point.x, point.y);
-        self.shaped_with(point.x, point.y, &broad, broad.height, 0.0)
+        let land = self.shaped_with(point.x, point.y, &broad, broad.height, 0.0);
+        let reefs = broad.weights[Biome::REEFS];
+        if reefs <= 0.0 {
+            return land;
+        }
+        (self.biomes.reef_near(point, 0.0)).map_or(land, |reef| reef.divide(point, land, reefs))
     }
 
     /// The reaches of river that begin in river tile `tile`.
