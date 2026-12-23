@@ -15,7 +15,7 @@ use mrow_core::state::AppState;
 
 /// Shared meshes and materials for rounds and effects.
 #[derive(Resource, Debug)]
-pub(super) struct WeaponAssets {
+pub(crate) struct WeaponAssets {
     pub sphere: Handle<Mesh>,
     /// A unit cylinder along Y, for beams.
     pub(super) cylinder: Handle<Mesh>,
@@ -31,7 +31,7 @@ pub(super) struct WeaponAssets {
     pub(super) smoke: Handle<StandardMaterial>,
     pub(super) steam: Handle<StandardMaterial>,
     pub(super) dust: Handle<StandardMaterial>,
-    pub(super) spray: Handle<StandardMaterial>,
+    pub spray: Handle<StandardMaterial>,
     pub(super) beam_core: Handle<StandardMaterial>,
     pub(super) beam_glow: Handle<StandardMaterial>,
     pub(super) fire: Handle<StandardMaterial>,
@@ -190,7 +190,7 @@ pub(super) fn spawn_fx(
 
 /// A flash at the muzzle, stretched along the barrel, with a wider burst
 /// around it.
-pub(super) fn muzzle_flash(
+pub(crate) fn muzzle_flash(
     commands: &mut Commands,
     assets: &WeaponAssets,
     origin: Vec3,
@@ -221,7 +221,7 @@ pub(super) fn muzzle_flash(
     );
 }
 
-pub(super) fn puff(
+pub(crate) fn puff(
     commands: &mut Commands,
     material: &Handle<StandardMaterial>,
     assets: &WeaponAssets,
@@ -241,7 +241,7 @@ pub(super) fn puff(
 }
 
 /// A puff of gun smoke drifting with `velocity`.
-pub(super) fn smoke(
+pub(crate) fn smoke(
     commands: &mut Commands,
     assets: &WeaponAssets,
     origin: Vec3,

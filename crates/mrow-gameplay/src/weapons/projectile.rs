@@ -29,7 +29,7 @@ use mrow_core::state::AppState;
 /// A small random source for spread and effects, so shots differ without a
 /// dependency.
 #[derive(Resource, Debug)]
-pub(super) struct ShotRng(u32);
+pub(crate) struct ShotRng(u32);
 
 impl Default for ShotRng {
     fn default() -> Self {

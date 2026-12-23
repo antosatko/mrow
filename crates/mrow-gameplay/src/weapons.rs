@@ -32,7 +32,9 @@ use std::sync::Arc;
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
+pub(crate) use effects::{WeaponAssets, muzzle_flash, puff, smoke};
 pub(crate) use hostile::{EnemyArmament, EnemyGunner, hostile_build};
+pub(crate) use projectile::ShotRng;
 pub use turret::{Loadout, MountedTurret, TurretKind, TurretSpec};
 pub use upgrade::{GunBuild, MAX_DEPTH, Socket, SocketNode, SocketPath, Upgrade, WalkedSocket};
 

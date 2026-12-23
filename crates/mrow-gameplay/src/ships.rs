@@ -2,6 +2,7 @@
 //! the pier and two lying off it, near and deep, with their guns trained,
 //! which fire now and then for show. Nothing sails or can be hurt yet.
 
+mod guns;
 mod hitboxes;
 mod lights;
 
@@ -20,6 +21,7 @@ use bevy::{
 };
 use mrow_core::state::AppState;
 
+use guns::Gun;
 pub(crate) use hitboxes::ShipPart;
 use lights::Lights;
 
@@ -62,6 +64,7 @@ impl Plugin for ShipsPlugin {
                     sway,
                     hitboxes::show,
                     lights::sweep,
+                    (guns::command, guns::fire, guns::fly, guns::fade).chain(),
                 )
                     .in_set(GameplaySet::Simulation)
                     .run_if(in_state(AppState::InGame)),
@@ -420,6 +423,9 @@ fn fit_out(
             }
             "guns-fore" | "guns-aft" | "barrel-fore" | "barrel-aft" => {
                 place.rotation = Quat::from_rotation_x(RAISED);
+                let aft = name.ends_with("-aft");
+                let gun = Gun::new(ready.entity, *ship, aft, place.translation);
+                commands.entity(part).insert(gun);
             }
             _ => {}
         }

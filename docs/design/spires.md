@@ -49,6 +49,10 @@ together. Each cliff of falls beside the road has a cave behind its middle one.
 
 A full-screen pass marches through layered mist over the Spires against the
 depth prepass. `LandMist` (`environment/air.rs`) adds thin haze there on top.
+Whatever has a `MistLamp` or `MistBeam` glows in the mist, up to 40 lamps and
+4 beams, the nearest first: the pass adds the light the mist scatters on each
+line of sight, up to what stands there, so shapes before a light are dark
+against it. The console's `tune mist-lamps` and `tune mist-beams` scale them.
 
 ## Along the road (`wayside.rs`)
 
@@ -67,11 +71,18 @@ it. It is two fixtures, so the outer half can go on its own.
 ## The ships (`ships.rs`)
 
 The river monitor President Masaryk and the gunboats OMd 1 and 2 stand at
-each pier twice: moored along it, and lying off it in deep water with their
-guns trained on it (`Crossing::offing` finds the room, and
-`tp ships` faces them from the end of the pier). They are only there
-to look at: their shapes are solid, but they neither sail, shoot nor take
-damage. A flotilla is there while the land around it is in view.
+each pier three times: moored along it, lying off it in deep water with their
+guns trained on it, and the same again at least 120 m farther out
+(`Crossing::offing` finds the room, and
+`tp ships` faces them from the end of the pier). Their shapes are solid, but
+they neither sail nor take damage. The trained guns fire a salvo now and then
+(`ships/guns.rs`), only for show: the shells fall into the water short of the
+pier and hurt nothing. A flotilla is there while the land around it is in view.
+
+Their lights (`ships/lights.rs`) burn day and night, as the mist hides grey
+ships: lit portholes, lamps under the yards that show the decks, side lamps, and the monitor's searchlight. That
+sweeps about the way the guns are trained, or over the open water when
+moored, and its beam ends at the first rock.
 
 A ship's body is one plain hull up to its deck. On it, each thing worth
 aiming at has its own box or drum (`ships/hitboxes.rs`): turrets, machine
