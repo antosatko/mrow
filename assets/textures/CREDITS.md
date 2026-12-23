@@ -26,5 +26,11 @@ cobblestone_floor_04) and `tunnels/` from Poly Haven's concrete_layers_02 and
 ambientCG's Asphalt031, `railways/` from Poly Haven's gravel_floor_02 and
 rusty_metal_02, and generates `water.png`.
 
+`tools/pack_effects.py` packs `effects/fire.webp` from the flipbooks
+Explosion02HD, Explosion00, FireBall01 and Flame02 by Unity Labs, released
+under CC0 with "Free VFX image sequences and flipbooks"
+(https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks),
+and makes the smoke in `effects/puff_*.png` from noise.
+
 `towns/` (plaster, brick, ashlar, tiles, slate, paint, iron) is generated from
 noise by `tools/make_town_textures.py`.
