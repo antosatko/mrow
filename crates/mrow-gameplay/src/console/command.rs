@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use crate::{
     audio::{Movement, Sfx},
     particles::Show,
+    ships::{Fitting, RaftTask},
     terrain::{Biome, LandmarkKind, MAP_SPAN, Sight, SiteKind, TownKind, Trade},
     utilities::Utility,
     weapons::Upgrade,
@@ -48,6 +49,7 @@ pub enum CommandName {
     Hour,
     Hear,
     Fx,
+    Raft,
     Freecam,
     Tune,
     Stop,
@@ -55,7 +57,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -75,6 +77,7 @@ impl CommandName {
         Self::Hour,
         Self::Hear,
         Self::Fx,
+        Self::Raft,
         Self::Freecam,
         Self::Tune,
         Self::Stop,
@@ -103,6 +106,7 @@ impl CommandName {
             Self::Hour => "hour",
             Self::Hear => "hear",
             Self::Fx => "fx",
+            Self::Raft => "raft",
             Self::Freecam => "freecam",
             Self::Tune => "tune",
             Self::Stop => "stop",
@@ -274,6 +278,8 @@ pub(super) enum Command {
     Hear(Heard),
     /// Shows an effect ahead of the car.
     Fx(Show),
+    /// Sends out the raft of the nearest ship that has one, or calls it back.
+    Raft(RaftTask),
     /// `None` switches it over.
     Freecam(Option<bool>),
     /// Renderer numbers to set (`tuning.rs`), or none to list them.
@@ -409,6 +415,13 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
         } as u32),
         CommandName::Spawn => Command::Spawn(count(first, MAX_SPAWN)?),
         CommandName::Kill => Command::Kill,
+        CommandName::Raft => Command::Raft(match first {
+            None => RaftTask::Out(None),
+            Some("gun") => RaftTask::Out(Some(Fitting::MachineGun)),
+            Some("mine") => RaftTask::Out(Some(Fitting::Mine)),
+            Some("back") => RaftTask::Home,
+            Some(_) => return Err(usage()),
+        }),
         CommandName::Weather => Command::Weather(match first {
             Some("auto") => None,
             word => Some(

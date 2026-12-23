@@ -42,7 +42,7 @@ pub(super) struct Battery(f32);
 /// The barrels of one mount, which point along their node's -Z.
 #[derive(Component)]
 pub(super) struct Gun {
-    ship: Entity,
+    pub ship: Entity,
     aft: bool,
     muzzles: &'static [Vec3],
     /// Size of its flash, and how far (m) the barrels kick back.
@@ -58,9 +58,11 @@ pub(super) struct Gun {
 impl Gun {
     pub(super) fn new(ship: Entity, kind: Ship, aft: bool, home: Vec3) -> Self {
         const PAIR: [Vec3; 2] = [Vec3::new(-0.27, 0.0, -2.8), Vec3::new(0.27, 0.0, -2.8)];
+        const SHORT: [Vec3; 2] = [Vec3::new(-0.24, 0.0, -1.65), Vec3::new(0.24, 0.0, -1.65)];
         const ONE: [Vec3; 1] = [Vec3::new(0.0, 0.0, -1.0)];
         let (muzzles, size, kick): (&[Vec3], _, _) = match kind {
-            Ship::Masaryk => (&PAIR, 2.6, 0.45),
+            Ship::Masaryk => (&SHORT, 2.6, 0.45),
+            Ship::Monitor => (&PAIR, 2.6, 0.45),
             Ship::Omd(_) => (&ONE, 1.5, 0.22),
         };
         Self {

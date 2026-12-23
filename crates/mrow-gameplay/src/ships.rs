@@ -1,11 +1,15 @@
-//! The river monitor and gunboats among the Spires: one flotilla moored at
+//! The patrol ship, river monitor and gunboats among the Spires: one flotilla moored at
 //! the pier and two lying off it, near and deep, with their guns trained,
 //! which fire now and then for show; and the two wrecks off the Reefs, dark
-//! and silent. Nothing sails or can be hurt yet.
+//! and silent. Only the raft of President Masaryk sails (`ships/raft.rs`),
+//! and nothing can be hurt yet.
 
 mod guns;
 mod hitboxes;
 mod lights;
+mod mounts;
+mod raft;
+mod smoothing;
 
 use std::{
     collections::HashMap,
@@ -14,10 +18,8 @@ use std::{
 
 use bevy::{
     gltf::GltfAssetLabel,
-    image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
-    tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
     world_serialization::{WorldAssetRoot, WorldInstanceReady},
 };
 use mrow_core::state::AppState;
@@ -25,12 +27,14 @@ use mrow_core::state::AppState;
 use guns::Gun;
 pub(crate) use hitboxes::ShipPart;
 use lights::Lights;
+use mounts::{MachineGun, Turntable};
+pub(crate) use raft::{Fitting, Raft, RaftOrder, RaftTask};
+pub(crate) use smoothing::Smoothing;
 
 use crate::{
     GameplaySet,
     settings::PlayerSettings,
     terrain::{ReefWreck, Spires, Terrain, TerrainFocus, WATER_LEVEL, visible_range},
-    textures::add_mips,
 };
 
 /// How much farther than the land is seen a flotilla is kept.
@@ -39,6 +43,8 @@ const KEEP: f32 = 60.0;
 const LONG: f32 = 1500.0;
 /// How far guns are raised that are trained on something.
 const RAISED: f32 = 0.1;
+/// The muzzles of a pair of machine guns.
+const MUZZLES: [Vec3; 2] = [Vec3::new(-0.13, 0.0, -0.85), Vec3::new(0.13, 0.0, -0.85)];
 /// The pier's deck over the water, and how long it is.
 const PIER: f32 = 2.6;
 const PIER_LONG: f32 = 80.0;
@@ -54,6 +60,7 @@ impl Plugin for ShipsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Flotillas>()
             .init_resource::<Smoothing>()
+            .add_message::<RaftOrder>()
             .add_systems(Startup, lights::setup)
             .add_systems(OnEnter(AppState::Loading), forget)
             .add_systems(OnExit(AppState::InGame), forget)
@@ -61,8 +68,9 @@ impl Plugin for ShipsPlugin {
                 Update,
                 (
                     station,
-                    smooth_textures,
-                    sway,
+                    smoothing::smooth_textures,
+                    (sway, raft::order, raft::sail).chain(),
+                    (mounts::train, mounts::turn, mounts::shoot).chain(),
                     hitboxes::show,
                     lights::sweep,
                     (guns::command, guns::fire, guns::fly, guns::fade).chain(),
@@ -73,9 +81,11 @@ impl Plugin for ShipsPlugin {
     }
 }
 
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ship {
     Masaryk,
+    /// A nameless river monitor.
+    Monitor,
     /// The gunboat of this number, 1 or 2.
     Omd(u8),
 }
@@ -84,21 +94,29 @@ impl Ship {
     fn model(self) -> &'static str {
         match self {
             Self::Masaryk => "ships/president-masaryk.glb",
+            Self::Monitor => "ships/river-monitor.glb",
             Self::Omd(_) => "ships/omd.glb",
         }
     }
 
-    /// The same ship as a derelict.
-    fn wreck(self) -> &'static str {
+    /// Half its length.
+    fn half(self) -> f32 {
         match self {
-            Self::Masaryk => "ships/president-masaryk-wreck.glb",
-            Self::Omd(_) => "ships/omd-wreck.glb",
+            Self::Masaryk => 23.75,
+            Self::Monitor => 25.0,
+            Self::Omd(_) => 10.5,
         }
+    }
+
+    /// Whether it is one of the big ones, of steel.
+    pub(crate) fn big(self) -> bool {
+        !matches!(self, Self::Omd(_))
     }
 
     fn name(self) -> &'static str {
         match self {
             Self::Masaryk => "President Masaryk",
+            Self::Monitor => "River monitor",
             Self::Omd(1) => "OMd 1",
             Self::Omd(_) => "OMd 2",
         }
@@ -111,7 +129,8 @@ impl Ship {
 pub(crate) struct Wrecked;
 
 /// The way a ship's guns are trained, about its upright axis from the bow;
-/// without it they lie fore and aft.
+/// without it they lie fore and aft. Set it at any time and they turn there
+/// (`ships/mounts.rs`), and the ship opens fire now and then.
 #[derive(Component, Clone, Copy)]
 pub(crate) struct Trained(f32);
 
@@ -135,8 +154,8 @@ struct Station {
 enum Lying {
     /// Along the pier of the Spires.
     Moored,
-    /// Off it.
-    Off,
+    /// Off it, in the lead of this ship.
+    Off(Ship),
     /// A lone wreck off the Reefs, its bow along -Z, with its forward guns
     /// turned this way.
     Wreck(ReefWreck, f32),
@@ -152,7 +171,7 @@ struct Flotillas {
 
 fn forget(mut flotillas: ResMut<Flotillas>, mut smoothing: ResMut<Smoothing>) {
     *flotillas = default();
-    smoothing.0.clear();
+    smoothing.clear();
 }
 
 /// A frame on the water at `at` whose -Z runs `way`.
@@ -185,8 +204,10 @@ fn station(
             let pier = crossing
                 .pier()
                 .map(|(root, way)| (afloat(root, way), Lying::Moored));
-            let offing = offing(&crossing).map(|(at, way)| (afloat(at, way), Lying::Off));
-            let deep = deep(&crossing).map(|(at, way)| (afloat(at, way), Lying::Off));
+            let offing =
+                offing(&crossing).map(|(at, way)| (afloat(at, way), Lying::Off(Ship::Masaryk)));
+            let deep =
+                deep(&crossing).map(|(at, way)| (afloat(at, way), Lying::Off(Ship::Monitor)));
             let stations = [pier, offing, deep].into_iter().flatten();
             stations
                 .map(|(frame, lying)| Station {
@@ -236,21 +257,21 @@ fn station(
             );
             match station.lying {
                 Lying::Moored => {}
-                Lying::Off => {
-                    lie_off(&mut commands, &server, root);
+                Lying::Off(lead) => {
+                    lie_off(&mut commands, &server, root, lead);
                     continue;
                 }
                 Lying::Wreck(wreck, turn) => {
-                    let ship = match wreck {
-                        ReefWreck::Masaryk => Ship::Masaryk,
-                        ReefWreck::Omd => Ship::Omd(1),
+                    let (ship, model) = match wreck {
+                        ReefWreck::Monitor => (Ship::Monitor, "ships/river-monitor-wreck.glb"),
+                        ReefWreck::Omd => (Ship::Omd(1), "ships/omd-wreck.glb"),
                     };
                     let look = launch(
                         &mut commands,
                         &server,
                         root,
                         ship,
-                        ship.wreck(),
+                        model,
                         Transform::default(),
                         1.3,
                         turn,
@@ -295,9 +316,9 @@ fn moor(commands: &mut Commands, server: &AssetServer, root: Entity) -> Vec<Mesh
     // Place beside and along the pier, how far fore and aft its lines leave
     // it, and from how far off its middle and how high.
     let berths = [
-        (Ship::Masaryk, (12.1, 53.0), (20.0, 2.3, 1.75)),
-        (Ship::Omd(1), (-6.4, 46.0), (8.6, 0.9, 1.75)),
-        (Ship::Omd(2), (-11.2, 69.5), (8.6, 0.9, 1.75)),
+        (Ship::Masaryk, (12.1, 53.0), ([15.0, 18.3], 1.95, 1.5)),
+        (Ship::Omd(1), (-6.4, 46.0), ([8.6, 8.6], 0.9, 1.75)),
+        (Ship::Omd(2), (-11.2, 69.5), ([8.6, 8.6], 0.9, 1.75)),
     ];
     let mut lines = Vec::new();
     for (i, (ship, (aside, along), (reach, half, high))) in berths.into_iter().enumerate() {
@@ -314,7 +335,7 @@ fn moor(commands: &mut Commands, server: &AssetServer, root: Entity) -> Vec<Mesh
             i as f32 * 1.7,
             None,
         );
-        for end in [-1.0, 1.0] {
+        for (end, reach) in [-1.0, 1.0].into_iter().zip(reach) {
             let along = along + end * reach;
             let ashore = (along + end * 2.5).clamp(5.0, 79.0);
             // The landing at the pier's end is wider.
@@ -362,21 +383,23 @@ pub(crate) fn hanging_line(a: Vec3, b: Vec3, sag: f32) -> Mesh {
 }
 
 /// How ships lie off the pier, in a frame whose -Z runs to it: where, and how
-/// far their bows are turned from it.
-const LINE: [(Ship, Vec3, f32); 3] = [
-    (Ship::Masaryk, Vec3::ZERO, FRAC_PI_2),
-    (Ship::Omd(1), Vec3::new(-27.0, 0.0, -24.0), FRAC_PI_2 - 0.35),
-    (Ship::Omd(2), Vec3::new(20.0, 0.0, -29.0), FRAC_PI_2 - 0.15),
-];
+/// far their bows are turned from it. `lead` is the big one among them.
+fn line(lead: Ship) -> [(Ship, Vec3, f32); 3] {
+    [
+        (lead, Vec3::ZERO, FRAC_PI_2),
+        (Ship::Omd(1), Vec3::new(-27.0, 0.0, -24.0), FRAC_PI_2 - 0.35),
+        (Ship::Omd(2), Vec3::new(20.0, 0.0, -29.0), FRAC_PI_2 - 0.15),
+    ]
+}
 
-/// Points along the hulls of `LINE`: to the right, and toward the pier.
-fn hulls() -> Vec<Vec2> {
-    (LINE.iter())
+/// Points along the hulls of that line: to the right, and toward the pier.
+fn hulls(lead: Ship) -> Vec<Vec2> {
+    (line(lead).into_iter())
         .flat_map(|(ship, at, turn)| {
-            let half = if *ship == Ship::Masaryk { 25.0 } else { 10.5 };
-            let ahead = Quat::from_rotation_y(*turn) * Vec3::NEG_Z;
+            let half = ship.half();
+            let ahead = Quat::from_rotation_y(turn) * Vec3::NEG_Z;
             [-1.0, -0.5, 0.0, 0.5, 1.0].map(|share| {
-                let point = *at + ahead * half * share;
+                let point = at + ahead * half * share;
                 Vec2::new(point.x, -point.z)
             })
         })
@@ -385,7 +408,7 @@ fn hulls() -> Vec<Vec2> {
 
 /// Where ships lie off the pier of `crossing`, and the way to it.
 pub(crate) fn offing(crossing: &Spires) -> Option<(Vec2, Vec2)> {
-    crossing.offing(&hulls(), OFFING)
+    crossing.offing(&hulls(Ship::Masaryk), OFFING)
 }
 
 /// Where more ships lie, farther out in the deep than those of `offing`.
@@ -393,13 +416,13 @@ fn deep(crossing: &Spires) -> Option<(Vec2, Vec2)> {
     let (near, _) = offing(crossing)?;
     let (root, way) = crossing.pier()?;
     let off = near.distance(root + way * PIER_LONG);
-    crossing.offing(&hulls(), (off + DEEPER.0, off + DEEPER.1))
+    crossing.offing(&hulls(Ship::Monitor), (off + DEEPER.0, off + DEEPER.1))
 }
 
 /// Ships in line abreast of the pier with the gunboats as a screen, all guns
 /// on it. Here -Z runs to the pier.
-fn lie_off(commands: &mut Commands, server: &AssetServer, root: Entity) {
-    for (i, (ship, at, turn)) in LINE.into_iter().enumerate() {
+fn lie_off(commands: &mut Commands, server: &AssetServer, root: Entity, lead: Ship) {
+    for (i, (ship, at, turn)) in line(lead).into_iter().enumerate() {
         let place = Transform::from_translation(at).with_rotation(Quat::from_rotation_y(turn));
         launch(
             commands,
@@ -437,7 +460,7 @@ fn launch(
         ))
         .id();
     hitboxes::fit(commands, hull, ship);
-    let small = if ship == Ship::Masaryk { 1.0 } else { 1.9 };
+    let small = if ship.big() { 1.0 } else { 1.9 };
     let mut look = commands.spawn((
         ship,
         Afloat {
@@ -452,7 +475,11 @@ fn launch(
     if let Some(trained) = trained {
         look.insert(trained);
     }
-    look.id()
+    let look = look.id();
+    if ship == Ship::Masaryk {
+        raft::stow(commands, server, hull, look);
+    }
+    look
 }
 
 /// Sets what differs between ships of one model, once it is there.
@@ -503,18 +530,23 @@ fn fit_out(
             lights::light(&mut commands, &lights, part, home);
             continue;
         }
-        let Some(Trained(turn)) = trained else {
-            continue;
-        };
         match name.as_str() {
             "turret-fore" | "turret-aft" | "gun-fore" | "gun-aft" | "mg-fore" | "mg-aft" => {
-                place.rotation = Quat::from_rotation_y(*turn)
+                let turn = trained.map_or(0.0, |trained| trained.0);
+                place.rotation = Quat::from_rotation_y(turn);
+                let table = Turntable::new(ready.entity, turn);
+                commands.entity(part).insert(table);
             }
             "guns-fore" | "guns-aft" | "barrel-fore" | "barrel-aft" => {
-                place.rotation = Quat::from_rotation_x(RAISED);
+                if trained.is_some() {
+                    place.rotation = Quat::from_rotation_x(RAISED);
+                }
                 let aft = name.ends_with("-aft");
                 let gun = Gun::new(ready.entity, *ship, aft, place.translation);
                 commands.entity(part).insert(gun);
+            }
+            "mgs-fore" | "mgs-aft" => {
+                commands.entity(part).insert(MachineGun::new(&MUZZLES));
             }
             _ => {}
         }
@@ -531,90 +563,5 @@ fn sway(time: Res<Time>, mut ships: Query<(&Afloat, &mut Transform)>) {
         place.translation.y = 0.05 * roll * wave(4.5, phase);
         place.rotation = Quat::from_rotation_z(0.013 * roll * wave(6.0, phase * 1.3))
             * Quat::from_rotation_x(0.0025 * roll * wave(7.5, phase * 0.7));
-    }
-}
-
-/// Textures of ships, which come without mipmaps: each is given them on the
-/// task pool, as they are large.
-#[derive(Resource, Default)]
-pub(crate) struct Smoothing(HashMap<AssetId<Image>, Texture>);
-
-pub(crate) struct Texture {
-    /// The materials that show it.
-    users: Vec<AssetId<StandardMaterial>>,
-    task: Option<Task<Image>>,
-    done: bool,
-}
-
-impl Smoothing {
-    /// Has the textures of `material`, whose id this is, smoothed.
-    pub(crate) fn want(&mut self, id: AssetId<StandardMaterial>, material: &StandardMaterial) {
-        let textures = [
-            &material.base_color_texture,
-            &material.normal_map_texture,
-            &material.metallic_roughness_texture,
-            &material.occlusion_texture,
-        ];
-        for texture in textures.into_iter().flatten() {
-            let texture = self.0.entry(texture.id()).or_insert_with(|| Texture {
-                users: Vec::new(),
-                task: None,
-                done: false,
-            });
-            if !texture.users.contains(&id) {
-                texture.users.push(id);
-            }
-        }
-    }
-}
-
-fn smooth_textures(
-    mut smoothing: ResMut<Smoothing>,
-    mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let mut busy = 0;
-    let mut shown = false;
-    for (id, texture) in &mut smoothing.0 {
-        if texture.done {
-            continue;
-        }
-        if let Some(task) = &mut texture.task {
-            busy += 1;
-            // One upload a frame.
-            if !shown && let Some(image) = block_on(poll_once(task)) {
-                shown = true;
-                texture.done = true;
-                texture.task = None;
-                if images.insert(*id, image).is_ok() {
-                    for user in &texture.users {
-                        // Marks it changed, so that it takes the new image.
-                        let _ = materials.get_mut(*user).as_deref_mut();
-                    }
-                }
-            }
-        } else if busy < 2
-            && let Some(image) = images.get(*id)
-        {
-            busy += 1;
-            if image.texture_descriptor.mip_level_count > 1 {
-                texture.done = true;
-                continue;
-            }
-            let mut image = image.clone();
-            texture.task = Some(AsyncComputeTaskPool::get().spawn(async move {
-                add_mips(&mut image, 1);
-                let mut sampler = match &image.sampler {
-                    ImageSampler::Descriptor(sampler) => sampler.clone(),
-                    ImageSampler::Default => ImageSamplerDescriptor::linear(),
-                };
-                sampler.min_filter = ImageFilterMode::Linear;
-                sampler.mag_filter = ImageFilterMode::Linear;
-                sampler.mipmap_filter = ImageFilterMode::Linear;
-                sampler.anisotropy_clamp = 16;
-                image.sampler = ImageSampler::Descriptor(sampler);
-                image
-            }));
-        }
     }
 }

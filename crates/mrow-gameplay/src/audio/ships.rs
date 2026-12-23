@@ -63,7 +63,7 @@ pub(super) fn drive(
     for (ship, at, mut level, mut sink) in &mut ships {
         // The gunboats are small, and of wood.
         let (pitch, loud) = match ship {
-            Ship::Masaryk => (0.94, 1.0),
+            Ship::Masaryk | Ship::Monitor => (0.94, 1.0),
             Ship::Omd(_) => (1.22, 0.65),
         };
         let near = at.translation().distance(ear) < LOST;
@@ -71,7 +71,7 @@ pub(super) fn drive(
     }
 }
 
-/// The monitor off the pier sounds its horn to who comes near, and again
+/// A big ship off the pier sounds its horn to who comes near, and again
 /// every few minutes.
 pub(super) fn hail(
     mix: Mix,
@@ -85,7 +85,7 @@ pub(super) fn hail(
         return;
     };
     let near = (ships.iter())
-        .filter(|(ship, _)| **ship == Ship::Masaryk)
+        .filter(|(ship, _)| ship.big())
         .map(|(_, at)| at.translation())
         .find(|at| at.distance(ear) < HAIL);
     let Some(at) = near else {

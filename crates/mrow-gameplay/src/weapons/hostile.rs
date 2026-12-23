@@ -3,7 +3,8 @@
 //! `weapons/model.rs`), aimed and fired through the car's `EnemyGunner`.
 //! Hostile turrets are nerfed (`nerf`) and fire `Hostile` rounds, which fly
 //! here instead of `weapons/flight.rs`: they hit only the ground and the
-//! player's car, and pass a small share of their damage on as `CarHit`.
+//! player's car, and pass a small share of their damage on as `CarHit`. The
+//! ships' machine guns (`shoot`) and sea mines are here too.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -12,11 +13,13 @@ use super::{
     GunBuild, MountedTurret, Turret, TurretKind, Upgrade,
     effects::{self, Surface, WeaponAssets},
     firing::BEAM_RANGE,
-    projectile::{self, Round, ShotRng},
+    projectile::{self, Round, RoundLook, ShotRng, Targets},
     rail::RailShot,
 };
 use crate::{
-    car::CarHit,
+    audio::{Sfx, SoundCue},
+    car::{Car, CarHit},
+    enemies::Enemy,
     layers::GameLayer,
     particles::{self, Burst as _},
     terrain::WATER_LEVEL,
@@ -115,6 +118,84 @@ pub(super) fn launch(commands: &mut Commands, assets: &WeaponAssets, round: Roun
     commands.entity(entity).insert(Hostile);
 }
 
+/// One machine gun shot at the player from something that is no enemy car,
+/// such as a ship's boat, and the seconds until the next.
+pub(crate) fn shoot(
+    commands: &mut Commands,
+    assets: &WeaponAssets,
+    rng: &mut ShotRng,
+    from: Vec3,
+    way: Vec3,
+) -> f32 {
+    let spec = turret(&MountedTurret::new(TurretKind::MachineGun)).spec;
+    let bright = rng.next() < 0.34;
+    let round =
+        Round::from_spec(spec, rng.spread(way, spec.spread)).looking(RoundLook::Tracer { bright });
+    launch(commands, assets, round, from);
+    commands.burst(move |p| particles::muzzle_flash(p, from, way, 0.5));
+    commands.write_message(SoundCue::at(Sfx::MachineGun, from).gain(0.45));
+    spec.interval
+}
+
+/// A naval mine afloat: live a while after it is laid, it goes off when the
+/// player's car or an enemy comes near, or when it is shot.
+#[derive(Component, Debug, Default)]
+pub(crate) struct SeaMine {
+    age: f32,
+}
+
+/// Its blast: reach, damage to enemies and props, `CarHit` impact.
+const MINE_RADIUS: f32 = 11.0;
+const MINE_DAMAGE: f32 = 250.0;
+const MINE_IMPACT: f32 = 14.0;
+/// How near sets it off, its own size, and seconds until it is live.
+const MINE_TRIGGER: f32 = 6.0;
+const MINE_SIZE: f32 = 0.6;
+const MINE_ARMING: f32 = 4.0;
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn trigger_sea_mines(
+    mut commands: Commands,
+    time: Res<Time>,
+    assets: Res<WeaponAssets>,
+    mut rng: ResMut<ShotRng>,
+    mut targets: Targets,
+    mut hits: MessageWriter<CarHit>,
+    mut mines: Query<(Entity, &mut SeaMine, &GlobalTransform)>,
+    near: Query<&Transform, Or<(With<Car>, With<Enemy>)>>,
+    rounds: Query<(&Round, &Transform), Without<Hostile>>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut mine, global) in &mut mines {
+        mine.age += dt;
+        let at = global.translation();
+        let met = mine.age > MINE_ARMING
+            && (near.iter()).any(|other| other.translation.distance(at) < MINE_TRIGGER);
+        let shot = rounds.iter().any(|(round, place)| {
+            let end = place.translation;
+            let path = Segment3d::new(end - round.velocity * dt, end);
+            path.closest_point(at).distance(at) < MINE_SIZE
+        });
+        if !met && !shot {
+            continue;
+        }
+        commands.entity(entity).despawn();
+        targets.blast(&mut commands, at, MINE_RADIUS, MINE_DAMAGE, 20.0);
+        burst(
+            &mut commands,
+            &targets.spatial,
+            &assets,
+            &mut rng,
+            &mut hits,
+            (MINE_RADIUS, MINE_IMPACT),
+            at,
+            Vec3::Y,
+        );
+        commands.burst(move |p| particles::splash(p, at, 5.0));
+        commands.write_message(SoundCue::at(Sfx::Explosion, at));
+    }
+}
+
 /// Where a ray first meets the ground or the player's car, and whether it
 /// was the car.
 fn cast(
@@ -142,22 +223,16 @@ fn burst(
     assets: &WeaponAssets,
     rng: &mut ShotRng,
     hits: &mut MessageWriter<CarHit>,
-    round: &Round,
+    (radius, impact): (f32, f32),
     point: Vec3,
     normal: Vec3,
 ) {
-    effects::explosion(commands, assets, rng, point, normal, round.blast);
+    effects::explosion(commands, assets, rng, point, normal, radius);
     let filter = SpatialQueryFilter::from_mask(GameLayer::Car);
-    let near = spatial.shape_intersections(
-        &Collider::sphere(round.blast),
-        point,
-        Quat::IDENTITY,
-        &filter,
-    );
+    let near =
+        spatial.shape_intersections(&Collider::sphere(radius), point, Quat::IDENTITY, &filter);
     if !near.is_empty() {
-        hits.write(CarHit {
-            impact: round.damage * DAMAGE_SHARE * 0.7,
-        });
+        hits.write(CarHit { impact });
     }
 }
 
@@ -178,14 +253,13 @@ pub(super) fn fly_hostile_rounds(
         if round.age >= round.lifetime {
             commands.entity(entity).despawn();
             if round.blast > 0.0 {
-                let round = round.clone();
                 burst(
                     &mut commands,
                     &spatial,
                     &assets,
                     &mut rng,
                     &mut hits,
-                    &round,
+                    (round.blast, round.damage * DAMAGE_SHARE * 0.7),
                     start,
                     Vec3::Y,
                 );
@@ -210,14 +284,13 @@ pub(super) fn fly_hostile_rounds(
             });
         }
         if round.blast > 0.0 {
-            let round = round.clone();
             burst(
                 &mut commands,
                 &spatial,
                 &assets,
                 &mut rng,
                 &mut hits,
-                &round,
+                (round.blast, round.damage * DAMAGE_SHARE * 0.7),
                 point,
                 normal,
             );

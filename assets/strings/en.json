@@ -975,6 +975,7 @@
       "hour": "hour <0 to 24> - stops the day at that hour: 12 is noon, 23 is night. hour auto lets the day go by again.",
       "hear": "hear <sound> or hear calm, watch, fleet, or deep - plays a sound file by its name, as in hear thunder, or changes what the score plays once you close the console.",
       "fx": "fx <effect> - shows an effect ahead of the car once you close the console: gun, cannon, rail, arc, explosion, bomblet, shockwave, fire, dirt, wood, stone, splash, waterfall, dust, burnout, spray, engine, or rocket.",
+      "raft": "raft, raft gun, raft mine, or raft back - sends out the raft of the nearest President Masaryk, empty, with a machine gun, or with a mine, or calls it back.",
       "stop": "stop - stops a tp started with & that is still searching.",
       "clear": "clear - empties this log."
     },
@@ -1012,6 +1013,9 @@
     "hour_auto": "The day goes by again.",
     "heard": "Listen.",
     "effect": "Close the console and look ahead of the car.",
+    "raft_on": "The raft goes out when you close the console.",
+    "raft_off": "The raft comes back when you close the console.",
+    "no_raft": "The President Masaryk is not near. Try tp ships first.",
     "not_found": "No {target} found within reach.",
     "searching": "Still looking for the nearest {target}. Keep driving: you will be taken there once it is found. Type stop or press Stop to give up.",
     "stopped": "Stopped: {line}",

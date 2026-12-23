@@ -1,6 +1,6 @@
 //! The ships' lights: lit portholes, lamps under the yards that show the
-//! decks, red and green side lamps, and the monitor's searchlight, which
-//! sweeps the water. In the mist they glow and the beam shows
+//! decks, red and green side lamps, and the big ships' searchlights, which
+//! sweep the water. In the mist they glow and the beam shows
 //! (`environment/mist.rs`), so a hull stands dark or lit against it.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -34,8 +34,28 @@ const EVERY: f32 = 30.0;
 /// How far ahead of the lens the beam is clear of the ship.
 const CLEAR: f32 = 3.0;
 
-/// Portholes of the monitor's sides: where along it, and the half breadth.
-const PORTS: [(f32, f32); 18] = [
+/// Portholes of the Masaryk's sides: where along it, and the half breadth
+/// there, as `tools/blender_masaryk.py` prints them.
+const MASARYK_PORTS: [(f32, f32); 15] = [
+    (-21.1, 0.714),
+    (-19.1, 1.259),
+    (-16.55, 1.86),
+    (-15.55, 2.031),
+    (-11.35, 2.536),
+    (-10.35, 2.621),
+    (-9.35, 2.694),
+    (-8.35, 2.756),
+    (3.85, 2.983),
+    (9.85, 2.979),
+    (10.85, 2.954),
+    (11.85, 2.916),
+    (16.55, 2.622),
+    (17.55, 2.534),
+    (20.65, 2.223),
+];
+
+/// The same for the monitor.
+const MONITOR_PORTS: [(f32, f32); 18] = [
     (-20.1, 1.626),
     (-18.4, 2.035),
     (-15.9, 2.513),
@@ -72,9 +92,23 @@ const fn at(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-/// To the measures of `tools/blender_masaryk.py`: under the yards, on the
-/// bridge's front, both mastheads, the side lamps, and the ensign's staff.
-const MASARYK: [Bulb; 11] = [
+/// To the measures of `tools/blender_masaryk.py`: under the yard, on the
+/// fronts of the bridge and the back of the after deckhouse, the masthead,
+/// the side lamps, and the ensign's staff.
+const MASARYK: [Bulb; 9] = [
+    (at(-1.5, 8.95, -4.95), Look::Warm, 0.0),
+    (at(1.5, 8.95, -4.95), Look::Warm, 1.6),
+    (at(-0.6, 3.85, -9.85), Look::Warm, 0.0),
+    (at(0.6, 3.85, -9.85), Look::Warm, 0.0),
+    (at(0.0, 2.15, 9.25), Look::Warm, 0.6),
+    (at(0.0, 11.9, -4.91), Look::White, 0.8),
+    (at(-2.13, 4.36, -8.7), Look::Red, 0.6),
+    (at(2.13, 4.36, -8.7), Look::Green, 0.6),
+    (at(-0.45, 3.45, 24.02), Look::White, 0.4),
+];
+
+/// The same for `tools/blender_monitor.py`, with a yard and a masthead more.
+const MONITOR: [Bulb; 11] = [
     (at(-1.5, 9.1, -5.74), Look::Warm, 0.0),
     (at(1.5, 9.1, -5.74), Look::Warm, 1.6),
     (at(-1.5, 8.6, 5.47), Look::Warm, 1.6),
@@ -102,8 +136,8 @@ const OMD: [Bulb; 5] = [
 pub(super) struct Lights {
     bulb: Handle<Mesh>,
     lens: Handle<Mesh>,
-    /// The lit windows of the monitor and of a gunboat.
-    windows: [Handle<Mesh>; 2],
+    /// The lit windows of the Masaryk, the monitor and a gunboat.
+    windows: [Handle<Mesh>; 3],
     /// One for each `Look`, and the searchlight's.
     looks: [Handle<StandardMaterial>; 5],
 }
@@ -137,7 +171,8 @@ pub(super) fn setup(
             )
         })
     };
-    let monitor = (PORTS.iter()).flat_map(|&(z, half)| round(half + 0.045, 0.98, z));
+    let masaryk = (MASARYK_PORTS.iter()).flat_map(|&(z, half)| round(half + 0.045, 0.78, z));
+    let monitor = (MONITOR_PORTS.iter()).flat_map(|&(z, half)| round(half + 0.045, 0.98, z));
     let gunboat = ([-2.4, -1.2, 0.0, 1.2].into_iter())
         .flat_map(|z| round(1.405, 1.95, z))
         .chain(
@@ -149,6 +184,7 @@ pub(super) fn setup(
         bulb: meshes.add(Sphere::new(0.09).mesh().uv(12, 8)),
         lens: meshes.add(Circle::new(0.4)),
         windows: [
+            meshes.add(joined(masaryk.collect())),
             meshes.add(joined(monitor.collect())),
             meshes.add(joined(gunboat.collect())),
         ],
@@ -198,12 +234,21 @@ pub(super) fn hang(commands: &mut Commands, lights: &Lights, look: Entity, ship:
             &MASARYK,
             0,
             &[
+                (at(0.0, 8.65, -4.4), 1.0),
+                (at(0.0, 3.7, -10.7), 0.12),
+                (at(0.0, 2.4, 9.8), 0.12),
+            ],
+        ),
+        Ship::Monitor => (
+            &MONITOR,
+            1,
+            &[
                 (at(0.0, 8.8, -6.3), 1.0),
                 (at(0.0, 8.3, 6.6), 1.0),
                 (at(0.0, 3.9, -11.9), 0.12),
             ],
         ),
-        Ship::Omd(_) => (&OMD, 1, &[(at(0.0, 7.7, 2.2), 0.7)]),
+        Ship::Omd(_) => (&OMD, 2, &[(at(0.0, 7.7, 2.2), 0.7)]),
     };
     commands.spawn((
         Mesh3d(lights.windows[windows].clone()),

@@ -30,6 +30,7 @@ use crate::{
     car::{Car, CarDamage, heading, upright},
     enemies::{Enemy, EnemyOrders},
     particles::Demo,
+    ships::{Raft, RaftOrder, RaftTask},
     shops::Scrap,
     terrain::{
         BIG_RIVER_WIDTH, Biome, MapRequest, SiteKind, Terrain, TerrainChunks, TerrainHeight,
@@ -165,6 +166,10 @@ pub enum ConsoleOutcome {
     Heard,
     /// An effect plays ahead of the car once the console closes.
     Effect,
+    /// Whether a raft goes out, or comes back, once the console closes.
+    Raft(bool),
+    /// No ship with a raft is near.
+    NoRaft,
 }
 
 /// What the console has switched on for this drive.
@@ -255,6 +260,8 @@ struct Game<'w, 's> {
     next_state: ResMut<'w, NextState<AppState>>,
     car: Query<'w, 's, (&'static Transform, &'static mut LinearVelocity), With<Car>>,
     enemies: Query<'w, 's, (), With<Enemy>>,
+    rafts: Query<'w, 's, (), With<Raft>>,
+    raft_orders: MessageWriter<'w, RaftOrder>,
 }
 
 fn run_console_command(
@@ -293,6 +300,7 @@ impl Game<'_, '_> {
             Command::Teleport(_)
                 | Command::TeleportTo(_)
                 | Command::Speed(_)
+                | Command::Raft(_)
                 | Command::Time(_)
                 | Command::Util(_)
                 | Command::Weather(_)
@@ -336,6 +344,11 @@ impl Game<'_, '_> {
                     seed: self.terrain.seed,
                     biome: self.terrain.height.biomes.dominant(at.x, at.z),
                 }
+            }
+            Command::Raft(_) if self.rafts.is_empty() => ConsoleOutcome::NoRaft,
+            Command::Raft(task) => {
+                self.raft_orders.write(RaftOrder { ship: None, task });
+                ConsoleOutcome::Raft(task != RaftTask::Home)
             }
             Command::Map(span) => self.export_map(span),
             Command::Seed(None) => ConsoleOutcome::Seed(self.terrain.seed),

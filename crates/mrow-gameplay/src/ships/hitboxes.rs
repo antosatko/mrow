@@ -26,6 +26,9 @@ pub(crate) enum ShipPart {
     Cabin,
     /// Deckhouses of no use to anyone.
     Deckhouse,
+    /// The boat a ship sends out, and the mine it may carry.
+    Raft,
+    Mine,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +63,21 @@ const fn at(x: f32, y: f32, z: f32) -> Vec3 {
 
 /// Middles and sizes, to the measures of `tools/blender_masaryk.py`.
 const MASARYK: [Hitbox; 11] = [
+    (Turret(Fore), at(0.0, 2.0, -13.25), Drum(1.3, 1.65)),
+    (Turret(Aft), at(0.0, 2.0, 13.55), Drum(1.3, 1.65)),
+    (MachineGun(Fore), at(0.0, 2.28, -10.75), Drum(0.7, 2.2)),
+    (MachineGun(Aft), at(0.0, 2.97, 7.75), Drum(0.7, 1.82)),
+    (Bridge, at(0.0, 3.23, -8.5), Box(at(3.0, 4.1, 3.7))),
+    (Searchlight, at(0.0, 6.1, -8.0), Drum(0.6, 1.2)),
+    (Engine, at(0.0, 3.05, -1.97), Box(at(2.7, 3.75, 1.3))),
+    (Deckhouse, at(0.0, 2.25, -5.75), Box(at(2.3, 2.15, 1.8))),
+    (Deckhouse, at(0.0, 1.56, -0.85), Box(at(3.6, 0.76, 4.2))),
+    (Deckhouse, at(0.0, 1.47, 4.55), Box(at(1.7, 0.58, 3.0))),
+    (Deckhouse, at(0.0, 1.62, 7.75), Box(at(2.4, 0.88, 2.8))),
+];
+
+/// The same for `tools/blender_monitor.py`.
+const MONITOR: [Hitbox; 11] = [
     (Turret(Fore), at(0.0, 2.35, -14.5), Drum(1.45, 1.95)),
     (Turret(Aft), at(0.0, 2.35, 14.3), Drum(1.45, 1.95)),
     (MachineGun(Fore), at(0.0, 2.4, -12.0), Drum(0.8, 2.0)),
@@ -92,6 +110,7 @@ impl Ship {
     fn hitboxes(self) -> &'static [Hitbox] {
         match self {
             Self::Masaryk => &MASARYK,
+            Self::Monitor => &MONITOR,
             Self::Omd(_) => &OMD,
         }
     }
@@ -101,6 +120,19 @@ impl Ship {
     fn hull(self) -> Collider {
         let (lines, deck, keel): (&[(f32, f32)], f32, f32) = match self {
             Self::Masaryk => (
+                &[
+                    (-23.75, 0.1),
+                    (-16.55, 1.95),
+                    (-8.95, 2.75),
+                    (0.25, 3.0),
+                    (9.25, 3.0),
+                    (21.05, 2.22),
+                    (23.75, 1.85),
+                ],
+                1.18,
+                -1.0,
+            ),
+            Self::Monitor => (
                 &[
                     (-25.0, 0.1),
                     (-16.0, 2.6),
@@ -133,26 +165,42 @@ impl Ship {
 
 /// Gives the ship's body `hull` its shapes.
 pub(super) fn fit(commands: &mut Commands, hull: Entity, ship: Ship) {
-    // Ground to drive on, as before, and also something shots look for.
-    let layers = CollisionLayers::new([GameLayer::Ground, GameLayer::Prop], LayerMask::ALL);
     commands
         .entity(hull)
-        .insert((RigidBody::Static, ship.hull(), Hull, layers));
+        .insert((RigidBody::Static, ship.hull(), Hull, layers()));
     for &(part, middle, shape) in ship.hitboxes() {
-        let collider = match shape {
-            Box(size) => Collider::cuboid(size.x, size.y, size.z),
-            Drum(radius, height) => Collider::cylinder(radius, height),
-        };
-        commands.spawn((
+        add(commands, hull, part, middle, shape);
+    }
+}
+
+/// Gives `body`, a ship or a boat, one more shape.
+pub(super) fn add(
+    commands: &mut Commands,
+    body: Entity,
+    part: ShipPart,
+    middle: Vec3,
+    shape: Shape,
+) -> Entity {
+    let collider = match shape {
+        Box(size) => Collider::cuboid(size.x, size.y, size.z),
+        Drum(radius, height) => Collider::cylinder(radius, height),
+    };
+    commands
+        .spawn((
             Name::new(format!("{part:?}")),
             part,
             shape,
             collider,
-            layers,
+            layers(),
             Transform::from_translation(middle),
-            ChildOf(hull),
-        ));
-    }
+            ChildOf(body),
+        ))
+        .id()
+}
+
+/// Ground to drive on, and also something shots look for.
+fn layers() -> CollisionLayers {
+    CollisionLayers::new([GameLayer::Ground, GameLayer::Prop], LayerMask::ALL)
 }
 
 /// Draws the hitboxes, with those worth aiming at in red.
@@ -162,7 +210,7 @@ pub(super) fn show(mut gizmos: Gizmos, parts: Query<(&ShipPart, &Shape, &GlobalT
     }
     for (part, shape, global) in &parts {
         let color = match part {
-            Hull | Cabin | Deckhouse => Color::srgb(0.3, 0.8, 1.0),
+            Hull | Cabin | Deckhouse | Raft => Color::srgb(0.3, 0.8, 1.0),
             _ => Color::srgb(1.0, 0.25, 0.1),
         };
         let place = global.compute_transform();

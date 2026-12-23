@@ -28,9 +28,10 @@ pub(in crate::audio) fn start_ships(
         return;
     };
     for (entity, ship, off_the_pier) in &ships {
-        // The monitor's is large and slow. No two gunboats run quite alike.
+        // A big ship's is large and slow. No two gunboats run quite alike.
         let (rev, level) = match ship {
-            Ship::Masaryk => (0.56, 1.4),
+            Ship::Masaryk => (0.6, 1.4),
+            Ship::Monitor => (0.56, 1.4),
             Ship::Omd(number) => (0.68 + 0.06 * f32::from(*number), 0.8),
         };
         let (load, reach, share) = if off_the_pier {

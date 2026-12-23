@@ -74,7 +74,7 @@ struct Stack {
 /// A wreck that lies off the coast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Wreck {
-    Masaryk,
+    Monitor,
     Omd,
 }
 
@@ -136,7 +136,7 @@ impl Layout {
         let mut wrecks = Vec::new();
         for (wreck, reach, turn) in [
             (
-                Wreck::Masaryk,
+                Wreck::Monitor,
                 190.0 + rng.unit() * 45.0,
                 0.18 + rng.unit() * 0.14,
             ),

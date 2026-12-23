@@ -32,7 +32,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 
 pub(crate) use effects::WeaponAssets;
-pub(crate) use hostile::{EnemyArmament, EnemyGunner, hostile_build};
+pub(crate) use hostile::{EnemyArmament, EnemyGunner, SeaMine, hostile_build, shoot};
 pub(crate) use projectile::ShotRng;
 pub use turret::{Loadout, MountedTurret, TurretKind, TurretSpec};
 pub use upgrade::{GunBuild, MAX_DEPTH, Socket, SocketNode, SocketPath, Upgrade, WalkedSocket};
@@ -321,6 +321,7 @@ impl Plugin for WeaponsPlugin {
                         (
                             gadgets::use_gadgets,
                             gadgets::trigger_mines,
+                            hostile::trigger_sea_mines,
                             gadgets::ram_enemies,
                         )
                             .chain(),
