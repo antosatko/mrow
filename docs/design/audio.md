@@ -13,14 +13,16 @@ An engine is a row of loops, each holding one engine speed. `Voice` bends the
 two nearest the wanted speed to its pitch and blends them; the truck also has
 separate loops for pulling and coasting. A `Character` lists an engine's
 loops with the speeds they hold (cylinders fired per second), which
-`tools/make_sounds.py` prints. Off the throttle the sound is quieter and
-duller. A simulated five-speed `Gearbox` turns the share of top speed into
-revs, cuts the load while it changes, and lets the engine rev free in the
+`tools/make_sounds.py` prints. Off the throttle the sound is a little
+quieter and duller. A simulated five-speed `Gearbox` turns the share of top speed into
+revs, eases the load while it changes, and lets the engine rev free in the
 air. The game sets `Dials`, which the audio thread reads. A player's car
 under half its durability misses beats.
 
 `EngineLoops` gathers the loops as they load; an engine starts once its own
-are ready. Engines out of earshot are paused.
+are ready. Engines out of earshot are paused. The player's
+own is the loudest loop, above tyres, wind and rain even when coasting, and
+bangs push it down less than the rest (`Mix::engine`).
 
 ## Playback (`audio/clip.rs`)
 

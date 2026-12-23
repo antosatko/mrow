@@ -188,20 +188,20 @@ impl Voice {
             self.beat -= 1.0;
             self.drift = (self.chance() - 0.5) * 0.03;
             let misses = self.chance() < demand.wear * 0.3;
-            self.strength = if misses { 0.25 } else { 1.0 };
+            self.strength = if misses { 0.55 } else { 1.0 };
         }
         self.gate += (self.strength - self.gate) * 400.0 * STEP;
 
         let pulling = blend(&mut self.tracks, speed, load);
         self.muffled += (pulling - self.muffled) * (1.0 - (-TAU * MUFFLED * STEP).exp());
-        let open = 0.5 + 0.5 * load;
+        let open = 0.7 + 0.3 * load;
         let sound = self.muffled + (pulling - self.muffled) * open;
 
         // The idle sits well under the redline, as the ear expects.
         let share = ((rev * self.character.redline - self.character.idle)
             / (self.character.redline - self.character.idle))
             .clamp(0.0, 1.0);
-        let level = (0.42 + 0.22 * share + 0.36 * load) * (0.8 + 0.2 * share);
+        let level = (0.56 + 0.2 * share + 0.24 * load) * (0.8 + 0.2 * share);
         let out = sound * level * self.gate * LOUDNESS * self.character.level;
         // Rounds off the odd peak.
         out / (1.0 + out * out).sqrt()

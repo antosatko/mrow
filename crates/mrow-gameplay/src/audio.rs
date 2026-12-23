@@ -122,6 +122,12 @@ impl Mix<'_> {
         master(&self.settings) * (1.0 - self.duck.0)
     }
 
+    /// The same for the player's own engine, which bangs push down less, as
+    /// it is what tells the car's speed.
+    fn engine(&self) -> f32 {
+        master(&self.settings) * (1.0 - 0.3 * self.duck.0)
+    }
+
     /// How far the listener is inside a tunnel, 0 to 1.
     fn inside(&self) -> f32 {
         self.inside.tunnel

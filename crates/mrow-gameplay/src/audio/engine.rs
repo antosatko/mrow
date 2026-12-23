@@ -36,10 +36,12 @@ use voice::{Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, TRUCK, Voice};
 /// Top of each gear as a share of top speed. The last is never reached, so
 /// the engine does not scream at top speed.
 const GEARS: [f32; 5] = [0.16, 0.31, 0.5, 0.74, 1.2];
-/// Seconds a gear change takes.
-const SHIFT: f32 = 0.17;
+/// Seconds a gear change takes, and the share of its pull the engine keeps
+/// meanwhile: with none it seems to cut out.
+const SHIFT: f32 = 0.14;
+const SHIFTING: f32 = 0.4;
 /// Loudness of the player's engine and of other cars'.
-const PLAYER_LEVEL: f32 = 0.5;
+const PLAYER_LEVEL: f32 = 0.95;
 const RIVAL_LEVEL: f32 = 0.8;
 /// Distance (m) of full volume, and beyond which it is not worked out.
 const RIVAL_EARSHOT: (f32, f32) = (16.0, 220.0);
@@ -241,7 +243,16 @@ impl Engine {
         (engine, sound)
     }
 
-    fn apply(&mut self, sink: &mut impl AudioSinkPlayback, volume: f32, near: bool, mix: &Mix) {
+    /// `gain` is what of the mix is its share: `Mix::loops`, or
+    /// `Mix::engine` for the player's.
+    fn apply(
+        &mut self,
+        sink: &mut impl AudioSinkPlayback,
+        volume: f32,
+        near: bool,
+        gain: f32,
+        mix: &Mix,
+    ) {
         let inside = mix.ring().to_bits();
         self.dials.inside.store(inside, Ordering::Relaxed);
         let ease = 1.0 - (-6.0 * mix.dt()).exp();
@@ -251,7 +262,7 @@ impl Engine {
             return;
         }
         sink.play();
-        let volume = (self.volume * mix.loops()).to_bits();
+        let volume = (self.volume * gain).to_bits();
         self.dials.volume.store(volume, Ordering::Relaxed);
     }
 }
@@ -307,7 +318,11 @@ impl Gearbox {
         let target = target.clamp(idle, 1.03);
         let quick = if target > self.rev { 9.0 } else { 6.5 };
         self.rev += (target - self.rev) * (1.0 - (-quick * dt).exp());
-        let load = if self.shifting > 0.0 { 0.0 } else { throttle };
+        let load = if self.shifting > 0.0 {
+            throttle * SHIFTING
+        } else {
+            throttle
+        };
         (
             Demand {
                 rev: self.rev,
@@ -474,7 +489,7 @@ pub(super) fn drive_player(
             cues.write(SoundCue::flat(Sfx::Shift).gain(0.3 + 0.4 * throttle));
         }
         let volume = if wrecked { 0.0 } else { PLAYER_LEVEL };
-        engine.apply(&mut *sink, volume, true, &mix);
+        engine.apply(&mut *sink, volume, true, mix.engine(), &mix);
     }
 }
 
@@ -518,7 +533,7 @@ pub(super) fn drive_rivals(
         let (demand, _) = engine.gearbox.step(effort, idle, dt);
         engine.dials.set(demand);
         let near = away(&ears, place) < RIVAL_EARSHOT.1;
-        engine.apply(&mut *sink, RIVAL_LEVEL, near, &mix);
+        engine.apply(&mut *sink, RIVAL_LEVEL, near, mix.loops(), &mix);
     }
 }
 
@@ -554,7 +569,7 @@ pub(super) fn drive_trains(
             wear: 0.0,
         });
         let away = away(&ears, place);
-        engine.apply(&mut *sink, 1.0, away < TRAIN_EARSHOT.1, &mix);
+        engine.apply(&mut *sink, 1.0, away < TRAIN_EARSHOT.1, mix.loops(), &mix);
         if diesel.honked {
             diesel.honked = away < HORN.1;
         } else if away < HORN.0 && speed > 6.0 && !mix.paused() {
