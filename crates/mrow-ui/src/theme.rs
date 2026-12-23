@@ -277,6 +277,7 @@ impl Plugin for CarbonPlugin {
                     (
                         crate::reference::handle_reference_input,
                         crate::reference::project_reference_card,
+                        crate::rich_text::project_rich_labels,
                         crate::rich_text::project_rich_text,
                         crate::strings::project_localized_text,
                         crate::form::sync_dropdowns,

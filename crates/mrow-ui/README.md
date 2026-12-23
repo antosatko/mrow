@@ -113,7 +113,8 @@ angled coin with a reeded edge so it reads as currency even at text size.
   Items can also be picked up and dropped with Enter.
 - Titles (page_title, page_header, window) are single-line text: a wrapping
   title is measured as one word per line and reserves that height.
-- window is the one window shell: backdrop, sized frame (WindowSize), title bar
+- window is the one window shell: backdrop, sized frame (WindowSize; Fitted is as
+  tall as its contents, Wide holds a canvas), title bar
   from WindowSpec (title, then the optional help_affordance "?" and
   Close button at the top right), title-bar dragging, and a scrolling content
   column. Close triggers WindowCloseRequested on the window root (CarbonWindow);
@@ -168,11 +169,14 @@ angled coin with a reeded edge so it reads as currency even at text size.
   a coloured word, or a tinted icon alone), filled from its CarbonRichText
   component. A term with a reference opens the reference card.
   CarbonHighlight picks the term colour (accent, or the gold, wood, and
-  stone theme tokens).
+  stone theme tokens). rich_label(key, slots, size, tone) is one that shows a
+  strings key and follows the language; change its CarbonRichLabel to show
+  another.
 - Markup (Markup::parse, render) is rich text in textual form: [label](id)
   links an entry registered in CarbonReferenceIndex, {name} is an argument,
   {censor key: text} and {hide key: text} gate text on CarbonReveal keys, and
-  doubled brackets are literal. CarbonInline::Status draws text in a status
+  doubled brackets are literal. {good: text}, {bad: text} and {em: text}
+  (Tone) colour a gain, a cost, or the word that matters. CarbonInline::Status draws text in a status
   colour (CarbonStatus), for signed amounts such as costs and gains.
   CarbonInline::Redacted draws censored words
   as bars. CarbonStrings is a strings database: JSON tables per language with

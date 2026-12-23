@@ -23,12 +23,16 @@ use crate::{
     help_affordance, key_hint,
 };
 
-/// Window footprint. Large windows fill most of the screen (inventory, shop);
+/// Window footprint. Wide windows hold a canvas (the vehicle designer);
+/// Large windows fill most of the screen (inventory, shop);
 /// Medium suits forms (settings); Compact suits short menus.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WindowSize {
+    Wide,
     #[default]
     Large,
+    /// As wide as `Large`, and as tall as its contents.
+    Fitted,
     Medium,
     Compact,
 }
@@ -141,7 +145,9 @@ pub(crate) fn dim_behind_topmost_window(
 /// window. `contents` are stacked in a scrolling column below it.
 pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl Scene {
     let (width, height, max_width, max_height) = match spec.size {
+        WindowSize::Wide => (percent(100), percent(100), px(1480), px(900)),
         WindowSize::Large => (percent(100), percent(100), px(1160), px(780)),
+        WindowSize::Fitted => (percent(100), Val::Auto, px(1160), percent(100)),
         WindowSize::Medium => (px(680), Val::Auto, percent(100), percent(100)),
         WindowSize::Compact => (px(380), Val::Auto, percent(100), percent(100)),
     };

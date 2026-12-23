@@ -18,9 +18,11 @@
 use bevy::{picking::cursor::EntityCursor, prelude::*, window::SystemCursorIcon};
 
 use crate::{
-    CarbonHighlight, CarbonIcon, CarbonReference, CarbonReferenceTrigger, CarbonStatus,
-    CarbonTextTone, CarbonTheme,
+    CarbonHighlight, CarbonIcon, CarbonReference, CarbonReferenceTrigger, CarbonReveal,
+    CarbonStatus, CarbonTextTone, CarbonTheme,
+    markup::{CarbonReferenceIndex, intern},
     reference::{ReferenceLink, reference_click},
+    strings::CarbonStrings,
     widgets::CARBON_ICON_ATLAS_PATH,
 };
 
@@ -56,6 +58,16 @@ pub enum CarbonInline {
 impl CarbonInline {
     pub fn text(value: impl Into<String>) -> Self {
         Self::Text(value.into())
+    }
+
+    /// Words that stand out from the line without a meaning of their own,
+    /// such as a figure or a key's name. They stay on one line.
+    pub fn emphasis(value: &str) -> Self {
+        Self::Term(CarbonTerm {
+            label: intern(value),
+            highlight: CarbonHighlight::Common,
+            ..default()
+        })
     }
 }
 
@@ -122,6 +134,41 @@ pub fn rich_text(
         Children [
             {slots}
         ]
+    }
+}
+
+/// Fills a rich line from the strings database: the markup at this key,
+/// refreshed when the language or a shared argument changes. The rich
+/// counterpart of `CarbonText`; projections may change the key. An empty key
+/// leaves the line to its owner.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CarbonRichLabel(pub &'static str);
+
+/// A `rich_text` line showing the string at `key`.
+pub fn rich_label(
+    key: &'static str,
+    slots: usize,
+    font_size: f32,
+    tone: CarbonTextTone,
+) -> impl Scene {
+    bsn! {
+        @rich_text(slots, font_size, tone, CarbonRichText::default())
+        CarbonRichLabel(key)
+    }
+}
+
+/// Fills `CarbonRichLabel` lines when they appear or their text changes.
+pub(crate) fn project_rich_labels(
+    strings: Res<CarbonStrings>,
+    index: Res<CarbonReferenceIndex>,
+    reveal: Res<CarbonReveal>,
+    mut labels: Query<(Ref<CarbonRichLabel>, &mut CarbonRichText)>,
+) {
+    let all = strings.is_changed() || index.is_changed() || reveal.is_changed();
+    for (label, mut line) in &mut labels {
+        if !label.0.is_empty() && (all || label.is_changed()) {
+            line.set_if_neq(strings.rich(label.0, &index, &reveal, &[]));
+        }
     }
 }
 

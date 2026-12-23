@@ -30,7 +30,7 @@ pub use layout::{
     window_single_column, window_split, window_summary,
 };
 pub use markup::{
-    CarbonReferenceIndex, GateKind, Markup, MarkupContext, MarkupNode, MarkupReferences,
+    CarbonReferenceIndex, GateKind, Markup, MarkupContext, MarkupNode, MarkupReferences, Tone,
     intern_label, link_id,
 };
 pub use navigation::CarbonNavigation;
@@ -41,7 +41,9 @@ pub use reference::{
     ReferenceText, ResolvedReference, UNKNOWN_TITLE_KEY, reference_card, section_header_with_tip,
     tip_marker,
 };
-pub use rich_text::{CarbonInline, CarbonRichText, CarbonTerm, rich_text};
+pub use rich_text::{
+    CarbonInline, CarbonRichLabel, CarbonRichText, CarbonTerm, rich_label, rich_text,
+};
 pub use strings::{
     CARBON_DEFAULTS, CarbonStrings, CarbonText, CarbonUppercase, StringTable, StringValue,
 };

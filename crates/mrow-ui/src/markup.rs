@@ -16,6 +16,8 @@
 //! | `{name}` | Argument supplied by code (a number, or a term or icon) |
 //! | `{censor key: text}` | `text` drawn as redaction bars until `key` is known |
 //! | `{hide key: text}` | `text` left out until `key` is known |
+//! | `{good: text}` `{bad: text}` | `text` in the colour of a gain or a cost |
+//! | `{em: text}` | `text` brighter than its line, for a figure or a name |
 //! | `{{` `}}` `[[` `]]` | A literal brace or bracket |
 //!
 //! Parsing never fails: malformed markup is kept as literal text and
@@ -25,13 +27,24 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use crate::{CarbonInline, CarbonReference, CarbonReveal, CarbonRichText, CarbonTerm};
+use crate::{
+    CarbonHighlight, CarbonInline, CarbonReference, CarbonReveal, CarbonRichText, CarbonStatus,
+    CarbonTerm,
+};
 
 /// What a gate does with its content until its key is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GateKind {
     Censor,
     Hide,
+}
+
+/// How a toned piece of text stands out from its line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Good,
+    Bad,
+    Emphasis,
 }
 
 /// A parsed piece of markup.
@@ -46,6 +59,10 @@ pub enum MarkupNode {
     Gate {
         kind: GateKind,
         key: String,
+        content: Vec<MarkupNode>,
+    },
+    Toned {
+        tone: Tone,
         content: Vec<MarkupNode>,
     },
 }
@@ -142,6 +159,7 @@ fn collect(nodes: &[MarkupNode], references: &mut MarkupReferences) {
                 references.gates.push(key.clone());
                 collect(content, references);
             }
+            MarkupNode::Toned { content, .. } => collect(content, references),
         }
     }
 }
@@ -198,6 +216,19 @@ fn render_nodes(
                     GateKind::Hide if known => render_nodes(content, context, redacted, line),
                     GateKind::Hide => {}
                 }
+            }
+            MarkupNode::Toned { content, .. } if redacted => {
+                render_nodes(content, context, true, line);
+            }
+            MarkupNode::Toned { tone, content } => {
+                let mut inner = Vec::new();
+                render_nodes(content, context, false, &mut inner);
+                let text = CarbonRichText(inner).plain_text();
+                line.push(match tone {
+                    Tone::Good => CarbonInline::Status(text, CarbonStatus::Positive),
+                    Tone::Bad => CarbonInline::Status(text, CarbonStatus::Danger),
+                    Tone::Emphasis => CarbonInline::emphasis(&text),
+                });
             }
         }
     }
@@ -284,7 +315,8 @@ impl Parser {
         nodes
     }
 
-    /// `{name}`, `{censor key: …}`, or `{hide key: …}`.
+    /// `{name}`, `{censor key: …}`, `{hide key: …}`, or a tone such as
+    /// `{good: …}`.
     fn brace(&mut self) -> MarkupNode {
         let start = self.position;
         self.position += 1;
@@ -305,6 +337,19 @@ impl Parser {
             }
             Some(':') => {
                 self.position += 1;
+                let tone = match head.trim() {
+                    "good" => Some(Tone::Good),
+                    "bad" => Some(Tone::Bad),
+                    "em" => Some(Tone::Emphasis),
+                    _ => None,
+                };
+                if let Some(tone) = tone {
+                    let content = self.gated();
+                    return match content {
+                        Some(content) => MarkupNode::Toned { tone, content },
+                        None => self.literal(start, "a tone is missing its closing }"),
+                    };
+                }
                 let mut words = head.split_whitespace();
                 let kind = match words.next() {
                     Some("censor") => GateKind::Censor,
@@ -315,20 +360,27 @@ impl Parser {
                     return self.literal(start, "a gate names exactly one key before ':'");
                 };
                 let key = key.to_owned();
-                // One space after the colon separates it from the content.
-                if self.peek(0) == Some(' ') {
-                    self.position += 1;
-                }
-                let content = self.nodes(true);
-                if self.peek(0) == Some('}') {
-                    self.position += 1;
-                    MarkupNode::Gate { kind, key, content }
-                } else {
-                    self.literal(start, "a gate is missing its closing }")
+                match self.gated() {
+                    Some(content) => MarkupNode::Gate { kind, key, content },
+                    None => self.literal(start, "a gate is missing its closing }"),
                 }
             }
             _ => self.literal(start, "unclosed {"),
         }
+    }
+
+    /// What stands after the colon of a gate or tone, up to its closing
+    /// brace. `None` if there is none.
+    fn gated(&mut self) -> Option<Vec<MarkupNode>> {
+        // One space after the colon separates it from the content.
+        if self.peek(0) == Some(' ') {
+            self.position += 1;
+        }
+        let content = self.nodes(true);
+        (self.peek(0) == Some('}')).then(|| {
+            self.position += 1;
+            content
+        })
     }
 
     /// `[label]` or `[label](id)`.
