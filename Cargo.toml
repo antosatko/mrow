@@ -42,7 +42,7 @@ mrow-ui = { path = "crates/mrow-ui" }
 
 [package]
 name = "mrow"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
