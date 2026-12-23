@@ -9,6 +9,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     GameplaySet,
+    day::{self, Day},
     shops::NearbyPlace,
     terrain::{SiteKind, SplitMix, Terrain},
     ui_stack::{UiLayer, UiStack},
@@ -177,6 +178,8 @@ pub struct Weather {
     pub clock: WeatherClock,
     /// Set by the drive's rules or the console in place of the spell due now.
     pub(crate) forced: Option<WeatherKind>,
+    /// An hour set by the console, at which the day stands still.
+    pub(crate) hour: Option<f32>,
     look: Look,
     /// How wet the ground is, from 0 to 1.
     wet: f32,
@@ -203,6 +206,11 @@ impl Weather {
 
     pub fn look(&self) -> Look {
         self.look
+    }
+
+    /// The light of the hour. The day goes by with the clock.
+    pub(crate) fn day(&self) -> Day {
+        Day::at(self.hour.unwrap_or_else(|| day::hour(self.clock.now)))
     }
 
     pub fn wet(&self) -> f32 {

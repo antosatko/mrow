@@ -201,16 +201,15 @@ fn track(course: &Course, root: Vec2, way: Vec2) -> Vec<Vec3> {
         .collect()
 }
 
-/// How far off the end of the pier ships lie, nearest first, and the clear
-/// water about them.
-const OFFING: (f32, f32) = (85.0, 485.0);
+/// The clear water about ships off the pier.
 const CLEAR: f32 = 11.0;
 
 impl Crossing {
-    /// Deep water off the pier in the world where ships have room, in sight
+    /// Deep water off the pier in the world where ships have room, `reach`
+    /// (least, most) from its end and in sight
     /// of its end if they can be, and the way from there to it. `hulls` are
     /// the places they fill: how far to the right of that way, and along it.
-    pub(crate) fn offing(&self, hulls: &[Vec2]) -> Option<(Vec2, Vec2)> {
+    pub(crate) fn offing(&self, hulls: &[Vec2], reach: (f32, f32)) -> Option<(Vec2, Vec2)> {
         let body = self.body();
         let pier = body.pier.as_ref()?;
         let end = pier.root + pier.way * LONG;
@@ -220,7 +219,7 @@ impl Crossing {
         };
         let mut best: Option<(f32, Vec2, Vec2)> = None;
         for ring in 0..=25 {
-            let off = lerp(OFFING.0, OFFING.1, ring as f32 / 25.0);
+            let off = lerp(reach.0, reach.1, ring as f32 / 25.0);
             for step in -12..=12 {
                 let turn = step as f32 * 0.12;
                 let way = Vec2::from_angle(turn).rotate(pier.way);

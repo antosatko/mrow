@@ -1,8 +1,9 @@
 //! The river monitor and gunboats among the Spires: one flotilla moored at
-//! the pier and one lying off it with its guns trained. They only stand
-//! there: nothing sails, shoots or can be hurt yet.
+//! the pier and two lying off it, near and deep, with their guns trained,
+//! which fire now and then for show. Nothing sails or can be hurt yet.
 
 mod hitboxes;
+mod lights;
 
 use std::{
     collections::HashMap,
@@ -20,6 +21,7 @@ use bevy::{
 use mrow_core::state::AppState;
 
 pub(crate) use hitboxes::ShipPart;
+use lights::Lights;
 
 use crate::{
     GameplaySet,
@@ -34,8 +36,14 @@ const KEEP: f32 = 60.0;
 const LONG: f32 = 1500.0;
 /// How far guns are raised that are trained on something.
 const RAISED: f32 = 0.1;
-/// The pier's deck over the water.
+/// The pier's deck over the water, and how long it is.
 const PIER: f32 = 2.6;
+const PIER_LONG: f32 = 80.0;
+/// How far off its end the nearer ships lie: at least, and at most.
+const OFFING: (f32, f32) = (85.0, 485.0);
+/// How much farther off the pier the ships in the deep lie than the nearer
+/// ones: at least, and at most.
+const DEEPER: (f32, f32) = (120.0, 420.0);
 
 pub(crate) struct ShipsPlugin;
 
@@ -43,11 +51,18 @@ impl Plugin for ShipsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Flotillas>()
             .init_resource::<Smoothing>()
+            .add_systems(Startup, lights::setup)
             .add_systems(OnEnter(AppState::Loading), forget)
             .add_systems(OnExit(AppState::InGame), forget)
             .add_systems(
                 Update,
-                (station, smooth_textures, sway, hitboxes::show)
+                (
+                    station,
+                    smooth_textures,
+                    sway,
+                    hitboxes::show,
+                    lights::sweep,
+                )
                     .in_set(GameplaySet::Simulation)
                     .run_if(in_state(AppState::InGame)),
             );
@@ -137,7 +152,8 @@ fn station(
         flotillas.0.entry(cell).or_insert_with(|| {
             let pier = crossing.pier().map(|(root, way)| (afloat(root, way), true));
             let offing = offing(&crossing).map(|(at, way)| (afloat(at, way), false));
-            let stations = [pier, offing].into_iter().flatten();
+            let deep = deep(&crossing).map(|(at, way)| (afloat(at, way), false));
+            let stations = [pier, offing, deep].into_iter().flatten();
             stations
                 .map(|(frame, moored)| Station {
                     frame,
@@ -294,7 +310,15 @@ fn hulls() -> Vec<Vec2> {
 
 /// Where ships lie off the pier of `crossing`, and the way to it.
 pub(crate) fn offing(crossing: &Spires) -> Option<(Vec2, Vec2)> {
-    crossing.offing(&hulls())
+    crossing.offing(&hulls(), OFFING)
+}
+
+/// Where more ships lie, farther out in the deep than those of `offing`.
+fn deep(crossing: &Spires) -> Option<(Vec2, Vec2)> {
+    let (near, _) = offing(crossing)?;
+    let (root, way) = crossing.pier()?;
+    let off = near.distance(root + way * PIER_LONG);
+    crossing.offing(&hulls(), (off + DEEPER.0, off + DEEPER.1))
 }
 
 /// Ships in line abreast of the pier with the gunboats as a screen, all guns
@@ -360,11 +384,13 @@ fn fit_out(
     looks: Query<&MeshMaterial3d<StandardMaterial>>,
     materials: Res<Assets<StandardMaterial>>,
     mut smoothing: ResMut<Smoothing>,
+    lights: Res<Lights>,
     mut commands: Commands,
 ) {
     let Ok((ship, trained)) = ships.get(ready.entity) else {
         return;
     };
+    lights::hang(&mut commands, &lights, ready.entity, *ship);
     for part in children.iter_descendants(ready.entity) {
         if let Ok(look) = looks.get(part)
             && let Some(material) = materials.get(&look.0)
@@ -379,12 +405,19 @@ fn fit_out(
         {
             commands.entity(part).insert(Visibility::Hidden);
         }
+        if name.as_str() == "searchlight" {
+            // Moored, it looks over the open water beside the pier.
+            let home = trained.map_or(FRAC_PI_2, |trained| trained.0);
+            lights::light(&mut commands, &lights, part, home);
+            continue;
+        }
         let Some(Trained(turn)) = trained else {
             continue;
         };
         match name.as_str() {
-            "turret-fore" | "turret-aft" | "gun-fore" | "gun-aft" | "mg-fore" | "mg-aft"
-            | "searchlight" => place.rotation = Quat::from_rotation_y(*turn),
+            "turret-fore" | "turret-aft" | "gun-fore" | "gun-aft" | "mg-fore" | "mg-aft" => {
+                place.rotation = Quat::from_rotation_y(*turn)
+            }
             "guns-fore" | "guns-aft" | "barrel-fore" | "barrel-aft" => {
                 place.rotation = Quat::from_rotation_x(RAISED);
             }

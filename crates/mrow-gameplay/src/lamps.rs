@@ -1,5 +1,5 @@
 //! Lamps: the light of street and station lamps, yard lights, and cars'
-//! head and tail lights, which come on as the weather takes the daylight.
+//! head and tail lights, which come on as weather or night takes the daylight.
 //! `Lamp` is a light, `LampGlass` a mesh that glows with it, and `LampPost`
 //! what goes dark when the prop carrying it is knocked over. Lamps by the
 //! camera cast light; farther ones only glow.
@@ -19,6 +19,7 @@ pub(crate) const LAMP_GLOW: LinearRgba = LinearRgba::rgb(3.2, 2.5, 1.6);
 pub(crate) const BEACON: Lamp = Lamp {
     lumens: LAMPLIGHT * 0.2,
     always: true,
+    reach: REACH,
 };
 pub(crate) const BEACON_COLOR: Color = Color::srgb(1.0, 0.12, 0.08);
 pub(crate) const BEACON_GLOW: LinearRgba = LinearRgba::rgb(5.0, 0.25, 0.15);
@@ -27,16 +28,17 @@ pub(crate) const BEACON_GLOW: LinearRgba = LinearRgba::rgb(5.0, 0.25, 0.15);
 pub(crate) const LANTERN: Lamp = Lamp {
     lumens: LAMPLIGHT * 0.45,
     always: true,
+    reach: REACH,
 };
 pub(crate) const LANTERN_COLOR: Color = Color::srgb(1.0, 0.68, 0.36);
 pub(crate) const LANTERN_GLOW: LinearRgba = LinearRgba::rgb(4.6, 2.2, 0.8);
-/// How dark it gets, as `Look::gloom` plus some of its haze, where lamps
+/// How dark it gets, as `Look::gloom` plus some of its haze and the night, where lamps
 /// start to come on and where they are at their brightest.
 const DUSK: (f32, f32) = (0.28, 0.45);
 const HAZE_SHARE: f32 = 0.15;
-/// Metres from the camera where a lamp's light starts to fade out, and where
-/// it is gone.
-const REACH: (f32, f32) = (70.0, 110.0);
+/// Metres from the camera where the light of most lamps starts to fade out,
+/// and where it is gone.
+pub(crate) const REACH: (f32, f32) = (70.0, 110.0);
 /// Steps the glow is set in, since each one uploads the materials again.
 const STEPS: f32 = 32.0;
 
@@ -50,6 +52,8 @@ pub(crate) struct Lamp {
     pub lumens: f32,
     /// On by day too.
     pub always: bool,
+    /// How far from the camera its light starts to fade out, and is gone.
+    pub reach: (f32, f32),
 }
 
 /// A mesh whose material glows this brightly while lamps are on. Meshes that
@@ -130,7 +134,7 @@ pub(crate) fn lamp_light(lamp: Lamp, color: Color, range: f32) -> impl Bundle {
 
 fn set_level(weather: Res<Weather>, mut level: ResMut<LampLevel>) {
     let look = weather.look();
-    let dark = look.gloom + HAZE_SHARE * look.haze;
+    let dark = look.gloom + HAZE_SHARE * look.haze + weather.day().night;
     let on = ((dark - DUSK.0) / (DUSK.1 - DUSK.0)).clamp(0.0, 1.0);
     level.set_if_neq(LampLevel((on * STEPS).round() / STEPS));
 }
@@ -201,7 +205,7 @@ fn shine(
     for (lamp, place, mut light, mut visibility) in &mut lamps {
         let on = if lamp.always { 1.0 } else { level.0 };
         let away = place.translation().distance(eye);
-        let near = ((REACH.1 - away) / (REACH.1 - REACH.0)).clamp(0.0, 1.0);
+        let near = ((lamp.reach.1 - away) / (lamp.reach.1 - lamp.reach.0)).clamp(0.0, 1.0);
         let intensity = lamp.lumens * on * near;
         if light.intensity != intensity {
             light.intensity = intensity;

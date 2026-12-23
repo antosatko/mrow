@@ -44,6 +44,7 @@ pub enum CommandName {
     Spawn,
     Kill,
     Weather,
+    Hour,
     Hear,
     Freecam,
     Tune,
@@ -52,7 +53,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -69,6 +70,7 @@ impl CommandName {
         Self::Spawn,
         Self::Kill,
         Self::Weather,
+        Self::Hour,
         Self::Hear,
         Self::Freecam,
         Self::Tune,
@@ -95,6 +97,7 @@ impl CommandName {
             Self::Spawn => "spawn",
             Self::Kill => "kill",
             Self::Weather => "weather",
+            Self::Hour => "hour",
             Self::Hear => "hear",
             Self::Freecam => "freecam",
             Self::Tune => "tune",
@@ -251,6 +254,8 @@ pub(super) enum Command {
     Kill,
     /// This weather from now on, or the usual changes again.
     Weather(Option<WeatherKind>),
+    /// The day stands still at this hour, or goes by again.
+    Hour(Option<f32>),
     Hear(Heard),
     /// `None` switches it over.
     Freecam(Option<bool>),
@@ -393,6 +398,14 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
                 WeatherKind::ALL
                     .into_iter()
                     .find(|kind| Some(kind.key()) == word)
+                    .ok_or_else(usage)?,
+            ),
+        }),
+        CommandName::Hour => Command::Hour(match first {
+            Some("auto") => None,
+            word => Some(
+                word.and_then(|word| word.parse().ok())
+                    .filter(|hour| (0.0..=24.0).contains(hour))
                     .ok_or_else(usage)?,
             ),
         }),

@@ -146,6 +146,7 @@ fn draw_buildings(
             let lamp = Lamp {
                 lumens: LAMPLIGHT * 5.0,
                 always: false,
+                reach: crate::lamps::REACH,
             };
             commands.spawn((
                 lamp_light(lamp, LAMP_COLOR, 28.0),

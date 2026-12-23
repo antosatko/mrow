@@ -34,7 +34,7 @@ use crate::{
     audio::Sfx,
     lamps::{
         BEACON, BEACON_COLOR, LAMP_COLOR, LAMPLIGHT, LANTERN, LANTERN_COLOR, Lamp, LampGlass,
-        LampPost, lamp_light,
+        LampPost, REACH, lamp_light,
     },
     layers::GameLayer,
 };
@@ -602,7 +602,15 @@ pub(super) fn spawn(
     } else {
         let lumens = LAMPLIGHT;
         let always = false;
-        (Lamp { lumens, always }, LAMP_COLOR, LampGlass::WARM)
+        (
+            Lamp {
+                lumens,
+                always,
+                reach: REACH,
+            },
+            LAMP_COLOR,
+            LampGlass::WARM,
+        )
     };
     if let Some((at, _)) = lamp {
         commands.entity(root).insert(LampPost);

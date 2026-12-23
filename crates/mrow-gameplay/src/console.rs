@@ -158,6 +158,8 @@ pub enum ConsoleOutcome {
     Tuned(Vec<(String, f32)>),
     /// The weather that will stay, or that it changes by itself again.
     Weather(Option<WeatherKind>),
+    /// The hour that will stay, or that the day goes by again.
+    Hour(Option<f32>),
     /// A sound was played, or the score changed.
     Heard,
 }
@@ -290,6 +292,7 @@ impl Game<'_, '_> {
                 | Command::Time(_)
                 | Command::Util(_)
                 | Command::Weather(_)
+                | Command::Hour(_)
         );
         if cheats && self.mode.is_race() {
             return ConsoleOutcome::NotInRace;
@@ -399,6 +402,10 @@ impl Game<'_, '_> {
             Command::Weather(kind) => {
                 self.weather.forced = kind;
                 ConsoleOutcome::Weather(kind)
+            }
+            Command::Hour(hour) => {
+                self.weather.hour = hour;
+                ConsoleOutcome::Hour(hour)
             }
             Command::Hear(heard) => {
                 match heard {

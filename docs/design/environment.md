@@ -16,14 +16,26 @@ metres the world loads, while the sky looks as from the ground. A light, low
 Mie haze term on Earth's air gives distance depth without washing out the
 land.
 
-The sun is a fixed afternoon sun (`SUN_ELEVATION`, `SUN_BEARING`) at real
-sunlight strength; the atmosphere dims and warms it. The camera uses HDR, the
+The sun is at real sunlight strength; the atmosphere dims and warms it. The camera uses HDR, the
 default tonemapper, and faint bloom so only what is brighter than white glows.
 The look is meant to be bright and colourful rather than exact: `EXPOSURE` is
 over a stop brighter than the textbook sunlight value, which left the sky
 grey, `vivid_colors` raises saturation, and `SKY_FILL` (`air.rs`) lightens
 shadows. Clouds and haze are unlit, so their colours do not follow
 `EXPOSURE`; change them with it.
+
+## Day and night (`gameplay/day.rs`)
+
+`Day::at` gives the light of an hour: where the sun or the moon stands, its
+brightness and colour, and a tint. The hour comes from the weather's clock
+(`Weather::day`), two minutes of driving each, and drives start at 15:00, so
+saves need nothing more. One directional light is the sun and, at night, the
+moon: `turn_sun` moves it over while it is faintest. The exposure does not
+follow, so moonlight is far brighter than the real one (`MOONLIGHT`) and lamps
+have one brightness for day and night. The sky dims with the light by itself, but what the camera clears to shines through it;
+unlit things (haze, mist, clouds, rain) must take `Day::tint`. The cloud sheet
+draws the stars. The console's `hour 23` stops the day at an hour, `hour auto`
+lets it go on.
 
 ## Sea (`sea.rs`)
 
@@ -56,18 +68,18 @@ front of it. River water fades per pixel over `visible_range`, like the ground.
 
 A sheet at `CLOUD_HEIGHT` follows the camera. It reads the tileable noise
 `assets/textures/clouds.png` (from `tools/pack_textures.py`) through the
-sun's light-texture projection, and the sun carries a `DirectionalLightTexture`
-built from the same noise and `COVERAGE`, so every cloud's shadow lands where
-it blocks the sun. The wind moves the sun's translation (wrapped to one
-tile), which moves clouds and shadows together. The sun's scale sets the
+afternoon sun's light-texture projection (`CAST`), and the sun carries a `DirectionalLightTexture`
+built from the same noise and `COVERAGE`, so in the afternoon every
+cloud's shadow lands where it blocks the sun, and near there at other hours. The wind moves the
+sun's translation (wrapped to one tile) and the sheet's alike. The sun's scale sets the
 tile size; shadow cascades use only its rotation. Light textures need the
 `pbr_light_textures` and `pbr_clustered_decals` Bevy features. Without the
 noise texture there are no clouds.
 
 ## Lamps (`gameplay/lamps.rs`)
 
-The sun never sets, so lamps come on with the weather: `LampLevel` rises with
-the gloom and haze of `Weather::look`, fully on in fog, rain and storms. A
+`LampLevel` rises with the night and with the gloom and haze of
+`Weather::look`, fully on in fog, rain and storms. A
 `Lamp` is a point light that shines only near the camera; `LampGlass` marks a
 mesh whose material glows at any distance (street and station lamps, the
 lamps of warehouses and gas stations, cars' lights). Which model part is glass

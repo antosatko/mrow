@@ -7,6 +7,7 @@ pub mod camera;
 pub mod car;
 pub mod console;
 pub mod controls;
+mod day;
 mod enemies;
 mod environment;
 pub mod graphics;

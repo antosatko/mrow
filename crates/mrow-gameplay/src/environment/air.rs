@@ -13,6 +13,8 @@ use bevy::{
 
 use super::{Sun, lightning::Lightning};
 use crate::{
+    camera::SKY_COLOR,
+    day::Day,
     terrain::{Biome, GroundMaterial, Terrain, TerrainFocus, TerrainMaterial},
     weather::{Look, Weather},
 };
@@ -71,23 +73,28 @@ pub(super) fn breathe_mist(
     mist.set_if_neq(eased);
 }
 
-/// `color` of a mist in sunshine, dimmed under clouds as the haze is and lit
+/// `color` of a mist in sunshine, dimmed at night and under clouds as the haze is and lit
 /// up by lightning.
-fn dimmed(color: Vec3, look: &Look, flash: f32) -> Vec3 {
-    color * (1.0 - 0.7 * look.gloom) * (1.0 + 1.5 * flash)
+fn dimmed(color: Vec3, look: &Look, day: &Day, flash: f32) -> Vec3 {
+    color * lit(day, flash) * (1.0 - 0.7 * look.gloom)
+}
+
+/// What the hour leaves of a colour, and lightning adds.
+fn lit(day: &Day, flash: f32) -> Vec3 {
+    day.tint + (0.3 + 1.2 * day.tint) * flash
 }
 
 /// The colour of the mist that lies between the Spires.
-pub(super) fn mist_light(look: &Look, flash: f32) -> Vec3 {
-    dimmed(Vec3::new(0.80, 0.85, 0.88), look, flash)
+pub(super) fn mist_light(look: &Look, day: &Day, flash: f32) -> Vec3 {
+    dimmed(Vec3::new(0.80, 0.85, 0.88), look, day, flash)
 }
 
 /// The colour of thick air: bright in fog, slate under storm clouds, and lit
 /// up by lightning.
-pub(super) fn haze_color(look: &Look, flash: f32) -> Vec3 {
+pub(super) fn haze_color(look: &Look, day: &Day, flash: f32) -> Vec3 {
     let bright = Vec3::new(0.80, 0.88, 0.96);
     let dark = Vec3::new(0.19, 0.23, 0.29);
-    bright.lerp(dark, look.gloom) * (1.0 + 1.5 * flash)
+    bright.lerp(dark, look.gloom) * lit(day, flash)
 }
 
 pub(super) fn shade_the_day(
@@ -95,25 +102,31 @@ pub(super) fn shade_the_day(
     lightning: Res<Lightning>,
     mut suns: Query<&mut DirectionalLight, With<Sun>>,
     mist: Res<LandMist>,
-    mut cameras: Query<(&mut DistanceFog, &mut EnvironmentMapLight)>,
+    mut cameras: Query<(&mut DistanceFog, &mut EnvironmentMapLight, &mut Camera)>,
 ) {
     let look = weather.look();
+    let day = weather.day();
     let flash = lightning.flash();
     let sun_share = (1.0 - look.gloom).powf(1.25);
-    let sunlight = lux::RAW_SUNLIGHT * sun_share * (1.0 + 2.0 * flash);
+    let sunlight =
+        lux::RAW_SUNLIGHT * sun_share * (day.light + 2.0 * flash * (0.1 + 0.9 * day.light));
+    let color = Color::linear_rgb(day.color.x, day.color.y, day.color.z);
     for mut sun in &mut suns {
         if sun.illuminance != sunlight {
             sun.illuminance = sunlight;
+        }
+        if sun.color != color {
+            sun.color = color;
         }
     }
     let haze = THICKEST * look.haze.powf(1.5);
     // Each colours the air as much as it thickens it.
     let layers = [
-        (haze, haze_color(&look, flash)),
-        (MIST * mist.swamp, dimmed(MIST_COLOR, &look, flash)),
+        (haze, haze_color(&look, &day, flash)),
+        (MIST * mist.swamp, dimmed(MIST_COLOR, &look, &day, flash)),
         (
             SPIRES_MIST * mist.spires,
-            dimmed(SPIRES_COLOR, &look, flash),
+            dimmed(SPIRES_COLOR, &look, &day, flash),
         ),
     ];
     let density: f32 = layers.iter().map(|(density, _)| density).sum();
@@ -130,7 +143,13 @@ pub(super) fn shade_the_day(
     // Most under bright clouds and little under black ones. The sky dims
     // with the sun, so undo that too.
     let skylight = SKY_FILL * (1.0 + SKY_GAIN * look.gloom * (1.0 - look.gloom)) / sun_share;
-    for (mut fog, mut sky) in &mut cameras {
+    // What is behind the air shines through it.
+    let behind = SKY_COLOR.to_linear().to_vec3() * day.tint;
+    let behind = Color::linear_rgb(behind.x, behind.y, behind.z);
+    for (mut fog, mut sky, mut camera) in &mut cameras {
+        if !matches!(camera.clear_color, ClearColorConfig::Custom(now) if now == behind) {
+            camera.clear_color = ClearColorConfig::Custom(behind);
+        }
         let now = match fog.falloff {
             FogFalloff::Exponential { density } => density,
             _ => -1.0,

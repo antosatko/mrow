@@ -1,4 +1,5 @@
-//! Sky and light: Bevy's procedural atmosphere, a fixed afternoon sun, and
+//! Sky and light: Bevy's procedural atmosphere, the sun, which is also the
+//! moon at night (`day.rs`), and
 //! the camera parts that render them (`graphics` sets how fine the shadows
 //! are, and the exposure and colours). The atmosphere
 //! also lights the scene: its sky becomes the ambient light and reflections,
@@ -6,7 +7,7 @@
 
 use bevy::{
     light::{
-        Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig,
+        Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig, SunDisk,
         atmosphere::{Falloff, PhaseFunction, ScatteringMedium, ScatteringTerm},
         light_consts::lux,
     },
@@ -16,16 +17,14 @@ use bevy::{
 use mrow_core::state::AppState;
 
 use super::air::clear_air;
-use crate::{camera::GameplayCamera, settings::PlayerSettings};
+use crate::{camera::GameplayCamera, settings::PlayerSettings, weather::Weather};
 
 /// Atmosphere metres per world metre. The loaded world ends a few hundred
 /// metres out, too close for real air to haze it; scaling the air keeps the
 /// sky's look and makes the haze grow over our distances instead.
 const AIR_SCALE: f32 = 10.0;
-/// Sun height above the horizon and compass bearing, in radians: an
-/// afternoon sun, low enough for shadows that show the terrain shape.
-const SUN_ELEVATION: f32 = 0.7;
-const SUN_BEARING: f32 = 0.7;
+/// Width of the moon, in radians: larger than life, as in tales.
+const MOON_SIZE: f32 = 0.026;
 
 #[derive(Component)]
 pub(crate) struct Sun;
@@ -49,14 +48,27 @@ pub(crate) fn spawn_sky(mut commands: Commands, mut media: ResMut<Assets<Scatter
             ..default()
         },
         CascadeShadowConfig::default(),
-        Transform::from_rotation(Quat::from_euler(
-            EulerRot::YXZ,
-            SUN_BEARING,
-            -SUN_ELEVATION,
-            0.0,
-        )),
+        SunDisk::EARTH,
+        Transform::default(),
         DespawnOnExit::<AppState>(AppState::InGame),
     ));
+}
+
+/// Moves the sun, or the moon, to where it stands at this hour. How bright
+/// it is, is up to `air::shade_the_day`.
+pub(super) fn turn_sun(
+    weather: Res<Weather>,
+    mut suns: Query<(&mut Transform, &mut SunDisk), With<Sun>>,
+) {
+    let day = weather.day();
+    for (mut sun, mut disk) in &mut suns {
+        let rotation = Quat::from_euler(EulerRot::YXZ, day.bearing, -day.height, 0.0);
+        if sun.rotation != rotation {
+            sun.rotation = rotation;
+        }
+        let size = SunDisk::EARTH.angular_size;
+        disk.angular_size = size + (MOON_SIZE - size) * day.night.powi(4);
+    }
 }
 
 /// Earth's air with a light, low aerosol haze, so distance reads as depth

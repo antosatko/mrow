@@ -203,7 +203,8 @@ pub(super) fn fall(
     let Some(mut material) = materials.get_mut(&material.0) else {
         return;
     };
-    let color = haze_color(&look, lightning.flash()) * 2.2 + 0.08;
+    let day = weather.day();
+    let color = haze_color(&look, &day, lightning.flash()) * 2.2 + 0.08 * (0.2 + 0.8 * day.tint.y);
     material.rain = RainUniform {
         color: color.extend(look.rain),
         size: BOX.extend(snow),

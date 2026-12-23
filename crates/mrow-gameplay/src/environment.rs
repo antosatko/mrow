@@ -22,6 +22,8 @@ pub(crate) use clouds::CloudsReady;
 pub(crate) use sea::{RiverWater, SeaMaterial};
 pub(crate) use sky::Sun;
 
+pub(crate) use mist::{MistBeam, MistLamp};
+
 pub struct EnvironmentPlugin;
 
 impl Plugin for EnvironmentPlugin {
@@ -52,6 +54,7 @@ impl Plugin for EnvironmentPlugin {
             Update,
             (
                 sea::follow_sea,
+                sky::turn_sun.before(clouds::drift_clouds),
                 lightning::strike,
                 (
                     clouds::drift_clouds,

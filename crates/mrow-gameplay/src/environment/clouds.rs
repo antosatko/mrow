@@ -77,6 +77,8 @@ struct CloudUniform {
     haze: Vec4,
     /// How dark the clouds are, in `x`.
     shade: Vec4,
+    /// What the hour leaves of their colour, and how bright the stars are.
+    light: Vec4,
 }
 
 impl MaterialExtension for CloudExtension {
@@ -85,10 +87,32 @@ impl MaterialExtension for CloudExtension {
     }
 }
 
-/// How far the wind has carried the clouds, in the sun's light space,
-/// wrapped to one tile so it never loses precision.
+/// How far the wind has carried the clouds and their shadows, in the light
+/// space of each, wrapped to one tile so it never loses precision.
 #[derive(Resource, Default)]
-pub(crate) struct CloudDrift(Vec2);
+pub(crate) struct CloudDrift {
+    clouds: Vec2,
+    shadows: Vec2,
+}
+
+/// The light space the sheet is seen through: that of the sun in the
+/// afternoon (height and bearing), when the shadows lie right under their
+/// clouds. It keeps still, as a low sun would draw the clouds out.
+const CAST: (f32, f32) = (0.7, 0.7);
+
+/// Moves what lies in a light space turned by `rotation` with the wind, and
+/// gives its place in the world.
+fn blow(drift: &mut Vec2, rotation: Quat, seconds: f32) -> Transform {
+    let scale = CLOUD_TILE * 0.5;
+    // The texture tiles every 2 units.
+    let wind = rotation.inverse() * Vec3::new(WIND.x, 0.0, WIND.y) / scale;
+    *drift = (*drift + wind.truncate() * seconds).rem_euclid(Vec2::splat(2.0));
+    Transform {
+        translation: rotation * drift.extend(0.0) * scale,
+        rotation,
+        scale: Vec3::splat(scale),
+    }
+}
 
 #[derive(Component)]
 pub(crate) struct CloudSheet {
@@ -103,7 +127,7 @@ pub(crate) fn spawn_clouds(
     mut suns: Query<&mut Transform, With<Sun>>,
     mut drift: ResMut<CloudDrift>,
 ) {
-    drift.0 = Vec2::ZERO;
+    *drift = default();
     if !asset_exists(NOISE_PATH) {
         return;
     }
@@ -244,26 +268,26 @@ pub(crate) fn drift_clouds(
     let (Ok(mut sun), Ok((mut sheet, material))) = (suns.single_mut(), sheets.single_mut()) else {
         return;
     };
-    // The wind in the sun's local XY, where the texture tiles every 2 units.
-    let wind = sun.rotation.inverse() * Vec3::new(WIND.x, 0.0, WIND.y) / sun.scale.x;
-    drift.0 = (drift.0 + wind.truncate() * time.delta_secs()).rem_euclid(Vec2::splat(2.0));
-    sun.translation = sun.rotation * drift.0.extend(0.0) * sun.scale.x;
+    let dt = time.delta_secs();
+    *sun = blow(&mut drift.shadows, sun.rotation, dt);
+    let cast = Quat::from_euler(EulerRot::YXZ, CAST.1, -CAST.0, 0.0);
+    let clouds = blow(&mut drift.clouds, cast, dt);
 
     if let Ok(camera) = cameras.single() {
         let at = camera.translation().round();
         sheet.translation = Vec3::new(at.x, CLOUD_HEIGHT, at.z);
     }
     if let Some(mut material) = materials.get_mut(&material.0) {
-        let world_from_light =
-            Mat4::from_scale_rotation_translation(sun.scale, sun.rotation, sun.translation);
         let look = weather.look();
+        let day = weather.day();
         let coverage = COVERAGE.lerp(OVERCAST, look.cloud);
-        let haze = haze_color(&look, lightning.flash());
+        let haze = haze_color(&look, &day, lightning.flash());
         material.extension.clouds = CloudUniform {
-            light_from_world: world_from_light.inverse(),
+            light_from_world: clouds.to_matrix().inverse(),
             shape: Vec4::new(coverage.x, coverage.y, HORIZON_FADE.x, HORIZON_FADE.y),
             haze: haze.extend((look.haze * 3.0).max(look.cloud).min(1.0)),
             shade: Vec4::new(look.gloom, look.haze, 0.0, 0.0),
+            light: day.tint.extend(day.night * day.night),
         };
     }
 }
