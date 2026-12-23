@@ -10,9 +10,9 @@ use bevy::{light::NotShadowCaster, prelude::*};
 
 use super::{Utilities, Utility, UtilitySlot, UtilitySlots};
 use crate::{
-    car::{Car, CarControls, CarTuning},
+    car::{Car, CarControls},
     particles::{self, Particles},
-    vehicle::VehicleBuild,
+    vehicle::{VehicleBuild, VehicleModel},
 };
 
 /// The root of one slot's model, a child of the car.
@@ -145,7 +145,6 @@ fn glow(r: f32, g: f32, b: f32) -> StandardMaterial {
 pub(super) fn build_models(
     mut commands: Commands,
     utilities: Res<Utilities>,
-    tuning: Res<CarTuning>,
     build: Res<VehicleBuild>,
     asset_server: Res<AssetServer>,
     cars: Query<Entity, With<Car>>,
@@ -168,33 +167,56 @@ pub(super) fn build_models(
         let Some(utility) = fitted else {
             continue;
         };
-        let root = commands
-            .spawn((
-                Name::new(format!("{utility:?}")),
-                UtilityModel { slot, utility },
-                Transform::default(),
-                Visibility::default(),
-                ChildOf(car),
-            ))
-            .id();
-        let mut builder = Builder {
-            commands: &mut commands,
-            meshes: &mut meshes,
-            materials: &mut materials,
-            root,
+        let root = spawn_look(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &asset_server,
+            car,
+            build.model,
             utility,
-        };
-        let spec = build.model.spec();
-        let fit = Fit {
-            half: tuning.body_half_size,
-            roof: spec.gun_mount,
-            hood: spec.hood_mount,
-            tail: spec.back_mount,
-        };
-        if !files::spawn(&mut builder, &asset_server, utility, fit) {
-            shapes::spawn(&mut builder, utility, fit);
-        }
+        );
+        commands.entity(root).insert(UtilityModel { slot, utility });
     }
+}
+
+/// Hangs `utility`'s model on a `car` of this vehicle model, which may be
+/// only for show. Returns the model's root.
+pub(crate) fn spawn_look(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    asset_server: &AssetServer,
+    car: Entity,
+    model: VehicleModel,
+    utility: Utility,
+) -> Entity {
+    let root = commands
+        .spawn((
+            Name::new(format!("{utility:?}")),
+            Transform::default(),
+            Visibility::default(),
+            ChildOf(car),
+        ))
+        .id();
+    let mut builder = Builder {
+        commands,
+        meshes,
+        materials,
+        root,
+        utility,
+    };
+    let spec = model.spec();
+    let fit = Fit {
+        half: spec.body_half_size,
+        roof: spec.gun_mount,
+        hood: spec.hood_mount,
+        tail: spec.back_mount,
+    };
+    if !files::spawn(&mut builder, asset_server, utility, fit) {
+        shapes::spawn(&mut builder, utility, fit);
+    }
+    root
 }
 
 pub(super) fn animate_models(

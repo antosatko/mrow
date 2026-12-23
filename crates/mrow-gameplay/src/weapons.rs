@@ -33,6 +33,7 @@ use bevy::prelude::*;
 
 pub(crate) use effects::WeaponAssets;
 pub(crate) use hostile::{EnemyArmament, EnemyGunner, SeaMine, hostile_build, shoot};
+pub(crate) use model::spawn_display_gun;
 pub(crate) use projectile::ShotRng;
 pub use turret::{Loadout, MountedTurret, TurretKind, TurretSpec};
 pub use upgrade::{GunBuild, MAX_DEPTH, Socket, SocketNode, SocketPath, Upgrade, WalkedSocket};

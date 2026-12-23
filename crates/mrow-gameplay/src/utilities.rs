@@ -8,6 +8,8 @@
 mod model;
 mod physics;
 
+pub(crate) use model::spawn_look;
+
 use std::collections::BTreeSet;
 
 use avian3d::prelude::*;

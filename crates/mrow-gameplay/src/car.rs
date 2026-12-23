@@ -9,6 +9,7 @@ mod effects;
 mod input;
 mod lights;
 mod physics;
+pub mod preview;
 mod skim;
 mod visual;
 
@@ -230,7 +231,8 @@ pub struct CarPlugin;
 
 impl Plugin for CarPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<StartPose>()
+        app.add_plugins(preview::plugin)
+            .init_resource::<StartPose>()
             .init_resource::<CarTuning>()
             .init_resource::<CarDamage>()
             .add_message::<CarWrecked>()

@@ -236,16 +236,48 @@ fn build_turret(
         Transform::from_xyz(0.0, 0.5, -1.4),
         ChildOf(turret),
     ));
-    if files::spawn(commands, kit, server, turret, mounted.kind) {
+    spawn_look(commands, kit, server, turret, mounted.kind);
+}
+
+/// Hangs `kind`'s meshes on `turret`, which may be only for show.
+fn spawn_look(
+    commands: &mut Commands,
+    kit: &mut Kit,
+    server: &AssetServer,
+    turret: Entity,
+    kind: TurretKind,
+) {
+    if files::spawn(commands, kit, server, turret, kind) {
         return;
     }
-    match mounted.kind {
+    match kind {
         TurretKind::MachineGun => machine_gun(commands, kit, turret),
         TurretKind::Cannon => cannon(commands, kit, turret),
         TurretKind::Scattergun => scattergun(commands, kit, turret),
         TurretKind::Railgun => railgun(commands, kit, turret),
         TurretKind::Mortar => mortar(commands, kit, turret),
     }
+}
+
+/// A gun that never fires, at `position` on `car`, for the car preview.
+pub(crate) fn spawn_display_gun(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    server: &AssetServer,
+    car: Entity,
+    position: Vec3,
+    kind: TurretKind,
+) {
+    let turret = commands
+        .spawn((
+            Transform::from_translation(position),
+            Visibility::default(),
+            ChildOf(car),
+        ))
+        .id();
+    let mut kit = Kit { meshes, materials };
+    spawn_look(commands, &mut kit, server, turret, kind);
 }
 
 /// Moves recoiling parts and the pump, and sets glowing materials.

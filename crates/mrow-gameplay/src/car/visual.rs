@@ -8,7 +8,7 @@ use bevy::{gltf::GltfAssetLabel, prelude::*};
 use super::{AiCar, Car, CarControls, CarTuning, Wheel};
 
 /// Suspension length (m) of a car standing still, below which wheels tuck in.
-const REST: f32 = 0.37;
+pub(super) const REST: f32 = 0.37;
 
 #[derive(Component)]
 pub(super) struct WheelMesh;
@@ -123,9 +123,52 @@ pub(super) fn spawn_car_visuals(
     }
 }
 
-/// Spawns the authored model: mesh 0 is the body in car space, mesh 1 a
-/// whole wheel of radius 1 with its hub facing +X; material 0 is the player's
-/// paint and material 1 the enemies'. See `tools/blender_vehicles.py`.
+/// An authored model's parts: the body in car space, a whole wheel of radius
+/// 1 with its hub facing +X, and the player's and the enemies' paint. See
+/// `tools/blender_vehicles.py`.
+pub(super) struct ModelParts {
+    pub body: Handle<Mesh>,
+    pub wheel: Handle<Mesh>,
+    pub player_paint: Handle<StandardMaterial>,
+    pub enemy_paint: Handle<StandardMaterial>,
+}
+
+impl ModelParts {
+    pub fn load(asset_server: &AssetServer, path: &str) -> Self {
+        let mesh = |mesh| {
+            asset_server.load::<Mesh>(
+                GltfAssetLabel::Primitive { mesh, primitive: 0 }.from_asset(path.to_owned()),
+            )
+        };
+        // The loader keeps each glTF material as a `StandardMaterial` under
+        // the material's label plus `/std`.
+        let paint = |index| {
+            let label = GltfAssetLabel::Material {
+                index,
+                is_scale_inverted: false,
+            };
+            asset_server.load::<StandardMaterial>(format!("{path}#{label}/std"))
+        };
+        Self {
+            body: mesh(0),
+            wheel: mesh(1),
+            player_paint: paint(0),
+            enemy_paint: paint(1),
+        }
+    }
+}
+
+/// How a wheel's mesh stands at a mount: its hub outward, at its size.
+pub(super) fn wheel_pose(mount: Vec3, radius: f32) -> Transform {
+    let outward = if mount.x < 0.0 {
+        Quat::from_rotation_y(std::f32::consts::PI)
+    } else {
+        Quat::IDENTITY
+    };
+    Transform::from_rotation(outward).with_scale(Vec3::splat(radius))
+}
+
+/// Spawns the authored model on new cars.
 fn spawn_model(
     commands: &mut Commands,
     asset_server: &AssetServer,
@@ -134,22 +177,12 @@ fn spawn_model(
     wheels: &Query<(Entity, &Wheel), Added<Wheel>>,
     tuning: &CarTuning,
 ) {
-    let mesh = |mesh| {
-        asset_server.load::<Mesh>(
-            GltfAssetLabel::Primitive { mesh, primitive: 0 }.from_asset(path.to_owned()),
-        )
-    };
-    // The loader keeps each glTF material as a `StandardMaterial` under
-    // the material's label plus `/std`.
-    let paint = |index| {
-        let label = GltfAssetLabel::Material {
-            index,
-            is_scale_inverted: false,
-        };
-        asset_server.load::<StandardMaterial>(format!("{path}#{label}/std"))
-    };
-    let (body, wheel) = (mesh(0), mesh(1));
-    let (player_paint, enemy_paint) = (paint(0), paint(1));
+    let ModelParts {
+        body,
+        wheel,
+        player_paint,
+        enemy_paint,
+    } = ModelParts::load(asset_server, path);
     for (car, ai) in cars {
         let paint = if ai { &enemy_paint } else { &player_paint };
         commands.spawn((
@@ -163,15 +196,10 @@ fn spawn_model(
     for (entity, data) in wheels {
         // Only the body swatch differs between the two paints, so every
         // wheel can use the player's.
-        let outward = if mounts[data.index].x < 0.0 {
-            Quat::from_rotation_y(std::f32::consts::PI)
-        } else {
-            Quat::IDENTITY
-        };
         commands.spawn((
             Mesh3d(wheel.clone()),
             MeshMaterial3d(player_paint.clone()),
-            Transform::from_rotation(outward).with_scale(Vec3::splat(tuning.wheel_radius)),
+            wheel_pose(mounts[data.index], tuning.wheel_radius),
             WheelMesh,
             ChildOf(entity),
         ));
