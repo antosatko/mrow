@@ -137,7 +137,9 @@ per fitted utility with its key and charge, and the prompt at a place.
 
 Each `Wheel` records its contact point and slide speed (`slip`). Sliding
 wheels lay dark skid-mark segments on the ground (capped, oldest recycled);
-sliding or fast wheels throw dust puffs. Neither appears under water.
+sliding or fast wheels throw what they run on (dust, sand, snow, spray, tyre
+smoke) as particles ([particles.md](particles.md)). Neither appears under
+water.
 
 ## Praise (`gameplay/praise.rs`)
 

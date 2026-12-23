@@ -41,7 +41,8 @@ middle, as the fade between the two is measured from there.
 
 `rock.wesl` draws them with the ground's textures, moss on ledges and wet
 near the sea. `fall.wesl` draws the falls, threads of white water that
-follow the rock face (`falls.rs`), and their spray. A fall is built with its
+follow the rock face (`falls.rs`). Where one lands, `spires.rs` keeps up spray
+as particles ([particles.md](particles.md)). A fall is built with its
 rock's coarse mesh and fades about the same middle, so the two appear
 together. Each cliff of falls beside the road has a cave behind its middle one.
 

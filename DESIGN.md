@@ -47,6 +47,7 @@ This file holds the rules every change follows. Feature designs live in
 | [vehicles.md](docs/design/vehicles.md) | Vehicle models, stat budgets, garage, game modes and zen, durability, wreck screen |
 | [racing.md](docs/design/racing.md) | Race challenges, courses and gates, medals and records, rivals |
 | [weapons.md](docs/design/weapons.md) | Turrets and their behaviour, the loadout, projectiles |
+| [particles.md](docs/design/particles.md) | Fire, smoke, dust, spray and other particles, their lights, how they are lit and drawn |
 | [gun-building.md](docs/design/gun-building.md) | Upgrade sockets and tags, stacking order, fire, pickups, the gun-building window |
 | [utilities.md](docs/design/utilities.md) | Utilities and their slots, scrap, shops and repairs at places of interest, the guide along the roads |
 | [enemies.md](docs/design/enemies.md) | Enemy cars: spawning, AI driving, guns, and upgrades |

@@ -67,8 +67,8 @@ when spent), damaging every prop in reach. Hits add to a prop's `PropWear`;
 past its toughness it topples like a prop the car ran into
 (`terrain::topple`) and flies off with the turret's `knockback`. Every prop
 hit sends `WeaponHit`. Impacts throw chips and dust by surface (earth, wood,
-stone, water spray). Flashes, smoke, steam, chips, casings, beams and
-explosions are plain meshes animated by `age_effects`.
+stone, water spray). Chips and casings are solid meshes; flashes, smoke,
+steam, beams and explosions are particles ([particles.md](particles.md)).
 
 ## HUD (`ui/weapon_hud.rs`)
 
