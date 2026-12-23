@@ -71,8 +71,17 @@ each pier twice: moored along it, and lying off it in deep water with their
 guns trained on it (`Crossing::offing` finds the room, and
 `tp ships` faces them from the end of the pier). They are only there
 to look at: their shapes are solid, but they neither sail, shoot nor take
-damage. A flotilla is there while the land around it is in view. Which nodes
-of the models turn or come apart is in `assets/worlds/README.md`.
+damage. A flotilla is there while the land around it is in view.
+
+A ship's body is one plain hull up to its deck. On it, each thing worth
+aiming at has its own box or drum (`ships/hitboxes.rs`): turrets, machine
+guns, bridge, searchlight, funnels and engine room, and the mines on each
+side of the stern. Each is a child entity with its collider and a `ShipPart`,
+so a hit names the part, and `ColliderOf` the ship. Nothing reads that yet
+but the sparks of a shot. The console's `tune hitboxes 1` draws them. They
+keep still while the model sways.
+
+Which nodes of the models turn or come apart is in `assets/worlds/README.md`.
 
 ## What lives in the deep
 

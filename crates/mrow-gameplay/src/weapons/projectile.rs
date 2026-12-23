@@ -21,6 +21,7 @@ use crate::{
     camera::CameraShake,
     enemies::{Enemy, EnemyDamage},
     layers::GameLayer,
+    ships::ShipPart,
     terrain::{PropKind, PropWear, StandingProp, Terrain, prop_toughness, topple},
 };
 use mrow_core::state::AppState;
@@ -252,6 +253,7 @@ pub(super) struct Targets<'w, 's> {
             Option<&'static PropWear>,
         ),
     >,
+    ships: Query<'w, 's, (), With<ShipPart>>,
     enemies: Query<'w, 's, (&'static Enemy, &'static GlobalTransform)>,
     hits: MessageWriter<'w, WeaponHit>,
     enemy_damage: MessageWriter<'w, EnemyDamage>,
@@ -267,6 +269,15 @@ impl Targets<'_, '_> {
         self.enemies
             .contains(body)
             .then_some((body, PropKind::Rock))
+    }
+
+    /// What shots throw up from something that is no prop.
+    pub fn ground(&self, collider: Entity) -> Surface {
+        if self.ships.contains(collider) {
+            Surface::Stone
+        } else {
+            Surface::Ground
+        }
     }
 
     /// Where an enemy is, if `root` is one.

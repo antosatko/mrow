@@ -2,12 +2,13 @@
 //! the pier and one lying off it with its guns trained. They only stand
 //! there: nothing sails, shoots or can be hurt yet.
 
+mod hitboxes;
+
 use std::{
     collections::HashMap,
     f32::consts::{FRAC_PI_2, PI, TAU},
 };
 
-use avian3d::prelude::*;
 use bevy::{
     gltf::GltfAssetLabel,
     image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
@@ -17,6 +18,8 @@ use bevy::{
     world_serialization::{WorldAssetRoot, WorldInstanceReady},
 };
 use mrow_core::state::AppState;
+
+pub(crate) use hitboxes::ShipPart;
 
 use crate::{
     GameplaySet,
@@ -44,7 +47,7 @@ impl Plugin for ShipsPlugin {
             .add_systems(OnExit(AppState::InGame), forget)
             .add_systems(
                 Update,
-                (station, smooth_textures, sway)
+                (station, smooth_textures, sway, hitboxes::show)
                     .in_set(GameplaySet::Simulation)
                     .run_if(in_state(AppState::InGame)),
             );
@@ -72,67 +75,6 @@ impl Ship {
             Self::Omd(1) => "OMd 1",
             Self::Omd(_) => "OMd 2",
         }
-    }
-
-    /// What a car bumps into and may stand on, by the lines and fittings of
-    /// `tools/blender_masaryk.py` and `tools/blender_omd.py`.
-    fn shape(self) -> Collider {
-        // The deck's outline: half breadths along the ship, bow first.
-        let (lines, deck, keel): (&[(f32, f32)], f32, f32) = match self {
-            Self::Masaryk => (
-                &[
-                    (-25.0, 0.1),
-                    (-21.5, 1.4),
-                    (-16.0, 2.62),
-                    (-7.0, 3.0),
-                    (9.0, 3.0),
-                    (16.0, 2.8),
-                    (25.0, 2.05),
-                ],
-                1.41,
-                -1.0,
-            ),
-            Self::Omd(_) => (
-                &[
-                    (-10.5, 0.1),
-                    (-7.0, 1.3),
-                    (-2.0, 2.0),
-                    (5.0, 2.0),
-                    (10.5, 1.3),
-                ],
-                1.2,
-                -0.9,
-            ),
-        };
-        // Middle and size of what stands on it.
-        let boxes: &[([f32; 3], [f32; 3])] = match self {
-            Self::Masaryk => &[
-                ([0.0, 2.3, -14.5], [2.6, 1.9, 2.6]),
-                ([0.0, 3.1, -10.0], [3.4, 3.4, 5.0]),
-                ([0.0, 3.0, -3.0], [2.8, 3.2, 5.0]),
-                ([0.0, 2.6, 7.0], [2.4, 2.4, 3.6]),
-                ([0.0, 2.3, 14.3], [2.6, 1.9, 2.6]),
-                ([-1.55, 1.9, 21.2], [0.7, 1.1, 6.4]),
-                ([1.55, 1.9, 21.2], [0.7, 1.1, 6.4]),
-            ],
-            Self::Omd(_) => &[
-                ([0.0, 1.9, -7.3], [0.8, 1.6, 0.9]),
-                ([0.0, 1.9, -2.0], [2.8, 1.4, 7.0]),
-                ([0.0, 2.5, 2.2], [2.0, 2.7, 1.6]),
-                ([0.0, 1.7, 4.8], [2.0, 1.2, 3.6]),
-            ],
-        };
-        let corners: Vec<Vec3> = (lines.iter())
-            .flat_map(|&(z, half)| [-half, half].map(|x| (x, z)))
-            .flat_map(|(x, z)| [Vec3::new(x, deck, z), Vec3::new(x * 0.9, keel, z)])
-            .collect();
-        let hull = Collider::convex_hull(&corners).expect("a hull has breadth, length and depth");
-        let mut parts = vec![(Vec3::ZERO, Quat::IDENTITY, hull)];
-        parts.extend(boxes.iter().map(|&(at, [x, y, z])| {
-            let solid = Collider::cuboid(x, y, z);
-            (Vec3::from_array(at), Quat::IDENTITY, solid)
-        }));
-        Collider::compound(parts)
     }
 }
 
@@ -388,11 +330,10 @@ fn launch(
             Name::new(ship.name()),
             place,
             Visibility::default(),
-            RigidBody::Static,
-            ship.shape(),
             ChildOf(root),
         ))
         .id();
+    hitboxes::fit(commands, hull, ship);
     let small = if ship == Ship::Masaryk { 1.0 } else { 1.9 };
     let mut look = commands.spawn((
         ship,

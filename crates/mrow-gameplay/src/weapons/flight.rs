@@ -201,7 +201,7 @@ pub(super) fn fly_rounds(
                         *transform = place(&round, point + normal * 0.15);
                         continue;
                     }
-                    None => Some((point, hit.normal, Surface::Ground)),
+                    None => Some((point, hit.normal, targets.ground(hit.entity))),
                 }
             }
             None if end.y < WATER_LEVEL => Some((end, Vec3::Y, Surface::Water)),
