@@ -64,6 +64,16 @@ water and the most room, and keeps rocks and skerries out of a berth beside
 it. It is two fixtures, so the outer half can go on its own.
 `Crossing::pier` gives its place, and `tp pier` leads there.
 
+## The ships (`ships.rs`)
+
+The river monitor President Masaryk and the gunboats OMd 1 and 2 stand at
+each pier twice: moored along it, and lying off it in deep water with their
+guns trained on it (`Crossing::offing` finds the room, and
+`tp ships` faces them from the end of the pier). They are only there
+to look at: their shapes are solid, but they neither sail, shoot nor take
+damage. A flotilla is there while the land around it is in view. Which nodes
+of the models turn or come apart is in `assets/worlds/README.md`.
+
 ## What lives in the deep
 
 A sea serpent is to come. Until it does, only the world hints at it, and no

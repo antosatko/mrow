@@ -533,6 +533,7 @@ fn find(
         TeleportTarget::River => search::river_bank(height, from, 0.0, pace),
         TeleportTarget::BigRiver => search::river_bank(height, from, BIG_RIVER_WIDTH, pace),
         TeleportTarget::Pier => search::pier(height, from),
+        TeleportTarget::Ships => search::ships(height, from),
         TeleportTarget::Lake => search::lake_shore(height, from, pace),
         TeleportTarget::Railway => search::rail_station(height, from, pace),
         TeleportTarget::Climb => search::climb(height, from, pace),

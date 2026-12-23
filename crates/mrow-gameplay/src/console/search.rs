@@ -125,6 +125,19 @@ pub(super) fn pier(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
     Some((root - way * 12.0, (-way.x).atan2(-way.y)))
 }
 
+/// On the nearest pier with ships off it, near its end and facing them.
+pub(super) fn ships(height: &TerrainHeight, from: Vec2) -> Option<(Vec2, f32)> {
+    let crossings = height.biomes.crossings(from, from, SPIRES_REACH);
+    let spots = crossings.iter().filter_map(|(_, spires)| {
+        let (root, way) = spires.pier()?;
+        let (ships, _) = crate::ships::offing(spires)?;
+        Some((root + way * 62.0, ships))
+    });
+    let (at, ships) = spots.min_by(|a, b| from.distance(a.0).total_cmp(&from.distance(b.0)))?;
+    let way = ships - at;
+    Some((at, (-way.x).atan2(-way.y)))
+}
+
 /// The way into the nearest `kind` of place from `from`: a spot just inside
 /// its pad, and the heading that drives in along its street or yard. Only
 /// towns of `town` count, where given.

@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use super::{
+    Crossing,
     course::{Course, REACH},
     ground::Ground,
     noise::{lerp, smooth_max},
@@ -198,4 +199,50 @@ fn track(course: &Course, root: Vec2, way: Vec2) -> Vec<Vec3> {
             at.extend(y).xzy()
         })
         .collect()
+}
+
+/// How far off the end of the pier ships lie, nearest first, and the clear
+/// water about them.
+const OFFING: (f32, f32) = (85.0, 485.0);
+const CLEAR: f32 = 11.0;
+
+impl Crossing {
+    /// Deep water off the pier in the world where ships have room, in sight
+    /// of its end if they can be, and the way from there to it. `hulls` are
+    /// the places they fill: how far to the right of that way, and along it.
+    pub(crate) fn offing(&self, hulls: &[Vec2]) -> Option<(Vec2, Vec2)> {
+        let body = self.body();
+        let pier = body.pier.as_ref()?;
+        let end = pier.root + pier.way * LONG;
+        let rock = |at: Vec2, margin: f32| {
+            (body.layout.rocks.iter())
+                .any(|rock| rock.holds(at, margin) && rock.from_side(at) < margin)
+        };
+        let mut best: Option<(f32, Vec2, Vec2)> = None;
+        for ring in 0..=25 {
+            let off = lerp(OFFING.0, OFFING.1, ring as f32 / 25.0);
+            for step in -12..=12 {
+                let turn = step as f32 * 0.12;
+                let way = Vec2::from_angle(turn).rotate(pier.way);
+                let at = end + way * off;
+                let hidden = (1..20).any(|i| rock(end.lerp(at, i as f32 / 20.0), 4.0));
+                let cost = off + turn.abs() * 40.0 + if hidden { 400.0 } else { 0.0 };
+                if best.is_some_and(|(least, ..)| least <= cost) {
+                    continue;
+                }
+                let back = -way;
+                let fits = hulls.iter().all(|hull| {
+                    let at = at + back.perp() * hull.x + back * hull.y;
+                    !rock(at, CLEAR)
+                        && self.course.near(at, 24.0).is_none()
+                        && self.ground_at(at) < WATER_LEVEL - 3.0
+                });
+                if fits {
+                    best = Some((cost, at, back));
+                }
+            }
+        }
+        let (_, at, back) = best?;
+        Some((self.to_world(at), self.turned(back)))
+    }
 }

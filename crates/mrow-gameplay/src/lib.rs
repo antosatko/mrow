@@ -29,6 +29,7 @@ mod render_scale;
 pub mod screenshots;
 pub mod settings;
 mod sheet;
+mod ships;
 pub mod shops;
 mod spires;
 mod systems;
@@ -100,6 +101,7 @@ impl Plugin for GameplayPlugin {
                 ramp_trucks::RampTrucksPlugin,
                 railways::RailwaysPlugin,
                 spires::SpiresPlugin,
+                ships::ShipsPlugin,
             ),
             console::ConsolePlugin,
             (enemies::EnemiesPlugin, race::RacePlugin),
