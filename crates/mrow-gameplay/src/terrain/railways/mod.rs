@@ -49,7 +49,8 @@ pub struct RailCell {
     segments: Vec<RoadSegment>,
     /// The lines with track on it, and the points it starts and ends at.
     pub track: Vec<(Arc<Line>, usize, usize)>,
-    /// The bridge decks and tunnels whose middle is on it.
+    /// The bridge decks whose middle is on it, and the tunnels with their
+    /// middle or a portal on it.
     pub bridges: Vec<Bridge>,
     pub tunnels: Vec<Tunnel>,
     /// The stations whose ground reaches it.
@@ -241,9 +242,9 @@ impl RailwayMap {
                 }
             }
             for tunnel in line.road.tunnels(height) {
-                let cell = cell_of(tunnel.middle().xz());
-                if within(cell) {
-                    cells.entry(cell).or_default().tunnels.push(tunnel);
+                for cell in tunnel.cells().into_iter().filter(|cell| within(*cell)) {
+                    let tunnels = &mut cells.entry(cell).or_default().tunnels;
+                    tunnels.push(tunnel.clone());
                 }
             }
         }

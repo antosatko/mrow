@@ -12,8 +12,10 @@ use crate::{
 const CONCRETE_TILE: f32 = 3.4;
 const ASPHALT_TILE: f32 = 4.0;
 const STONES_TILE: f32 = 3.6;
-/// Distance between rings of the lining.
+/// Distance between rings of the lining, and rings to a piece: each piece
+/// fades with distance by itself, so a long tunnel's portals show in time.
 const RING: f32 = 2.0;
+const PIECE: usize = 24;
 /// Faces around the vault, and lanes of faces across the road.
 const FACES: usize = 18;
 const LANES: usize = 10;
@@ -31,7 +33,7 @@ const COPING: (f32, f32) = (0.18, 0.35);
 /// Width of the arch framing a portal, and how far it stands out.
 const ARCH: (f32, f32) = (0.75, 0.16);
 
-/// A tunnel's meshes, by material.
+/// The meshes of a piece of a tunnel, by material.
 #[derive(Default)]
 pub(super) struct Parts {
     pub lining: Sheet,
@@ -43,15 +45,53 @@ pub(super) struct Parts {
     pub lights: Vec<Vec3>,
 }
 
-/// Builds `tunnel` around `origin`.
-pub(super) fn parts(tunnel: &Tunnel, origin: Vec3) -> Parts {
-    let mut parts = Parts::default();
+/// Builds `tunnel` around `origin`, piece by piece from end to end.
+pub(super) fn parts(tunnel: &Tunnel, origin: Vec3) -> Vec<Parts> {
     let line: Vec<Vec3> = tunnel.line.iter().map(|at| *at - origin).collect();
     let (frames, length) = frames(&line);
     let lamps = lamps(&frames, length);
     // The share of the open sky's light that reaches in.
     let sky = |along: f32| daylight(along.min(length - along));
     let section = section();
+    let count = (frames.len() - 1).div_ceil(PIECE);
+    let mut pieces: Vec<Parts> = (0..count)
+        .map(|piece| {
+            let first = piece * PIECE;
+            let last = (first + PIECE).min(frames.len() - 1);
+            let mut parts = tube(&frames[first..=last], &section, &sky);
+            // The pieces share the rings between them, and no lamp.
+            let ends = frames[first].along..frames[last].along;
+            let lamps: Vec<&Frame> = (lamps.iter())
+                .filter(|lamp| ends.contains(&lamp.along))
+                .collect();
+            for frame in &lamps {
+                parts
+                    .lamps
+                    .block(frame, Vec3::ZERO, Vec3::new(0.1, LAMP.1, LAMP.0), 1.0);
+            }
+            parts.lights = lamps
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[a, b]| a.at.midpoint(b.at))
+                .collect();
+            parts
+        })
+        .collect();
+    if let ([first, second, ..], [.., before, last]) = (&line[..], &line[..]) {
+        for (piece, at, into, lip) in [
+            (0, *first, *second - *first, tunnel.lips[0]),
+            (count - 1, *last, *before - *last, tunnel.lips[1]),
+        ] {
+            headwall(&mut pieces[piece], &Frame::new(at, into, 0.0), lip);
+        }
+    }
+    pieces
+}
+
+/// The lining and road along `frames`, whose `section` is lit by `sky`.
+fn tube(frames: &[Frame], section: &[(Vec2, Vec2)], sky: &impl Fn(f32) -> f32) -> Parts {
+    let mut parts = Parts::default();
     for (index, frame) in frames.iter().enumerate() {
         let mut around = 0.0;
         for (i, (spot, normal)) in section.iter().enumerate() {
@@ -72,25 +112,6 @@ pub(super) fn parts(tunnel: &Tunnel, origin: Vec3) -> Parts {
         if index > 0 {
             parts.lining.join(section.len());
             parts.road.join(LANES + 1);
-        }
-    }
-    for frame in &lamps {
-        parts
-            .lamps
-            .block(frame, Vec3::ZERO, Vec3::new(0.1, LAMP.1, LAMP.0), 1.0);
-    }
-    parts.lights = lamps
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|[a, b]| a.at.midpoint(b.at))
-        .collect();
-    if let ([first, second, ..], [.., before, last]) = (&line[..], &line[..]) {
-        for (at, into, lip) in [
-            (*first, *second - *first, tunnel.lips[0]),
-            (*last, *before - *last, tunnel.lips[1]),
-        ] {
-            headwall(&mut parts, &Frame::new(at, into, 0.0), lip);
         }
     }
     parts
@@ -190,7 +211,8 @@ fn lamps(frames: &[Frame], length: f32) -> Vec<Frame> {
 /// into the hill, up over the ground at `lip` behind it.
 fn headwall(parts: &mut Parts, frame: &Frame, lip: f32) {
     let (deep, wide) = HEADWALL;
-    let top = (lip - frame.at.y + 0.4).clamp(TUNNEL_CROWN + LINING + 0.9, 16.0);
+    // However high the hill stands there, or its open cells would show.
+    let top = (lip - frame.at.y + 0.4).max(TUNNEL_CROWN + LINING + 0.9);
     let foot = -1.5;
     let axes = [frame.right, Vec3::Y];
     // Columns of stone between the tube and the top.

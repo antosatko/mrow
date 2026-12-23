@@ -444,7 +444,12 @@ impl TerrainHeight {
 
     /// The nearest tunnel to `point`, if one is near.
     pub fn bore(&self, point: Vec2) -> Option<Bore> {
-        (self.roads.bore(point, self)).or_else(|| self.railways.bore(point, self))
+        let bores = [
+            self.roads.bore(point, self),
+            self.railways.bore(point, self),
+        ];
+        // A road running up to its own tunnel may pass a railway's.
+        (bores.into_iter().flatten()).min_by(|a, b| a.distance.total_cmp(&b.distance))
     }
 
     /// Whether a tunnel is under or near the 64 m cell `cell`.

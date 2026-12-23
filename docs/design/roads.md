@@ -91,7 +91,9 @@ to make up for the shorter view. The ground over it is the natural hill:
 `RoadSample::among` finds no road there. `Openings` leaves the cells in a
 portal out of the ground's collider and of every level of detail, which
 keeps the finest cells around them. The headwall is deep enough to cover the
-edges of that hole.
+edges of that hole, and as high as the hill behind it. A tunnel stands while
+the chunk under its middle or either portal is loaded, and is meshed in
+pieces that fade by themselves, so a hole never shows without its portal.
 
 Since the land's height over a tunnel is the hill's, anything that may be
 inside asks `TerrainHeight::floor` with its own height instead. The camera is

@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 
 use super::{Road, RoadPoint, RoadSegment, railings::right, smoothstep};
-use crate::terrain::TerrainHeight;
+use crate::terrain::{CHUNK_SIZE, TerrainHeight};
 
 /// `RoadPoint::tunnel` where no portal is near.
 pub(in crate::terrain) const OPEN: f32 = -80.0;
@@ -50,6 +50,21 @@ impl Tunnel {
         // The same whichever way it is listed.
         let count = self.line.len();
         self.line[(count - 1) / 2].midpoint(self.line[count / 2])
+    }
+
+    /// The 64 m cells of its middle and its portals. It stands while any of
+    /// them does, since a long one is seen at one end with the rest out of
+    /// view.
+    pub fn cells(&self) -> Vec<IVec2> {
+        let ends = [self.line[0], self.line[self.line.len() - 1]];
+        let mut cells = Vec::with_capacity(3);
+        for at in [self.middle(), ends[0], ends[1]] {
+            let cell = (at.xz() / CHUNK_SIZE).floor().as_ivec2();
+            if !cells.contains(&cell) {
+                cells.push(cell);
+            }
+        }
+        cells
     }
 }
 

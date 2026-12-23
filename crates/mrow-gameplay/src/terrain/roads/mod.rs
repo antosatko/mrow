@@ -329,7 +329,7 @@ impl RoadMap {
         self.listed(&self.bridges, cell, height)
     }
 
-    /// The tunnels whose middle is in the 64 m cell `cell`.
+    /// The tunnels with their middle or a portal in the 64 m cell `cell`.
     pub fn tunnels(&self, cell: IVec2, height: &TerrainHeight) -> Arc<[Tunnel]> {
         self.listed(&self.tunnels, cell, height)
     }
@@ -660,11 +660,15 @@ impl RoadMap {
         let mut bores: Vec<Vec<Tunnel>> = vec![Vec::new(); (per_tile * per_tile) as usize];
         for tunnel in near.iter().flat_map(|road| road.tunnels(height)) {
             // Roads sharing a trunk share its tunnels, either way along.
-            if let Some(slot) = slot(tunnel.middle().xz())
-                && (bores.iter().flatten())
-                    .all(|other| other.middle().distance(tunnel.middle()) > 20.0)
+            if (bores.iter().flatten())
+                .any(|other| other.middle().distance(tunnel.middle()) <= 20.0)
             {
-                bores[slot].push(tunnel);
+                continue;
+            }
+            for cell in tunnel.cells() {
+                if let Some(slot) = slot((cell.as_vec2() + 0.5) * CELL) {
+                    bores[slot].push(tunnel.clone());
+                }
             }
         }
         // Of two that would overlap on a shared trunk, one.
