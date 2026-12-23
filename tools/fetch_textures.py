@@ -31,6 +31,9 @@ TEXTURES = {
     "concrete": "ph/concrete_floor_worn_001",
     "leather": "ph/brown_leather",
     "grain": "ph/gravelly_sand",
+    "whitewash": "ph/painted_plaster_wall",
+    "granite": "ph/castle_wall_slates",
+    "slates": "ph/roof_slates_02",
 }
 
 
