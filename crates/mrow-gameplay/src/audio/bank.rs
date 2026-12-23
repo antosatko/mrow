@@ -98,8 +98,10 @@ pub enum Sfx {
     Frogs,
     Water,
     Rails,
-    // Loops of the Spires; all but the falls are in stereo.
+    // Loops of the Spires; all but the falls and hulls are in stereo.
     Falls,
+    /// Water and creaks at the side of a ship.
+    Hull,
     Surf,
     Howl,
     Seabirds,
@@ -115,7 +117,7 @@ pub enum Sfx {
 
 /// Each sound's file stem and number of variations: one file is
 /// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-const FILES: [(Sfx, &str, usize); 78] = [
+const FILES: [(Sfx, &str, usize); 79] = [
     (Sfx::MachineGun, "machine-gun", 5),
     (Sfx::Cannon, "cannon", 3),
     (Sfx::Scattergun, "scattergun", 3),
@@ -183,6 +185,7 @@ const FILES: [(Sfx, &str, usize); 78] = [
     (Sfx::Lunge, "lunge", 3),
     (Sfx::ShipHorn, "ship-horn", 1),
     (Sfx::Falls, "falls", 1),
+    (Sfx::Hull, "hull", 1),
     (Sfx::Surf, "surf", 1),
     (Sfx::Howl, "howl", 1),
     (Sfx::Seabirds, "seabirds", 1),

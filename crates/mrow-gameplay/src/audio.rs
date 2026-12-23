@@ -9,6 +9,7 @@ mod cues;
 mod engine;
 mod loops;
 mod score;
+mod ships;
 mod spires;
 mod tunnel;
 
@@ -177,7 +178,7 @@ impl Plugin for AudioPlugin {
                         ambience::start,
                         tunnel::start,
                         score::start,
-                        spires::start_falls,
+                        (spires::start_falls, ships::start),
                         (spires::look, spires::below::stir, tunnel::listen).chain(),
                     ),
                     (
@@ -191,7 +192,7 @@ impl Plugin for AudioPlugin {
                         cues::water,
                         cues::enemies,
                         cues::notices,
-                        spires::drive_falls,
+                        (spires::drive_falls, ships::drive, ships::hail),
                         spires::break_waves,
                         score::conduct,
                     ),

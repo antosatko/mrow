@@ -73,6 +73,9 @@ between walls they give way to dripping and to wind that sings in the arches.
 These beds are in stereo and stay up at speed. Every waterfall
 (`spires::Waterfall`) has its own roar, and waves break on the rocks nearby.
 
+Each ship has water and creaking frames at its side, and the monitor lying
+off the pier sounds its horn now and then (`audio/ships.rs`).
+
 `audio/spires/below.rs` hints at what is to come: every minute or two a far
 call, a groan of the deep, or, when the car lingers, a heavy swell. The birds
 fall silent a few seconds before. Nothing hints while a fight plays, and no

@@ -7,7 +7,7 @@ from .effects import DULL, SPEED, loop, sound
 from .kit import RATE as R
 from .kit import attack, band, bed, cut, even, mix, seamless, side, space, trimmed, wide
 
-DULL |= {"call", "groan", "swell", "growl", "howl", "seabirds", "drips", "pier", "surf"}
+DULL |= {"call", "groan", "swell", "growl", "howl", "seabirds", "drips", "pier", "surf", "hull"}
 DULL |= {"ship-horn"}
 HUGE = "AMBIENCE Huge Waves"
 LARGE = "SFX Large Wave"
@@ -93,7 +93,21 @@ def pier():
     return seamless(planks[:n] + 0.3 * even(water[:n]) / np.std(water) * np.std(planks) * 2, 2)
 
 
+def hull():
+    """A ship at rest: water slapping its side, and now and then its frames
+    giving a little."""
+    water = cut("Bluezone_BC0252_lake", 6, 32, 0.8, 110, 5000, fade=0.002)
+    out = 0.7 * even(water) / np.std(water)
+    for when, start, speed, gain in ((3, 0.3, 0.8, 0.5), (14.5, 2, 0.66, 0.35), (27, 1, 0.74, 0.42)):
+        frames = swelling(cut(HULL, start, 2.6, speed, 70, 1500, fade=1.4), 0.5)
+        at = int(when * R)
+        n = min(len(frames), len(out) - at)
+        out[at : at + n] += gain * frames[:n] / np.std(frames)
+    return seamless(out, 2)
+
+
 loop("falls", -17, falls)
+loop("hull", -25, hull)
 loop("surf", -25, lambda: wide(surf))
 loop("howl", -26, lambda: wide(howl))
 loop("seabirds", -31, lambda: wide(seabirds))
