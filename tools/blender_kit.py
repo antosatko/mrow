@@ -360,6 +360,11 @@ def carve(obj, cut, slot):
     cut.free()
     tool = bpy.data.objects.new("cut", mesh)
     bpy.context.scene.collection.objects.link(tool)
+    # Empty slots would be merged into one.
+    for index, held in enumerate(obj.data.materials):
+        if held is None:
+            name = f"cut-{index}"
+            obj.data.materials[index] = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mod = obj.modifiers.new("cut", "BOOLEAN")
     mod.operation, mod.solver, mod.object = "DIFFERENCE", "EXACT", tool
     bpy.ops.object.modifier_apply(modifier=mod.name)
