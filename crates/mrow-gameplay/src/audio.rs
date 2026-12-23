@@ -117,7 +117,6 @@ struct Mix<'w> {
     settings: Res<'w, PlayerSettings>,
     duck: Res<'w, Duck>,
     inside: Res<'w, tunnel::Inside>,
-    score: Res<'w, Score>,
     time: Res<'w, Time>,
     physics: Res<'w, Time<Physics>>,
 }
@@ -129,10 +128,9 @@ impl Mix<'_> {
     }
 
     /// The same for the player's own engine, which bangs push down less, as
-    /// it is what tells the car's speed. It gives way to a fight's music.
+    /// it is what tells the car's speed.
     fn engine(&self) -> f32 {
-        let music = if self.score.0.fight() { 0.75 } else { 1.0 };
-        world(&self.settings) * music * (1.0 - 0.3 * self.duck.0)
+        world(&self.settings) * (1.0 - 0.3 * self.duck.0)
     }
 
     /// How far the listener is inside a tunnel, 0 to 1.
@@ -186,7 +184,7 @@ impl Plugin for AudioPlugin {
                     (
                         engine::start_player,
                         engine::start_rivals,
-                        engine::start_trains,
+                        (engine::start_trains, engine::start_ships),
                         loops::start,
                         ambience::start,
                         tunnel::start,
@@ -197,7 +195,7 @@ impl Plugin for AudioPlugin {
                     (
                         engine::drive_player,
                         engine::drive_rivals,
-                        engine::drive_trains,
+                        (engine::drive_trains, engine::drive_ships),
                         loops::drive,
                         ambience::drive,
                         cues::blows,

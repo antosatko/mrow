@@ -50,11 +50,6 @@ impl Movement {
         }
     }
 
-    /// Whether this is a fight, which the player's engine gives way to.
-    pub(super) const fn fight(self) -> bool {
-        matches!(self, Self::Fleet | Self::Deep)
-    }
-
     /// How loud each of `LAYERS` is.
     const fn levels(self) -> [f32; LAYERS.len()] {
         match self {

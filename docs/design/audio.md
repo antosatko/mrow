@@ -21,8 +21,8 @@ under half its durability misses beats.
 
 `EngineLoops` gathers the loops as they load; an engine starts once its own
 are ready. Engines out of earshot are paused. The player's
-own is the loudest loop, above tyres, wind and rain even when coasting, and
-bangs push it down less than the rest (`Mix::engine`).
+own is heard above tyres, wind and rain even when coasting, and bangs push
+it down less than the rest (`Mix::engine`).
 
 ## Playback (`audio/clip.rs`)
 
@@ -75,8 +75,10 @@ between walls they give way to dripping and to wind that sings in the arches.
 These beds are in stereo and stay up at speed. Every waterfall
 (`spires::Waterfall`) has its own roar, and waves break on the rocks nearby.
 
-Each ship has water and creaking frames at its side, and the monitor lying
-off the pier sounds its horn now and then (`audio/ships.rs`).
+Each ship has water and creaking frames at its side and a slow diesel, which
+idles when moored and carries far over the water when the ship lies off the
+pier with steam up (`audio/engine/ships.rs`). The monitor lying off
+the pier sounds its horn now and then (`audio/ships.rs`).
 
 `audio/spires/below.rs` hints at what is to come: every minute or two a far
 call, a groan of the deep, or, when the car lingers, a heavy swell. The birds

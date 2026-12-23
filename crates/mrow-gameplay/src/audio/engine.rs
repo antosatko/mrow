@@ -1,6 +1,7 @@
 //! Engines, played by `engine/voice.rs` from recorded loops: the player's car,
-//! other cars and trains, each driven by a simulated gearbox.
+//! other cars, trains and ships. The cars' are driven by a simulated gearbox.
 
+mod ships;
 mod voice;
 
 use std::{
@@ -31,6 +32,7 @@ use crate::{
     railways::Carriage,
     vehicle::{VehicleBuild, VehicleModel},
 };
+pub(super) use ships::{drive_ships, start_ships};
 use voice::{Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, TRUCK, Voice};
 
 /// Top of each gear as a share of top speed. The last is never reached, so
@@ -41,7 +43,7 @@ const GEARS: [f32; 5] = [0.16, 0.31, 0.5, 0.74, 1.2];
 const SHIFT: f32 = 0.14;
 const SHIFTING: f32 = 0.4;
 /// Loudness of the player's engine and of other cars'.
-const PLAYER_LEVEL: f32 = 0.95;
+const PLAYER_LEVEL: f32 = 0.67;
 const RIVAL_LEVEL: f32 = 0.8;
 /// Distance (m) of full volume, and beyond which it is not worked out.
 const RIVAL_EARSHOT: (f32, f32) = (16.0, 220.0);
@@ -382,7 +384,7 @@ fn mounted(engine: Engine, sound: Handle<EngineSound>, reach: f32, parent: Entit
 #[derive(Component)]
 pub(super) struct RivalEngine;
 
-/// Marks a car or train that has been given its engine sound.
+/// Marks a car, train or ship that has been given its engine sound.
 #[derive(Component)]
 pub(super) struct HasEngine;
 
