@@ -25,6 +25,7 @@ use crate::{
     audio::{Sfx, SoundCue},
     camera::CameraShake,
     car::{AiCar, Car, CarHit},
+    particles::{self, Burst as _},
     vehicle::WeaponTuning,
 };
 
@@ -196,7 +197,7 @@ pub(super) fn fire_turrets(
                     turret.puff = 0.06;
                     for muzzle_point in &gun.muzzles {
                         let point = muzzle.transform_point(*muzzle_point * 0.7);
-                        effects::steam(&mut commands, &assets, point, rng.jitter() * 0.5);
+                        commands.burst(move |p| particles::steam(p, point));
                     }
                 }
                 let ready = held && !turret.jammed && turret.cooldown <= 0.0;
@@ -250,7 +251,8 @@ pub(super) fn fire_turrets(
                         (rng.next() - 0.5) * 0.3,
                         along,
                     ));
-                    effects::arc_spark(&mut commands, &assets, point, 0.04 + 0.08 * turret.charge);
+                    let size = 0.04 + 0.08 * turret.charge;
+                    commands.burst(move |p| particles::arc_spark(p, point, size));
                     shake.add(0.01 * turret.charge);
                 }
                 // A Repeater fires by itself once fully charged.
@@ -344,9 +346,9 @@ pub(super) fn fire_turrets(
                     RoundLook::Tracer { bright },
                     None,
                 );
-                effects::muzzle_flash(&mut commands, &assets, origin, forward, 0.5);
+                commands.burst(move |p| particles::muzzle_flash(p, origin, forward, 0.5));
                 if turret.barrel % 4 == 0 {
-                    effects::smoke(&mut commands, &assets, origin, forward + Vec3::Y, 0.3, 0.6);
+                    commands.burst(move |p| particles::gun_smoke(p, origin, forward, 0.4));
                 }
                 let side = muzzle.right().as_vec3();
                 effects::casing(
@@ -367,11 +369,8 @@ pub(super) fn fire_turrets(
                     RoundLook::Pellet
                 };
                 volley.fire(&mut commands, &assets, &mut rng, look, None);
-                effects::muzzle_flash(&mut commands, &assets, origin, forward, 2.2);
-                for index in 0..6 {
-                    let drift = forward * (1.5 + index as f32) + rng.jitter() * 1.5;
-                    effects::smoke(&mut commands, &assets, origin, drift, 1.4, 2.5);
-                }
+                commands.burst(move |p| particles::muzzle_flash(p, origin, forward, 2.2));
+                commands.burst(move |p| particles::gun_smoke(p, origin, forward, 1.8));
                 shake.add(0.35 * jolt);
                 shake.kick(0.6 * jolt);
             }
@@ -381,11 +380,8 @@ pub(super) fn fire_turrets(
                 turret.loading = 0.0;
                 turret.pump = 1.0;
                 volley.fire(&mut commands, &assets, &mut rng, RoundLook::Pellet, None);
-                effects::muzzle_flash(&mut commands, &assets, origin, forward, 1.3);
-                for _ in 0..3 {
-                    let drift = forward * 2.5 + rng.jitter();
-                    effects::smoke(&mut commands, &assets, origin, drift, 0.7, 1.0);
-                }
+                commands.burst(move |p| particles::muzzle_flash(p, origin, forward, 1.3));
+                commands.burst(move |p| particles::gun_smoke(p, origin, forward, 1.0));
                 effects::casing(
                     &mut commands,
                     &assets,
@@ -424,7 +420,7 @@ pub(super) fn fire_turrets(
                 } else {
                     rail::fire(&mut commands, &mut targets, &assets, &mut rng, shake, shot);
                 }
-                effects::muzzle_flash(&mut commands, &assets, origin, forward, 1.5 * power);
+                commands.burst(move |p| particles::rail_flash(p, origin, forward, power));
                 shake.add(0.4 * power * jolt);
                 shake.kick(0.7 * power * jolt);
             }
@@ -478,11 +474,8 @@ pub(super) fn fire_turrets(
                     RoundLook::MortarShell,
                     Some(speed),
                 );
-                effects::muzzle_flash(&mut commands, &assets, origin, forward, 1.0);
-                for _ in 0..4 {
-                    let drift = forward * 2.0 + rng.jitter();
-                    effects::smoke(&mut commands, &assets, origin, drift, 0.9, 2.0);
-                }
+                commands.burst(move |p| particles::muzzle_flash(p, origin, forward, 1.0));
+                commands.burst(move |p| particles::gun_smoke(p, origin, forward, 1.2));
                 shake.add(0.15 * jolt);
                 shake.kick(0.3 * jolt);
             }

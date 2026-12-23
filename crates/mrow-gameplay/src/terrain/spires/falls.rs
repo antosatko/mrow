@@ -1,5 +1,5 @@
 //! Waterfalls: the water's way from a rock's lip down its face to the sea,
-//! as a ribbon, and the spray where it lands.
+//! as a ribbon.
 
 use bevy::prelude::*;
 
@@ -10,25 +10,22 @@ use super::{
     rock::{Grain, Rock},
     surface::Shape,
 };
-use crate::terrain::{SplitMix, WATER_LEVEL};
+use crate::terrain::WATER_LEVEL;
 
 /// Metres between the ribbon's rows, and its strips across.
 const ROW: f32 = 1.2;
 const STRIPS: u32 = 6;
-/// Puffs of spray per metre of width.
-const PUFFS: f32 = 1.4;
 
 /// A waterfall. In `water` a vertex's texture coordinates are its share of
-/// the width and the metres fallen. In `spray` each puff is four vertices at
-/// its foot: the coordinates are its corners, -1 to 1, and the normal points
-/// the way it drifts, as long as the puff is big.
+/// the width and the metres fallen.
 #[derive(Default)]
 pub(crate) struct Fall {
     pub water: Shape,
-    pub spray: Shape,
     /// Where the middle of it meets the sea, and the way it looks.
     pub foot: Vec2,
     pub out: Vec2,
+    /// How wide it is there.
+    pub wide: f32,
 }
 
 pub(super) fn build(rock: &Rock, spring: &Spring, course: &Course, grain: &Grain) -> Option<Fall> {
@@ -101,20 +98,6 @@ pub(super) fn build(rock: &Rock, spring: &Spring, course: &Course, grain: &Grain
     let &(out, _, half) = rows.last()?;
     fall.foot = column.at + out_way * out;
     fall.out = out_way;
-    let mut rng = SplitMix::new(column.top.to_bits(), column.at.as_ivec2());
-    for _ in 0..(half * 2.0 * PUFFS).ceil() as u32 {
-        let along = (rng.unit() * 2.0 - 1.0) * half;
-        let at = column.at + out_way * (out + rng.unit() * 2.0) + across * along;
-        let foot = at.extend(WATER_LEVEL + 0.4).xzy();
-        let drift = out_way.rotate(Vec2::from_angle((rng.unit() - 0.5) * 2.4));
-        let look = drift.extend(0.0).xzy() * lerp(0.7, 1.5, rng.unit());
-        let first = fall.spray.positions.len() as u32;
-        for corner in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            fall.spray.push(foot, look, corner.into());
-        }
-        fall.spray
-            .indices
-            .extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
-    }
+    fall.wide = half * 2.0;
     Some(fall)
 }

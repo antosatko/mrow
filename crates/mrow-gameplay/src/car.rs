@@ -270,9 +270,11 @@ impl Plugin for CarPlugin {
                     visual::place_wheels,
                     follow_car.run_if(not(crate::camera::flying)),
                     effects::skid_marks,
-                    effects::dust,
+                    effects::tyre_dust,
+                    effects::landing_dust,
                     effects::splash,
-                    effects::age_dust,
+                    effects::engine_smoke,
+                    effects::knock_sparks,
                 )
                     .in_set(GameplaySet::Simulation)
                     .run_if(in_state(AppState::InGame)),

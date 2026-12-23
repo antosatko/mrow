@@ -7,7 +7,6 @@ use mrow_core::state::AppState;
 
 use super::{
     effects::{self, WeaponAssets},
-    fx,
     hostile::Hostile,
     projectile::{Round, ShotRng, Targets},
 };
@@ -16,6 +15,7 @@ use crate::{
     camera::CameraShake,
     car::{Car, CarTuning},
     enemies::{Enemy, EnemyDamage},
+    particles::{self, Burst as _},
     utilities::{Utility, UtilitySlots, UtilityUsed},
 };
 
@@ -94,7 +94,7 @@ pub(super) fn use_gadgets(
                         velocity.0 += push * (0.4 + 0.6 * near);
                     }
                 }
-                fx::ring(&mut commands, &assets, at, PULSE_RADIUS);
+                commands.burst(move |p| particles::ring(p, at, PULSE_RADIUS));
                 shake.add(0.3);
             }
             _ => {}
@@ -210,7 +210,7 @@ pub(super) fn defend_car(
     if let Some((round, _, transform)) = nearest {
         let at = transform.translation;
         commands.entity(round).despawn();
-        effects::beam(&mut commands, &assets, &mut rng, from, at, 0.1);
+        commands.burst(move |p| particles::beam(p, from, at, 0.1));
         effects::explosion(&mut commands, &assets, &mut rng, at, Vec3::Y, 2.0);
         commands.write_message(SoundCue::at(Sfx::MachineGun, from).gain(0.8));
         *pause = DEFENSE_PAUSE;

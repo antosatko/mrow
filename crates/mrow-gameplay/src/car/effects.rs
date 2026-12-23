@@ -1,13 +1,18 @@
-//! Visual traction feedback: dark skid marks where tires slide, and dust
-//! kicked up by sliding or fast wheels. Both are capped and recycle their
-//! oldest entities.
+//! What driving leaves behind: dark skid marks where tires slide, capped and
+//! recycling the oldest, and the particles of tyres, landings, splashes and a
+//! failing engine.
 
 use std::collections::VecDeque;
 
 use avian3d::prelude::*;
 use bevy::{light::NotShadowCaster, prelude::*};
 
-use super::{AiWheel, Wheel};
+use super::{AiWheel, CarDamage, CarTelemetry, CarTuning, Wheel};
+use crate::{
+    particles::{self, Particles, Tyre},
+    terrain::{Going, SNOW_LINE, WATER_LEVEL, smoothstep},
+    weather::Weather,
+};
 use mrow_core::state::AppState;
 
 /// Tire slide speed (m/s) above which a wheel leaves a skid mark.
@@ -16,36 +21,22 @@ const SKID_WIDTH: f32 = 0.26;
 /// Shortest segment drawn; shorter movements extend the same segment.
 const SKID_STEP: f32 = 0.35;
 const MAX_SKID_SEGMENTS: usize = 900;
-/// Slide speed above which a wheel throws dust, and wheel speed that does.
-const DUST_SLIP: f32 = 1.5;
-const DUST_SPEED: f32 = 14.0;
-const DUST_LIFETIME: f32 = 0.9;
-const MAX_DUST: usize = 260;
+/// How far away tyres still raise dust, in metres.
+const DUST_SEEN: f32 = 260.0;
+/// Share of its durability below which the car smokes.
+const SMOKES_BELOW: f32 = 0.35;
 
 #[derive(Resource)]
 pub(super) struct EffectAssets {
     skid_mesh: Handle<Mesh>,
     skid_material: Handle<StandardMaterial>,
-    dust_mesh: Handle<Mesh>,
-    dust_material: Handle<StandardMaterial>,
-    splash_material: Handle<StandardMaterial>,
 }
 
-/// Live skid segments (oldest first), each wheel's last mark point, and
-/// live dust puffs.
+/// Live skid segments (oldest first) and each wheel's last mark point.
 #[derive(Resource, Default)]
 pub(super) struct EffectState {
     segments: VecDeque<Entity>,
     last_mark: [Option<Vec3>; 4],
-    puffs: VecDeque<Entity>,
-    dust_timer: [f32; 4],
-}
-
-#[derive(Component)]
-pub(super) struct DustPuff {
-    age: f32,
-    velocity: Vec3,
-    size: f32,
 }
 
 pub(super) fn setup_effects(
@@ -61,24 +52,6 @@ pub(super) fn setup_effects(
             perceptual_roughness: 1.0,
             // Draw over the ground it lies on.
             depth_bias: 50.0,
-            ..default()
-        }),
-        dust_mesh: meshes.add(
-            Sphere::new(0.5)
-                .mesh()
-                .ico(1)
-                .expect("one subdivision is within the icosphere limit"),
-        ),
-        dust_material: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.72, 0.66, 0.55, 0.32),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
-            ..default()
-        }),
-        splash_material: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.92, 0.96, 1.0, 0.55),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
             ..default()
         }),
     });
@@ -147,133 +120,139 @@ pub(super) fn skid_marks(
     }
 }
 
-pub(super) fn dust(
-    mut commands: Commands,
+/// What every car's tyres throw up, by the ground they are on.
+pub(super) fn tyre_dust(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
-    assets: Res<EffectAssets>,
-    mut state: ResMut<EffectState>,
+    weather: Res<Weather>,
+    mut particles: ResMut<Particles>,
+    wheels: Query<(&Wheel, &ChildOf)>,
+    cars: Query<&LinearVelocity>,
+) {
+    if physics.is_paused() {
+        return;
+    }
+    let wet = weather.wet();
+    for (wheel, parent) in &wheels {
+        if !wheel.grounded || !particles.seen_within(wheel.contact, DUST_SEEN) {
+            continue;
+        }
+        let velocity = cars.get(parent.parent()).map_or(Vec3::ZERO, |car| car.0);
+        if velocity.length_squared() < 1.0 && wheel.slip < 1.0 {
+            continue;
+        }
+        particles::tyre(
+            &mut particles,
+            &Tyre {
+                at: wheel.contact,
+                normal: wheel.normal,
+                velocity,
+                slip: wheel.slip,
+                going: Going::under(wheel.footing, 0.0, false),
+                wet,
+                in_water: wheel.in_water,
+                snow: snow_at(wheel.contact.y),
+                dt: time.delta_secs(),
+            },
+        );
+    }
+}
+
+fn snow_at(height: f32) -> f32 {
+    smoothstep(SNOW_LINE - 6.0, SNOW_LINE + 4.0, height)
+}
+
+/// Dust pressed out from under the car as it lands.
+pub(super) fn landing_dust(
+    time: Res<Time>,
+    physics: Res<Time<Physics>>,
+    telemetry: Res<CarTelemetry>,
+    weather: Res<Weather>,
+    mut particles: ResMut<Particles>,
+    cars: Query<(&Transform, &LinearVelocity), With<super::Car>>,
+    mut airtime: Local<f32>,
+) {
+    if physics.is_paused() {
+        return;
+    }
+    if telemetry.grounded_wheels == 0 {
+        *airtime += time.delta_secs();
+        return;
+    }
+    let flown = std::mem::take(&mut *airtime);
+    let Ok((car, velocity)) = cars.single() else {
+        return;
+    };
+    let at = car.translation - Vec3::Y * 0.5;
+    if flown > 0.35 && at.y > WATER_LEVEL + 0.5 {
+        let blow = ((flown - 0.35) / 1.2).min(1.0) * (1.0 - 0.7 * weather.wet());
+        particles::landing(&mut particles, at, velocity.0, blow, snow_at(at.y));
+    }
+}
+
+/// Water thrown up where the car skips off the sea or drives into water.
+pub(super) fn splash(
+    mut particles: ResMut<Particles>,
+    mut skipped: MessageReader<super::CarSkipped>,
     wheels: Query<&Wheel, Without<AiWheel>>,
     cars: Query<&LinearVelocity, With<super::Car>>,
+    mut was_in: Local<bool>,
 ) {
-    if physics.is_paused() {
-        return;
-    }
-    let speed = cars.single().map_or(0.0, |velocity| velocity.0.length());
-    for wheel in &wheels {
-        let index = wheel.index;
-        let intensity = if wheel.grounded && !wheel.in_water {
-            ((wheel.slip - DUST_SLIP) / 6.0).max(0.0) + ((speed - DUST_SPEED) / 30.0).max(0.0)
-        } else {
-            0.0
-        };
-        if intensity <= 0.0 {
-            state.dust_timer[index] = 0.0;
-            continue;
-        }
-        // More intense dust spawns puffs more often.
-        state.dust_timer[index] += time.delta_secs() * (6.0 + 40.0 * intensity.min(1.0));
-        while state.dust_timer[index] >= 1.0 {
-            state.dust_timer[index] -= 1.0;
-            let seed = time.elapsed_secs() * 97.0 + index as f32 * 13.0 + state.puffs.len() as f32;
-            let scatter = Vec3::new(seed.sin(), 0.0, (seed * 1.7).cos()) * 0.25;
-            let entity = commands
-                .spawn((
-                    Mesh3d(assets.dust_mesh.clone()),
-                    MeshMaterial3d(assets.dust_material.clone()),
-                    Transform::from_translation(wheel.contact + Vec3::Y * 0.15 + scatter)
-                        .with_scale(Vec3::splat(0.2)),
-                    DustPuff {
-                        age: 0.0,
-                        velocity: wheel.normal * 0.8 + scatter * 2.0,
-                        size: 0.8 + intensity.min(1.5),
-                    },
-                    NotShadowCaster,
-                    DespawnOnExit::<AppState>(AppState::InGame),
-                ))
-                .id();
-            state.puffs.push_back(entity);
-            while state.puffs.len() > MAX_DUST {
-                if let Some(old) = state.puffs.pop_front() {
-                    commands.entity(old).try_despawn();
-                }
-            }
-        }
-    }
-}
-
-/// A ring of spray where the car skips off the sea.
-pub(super) fn splash(
-    mut commands: Commands,
-    assets: Res<EffectAssets>,
-    mut state: ResMut<EffectState>,
-    mut skipped: MessageReader<super::CarSkipped>,
-) {
-    const DROPS: usize = 18;
     for skip in skipped.read() {
-        let strength = (skip.speed / 30.0).clamp(0.6, 1.6);
-        for drop in 0..DROPS {
-            let angle = drop as f32 / DROPS as f32 * std::f32::consts::TAU;
-            let out = Vec3::new(angle.cos(), 0.0, angle.sin());
-            let entity = commands
-                .spawn((
-                    Mesh3d(assets.dust_mesh.clone()),
-                    MeshMaterial3d(assets.splash_material.clone()),
-                    Transform::from_translation(skip.at + out * 1.2 + Vec3::Y * 0.2)
-                        .with_scale(Vec3::splat(0.3)),
-                    DustPuff {
-                        age: 0.0,
-                        velocity: (out * 3.5 + Vec3::Y * 2.5) * strength,
-                        size: 1.2 * strength,
-                    },
-                    NotShadowCaster,
-                    DespawnOnExit::<AppState>(AppState::InGame),
-                ))
-                .id();
-            state.puffs.push_back(entity);
-        }
-        while state.puffs.len() > MAX_DUST {
-            if let Some(old) = state.puffs.pop_front() {
-                commands.entity(old).try_despawn();
-            }
-        }
+        let size = (skip.speed / 26.0).clamp(0.6, 1.7);
+        particles::splash(&mut particles, skip.at, size);
+    }
+    let touching = wheels.iter().find(|wheel| wheel.grounded && wheel.in_water);
+    let speed = cars.single().map_or(0.0, |velocity| velocity.0.length());
+    if let Some(wheel) = touching
+        && !*was_in
+        && speed > 5.0
+    {
+        let size = (speed / 24.0).clamp(0.4, 1.4);
+        particles::splash(&mut particles, wheel.contact + Vec3::Y * 0.2, size);
+    }
+    if touching.is_some() || wheels.iter().any(|wheel| wheel.grounded) {
+        *was_in = touching.is_some();
     }
 }
 
-/// Puffs rise, grow, then shrink away.
-pub(super) fn age_dust(
-    mut commands: Commands,
+/// Sparks where the car is struck or runs into something hard.
+pub(super) fn knock_sparks(
+    mut hits: MessageReader<super::CarHit>,
+    tuning: Res<CarTuning>,
+    mut particles: ResMut<Particles>,
+    cars: Query<(&Transform, &LinearVelocity), With<super::Car>>,
+) {
+    let hardest = hits.read().map(|hit| hit.impact).fold(0.0, f32::max);
+    let Ok((car, velocity)) = cars.single() else {
+        return;
+    };
+    if hardest > 1.0 {
+        let ahead = velocity.0.normalize_or(car.forward().into());
+        let at = car.translation + ahead * tuning.body_half_size.z;
+        let blow = (hardest / 12.0).min(1.0);
+        particles::metal_sparks(&mut particles, at, velocity.0, blow);
+    }
+}
+
+/// Smoke from under the bonnet once the car is badly hurt, and at last fire.
+pub(super) fn engine_smoke(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
-    mut state: ResMut<EffectState>,
-    mut puffs: Query<(Entity, &mut DustPuff, &mut Transform)>,
+    damage: Res<CarDamage>,
+    tuning: Res<CarTuning>,
+    mut particles: ResMut<Particles>,
+    cars: Query<(&Transform, &LinearVelocity), With<super::Car>>,
 ) {
-    if physics.is_paused() {
+    let left = damage.current / damage.max.max(1.0);
+    if physics.is_paused() || left > SMOKES_BELOW {
         return;
     }
-    let dt = time.delta_secs();
-    let mut expired = false;
-    for (entity, mut puff, mut transform) in &mut puffs {
-        puff.age += dt;
-        let life = puff.age / DUST_LIFETIME;
-        if life >= 1.0 {
-            commands.entity(entity).despawn();
-            expired = true;
-            continue;
-        }
-        transform.translation += puff.velocity * dt;
-        puff.velocity *= 1.0 - 2.0 * dt;
-        let grow = (life * 3.0).min(1.0);
-        let fade = 1.0 - ((life - 0.6) / 0.4).max(0.0);
-        transform.scale = Vec3::splat(0.2 + puff.size * grow * fade);
-    }
-    if expired {
-        let live: Vec<Entity> = state
-            .puffs
-            .iter()
-            .copied()
-            .filter(|e| puffs.contains(*e))
-            .collect();
-        state.puffs = live.into();
-    }
+    let Ok((car, velocity)) = cars.single() else {
+        return;
+    };
+    let half = tuning.body_half_size;
+    let bonnet = car.transform_point(Vec3::new(0.0, half.y * 0.6, -half.z * 0.75));
+    let hurt = 1.0 - left.max(0.0) / SMOKES_BELOW;
+    particles::failing_engine(&mut particles, bonnet, velocity.0, hurt, time.delta_secs());
 }

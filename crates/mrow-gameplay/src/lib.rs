@@ -17,6 +17,7 @@ pub mod loading;
 mod mode;
 pub mod navigation;
 pub mod notifications;
+mod particles;
 mod persistence;
 pub mod pickups;
 mod places;
@@ -84,7 +85,11 @@ impl Plugin for GameplayPlugin {
             camera::CameraPlugin,
             praise::PraisePlugin,
             environment::EnvironmentPlugin,
-            (warmup::WarmupPlugin, loading::LoadingPlugin),
+            (
+                particles::ParticlesPlugin,
+                warmup::WarmupPlugin,
+                loading::LoadingPlugin,
+            ),
             weapons::WeaponsPlugin,
             pickups::PickupsPlugin,
             (

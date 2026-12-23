@@ -429,6 +429,7 @@ impl Plugin for UtilitiesPlugin {
                     fit_requested,
                     model::build_models,
                     model::animate_models,
+                    model::burn_rockets,
                     utility_sounds,
                 )
                     .chain()

@@ -1,6 +1,6 @@
 //! What the Spires are made of on screen: rock in the ground's own textures
 //! with moss, tide marks and snow by where it lies (`rock.wesl`), and falling
-//! water and its spray (`fall.wesl`).
+//! water (`fall.wesl`).
 
 use bevy::{
     asset::embedded_asset,
@@ -26,7 +26,6 @@ pub(super) type FallMaterial = ExtendedMaterial<StandardMaterial, FallExtension>
 pub(super) struct SpiresLook {
     pub rock: Handle<RockMaterial>,
     pub water: Handle<FallMaterial>,
-    pub spray: Handle<FallMaterial>,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
@@ -53,21 +52,10 @@ impl MaterialExtension for RockExtension {
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
-#[bind_group_data(Spray)]
 pub(super) struct FallExtension {
-    /// Unused by the shader but for its place: `x` is 1 for spray.
+    /// Unused: a material needs something of its own.
     #[uniform(100)]
     kind: Vec4,
-}
-
-/// Whether it is spray: puffs that turn to the camera.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct Spray(bool);
-
-impl From<&FallExtension> for Spray {
-    fn from(fall: &FallExtension) -> Self {
-        Self(fall.kind.x > 0.5)
-    }
 }
 
 impl MaterialExtension for FallExtension {
@@ -91,15 +79,9 @@ impl MaterialExtension for FallExtension {
         _pipeline: &MaterialExtensionPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         _layout: &MeshVertexBufferLayoutRef,
-        key: MaterialExtensionKey<Self>,
+        _key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         descriptor.primitive.cull_mode = None;
-        if key.bind_group_data.0 {
-            descriptor.vertex.shader_defs.push("SPRAY".into());
-            if let Some(fragment) = &mut descriptor.fragment {
-                fragment.shader_defs.push("SPRAY".into());
-            }
-        }
         Ok(())
     }
 }
@@ -131,21 +113,17 @@ fn mix_materials(
     let Some([albedo, normal]) = ground.textures(&grounds) else {
         return;
     };
-    let mut fall = |spray: f32| {
-        falls.add(FallMaterial {
-            base: StandardMaterial {
-                alpha_mode: AlphaMode::Blend,
-                perceptual_roughness: 0.75,
-                reflectance: 0.2,
-                double_sided: true,
-                cull_mode: None,
-                ..default()
-            },
-            extension: FallExtension {
-                kind: Vec4::X * spray,
-            },
-        })
-    };
+    let water = falls.add(FallMaterial {
+        base: StandardMaterial {
+            alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 0.75,
+            reflectance: 0.2,
+            double_sided: true,
+            cull_mode: None,
+            ..default()
+        },
+        extension: FallExtension { kind: Vec4::ZERO },
+    });
     commands.insert_resource(SpiresLook {
         rock: rocks.add(RockMaterial {
             base: StandardMaterial {
@@ -159,8 +137,7 @@ fn mix_materials(
                 normal,
             },
         }),
-        water: fall(0.0),
-        spray: fall(1.0),
+        water,
     });
 }
 

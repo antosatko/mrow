@@ -29,6 +29,7 @@ use crate::{
     camera::{Freecam, FreecamRequest},
     car::{Car, CarDamage, heading, upright},
     enemies::{Enemy, EnemyOrders},
+    particles::Demo,
     shops::Scrap,
     terrain::{
         BIG_RIVER_WIDTH, Biome, MapRequest, SiteKind, Terrain, TerrainChunks, TerrainHeight,
@@ -162,6 +163,8 @@ pub enum ConsoleOutcome {
     Hour(Option<f32>),
     /// A sound was played, or the score changed.
     Heard,
+    /// An effect plays ahead of the car once the console closes.
+    Effect,
 }
 
 /// What the console has switched on for this drive.
@@ -243,6 +246,7 @@ struct Game<'w, 's> {
     weather: ResMut<'w, Weather>,
     score: ResMut<'w, Score>,
     cues: MessageWriter<'w, SoundCue>,
+    demo: ResMut<'w, Demo>,
     freecam: Res<'w, Freecam>,
     freecam_request: ResMut<'w, FreecamRequest>,
     time: ResMut<'w, Time<Virtual>>,
@@ -415,6 +419,10 @@ impl Game<'_, '_> {
                     Heard::Score(movement) => self.score.0 = movement,
                 }
                 ConsoleOutcome::Heard
+            }
+            Command::Fx(show) => {
+                self.demo.start(show);
+                ConsoleOutcome::Effect
             }
             Command::Tune(values) => {
                 for (name, value) in &values {

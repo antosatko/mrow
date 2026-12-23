@@ -1,19 +1,16 @@
 //! Falling water, as threads that stretch while they speed up and break into
-//! veils below, and (`SPRAY`) the puffs that rise where it lands: quads that
-//! turn to the camera, drift off and thin out. The mesh's texture coordinates
-//! and normals carry what `terrain/spires/falls.rs` says.
+//! veils below. The mesh's texture coordinates carry what
+//! `terrain/spires/falls.rs` says.
 
 import bevy_pbr::render::{
     mesh_functions,
     forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
-    mesh_view_bindings::{view, globals},
-    view_transformations::{position_world_to_clip, depth_ndc_to_view_z},
+    mesh_view_bindings::globals,
+    view_transformations::position_world_to_clip,
 };
 import bevy_pbr::render::pbr_functions::visibility_range_dither;
-@if(DEPTH_PREPASS)
-import bevy_pbr::prepass::utils::prepass_depth;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> kind: vec4<f32>;
 
@@ -44,26 +41,7 @@ fn vertex(packed: Vertex) -> VertexOutput {
     let world_from_local = mesh_functions::get_world_from_local(packed.instance_index);
     var world = mesh_functions::mesh_position_local_to_world(world_from_local, vec4(in.position, 1.0));
     out.uv = in.uv;
-@if(SPRAY) {
-    // How far through its life the puff is: they start at their own times.
-    let size = length(in.normal);
-    let drift = in.normal.xz / max(size, 1e-3);
-    let start = fract(sin(dot(in.position.xz, vec2(12.99, 78.23))) * 437.58);
-    let life = fract(globals.time * 0.17 + start);
-    let way = normalize((world_from_local * vec4(drift.x, 0.0, drift.y, 0.0)).xz + 1e-5);
-    let out_by = life * 7.0 * size;
-    world += vec4(way.x * out_by, life * 6.0 * size, way.y * out_by, 0.0);
-    let wide = mix(1.25, 4.5, life) * size;
-    let right = view.world_from_view[0].xyz;
-    let up = view.world_from_view[1].xyz;
-    world += vec4((right * in.uv.x + up * in.uv.y) * wide, 0.0);
-    out.world_normal = vec3(0.0, 1.0, 0.0);
-    // The share of its life, for how thick it is.
-    out.uv = in.uv + vec2(floor(life * 64.0) * 4.0, 0.0);
-}
-@else {
     out.world_normal = mesh_functions::mesh_normal_local_to_world(in.normal, packed.instance_index);
-}
     out.world_position = world;
     out.position = position_world_to_clip(world.xyz);
 @if(VERTEX_OUTPUT_INSTANCE_INDEX)
@@ -80,19 +58,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     visibility_range_dither(in.position, in.visibility_range_dither);
     var color = vec3(0.88, 0.92, 0.94);
     var alpha = 0.0;
-@if(SPRAY) {
-    let turn = floor((in.uv.x + 1.5) / 4.0);
-    let life = turn / 64.0;
-    let at = vec2(in.uv.x - turn * 4.0, in.uv.y);
-    alpha = sin(life * 3.1416) * 0.20 * pow(max(1.0 - dot(at, at), 0.0), 1.5)
-        * (0.6 + 0.8 * value_noise(at * 2.3 + in.world_position.xz));
-@if(DEPTH_PREPASS) {
-    // Soft where it meets the rock.
-    let gap = depth_ndc_to_view_z(in.position.z) - depth_ndc_to_view_z(prepass_depth(in.position, 0u));
-    alpha *= clamp(gap / 2.5, 0.0, 1.0);
-}
-}
-@else {
     let x = in.uv.x;
     let fallen = in.uv.y;
     let run = sqrt(max(fallen, 0.0) + 1.0) * 5.0 - globals.time * 5.2;
@@ -104,7 +69,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let thin = smoothstep(0.0, 60.0, fallen);
     alpha = smoothstep(0.20 + 0.18 * thin, 0.72, body * (0.45 + 0.75 * edge)) * smoothstep(0.0, 0.25, edge) * 0.93;
     color = mix(vec3(0.55, 0.66, 0.72), vec3(0.96, 0.98, 0.98), body);
-}
     if alpha < 0.003 {
         discard;
     }

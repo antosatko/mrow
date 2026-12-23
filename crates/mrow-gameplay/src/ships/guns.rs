@@ -10,9 +10,10 @@ use super::{Ship, Trained};
 use crate::{
     audio::{Sfx, SoundCue},
     environment::MistLamp,
+    particles::{self, Burst as _},
     terrain::WATER_LEVEL,
     tuning::tune,
-    weapons::{ShotRng, WeaponAssets, muzzle_flash, puff, smoke},
+    weapons::{ShotRng, WeaponAssets},
 };
 
 /// Seconds between a ship's salvos: at least, and at most this much more.
@@ -156,15 +157,11 @@ pub(super) fn fire(
         for muzzle in gun.muzzles {
             let at = global.transform_point(*muzzle);
             middle += at / gun.muzzles.len() as f32;
-            muzzle_flash(&mut commands, &assets, at, way, gun.size);
-            // Many small puffs, as a large one looks like a bubble.
-            for i in 0..12 {
-                let thrown = way * (12.0 - 0.9 * i as f32) + rng.jitter() * 4.5 + Vec3::Y;
-                let from = at + way * 0.4 + rng.jitter() * 0.5 * gun.size;
-                let size = gun.size * (0.14 + 0.16 * rng.next());
-                let life = 1.6 + 1.4 * rng.next();
-                smoke(&mut commands, &assets, from, thrown, size, life);
-            }
+            let size = gun.size;
+            commands.burst(move |p| {
+                particles::muzzle_flash(p, at, way, size * 1.3);
+                particles::gun_smoke(p, at, way, size * 1.5);
+            });
             let velocity = (way + rng.jitter() * 0.03) * between(SPEED, &mut rng);
             commands.spawn((
                 Name::new("Ship's shell"),
@@ -219,9 +216,7 @@ pub(super) fn fade(
 pub(super) fn fly(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
-    assets: Res<WeaponAssets>,
     mut shells: Query<(Entity, &mut Shell, &mut Transform)>,
-    mut rng: ResMut<ShotRng>,
     mut cues: MessageWriter<SoundCue>,
     mut commands: Commands,
 ) {
@@ -238,14 +233,8 @@ pub(super) fn fly(
         }
         commands.entity(entity).despawn();
         let at = place.translation.with_y(WATER_LEVEL);
-        for i in 0..22 {
-            let high = i as f32 / 21.0;
-            let wide = 5.0 - 3.6 * high;
-            let up = Vec3::Y * (1.0 + 15.0 * high) + rng.jitter() * Vec3::new(wide, 1.0, wide);
-            let size = shell.size * (0.22 - 0.1 * high);
-            let life = 0.8 + 0.5 * rng.next();
-            puff(&mut commands, &assets.spray, &assets, at, up, size, life);
-        }
+        let size = shell.size;
+        commands.burst(move |p| particles::splash(p, at, size * 1.3));
         cues.write(SoundCue::at(Sfx::Splash, at).gain(0.9));
     }
 }

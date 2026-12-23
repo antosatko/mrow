@@ -13,7 +13,6 @@ mod burn;
 mod effects;
 mod firing;
 mod flight;
-mod fx;
 mod gadgets;
 mod hostile;
 mod impact;
@@ -32,7 +31,7 @@ use std::sync::Arc;
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-pub(crate) use effects::{WeaponAssets, muzzle_flash, puff, smoke};
+pub(crate) use effects::WeaponAssets;
 pub(crate) use hostile::{EnemyArmament, EnemyGunner, hostile_build};
 pub(crate) use projectile::ShotRng;
 pub use turret::{Loadout, MountedTurret, TurretKind, TurretSpec};
@@ -328,9 +327,9 @@ impl Plugin for WeaponsPlugin {
                         impact::detonate_charges,
                         thunder::roll_thunder,
                         burn::burn_fires,
-                        effects::age_effects,
+                        effects::age_debris,
                         flight::cull_rounds,
-                        effects::cull_effects,
+                        effects::cull_debris,
                     )
                         .chain()
                         .run_if(running),

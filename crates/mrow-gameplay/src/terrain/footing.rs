@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use super::{
     CHUNK_CELLS, CHUNK_SIZE,
-    height::{ASPHALT, DIRT, GRASS, KINDS, MUD, ROCK, SAND, SNOW, SOIL},
+    height::{ASPHALT, DIRT, GRASS, KINDS, MUD, ROCK, SAND, SNOW, SOIL, smoothstep},
 };
 
 /// How one kind of ground, or a blend of them, drives.
@@ -67,6 +67,46 @@ const KIND_FOOTING: [Footing; KINDS] = {
     kinds[MUD] = footing(0.6, 0.25, 12.0);
     kinds
 };
+
+/// How much each kind of ground there is under a tyre.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Going {
+    pub paved: f32,
+    pub loose: f32,
+    pub grassy: f32,
+    pub muddy: f32,
+}
+
+impl Going {
+    /// Told from how the ground drives: tarmac rolls freest, bare earth and
+    /// sand grip less than grass, and mud drags most.
+    pub(crate) fn under(footing: Footing, wet: f32, in_water: bool) -> Self {
+        if in_water {
+            return Self {
+                muddy: 1.0,
+                ..default()
+            };
+        }
+        let paved = 1.0 - smoothstep(1.05, 1.5, footing.drag);
+        let soft = smoothstep(4.0, 6.0, footing.drag);
+        let muddy = smoothstep(7.5, 11.0, footing.drag).max(soft * wet);
+        let rest = (1.0 - paved) * (1.0 - muddy);
+        let loose = 1.0 - smoothstep(0.93, 0.995, footing.grip);
+        Self {
+            paved,
+            loose: rest * loose,
+            grassy: rest * (1.0 - loose),
+            muddy: (1.0 - paved) * muddy,
+        }
+    }
+
+    pub(crate) fn add(&mut self, other: Self, share: f32) {
+        self.paved += other.paved * share;
+        self.loose += other.loose * share;
+        self.grassy += other.grassy * share;
+        self.muddy += other.muddy * share;
+    }
+}
 
 /// Grid points along one side of a chunk's footing grid.
 const POINTS: usize = CHUNK_CELLS / 2 + 1;

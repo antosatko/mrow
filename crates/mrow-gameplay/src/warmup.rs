@@ -22,6 +22,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     environment::CloudsReady,
+    particles::ParticlesReady,
     terrain::{Imposters, PropAssets, TerrainMaterial},
 };
 
@@ -111,11 +112,18 @@ fn track_warmth(
     idle: Res<PipelinesIdle>,
     terrain: Res<TerrainMaterial>,
     clouds: CloudsReady,
+    particles: ParticlesReady,
     props: Res<PropAssets>,
     imposters: Res<Imposters>,
     mut warmth: ResMut<Warmth>,
 ) {
-    if idle.0 && terrain.textures_ready() && clouds.ready() && props.ready() && imposters.ready() {
+    if idle.0
+        && terrain.textures_ready()
+        && clouds.ready()
+        && particles.ready()
+        && props.ready()
+        && imposters.ready()
+    {
         warmth.0 += 1;
     } else {
         warmth.0 = 0;

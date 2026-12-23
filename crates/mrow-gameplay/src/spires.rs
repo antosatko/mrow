@@ -20,6 +20,7 @@ use mrow_core::state::AppState;
 use crate::{
     GameplaySet,
     bridges::BridgeAssets,
+    particles::{self, Particles},
     settings::PlayerSettings,
     terrain::{
         Imposters, PropAssets, PropPlacement, Spires, SpiresPart, SpiresPiece, SpiresShape,
@@ -65,6 +66,12 @@ impl Plugin for SpiresPlugin {
                         matches!(state.get(), AppState::Loading | AppState::InGame)
                     })
                     .run_if(resource_exists::<SpiresLook>),
+            )
+            .add_systems(
+                Update,
+                spray
+                    .in_set(GameplaySet::Simulation)
+                    .run_if(in_state(AppState::InGame)),
             );
     }
 }
@@ -99,10 +106,13 @@ struct Standing {
     fine: Stage,
 }
 
-/// Where a waterfall lands, for its sound: how far it falls, in metres.
+/// Where a waterfall lands: how far it falls and how wide it is, in metres,
+/// and the way it looks, about its rock.
 #[derive(Component, Clone, Copy)]
 pub(crate) struct Waterfall {
     pub height: f32,
+    wide: f32,
+    out: Vec3,
 }
 
 /// What a task makes. Meshes are placed about the piece's middle.
@@ -113,9 +123,9 @@ enum Built {
         collider: Option<Collider>,
         /// With the coarse mesh.
         plants: Vec<PropPlacement>,
-        /// Water and spray of the falls down it, with the coarse mesh: they
-        /// come and go with the rock.
-        falls: Vec<([Mesh; 2], Waterfall, Vec3)>,
+        /// The falls down it, with the coarse mesh: they come and go with
+        /// the rock.
+        falls: Vec<(Mesh, Waterfall, Vec3)>,
     },
     Viaduct {
         deck: Mesh,
@@ -301,8 +311,12 @@ fn make(crossing: &Spires, piece: &SpiresPiece, fine: bool) -> Built {
                         let foot = fall.foot.extend(WATER_LEVEL + 3.0).xzy() - middle;
                         let top = fall.water.positions.iter().map(|p| p.y);
                         let height = top.fold(WATER_LEVEL, f32::max) - WATER_LEVEL;
-                        let meshes = [fall.water, fall.spray].map(|shape| mesh(shape, middle, 1.0));
-                        (meshes, Waterfall { height }, foot)
+                        let lands = Waterfall {
+                            height,
+                            wide: fall.wide,
+                            out: fall.out.extend(0.0).xzy(),
+                        };
+                        (mesh(fall.water, middle, 1.0), lands, foot)
                     })
                     .collect();
             }
@@ -432,13 +446,10 @@ fn show(
                                 ChildOf(root),
                             ));
                         }
-                        for (mesh, material) in falls
-                            .into_iter()
-                            .flat_map(|(fall, ..)| fall.into_iter().zip([&look.water, &look.spray]))
-                        {
+                        for (mesh, ..) in falls {
                             commands.spawn((
                                 Mesh3d(meshes.add(mesh)),
-                                MeshMaterial3d(material.clone()),
+                                MeshMaterial3d(look.water.clone()),
                                 NotShadowCaster,
                                 coarse_range(None, view),
                                 Transform::default(),
@@ -494,6 +505,26 @@ fn show(
                 standing.fine = Stage::Shown(fine.id());
                 commands.entity(root).insert(coarse_range(Some(from), view));
             }
+        }
+    }
+}
+
+/// How far away the spray of the waterfalls shows.
+const SPRAY_SEEN: f32 = 900.0;
+
+/// Spray and vapour where the waterfalls land.
+fn spray(
+    time: Res<Time<avian3d::prelude::Physics>>,
+    mut particles: ResMut<Particles>,
+    falls: Query<(&Waterfall, &GlobalTransform)>,
+) {
+    // A slow frame need not make up for all it missed.
+    let dt = time.delta_secs().min(0.05);
+    for (fall, place) in &falls {
+        let foot = place.translation().with_y(WATER_LEVEL);
+        if dt > 0.0 && particles.seen_within(foot, SPRAY_SEEN) {
+            let out = place.rotation() * fall.out;
+            particles::waterfall(&mut particles, foot, out, fall.wide, fall.height, dt);
         }
     }
 }

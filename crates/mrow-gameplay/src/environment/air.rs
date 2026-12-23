@@ -97,6 +97,18 @@ pub(super) fn haze_color(look: &Look, day: &Day, flash: f32) -> Vec3 {
     bright.lerp(dark, look.gloom) * lit(day, flash)
 }
 
+/// Light of the sun and of the sky on what is drawn in display colours, like
+/// particles: white in the midday sun comes to a little over 1.
+pub(crate) fn daylight(weather: &Weather, lightning: &Lightning) -> (Vec3, Vec3) {
+    let (look, day) = (weather.look(), weather.day());
+    let flash = lightning.flash();
+    let share = (1.0 - look.gloom).powf(1.25);
+    let sun = day.color * day.light * share * 0.95 * Vec3::new(1.0, 0.95, 0.88);
+    let clear = Vec3::new(0.24, 0.31, 0.42) * lit(&day, flash);
+    let sky = clear.lerp(haze_color(&look, &day, flash) * 0.62, look.gloom);
+    (sun, sky)
+}
+
 pub(super) fn shade_the_day(
     weather: Res<Weather>,
     lightning: Res<Lightning>,

@@ -9,11 +9,14 @@ use bevy::prelude::*;
 use super::{
     burn,
     effects::{self, WeaponAssets},
-    fx,
     payload::{BURST_DAMAGE, FRAGMENT_DAMAGE, FRAGMENTS, HitEffects, HitStep},
     projectile::{self, Round, ShotRng, Targets},
 };
-use crate::{camera::CameraShake, terrain::WATER_LEVEL};
+use crate::{
+    camera::CameraShake,
+    particles::{self, Burst as _},
+    terrain::WATER_LEVEL,
+};
 use mrow_core::state::AppState;
 
 /// Speed shrapnel fragments fly off at, in m/s.
@@ -125,7 +128,7 @@ pub(super) fn strike(
                 for (root, collider, base) in near {
                     let point = base + Vec3::Y * 1.2;
                     targets.damage(commands, root, collider, damage, Vec3::Y * 3.0, true);
-                    fx::arc(commands, assets, rng, from, point);
+                    commands.burst(move |p| particles::arc(p, from, point));
                     if !steps.is_empty() {
                         let jump = Strike {
                             point,
@@ -145,7 +148,8 @@ pub(super) fn strike(
                     strike_at.damage * SHOCKWAVE_DAMAGE,
                     strike_at.knockback + SHOCKWAVE_THROW,
                 );
-                fx::ring(commands, assets, strike_at.point, *radius);
+                let radius = *radius;
+                commands.burst(move |p| particles::ring(p, strike_at.point, radius));
                 shake.add(0.08);
             }
             HitStep::Delay(steps) => {
@@ -222,7 +226,6 @@ pub(super) fn detonate_charges(
 pub(super) fn shed_embers(
     commands: &mut Commands,
     targets: &Targets,
-    assets: &WeaponAssets,
     rng: &mut ShotRng,
     from: Vec3,
     to: Vec3,
@@ -232,7 +235,7 @@ pub(super) fn shed_embers(
     // Now and then a spark, to show the round is burning.
     if rng.next() < 0.35 {
         let point = from.lerp(to, rng.next());
-        fx::ember(commands, assets, point, rng.jitter() * 2.0 - Vec3::Y);
+        commands.burst(move |p| particles::ember(p, point, Vec3::NEG_Y));
     }
     if rng.next() >= per_metre * length {
         return;

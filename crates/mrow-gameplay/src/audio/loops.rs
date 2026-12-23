@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     car::{Car, CarTelemetry, CarTuning, Wheel},
-    terrain::{Footing, smoothstep},
+    terrain::{Going, smoothstep},
     utilities::{Utility, UtilitySlots},
     weapons::{GaugeKind, GunGauge},
     weather::Weather,
@@ -119,46 +119,6 @@ pub(super) fn start(
     }
 }
 
-/// How much each kind of ground is heard under the tyres.
-#[derive(Clone, Copy, Default)]
-struct Ground {
-    paved: f32,
-    loose: f32,
-    grassy: f32,
-    muddy: f32,
-}
-
-impl Ground {
-    /// Told from how the ground drives: tarmac rolls freest, bare earth and
-    /// sand grip less than grass, and mud drags most.
-    fn under(footing: Footing, wet: f32, in_water: bool) -> Self {
-        if in_water {
-            return Self {
-                muddy: 1.0,
-                ..default()
-            };
-        }
-        let paved = 1.0 - smoothstep(1.05, 1.5, footing.drag);
-        let soft = smoothstep(4.0, 6.0, footing.drag);
-        let muddy = smoothstep(7.5, 11.0, footing.drag).max(soft * wet);
-        let rest = (1.0 - paved) * (1.0 - muddy);
-        let loose = 1.0 - smoothstep(0.93, 0.995, footing.grip);
-        Self {
-            paved,
-            loose: rest * loose,
-            grassy: rest * (1.0 - loose),
-            muddy: (1.0 - paved) * muddy,
-        }
-    }
-
-    fn add(&mut self, other: Self, share: f32) {
-        self.paved += other.paved * share;
-        self.loose += other.loose * share;
-        self.grassy += other.grassy * share;
-        self.muddy += other.muddy * share;
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn drive(
     mix: Mix,
@@ -173,11 +133,11 @@ pub(super) fn drive(
 ) {
     let share = (telemetry.speed.abs() / tuning.top_speed.max(1.0)).clamp(0.0, 1.3);
     let wet = weather.wet();
-    let mut ground = Ground::default();
+    let mut ground = Going::default();
     let mut slip: f32 = 0.0;
     for (wheel, parent) in &wheels {
         if wheel.grounded && cars.contains(parent.parent()) {
-            ground.add(Ground::under(wheel.footing, wet, wheel.in_water), 0.25);
+            ground.add(Going::under(wheel.footing, wet, wheel.in_water), 0.25);
             slip = slip.max(wheel.slip);
         }
     }

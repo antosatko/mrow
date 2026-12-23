@@ -525,7 +525,7 @@ pub(super) fn fire_beam(
     }
     let end = origin + direction * length;
     if carried.embers > 0.0 {
-        impact::shed_embers(commands, targets, assets, rng, origin, end, carried.embers);
+        impact::shed_embers(commands, targets, rng, origin, end, carried.embers);
     }
     if let Some(hit) = ground_hit
         && beam.bursts

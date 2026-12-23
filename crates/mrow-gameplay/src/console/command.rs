@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::{
     audio::{Movement, Sfx},
+    particles::Show,
     terrain::{Biome, LandmarkKind, MAP_SPAN, Sight, SiteKind, TownKind, Trade},
     utilities::Utility,
     weapons::Upgrade,
@@ -46,6 +47,7 @@ pub enum CommandName {
     Weather,
     Hour,
     Hear,
+    Fx,
     Freecam,
     Tune,
     Stop,
@@ -53,7 +55,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -72,6 +74,7 @@ impl CommandName {
         Self::Weather,
         Self::Hour,
         Self::Hear,
+        Self::Fx,
         Self::Freecam,
         Self::Tune,
         Self::Stop,
@@ -99,6 +102,7 @@ impl CommandName {
             Self::Weather => "weather",
             Self::Hour => "hour",
             Self::Hear => "hear",
+            Self::Fx => "fx",
             Self::Freecam => "freecam",
             Self::Tune => "tune",
             Self::Stop => "stop",
@@ -257,6 +261,8 @@ pub(super) enum Command {
     /// The day stands still at this hour, or goes by again.
     Hour(Option<f32>),
     Hear(Heard),
+    /// Shows an effect ahead of the car.
+    Fx(Show),
     /// `None` switches it over.
     Freecam(Option<bool>),
     /// Renderer numbers to set (`tuning.rs`), or none to list them.
@@ -417,6 +423,7 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
                 None => Heard::Sound(Sfx::named(word).ok_or_else(usage)?),
             })
         }
+        CommandName::Fx => Command::Fx((first.as_deref()).and_then(Show::named).ok_or_else(usage)?),
         CommandName::Freecam => Command::Freecam(switch()?),
         CommandName::Tune => Command::Tune(
             rest.chunks(2)

@@ -15,7 +15,12 @@ use super::{
     projectile::{self, Round, ShotRng},
     rail::RailShot,
 };
-use crate::{car::CarHit, layers::GameLayer, terrain::WATER_LEVEL};
+use crate::{
+    car::CarHit,
+    layers::GameLayer,
+    particles::{self, Burst as _},
+    terrain::WATER_LEVEL,
+};
 
 /// How fast enemy turrets turn, in radians per second.
 pub(super) const TRAVERSE: f32 = 1.4;
@@ -266,7 +271,7 @@ pub(super) fn rail(
                 impact: shot.spec.damage * shot.power * DAMAGE_SHARE,
             });
         }
-        effects::beam(commands, assets, rng, shot.origin, end, shot.power);
+        commands.burst(move |p| particles::beam(p, shot.origin, end, shot.power));
         effects::impact(
             commands,
             assets,

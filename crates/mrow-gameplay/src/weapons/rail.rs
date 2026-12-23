@@ -11,12 +11,12 @@ use bevy::prelude::*;
 use super::{
     TurretSpec,
     effects::{self, WeaponAssets},
-    fx,
     impact::{self, Strike},
     payload::RoundEffects,
     projectile::{self, Beam, Round, ShotRng, Targets},
 };
 use crate::camera::CameraShake;
+use crate::particles::{self, Burst as _};
 
 /// How far from their centre line the gun's beam and a Prism's thinner
 /// beams strike, in metres: a near miss on a car still counts.
@@ -84,7 +84,7 @@ pub(super) fn fire(
             bursts: true,
         };
         let end = projectile::fire_beam(commands, targets, assets, rng, shake, beam);
-        effects::beam(commands, assets, rng, shot.origin, end.end, shot.power);
+        commands.burst(move |p| particles::beam(p, shot.origin, end.end, shot.power));
         let damage = shot.spec.damage * shot.power;
         let line = (shot.origin, end.end);
         shed_trail(
@@ -113,7 +113,7 @@ pub(super) fn fire(
                 ..beam
             };
             let end = projectile::fire_beam(commands, targets, assets, rng, shake, beam);
-            effects::beam(commands, assets, rng, split, end.end, power);
+            commands.burst(move |p| particles::beam(p, split, end.end, power));
         }
     }
 }
@@ -149,7 +149,7 @@ pub(super) fn sweep(
         bursts: false,
     };
     let end = projectile::fire_beam(commands, targets, assets, rng, shake, beam);
-    effects::beam(commands, assets, rng, origin, end.end, 0.15 * power);
+    commands.burst(move |p| particles::beam(p, origin, end.end, 0.15 * power));
     let damage = spec.damage * power;
     let drops = SWEEP_DROPS * dt;
     if full {
@@ -235,7 +235,7 @@ fn shed_trail(
                     Vec3::Y * 2.0,
                     true,
                 );
-                fx::arc(commands, assets, rng, point, struck);
+                commands.burst(move |p| particles::arc(p, point, struck));
             }
         }
     }

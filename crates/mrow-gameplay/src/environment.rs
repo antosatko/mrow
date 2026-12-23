@@ -18,7 +18,9 @@ use mrow_core::state::AppState;
 
 use crate::GameplaySet;
 
+pub(crate) use air::daylight;
 pub(crate) use clouds::CloudsReady;
+pub(crate) use lightning::Lightning;
 pub(crate) use sea::{RiverWater, SeaMaterial};
 pub(crate) use sky::Sun;
 

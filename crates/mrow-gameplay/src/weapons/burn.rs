@@ -7,12 +7,12 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{
-    effects::{self, WeaponAssets},
-    fx,
-    projectile::{ShotRng, Targets},
+use super::projectile::{ShotRng, Targets};
+use crate::{
+    layers::GameLayer,
+    particles::{self, Burst as _},
+    terrain::PropKind,
 };
-use crate::{layers::GameLayer, terrain::PropKind};
 use mrow_core::state::AppState;
 
 const MAX_FIRES: usize = 40;
@@ -127,7 +127,6 @@ fn fuel_near(
 pub(super) fn burn_fires(
     mut commands: Commands,
     time: Res<Time>,
-    assets: Res<WeaponAssets>,
     mut rng: ResMut<ShotRng>,
     mut targets: Targets,
     burning: Query<(), With<Burning>>,
@@ -195,22 +194,14 @@ pub(super) fn burn_fires(
         let point = transform.translation;
         let strength = (fire.life / 2.0).min(1.0);
         if fire.puff <= 0.0 {
-            fire.puff = 0.07;
+            fire.puff = 0.11;
             let size = if fire.host.is_some() { 1.6 } else { 1.0 } * strength;
-            fx::flame(&mut commands, &assets, &mut rng, point, size);
+            commands.burst(move |p| particles::flames(p, point, size));
         }
         if fire.tick > 0.0 {
             continue;
         }
         fire.tick = TICK;
-        effects::smoke(
-            &mut commands,
-            &assets,
-            point + Vec3::Y,
-            Vec3::Y * 2.5 + rng.jitter(),
-            1.4 * strength,
-            2.5,
-        );
         match fire.host {
             Some((root, collider)) => {
                 let (damage, push) = if targets.enemy(root).is_some() {

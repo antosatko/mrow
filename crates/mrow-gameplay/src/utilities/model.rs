@@ -5,13 +5,13 @@
 mod files;
 mod shapes;
 
-use std::f32::consts::FRAC_PI_2;
-
+use avian3d::prelude::LinearVelocity;
 use bevy::{light::NotShadowCaster, prelude::*};
 
 use super::{Utilities, Utility, UtilitySlot, UtilitySlots};
 use crate::{
     car::{Car, CarControls, CarTuning},
+    particles::{self, Particles},
     vehicle::VehicleBuild,
 };
 
@@ -25,8 +25,8 @@ pub(super) struct UtilityModel {
 /// How a part moves.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) enum Motion {
-    /// Shown only while the utility works, flickering in length.
-    Flame,
+    /// Burns backward while the utility works, out of a bell this wide.
+    Exhaust { radius: f32 },
     /// Shown only while the utility works.
     WhileOn,
     /// Turns about its Z axis, faster with the throttle.
@@ -86,7 +86,7 @@ impl Builder<'_, '_, '_> {
         self.commands
             .entity(part)
             .insert((motion, PartOf(self.utility)));
-        if matches!(motion, Motion::Flame | Motion::WhileOn) {
+        if matches!(motion, Motion::WhileOn) {
             self.commands.entity(part).insert(Visibility::Hidden);
         }
     }
@@ -123,22 +123,12 @@ impl Builder<'_, '_, '_> {
         self.moving(bubble, Motion::WhileOn);
     }
 
-    /// The flame behind a rocket of radius `radius` whose bell ends at
-    /// `nozzle`.
+    /// Where a rocket of radius `radius`, whose bell ends at `nozzle`, burns.
     fn flame(&mut self, nozzle: Vec3, radius: f32) {
-        let flame = self.part(
-            Cone::new(radius * 0.9, 1.6),
-            StandardMaterial {
-                base_color: Color::srgba(1.0, 0.6, 0.2, 0.8),
-                emissive: LinearRgba::rgb(14.0, 5.0, 1.0),
-                alpha_mode: AlphaMode::Add,
-                ..default()
-            },
-            Transform::from_translation(nozzle + Vec3::Z * 0.75)
-                .with_rotation(Quat::from_rotation_x(FRAC_PI_2)),
+        self.pivot(
+            Transform::from_translation(nozzle),
+            Motion::Exhaust { radius },
         );
-        self.commands.entity(flame).insert(NotShadowCaster);
-        self.moving(flame, Motion::Flame);
     }
 }
 
@@ -218,15 +208,13 @@ pub(super) fn animate_models(
     for (motion, part, mut transform, mut visibility) in &mut parts {
         let on = slots.working(part.0);
         match motion {
-            Motion::Flame | Motion::WhileOn => {
+            Motion::Exhaust { .. } => {}
+            Motion::WhileOn => {
                 visibility.set_if_neq(if on {
                     Visibility::Inherited
                 } else {
                     Visibility::Hidden
                 });
-                if on && matches!(motion, Motion::Flame) {
-                    transform.scale.y = 0.85 + 0.25 * (t * 47.0).sin() * (t * 31.0).cos();
-                }
             }
             Motion::Propeller => {
                 transform.rotate_local_z((1.5 + controls.throttle * 22.0) * dt);
@@ -235,6 +223,37 @@ pub(super) fn animate_models(
             Motion::Wave => {
                 transform.rotation = Quat::from_rotation_x(0.35 + 0.45 * (t * 4.0).sin());
             }
+        }
+    }
+}
+
+/// Fire and smoke behind the rockets that burn.
+pub(super) fn burn_rockets(
+    time: Res<Time>,
+    slots: Res<UtilitySlots>,
+    mut particles: ResMut<Particles>,
+    cars: Query<&LinearVelocity, With<Car>>,
+    parts: Query<(&Motion, &PartOf, &GlobalTransform)>,
+) {
+    let dt = time.delta_secs();
+    let Ok(velocity) = cars.single() else {
+        return;
+    };
+    for (motion, part, place) in &parts {
+        let Motion::Exhaust { radius } = *motion else {
+            continue;
+        };
+        if dt > 0.0 && slots.working(part.0) {
+            // Where the bell is by now: its place is the last frame's.
+            let at = place.translation() + velocity.0 * dt;
+            particles::exhaust(
+                &mut particles,
+                at,
+                place.back().into(),
+                velocity.0,
+                radius,
+                dt,
+            );
         }
     }
 }

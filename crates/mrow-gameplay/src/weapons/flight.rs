@@ -11,13 +11,18 @@ use bevy::prelude::*;
 use super::{
     burn,
     effects::{self, Surface, WeaponAssets},
-    fx,
     impact::{self, Strike},
     mortar,
     projectile::{self, Round, RoundLook, ShotRng, Targets, place},
     thunder,
 };
-use crate::{camera::CameraShake, enemies::Enemy, layers::GameLayer, terrain::WATER_LEVEL};
+use crate::{
+    camera::CameraShake,
+    enemies::Enemy,
+    layers::GameLayer,
+    particles::{self, Burst as _},
+    terrain::WATER_LEVEL,
+};
 
 const GRAVITY: f32 = 9.81;
 /// How fast guided rounds turn, in radians per second.
@@ -85,7 +90,7 @@ pub(super) fn fly_rounds(
             && round.velocity.y < 0.0
         {
             commands.entity(entity).despawn();
-            fx::pop(&mut commands, &assets, &mut rng, start, 2.5);
+            commands.burst(move |p| particles::pop(p, start, 2.5));
             for _ in 0..SPLIT_SHELLS {
                 let mut shell = round.clone().carrying(carried);
                 shell.velocity += rng.jitter() * Vec3::new(2.0, 0.0, 2.0) * SPLIT_FAN;
@@ -370,7 +375,7 @@ fn burst(
             round.damage * QUAKE_DAMAGE,
             round.knockback + QUAKE_THROW,
         );
-        fx::ring(commands, assets, point, QUAKE_RADIUS);
+        commands.burst(move |p| particles::ring(p, point, QUAKE_RADIUS));
         shake.add(0.4);
     }
     // Rolling thunder rolls on from the burst.
@@ -398,7 +403,7 @@ fn burst(
         }
     }
     if round.look == RoundLook::Bomblet {
-        fx::pop(commands, assets, rng, point, radius);
+        commands.burst(move |p| particles::pop(p, point, radius));
         shake.add(0.02);
     } else {
         effects::explosion(commands, assets, rng, point, normal, radius);
@@ -435,18 +440,10 @@ fn shed_trail(
 ) {
     // Mortar shells streak down trailing fire and smoke.
     if round.look == RoundLook::MortarShell && round.velocity.y < 0.0 {
-        fx::shell_trail(commands, assets, rng, from, to);
+        commands.burst(move |p| particles::shell_trail(p, from, to));
     }
     if round.effects.embers > 0.0 {
-        impact::shed_embers(
-            commands,
-            targets,
-            assets,
-            rng,
-            from,
-            to,
-            round.effects.embers,
-        );
+        impact::shed_embers(commands, targets, rng, from, to, round.effects.embers);
     }
     round.trail -= dt;
     if round.trail > 0.0 {
@@ -478,7 +475,7 @@ fn shed_trail(
             push,
             true,
         );
-        fx::arc(commands, assets, rng, to, point);
+        commands.burst(move |p| particles::arc(p, to, point));
     }
 }
 

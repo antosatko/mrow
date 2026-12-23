@@ -62,6 +62,7 @@ pub(crate) use debris::Debris;
 pub(crate) use debris::{PropWear, StandingProp, prop_toughness, sturdy, topple};
 pub use export::{MapRequest, SPAN as MAP_SPAN, export as export_map};
 pub(crate) use fixtures::Fixture;
+pub(crate) use footing::Going;
 pub use footing::{ChunkFooting, Footing};
 pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
