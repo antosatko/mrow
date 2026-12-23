@@ -36,6 +36,7 @@ mod rivers;
 mod roads;
 mod rocks;
 mod scatter;
+mod shatter;
 mod shores;
 mod sites;
 mod spires;
@@ -58,7 +59,7 @@ use bevy::{
 pub use biome::{Biome, BiomeMap, BiomeParams};
 pub(crate) use breakables::Fragment;
 pub(crate) use debris::Debris;
-pub(crate) use debris::{PropWear, StandingProp, prop_toughness, topple};
+pub(crate) use debris::{PropWear, StandingProp, prop_toughness, sturdy, topple};
 pub use export::{MapRequest, SPAN as MAP_SPAN, export as export_map};
 pub(crate) use fixtures::Fixture;
 pub use footing::{ChunkFooting, Footing};
@@ -97,6 +98,7 @@ use lod::GroundLevel;
 use mesh::ChunkData;
 use mrow_core::state::AppState;
 pub(crate) use scatter::{PropAssets, body_collider, spawn_prop};
+pub(crate) use shatter::{Smashed, Sturdy};
 pub(crate) use spires::{
     Crossing as Spires, Part as SpiresPart, Piece as SpiresPiece, Shape as SpiresShape,
 };
@@ -266,7 +268,7 @@ impl Plugin for TerrainPlugin {
         .add_systems(
             Update,
             (
-                debris::knock_props,
+                (debris::knock_props, shatter::smash).chain(),
                 falling::fall,
                 fixtures::drag_wires,
                 debris::expire_debris,

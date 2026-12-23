@@ -2,7 +2,7 @@
 //! along the car's path, and the car loses some speed. What is rooted falls
 //! over about its base (`falling.rs`), what is loose turns into a dynamic
 //! body and tumbles on the ground, and some things fly into pieces
-//! (`breakables.rs`). Railings break by their own rule (`railings.rs`), and
+//! (`breakables.rs`, `shatter.rs`). Railings break by their own rule (`railings.rs`), and
 //! parked cars are real bodies (`parked.rs`).
 //! Knocked props never touch the car again, and fade out after a few seconds.
 
@@ -15,6 +15,7 @@ use super::{
     falling::Falling,
     fixtures::{DownedPole, Fixture},
     parked,
+    shatter::shatter,
 };
 use crate::{
     audio::{Sfx, SoundCue},
@@ -105,10 +106,12 @@ pub(crate) fn knock_props(
             continue;
         };
         // Those collide for real.
-        if matches!(
-            prop.kind,
-            PropKind::Rail | PropKind::Fixture(Fixture::ParkedCar)
-        ) {
+        if sturdy(prop.kind)
+            || matches!(
+                prop.kind,
+                PropKind::Rail | PropKind::Fixture(Fixture::ParkedCar)
+            )
+        {
             continue;
         }
         let (_, mut slowdown) = impact(*prop);
@@ -143,6 +146,11 @@ pub(crate) fn knock_props(
     }
 }
 
+/// Whether it stands solid until something breaks it (`shatter.rs`).
+pub(crate) fn sturdy(kind: PropKind) -> bool {
+    matches!(kind, PropKind::Fixture(fixture) if fixture.sturdiness().is_some())
+}
+
 /// Knocks a standing prop at `velocity`: over about its base, away as loose
 /// debris, or into pieces.
 pub(crate) fn topple(
@@ -167,6 +175,10 @@ pub(crate) fn topple(
     commands.write_message(SoundCue::at(sfx, global.translation()).gain(gain));
     if prop.kind == PropKind::Fixture(Fixture::ParkedCar) {
         commands.queue(move |world: &mut World| parked::shove(world, root, velocity));
+        return;
+    }
+    if matches!(prop.kind, PropKind::Fixture(fixture) if fixture.shatters()) {
+        commands.queue(move |world: &mut World| shatter(world, root, velocity));
         return;
     }
     if prop.kind.crumbles() {

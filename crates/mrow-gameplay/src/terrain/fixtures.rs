@@ -9,7 +9,7 @@
 //! the camera, and what lines the sea road over the Spires. A fixture stands only where
 //! its `props/<name>.glb` exists, so without the models the world is as
 //! plain as before. Light ones are knocked over like other props; machines
-//! and structures are solid. Where they stand is in `fixtures/place.rs`, the
+//! and structures are solid, and what is sturdy breaks into pieces (`shatter.rs`). Where they stand is in `fixtures/place.rs`, the
 //! wires in `fixtures/wires.rs`.
 
 mod pier;
@@ -28,6 +28,7 @@ use super::{
     imposters::Detail,
     parked,
     prop_models::{PropModels, bounds},
+    shatter::Sturdy,
 };
 use crate::{
     audio::Sfx,
@@ -329,6 +330,9 @@ impl Fixture {
 
     /// Weapon damage a light fixture takes before it falls.
     pub(super) fn toughness(self) -> f32 {
+        if let Some((damage, _)) = self.sturdiness() {
+            return damage;
+        }
         match self {
             Self::Barrel | Self::Generator | Self::Sacks => 10.0,
             Self::MossRock | Self::Cairn => 60.0,
@@ -352,6 +356,10 @@ impl Fixture {
             Self::Pole => (Sfx::HitWood, 0.9),
             Self::Sacks | Self::Tyre => (Sfx::HitDirt, 0.8),
             Self::MossRock | Self::Cairn => (Sfx::HitRock, 0.6),
+            Self::RuneStone | Self::SerpentPillar | Self::Statue => (Sfx::HitRock, 1.0),
+            Self::GatePost | Self::Barrier | Self::FirePit => (Sfx::HitRock, 1.0),
+            Self::WayShrine | Self::Rowboat | Self::FarmStand => (Sfx::HitWood, 1.0),
+            Self::HuntingStand | Self::HayWagon | Self::Bandstand => (Sfx::HitWood, 1.0),
             Self::SeaLantern => (Sfx::HitWood, 0.7),
             _ => (Sfx::HitMetal, 0.5),
         }
@@ -553,7 +561,18 @@ pub(super) fn spawn(
         .id();
     let collider = super::scatter::body_collider(collider, place);
     // Ground cover has nothing to hit.
-    if fixture.solid() {
+    if let Some((_, momentum)) = fixture.sturdiness() {
+        commands.entity(root).insert((
+            RigidBody::Static,
+            StandingProp {
+                kind: PropKind::Fixture(fixture),
+                scale: prop.scale,
+            },
+            Sturdy(momentum),
+            collider,
+            CollisionLayers::new([GameLayer::Ground, GameLayer::Prop], LayerMask::ALL),
+        ));
+    } else if fixture.solid() {
         commands.entity(root).insert((RigidBody::Static, collider));
     } else if fixture == Fixture::ParkedCar {
         let standing = StandingProp {

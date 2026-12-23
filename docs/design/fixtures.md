@@ -15,7 +15,12 @@ and chunks wait until their models have loaded.
 
 Machines, boxes, barriers, the silo, the wind pump, the stand, the
 landmarks and fire pits are
-solid: the car stops against them. The rest are standing props (`PropKind::Fixture`) that the car or a
+solid: the car stops against them. The smaller of these are sturdy
+(`Fixture::sturdiness`): enough weapon damage, or enough momentum of the
+car, breaks them into pieces cut from their own model (`shatter.rs`), so the
+pieces keep its textures. Until then they hold the car, and breaking one
+costs it speed and some durability; `car/contacts.rs` decides in the
+collision hook, as for railings, so the car goes through without a jolt. The rest are standing props (`PropKind::Fixture`) that the car or a
 weapon knocks over, as [terrain.md](terrain.md) describes. A fixture's
 collider is the box around its model; a pole's or a lamp's is a cylinder
 round its shaft.

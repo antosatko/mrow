@@ -10,7 +10,9 @@ use super::{Enemy, LOST_DISTANCE};
 use crate::{
     car::{AiCar, Car, CarControls, CarTuning, reset_car, steer_limit},
     layers::GameLayer,
-    terrain::{Fixture, PropKind, StandingProp, Terrain, TerrainChunks, WATER_LEVEL, topple},
+    terrain::{
+        Fixture, PropKind, StandingProp, Terrain, TerrainChunks, WATER_LEVEL, sturdy, topple,
+    },
 };
 
 /// Beyond this distance from the player, an enemy drives straight at it.
@@ -181,7 +183,7 @@ pub(crate) fn knock_props<F: QueryFilter>(
             let Ok((prop, global)) = props.get(root) else {
                 continue;
             };
-            if prop.kind == PropKind::Fixture(Fixture::ParkedCar) {
+            if prop.kind == PropKind::Fixture(Fixture::ParkedCar) || sturdy(prop.kind) {
                 continue;
             }
             topple(
