@@ -95,18 +95,21 @@ it in. It works in every mode but races.
 
 `ships.rs` lays them out with the ships of the Spires, marked `Wrecked`: they
 roll and creak, but have no lamps, engine, horn or fire. Their forward guns,
-which still turn, point at the lighthouse.
+which still turn, point at the lighthouse. In Survival they lie buried under
+the sea floor instead (`wake/lure.rs`). By night a faint glow breathes over
+each, brighter while the lighthouse is out, unless they were sunk
+tonight.
 
 ## The fight with the wrecks (`ships/wake.rs`)
 
 In Survival, putting the light out by night and driving onto the pier wakes
-the river monitor and her two gunboats. They founder, rise again
+the river monitor and her two gunboats. They rise through the sea floor
 (`wake/voyage.rs`) and sail slow figures of eight, shrunk until they keep off
 rocks and each other. Their shells (`weapons/naval.rs`) mark where they fall
 with a ring; machine guns take turns. The hulls are `Plated` with one pool of
 health each; shooting out a gun silences it and costs the ship some more. The
 monitor's after guns join in once it is badly hurt. The fight ends when the
-light is lit or the player leaves, and the wrecks then lie as before.
+light is lit or the player leaves, and the wrecks are then buried again.
 
 Sunk, they leave a chest (`wake/chest.rs`) that drifts in off the harpoon gun
 and opens once it is reeled in: the coaxial gun, or two other upgrades if the

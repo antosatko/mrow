@@ -1,7 +1,8 @@
 //! The patrol ship, river monitor and gunboats among the Spires: one flotilla moored at
 //! the pier and two lying off it, near and deep, with their guns trained,
 //! which fire now and then for show; and the three wrecks off the Reefs, dark
-//! and silent until they wake (`ships/wake.rs`). Only the raft of President
+//! and silent. Where there are enemies those lie under the sea floor until they
+//! wake (`ships/wake.rs`). Only the raft of President
 //! Masaryk sails (`ships/raft.rs`).
 
 mod guns;
@@ -126,7 +127,7 @@ impl Ship {
 }
 
 /// A derelict off the coast of the Reefs in this cell: no lights, no crew.
-/// It lies still until it wakes (`ships/wake.rs`).
+/// It lies still, or buried until it wakes (`ships/wake.rs`).
 #[derive(Component, Clone, Copy)]
 pub(crate) struct Wrecked(pub IVec2);
 

@@ -1,4 +1,4 @@
-//! How woken wrecks move: the sea gives them up slowly, water
+//! How woken wrecks move: they rise slowly through the sea floor, water
 //! pouring off their sides; they sail figures of eight off the pier while they fight, and go down at last.
 
 use std::f32::consts::{PI, TAU};
@@ -18,8 +18,6 @@ use crate::{
 /// seconds that takes a gunboat and the big one.
 const RISING: (f32, f32, f32) = (4.5, 2.0, 7.0);
 const HEAVE: (f32, f32) = (8.0, 11.0);
-/// How far it founders before that (m), until its decks are awash.
-const SETTLE: f32 = 4.6;
 /// Seconds water still pours off the decks once it is up.
 const DRAIN: f32 = 4.0;
 /// Seconds all of it takes.
@@ -41,7 +39,7 @@ const DEPTH: f32 = 15.0;
 /// The way a woken ship takes, in the frame of where it lay.
 #[derive(Component, Clone, Copy)]
 pub(super) struct Course {
-    /// How it lay as a wreck.
+    /// How it lay under the sea floor.
     rest: Transform,
     /// Its figure of eight, and how far round it is.
     eight: (f32, f32, f32),
@@ -133,13 +131,19 @@ pub(super) fn chart(
 pub(super) fn sail(
     time: Res<Time>,
     fight: Res<Fight>,
-    mut ships: Query<(&Woken, &mut Course, &mut Transform, &GlobalTransform)>,
+    mut ships: Query<(
+        &Woken,
+        &mut Course,
+        &mut Transform,
+        &GlobalTransform,
+        &mut Visibility,
+    )>,
     mut shake: ResMut<CameraShake>,
     mut cues: MessageWriter<SoundCue>,
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
-    for (ship, mut course, mut place, global) in &mut ships {
+    for (ship, mut course, mut place, global, mut shown) in &mut ships {
         if ship.sunk.is_some() || dt <= 0.0 {
             continue;
         }
@@ -175,11 +179,11 @@ pub(super) fn sail(
             course.heading += off.clamp(-helm, helm);
         }
 
-        // It founders, then the sea gives it up: slowly, the bow a touch
-        // before the stern.
-        let down = (age / from).min(1.0);
-        let settle = SETTLE * down * down * (3.0 - 2.0 * down);
-        let deep = course.rest.translation.y - settle;
+        // The sea floor gives it up slowly, the bow a touch before the stern.
+        if up > 0.0 {
+            shown.set_if_neq(Visibility::Inherited);
+        }
+        let deep = course.rest.translation.y;
         let sailing = course.at(course.round);
         place.translation = sailing.with_y(deep * (1.0 - up));
         let bow_first = 0.06 * (PI * up).sin();

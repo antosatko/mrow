@@ -1,12 +1,14 @@
 //! The fight with the wrecks off the Reefs. When the lighthouse is put out
 //! by night and the player drives onto the pier, the monitor and its two
-//! gunboats wake: they rise from the sea and sail about (`wake/voyage.rs`), train
+//! gunboats wake: they rise from under the sea floor, where only a faint glow by
+//! night gives them away (`wake/lure.rs`), and sail about (`wake/voyage.rs`), train
 //! their guns and open fire (`weapons/naval.rs`). Gun
 //! mounts can be shot out one by one. Sent back down, they leave a chest for
 //! the harpoon gun to reel in, and stay away until the next night
 //! (`Visits::laid`). Lighting the lighthouse or leaving ends it too.
 
 mod chest;
+mod lure;
 mod voyage;
 
 use avian3d::prelude::*;
@@ -68,7 +70,6 @@ const HUSH: f32 = 2.4;
 /// The light of drowned lamps.
 const GLOW: LinearRgba = LinearRgba::rgb(0.25, 1.0, 0.62);
 const LUMENS: f32 = 6.0e7;
-
 /// Takes the wrecks of a coast away, whatever state they are in. New ones lie
 /// there once they may.
 #[derive(Message, Clone, Copy, Debug)]
@@ -121,6 +122,14 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(OnEnter(AppState::InGame), |mut fight: ResMut<Fight>| {
             *fight = default();
         })
+        .add_systems(
+            Update,
+            (lure::bury.after(super::station), lure::breathe)
+                .chain()
+                .in_set(GameplaySet::Simulation)
+                .run_if(with_enemies)
+                .run_if(in_state(AppState::InGame)),
+        )
         .add_systems(
             Update,
             (
