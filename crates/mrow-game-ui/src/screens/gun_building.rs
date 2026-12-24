@@ -113,31 +113,47 @@ fn energy_bar(part: BuildPart) -> impl Scene {
     }
 }
 
-/// The car and its tree. It scrolls sideways where the window is narrow.
+/// The car and its tree. It scrolls sideways, with a scrollbar, where the
+/// window is narrow.
 fn canvas() -> impl Scene {
     let lines: Vec<_> = (0..NODES).map(link).collect();
     let cards: Vec<_> = (0..NODES).map(node_card).collect();
     bsn! {
-        Node {
-            width: percent(100),
-            flex_shrink: 0.0,
-            overflow: Overflow::scroll_x(),
-            border_radius: BorderRadius::all(px(8)),
-        }
-        ScrollArea
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
+        Node { width: percent(100), flex_shrink: 0.0 }
         Children [
-            Node { flex_shrink: 0.0 }
-            BuildPart::Canvas
+            #tree
+            Node {
+                width: percent(100),
+                overflow: Overflow::scroll_x(),
+                border_radius: BorderRadius::all(px(8)),
+            }
+            ScrollArea
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
             Children [
-                {lines}
-                --
-                Node { position_type: PositionType::Absolute }
-                BuildPart::Car
-                Children [ @car_preview(CAR.x) ]
-                --
-                {cards}
+                Node { flex_shrink: 0.0 }
+                BuildPart::Canvas
+                Children [
+                    {lines}
+                    --
+                    Node { position_type: PositionType::Absolute }
+                    BuildPart::Car
+                    Children [ @car_preview(CAR.x) ]
+                    --
+                    {cards}
+                ]
             ]
+            --
+            @FeathersScrollbar {
+                @target: #tree,
+                @orientation: {ControlOrientation::Horizontal}
+            }
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(8),
+                right: px(8),
+                bottom: px(3),
+                height: px(6),
+            }
         ]
     }
 }

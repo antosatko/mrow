@@ -11,7 +11,9 @@
 use crate::strings::CarbonText;
 use bevy::{
     feathers::controls::{FeathersScrollbar, ScrollbarGutter},
+    input::mouse::MouseScrollPixelsPerLine,
     input_focus::tab_navigation::{TabGroup, TabIndex},
+    picking::events::PointerScroll,
     prelude::*,
     ui::RelativeCursorPosition,
     ui_widgets::{Activate, ControlOrientation, ScrollArea},
@@ -491,4 +493,25 @@ fn main_column() -> impl Scene {
             row_gap: px(12),
         }
     }
+}
+
+/// Lets a plain wheel scroll what only scrolls sideways. `ScrollArea` itself
+/// answers a sideways wheel there.
+pub(crate) fn scroll_sideways(
+    scroll: On<PointerScroll>,
+    mut areas: Query<(&Node, &ComputedNode, &mut ScrollPosition), With<ScrollArea>>,
+    pixels_per_line: Res<MouseScrollPixelsPerLine>,
+) {
+    let Ok((node, computed, mut position)) = areas.get_mut(scroll.entity) else {
+        return;
+    };
+    let delta = scroll.to_pixels(&pixels_per_line);
+    if node.overflow.x != OverflowAxis::Scroll
+        || node.overflow.y == OverflowAxis::Scroll
+        || delta.x != 0.0
+    {
+        return;
+    }
+    let hidden = (computed.content_size().x - computed.size().x) * computed.inverse_scale_factor();
+    position.x = (position.x - delta.y).clamp(0.0, hidden.max(0.0));
 }

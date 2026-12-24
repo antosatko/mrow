@@ -233,6 +233,7 @@ impl Plugin for CarbonPlugin {
             .add_observer(crate::drag::start_drag_cursor)
             .add_observer(crate::drag::end_drag_cursor)
             .init_resource::<crate::item_drag::CarbonItemDrag>()
+            .add_observer(crate::layout::scroll_sideways)
             .add_observer(crate::item_drag::start_item_drag)
             .add_observer(crate::item_drag::move_item_drag)
             .add_observer(crate::item_drag::enter_drop_target)

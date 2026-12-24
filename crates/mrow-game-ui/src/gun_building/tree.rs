@@ -22,8 +22,6 @@ pub(crate) const CAR: Vec2 = Vec2::new(300.0, 187.5);
 /// Space round the tree.
 const MARGIN: f32 = 14.0;
 const GAP: f32 = STEP.x - CARD.x;
-/// The deepest column of a gun's tree.
-const COLUMNS: f32 = 6.0;
 
 /// Something that can be fitted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,11 +243,7 @@ pub(crate) struct Canvas {
 impl Canvas {
     pub fn of(nodes: &[TreeNode]) -> Self {
         let rows = nodes.iter().map(|node| node.at.y).fold(0.0, f32::max) + 1.0;
-        let columns = if nodes.iter().any(|node| node.place == Place::Gun) {
-            COLUMNS
-        } else {
-            1.0
-        };
+        let columns = nodes.iter().map(|node| node.at.x).fold(0.0, f32::max) + 1.0;
         let height = (rows * STEP.y).max(CAR.y) + 2.0 * MARGIN;
         Self {
             size: Vec2::new(MARGIN + CAR.x + columns * STEP.x + MARGIN, height),
