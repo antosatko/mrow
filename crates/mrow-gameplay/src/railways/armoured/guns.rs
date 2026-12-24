@@ -22,7 +22,9 @@ use avian3d::prelude::LinearVelocity;
 const FAR: f32 = 260.0;
 const CLOSE: f32 = 125.0;
 /// Seconds between two shots of a turret, and of the mortar.
-const EVERY: (f32, f32) = (5.6, 8.0);
+const EVERY: (f32, f32) = (3.0, 8.0);
+/// How far ahead of its pivot a turret's muzzle is (`tools/blender_soviet.py`).
+const MUZZLE: f32 = 2.5;
 /// How fast the train's shells fly (m/s), and how far off they may fall.
 const SPEED: f32 = 85.0;
 const SCATTER: f32 = 5.0;
@@ -70,7 +72,7 @@ pub(super) struct Barrel {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BarrelKind {
-    Cannons,
+    Cannon,
     MachineGuns,
     Mortar,
 }
@@ -121,7 +123,7 @@ pub(super) fn fit(
         let mut part = commands.entity(part);
         match name {
             "guns" => {
-                part.insert(barrel(BarrelKind::Cannons));
+                part.insert(barrel(BarrelKind::Cannon));
             }
             "mortar" => {
                 part.insert(Barrel {
@@ -268,7 +270,7 @@ pub(super) fn shoot(
                 let way = global.forward().as_vec3();
                 barrel.due = shoot_round(&mut commands, &assets, &mut rng, from, way);
             }
-            BarrelKind::Cannons | BarrelKind::Mortar => {
+            BarrelKind::Cannon | BarrelKind::Mortar => {
                 let mortar = barrel.kind == BarrelKind::Mortar;
                 let caliber = if mortar {
                     Caliber {
@@ -288,12 +290,7 @@ pub(super) fn shoot(
                 let from = global.transform_point(if mortar {
                     Vec3::Y * 0.9
                 } else {
-                    let x = if barrel.next.is_multiple_of(2) {
-                        0.3
-                    } else {
-                        -0.3
-                    };
-                    Vec3::new(x, 0.0, -2.5)
+                    Vec3::NEG_Z * MUZZLE
                 });
                 let throw = caliber.lob(from, player + ahead);
                 barrel.wanted = throw.y.atan2(throw.xz().length()).clamp(TILT.0, TILT.1);
@@ -303,14 +300,7 @@ pub(super) fn shoot(
                     continue;
                 }
                 let every = if mortar { EVERY.1 } else { EVERY.0 };
-                // A turret's second barrel follows at once.
-                let second = !mortar && barrel.next.is_multiple_of(2);
-                barrel.next += 1;
-                barrel.due = if second {
-                    0.35
-                } else {
-                    every * (0.85 + 0.3 * rng.next())
-                };
+                barrel.due = every * (0.85 + 0.3 * rng.next());
                 bombard.write(Bombard {
                     from,
                     to: player + ahead + off,

@@ -55,7 +55,9 @@ const SCRAP: (u32, u32) = (25, 200);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Flat,
+    /// With the turret of a T-34, and of a KV-1.
     Turret,
+    HeavyTurret,
     Engine,
     Assault,
 }
@@ -65,6 +67,7 @@ impl Kind {
         match self {
             Self::Flat => "trains/armoured-flat-wagon.glb",
             Self::Turret => "trains/armoured-turret-car.glb",
+            Self::HeavyTurret => "trains/armoured-turret-car-kv.glb",
             Self::Engine => "trains/armoured-engine.glb",
             Self::Assault => "trains/armoured-assault-car.glb",
         }
@@ -73,7 +76,8 @@ impl Kind {
     const fn health(self) -> f32 {
         match self {
             Self::Flat => 320.0,
-            Self::Turret => 800.0,
+            Self::Turret => 720.0,
+            Self::HeavyTurret => 880.0,
             Self::Engine => 1_250.0,
             Self::Assault => 700.0,
         }
@@ -83,7 +87,7 @@ impl Kind {
     const fn size(self) -> Vec3 {
         match self {
             Self::Flat => Vec3::new(2.9, 1.9, 8.4),
-            Self::Turret => Vec3::new(2.9, 3.4, 14.0),
+            Self::Turret | Self::HeavyTurret => Vec3::new(2.9, 3.4, 14.0),
             Self::Engine => Vec3::new(3.0, 3.8, 16.2),
             Self::Assault => Vec3::new(2.9, 3.4, 14.0),
         }
@@ -97,7 +101,7 @@ const MAKE_UP: [(Kind, f32, bool); 6] = [
     (Kind::Turret, 22.4, false),
     (Kind::Engine, 7.1, false),
     (Kind::Assault, -8.2, false),
-    (Kind::Turret, -22.4, true),
+    (Kind::HeavyTurret, -22.4, true),
     (Kind::Flat, -33.75, true),
 ];
 

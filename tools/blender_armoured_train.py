@@ -1,6 +1,7 @@
 """Builds the armoured train in assets/trains/ from scratch: a steam engine,
-a turret car, an assault car and a flat wagon, after the Czechoslovak armoured
-trains of the 1930s.
+two turret cars, an assault car and a flat wagon, after the Czechoslovak armoured
+trains of the 1930s. The turret cars carry the turrets of tanks, a T-34's and a
+KV-1's (`blender_soviet.py`), as Soviet trains did.
 
 Each file is a set of named nodes, front to +Y (the game's -Z), standing on
 the rails at height 0 with its middle at the origin. "hull" holds the rest.
@@ -30,6 +31,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blender_soviet as soviet  # noqa: E402
 from blender_kit import arguments, reset  # noqa: E402
 from blender_railway import bogie, ends  # noqa: E402
 from blender_ships import PALETTE, X, Y, Z, Fleet, block, girdle, ladder, new, rivets, wires  # noqa: E402
@@ -60,6 +62,7 @@ def plate(tint, **options):
 
 LOOKS = {
     **PALETTE,
+    **soviet.LOOKS,
     "armour": plate((0.42, 0.425, 0.43)),
     "trim": plate((0.29, 0.29, 0.295), tile=0.9),
     "iron": Surface("steel", (0.19, 0.185, 0.18), 0.6, 0.6, 1.7, contrast=2.0),
@@ -220,8 +223,8 @@ MG_PIVOT = Vector((0, 0.42, 0.33))
 
 # ---- The cars ----
 
-def turret_car():
-    """One big turret ahead, a citadel with a small one behind it."""
+def turret_car(tank, number):
+    """A tank's turret ahead, a citadel with a small one behind it."""
     half = LENGTH["turret"] / 2 - 0.47
     part = new("hull", LOOKS)
     frame(part, half)
@@ -255,29 +258,7 @@ def turret_car():
     ladder(part, (0.0, -half + 0.04, 1.25), (0.0, -half + 0.6, 3.1), 0.4)
     headlamps(part, half - 0.06, 1)
     headlamps(part, -half + 0.06, -1)
-    # Turret: a low drum with sloped cheeks, over two 80 mm guns.
-    turret = new("turret", LOOKS)
-    r = 1.3
-    ring = [(math.cos(math.tau * i / 14 + 0.224), math.sin(math.tau * i / 14 + 0.224)) for i in range(14)]
-    turret.lathe("iron", (0, 0, 0), Z, [(0, r + 0.05), (0.05, r + 0.05), (0.05, 0)], 36)
-    turret.hull("armour", [(x * r, y * r, 0.04) for x, y in ring] + [(x * r, y * r, 0.34) for x, y in ring] + [(x * 0.95, y * 0.95 - 0.1, 0.98 - max(0, y) * 0.16) for x, y in ring], 0.022)
-    girdle(turret, "trim", (0, 0, 0.13), r - 0.02, 42)
-    turret.box("dark", (0, 1.06, 0.45), (1.0, 0.36, 0.46), 0.05)
-    for s in (-1, 1):
-        # Rangefinder ears, sights and hatches.
-        turret.lathe("trim", (s * 0.98, 0.1, 0.66), X * s, [(0, 0.15), (0.34, 0.14), (0.38, 0.1), (0.38, 0.075), (0.3, 0.075)], 16)
-        turret.lathe("pane", (s * 1.28, 0.1, 0.66), X * s, [(0, 0.075), (0.02, 0.075)], 12)
-        turret.box("trim", (s * 0.42, -0.35, 0.99), (0.52, 0.56, 0.05), 0.015)
-        turret.rods("iron", [((s * 0.42 - 0.09, -0.15, 1.035), (s * 0.42 + 0.09, -0.15, 1.035), 0.014)], 6)
-        turret.beams("dark", [((s * 0.6, -1.28, 0.12), (s * 0.6, -1.28, 0.5), 0.5, 0.2, Y)])
-    turret.lathe("dark", (0, 0.2, 0.92), Z, [(0, 0.09), (0.17, 0.085), (0.2, 0.11), (0.28, 0.09), (0.3, 0)], 12)
-    guns = new("guns", LOOKS)
-    for s in (-1, 1):
-        x = s * 0.25
-        guns.lathe("trim", (x, 0.02, 0), Y, [(0, 0.17), (0.42, 0.15), (0.46, 0.11)], 16)
-        guns.lathe("gun", (x, 0.4, 0), Y, [(0, 0.1), (0.7, 0.088), (0.73, 0.072), (1.75, 0.06), (1.76, 0.095), (2.06, 0.095), (2.06, 0.042), (1.6, 0.042)], 16)
-        guns.beams("dark", [((x - 0.1, 0.4 + 1.8 + 0.09 * k, 0), (x + 0.1, 0.4 + 1.8 + 0.09 * k, 0), 0.035, 0.12) for k in range(3)])
-    guns.box("dark", (0, 0.1, 0), (0.84, 0.26, 0.36), 0.05)
+    turret, guns = soviet.TURRETS[tank](new, LOOKS, number)
     return part, turret, guns, at + Z * 0.16
 
 
@@ -563,15 +544,15 @@ def small_turret(fleet, name, pot, twin, at, turn, hull):
     fleet.node(f"mgs-{name}", twin, MG_PIVOT, 0, mount)
 
 
-def build_turret(folder):
-    part, turret, guns, at = turret_car()
+def build_turret(folder, name, tank, number):
+    part, turret, guns, at = turret_car(tank, number)
     fleet = Fleet(folder)
     hull, drum, pair, pot, twin = fleet.meshes([part, turret, guns, mg_turret(), mg_guns()], 2048)
     hull = fleet.node("hull", hull)
     drum = fleet.node("turret", drum, at, 0, hull)
-    fleet.node("guns", pair, (0, 0.98, 0.45), 0, drum)
+    fleet.node("guns", pair, soviet.PIVOT[tank], 0, drum)
     small_turret(fleet, "aft", pot, twin, (0, -4.85, ROOF - 0.01), math.pi, hull)
-    finish("turret-car", fleet)
+    finish(name, fleet)
 
 
 def build_assault(folder):
@@ -611,7 +592,7 @@ def build_flat(folder):
     finish("flat-wagon", fleet)
 
 
-BUILDS = {"engine": build_engine, "turret-car": build_turret, "assault-car": build_assault, "flat-wagon": build_flat}
+BUILDS = {"engine": build_engine, "turret-car": lambda folder: build_turret(folder, "turret-car", "t34", "14"), "turret-car-kv": lambda folder: build_turret(folder, "turret-car-kv", "kv", "27"), "assault-car": build_assault, "flat-wagon": build_flat}
 
 
 if __name__ == "__main__":

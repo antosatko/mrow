@@ -77,7 +77,8 @@ A clock hangs in each station's gable, shows the hour and breaks when shot
 day. In Survival, breaking one at a station with a line on to both sides calls
 the Legion's armoured train (`railways/armoured.rs`). It comes in off one
 line, creeps past the platforms and leaves by the other, turrets, mortar and
-machine guns on the player (`armoured/guns.rs`). `trains::Cleared` keeps the
+machine guns on the player (`armoured/guns.rs`). Its two turret cars carry a
+T-34's turret and, tougher, a KV-1's. `trains::Cleared` keeps the
 other trains off its track: those out of sight are taken away, and it waits
 for one in sight to go. Each wagon is `Plated` (`bosses.rs`) and falls silent
 once broken, for scrap. Without its engine the train stands still; the

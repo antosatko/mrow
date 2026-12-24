@@ -16,7 +16,7 @@ the sources are:
 | `props/serpent-pillar*.glb`, `sea-jaws.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_serpent.py` |
 | `props/pier.glb`, `pier-head.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_pier.py` |
 | `ships/*.glb` | Modelled for this game after period photographs, textures below | CC0 textures | `tools/blender_masaryk.py`, `tools/blender_raft.py`, `tools/blender_monitor.py`, `tools/blender_omd.py` |
-| `trains/*.glb` | Modelled for this game after the Czechoslovak armoured trains of the 1930s, textures below | CC0 textures | `tools/blender_armoured_train.py` |
+| `trains/*.glb` | Modelled for this game after the Czechoslovak armoured trains of the 1930s, with the turrets of a T-34 and a KV-1, textures below | CC0 textures | `tools/blender_armoured_train.py`, `tools/blender_soviet.py` |
 | `weapons/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_guns.py` |
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_farm.py` |
 | `props/dead_tree*.glb`, `field-fence*.glb`, `bale.glb`, `haystack.glb`, `potato-pile.glb`, `picnic-table.glb`, `reeds*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_fields.py` |
