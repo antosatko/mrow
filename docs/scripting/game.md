@@ -1,0 +1,37 @@
+# The scratch game
+
+`start` never touches the player's data. It uses a folder of its own under
+`target/mrow-play/<name>/`: settings, saves, log and pictures. It is silent,
+windowed, on the cheapest graphics and in Zen, where no raiders come.
+
+    tools/mrow.py build                    # when Rust code changed
+    tools/mrow.py start                    # waits for free memory first
+    tools/mrow.py start night --tp forest --set shadows=high --set render-scale=100
+    tools/mrow.py start fight --mode survival --seed 42
+    tools/mrow.py start old --save path/to/quicksave.txt
+    tools/mrow.py games
+    tools/mrow.py stop
+
+- **One session, one game.** Commands go to the newest game your session
+  started. `--game NAME` before the command picks another of yours. Games of
+  other sessions are refused; `--force` is only for when the user asks.
+- A game nobody has asked anything for 15 minutes closes itself
+  (`--idle MINUTES`). Still, `stop` it when you are done.
+- `--binary` runs another build, such as a worktree's or a player's bug.
+
+## Settings
+
+A scripted game always runs on the lowest settings, with every graphics
+feature off: other work goes on on the same machine. Turn on only what the
+test is about, by its name in `settings.txt`:
+
+    tools/mrow.py start --set shadows=high
+    tools/mrow.py start --set grass=true --set grass-density=60 --set render-scale=100
+
+The land reaches only 3 chunks (`view-distance`, up to 12), drawn at half the
+window's resolution (`render-scale`). A picture that lacks shadows, grass or
+far land is therefore no bug. An unknown name is refused, with the list of
+those there are; a value the game does not know leaves its own default, so
+take values from the game's `settings.txt`. `SETTINGS` in
+`tools/mrow_game.py` holds the defaults; a new graphics setting must be added
+there, switched off.

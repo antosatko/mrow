@@ -150,6 +150,25 @@ The user works on this machine while agents run, so keep long CPU load low.
   Survival raiders hunt the car and wreck the test.
 - Stop builds, games and scripts you started once they are no longer needed.
 
+## Trying things out
+
+Do not write harnesses for launching, driving or photographing the game, and
+do not rebuild to try a value or a position. `tools/mrow.py` does this against
+a running scratch game. [docs/scripting.md](docs/scripting.md) is a short index
+of the manual; open only the topic file it names for your task. Leave the
+graphics on the lowest settings unless the test is about one of them
+(`--set shadows=high`).
+
+    tools/mrow.py start --tp road      # silent, cheap graphics, Zen, own data
+    tools/mrow.py shot --sheet forest '.@-8:3:0:-8'
+    tools/mrow.py new                  # starter scripts to copy
+    tools/mrow.py run FILE             # .rs (WebAssembly, no rebuild) or .py
+    tools/mrow.py dev FILE             # reload on save, stream events
+    tools/mrow.py stop
+
+Use only games your own session started. When a new feature is hard to test
+this way, add a method to `crates/mrow-script/src/api.rs`.
+
 ## Verification
 
 Run:

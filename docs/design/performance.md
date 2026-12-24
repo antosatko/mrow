@@ -36,6 +36,9 @@ Measure in release: `cargo run --release --features profile`.
 
 ## Screenshot tour
 
+For pictures of a game that stays open, use `tools/mrow.py shot`
+([scripting.md](../scripting.md)) instead.
+
 Also part of `tools`: with `MROW_SHOTS` set to comma-separated `tp` targets
 (for example `meadow,farmland,forest`), `ScreenshotTourPlugin`
 (`gameplay/screenshots.rs`) continues the autosave, teleports to each target,

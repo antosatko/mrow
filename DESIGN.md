@@ -21,6 +21,7 @@ and the crates above it. Each crate depends only on those listed above it:
 | UI library | `crates/mrow-ui/` | Reusable Carbon theme, BSN widgets, and presentation-only behaviours |
 | Gameplay | `crates/mrow-gameplay/` (`gameplay/`) | Terrain, car physics, weapons and upgrades, utilities, shops, camera, world setup, persistence, controls, and `UiStack` |
 | UI | `crates/mrow-game-ui/` (`ui/`) | Overlay navigation, BSN scenes, input, and presentation projection |
+| Scripting | `crates/mrow-script/` | Development only: the port, events and WebAssembly host for scripting the running game |
 | Application | `src/` (`app/`) | Binary: Bevy app construction and plugin composition |
 
 Each `.rs` file starts with a `//!` comment stating what it owns. List them
@@ -68,6 +69,7 @@ This file holds the rules every change follows. Feature designs live in
 | [towns.md](docs/design/towns.md) | Towns (old river cities and market towns): where they stand, how streets and houses are laid out, how they fit the world |
 | [ui.md](docs/design/ui.md) | Menus, settings, keybinds, saves, toasts, windows |
 | [dev-console.md](docs/design/dev-console.md) | Command-oriented developer console shell, native scripting, safety, and script library |
+| [scripting.md](docs/design/scripting.md) | How scripts reach the running game, the WebAssembly host, what mods would need (using it: [docs/scripting.md](docs/scripting.md)) |
 | [audio.md](docs/design/audio.md) | Sounds: cues, loops, volume, sound files |
 | [performance.md](docs/design/performance.md) | The benchmark report written on exit, the screenshot tour |
 
