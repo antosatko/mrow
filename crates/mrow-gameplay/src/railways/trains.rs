@@ -1,7 +1,8 @@
 //! Trains: two to a line, one on each track, going back and forth between
 //! its stations with a stop in each. Where a train is depends only on the
 //! clock, so one out of sight costs nothing and is where it should be when
-//! it comes into view.
+//! it comes into view. Only trains fleeing the armoured train (`Cleared`) go
+//! their own way.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -12,8 +13,9 @@ use bevy::{
 };
 use mrow_core::state::AppState;
 
-use super::{Track, track::HEAD};
+use super::{Track, route::Route, track::HEAD};
 use crate::{
+    audio::{Sfx, SoundCue},
     car::Car,
     settings::PlayerSettings,
     terrain::{DistanceFade, Line, PropModels, TRACK_SIDE, visible_range},
@@ -36,11 +38,19 @@ const ENGINE: Vec3 = Vec3::new(2.86, 3.3, 17.6);
 const COACH: Vec3 = Vec3::new(2.86, 3.3, 19.6);
 /// Height of the middle of the body over the rails.
 const MIDDLE: f32 = 2.15;
+/// How near where the armoured train comes on no other may be.
+const CLEAR: f32 = 90.0;
 /// How much farther than the land is drawn trains run, and are taken away.
 const NEAR: f32 = 80.0;
 const GONE: f32 = 200.0;
 /// A carriage farther than this from its place is put there at once.
 const ASTRAY: f32 = 5.0;
+
+/// How fast a train flees (m/s), how hard it pulls and brakes then, and the
+/// seconds between two blasts of its whistle.
+const PANIC: f32 = 42.0;
+const PANIC_PULL: f32 = 2.6;
+const BLAST: f32 = 3.2;
 
 /// Seconds the trains have run.
 #[derive(Resource, Default)]
@@ -57,30 +67,44 @@ pub(crate) struct Carriage {
     pub(crate) engine: bool,
 }
 
-impl Carriage {
-    /// Whether it runs on this track of one of `lines`.
-    pub(super) fn runs_on(&self, lines: &[Arc<Line>; 2], side: f32) -> bool {
-        self.side == side && lines.iter().any(|line| Arc::ptr_eq(line, &self.line))
-    }
-}
-
-/// The track kept free for the armoured train: trains out of
-/// sight are taken off it, and none comes on until the player cannot see it do so.
+/// The lines cleared for the armoured train. Every train on them panics and
+/// flees; none comes on until the player cannot see it do so.
 #[derive(Resource, Default)]
 pub(super) struct Cleared(Option<Block>);
 
 struct Block {
-    lines: [Arc<Line>; 2],
+    route: Route,
+    /// The armoured train's track, where on the route it comes from, and the
+    /// way it goes along it: 1 or -1.
     side: f32,
+    from: f32,
+    way: f32,
     lifted: bool,
+    fled: Vec<Fled>,
+}
+
+/// A train in panic.
+struct Fled {
+    line: Arc<Line>,
+    side: f32,
+    /// Where on the route its middle is, its speed along it, and the way it
+    /// flees.
+    x: f32,
+    speed: f32,
+    way: f32,
+    /// Seconds until it whistles again.
+    blast: f32,
 }
 
 impl Cleared {
-    pub(super) fn track(lines: [Arc<Line>; 2], side: f32) -> Self {
+    pub(super) fn track(route: Route, side: f32, from: f32, way: f32) -> Self {
         Self(Some(Block {
-            lines,
+            route,
             side,
+            from,
+            way,
             lifted: false,
+            fled: Vec::new(),
         }))
     }
 
@@ -90,10 +114,75 @@ impl Cleared {
         }
     }
 
-    fn covers(&self, line: &Arc<Line>, side: f32) -> Option<&Block> {
-        (self.0.as_ref())
-            .filter(|block| block.side == side)
-            .filter(|block| block.lines.iter().any(|other| Arc::ptr_eq(other, line)))
+    /// Whether a train still stands in the armoured one's way: about where it
+    /// comes from, or running toward there on its track.
+    pub(super) fn blocked(&self) -> bool {
+        self.0.as_ref().is_some_and(|block| {
+            block.fled.iter().any(|train| {
+                let ahead = (train.x - block.from) * block.way;
+                train.side == block.side
+                    && (ahead.abs() < CLEAR || (ahead > 0.0 && train.way != block.way))
+            })
+        })
+    }
+
+    fn covers(&self, line: &Arc<Line>) -> Option<&Block> {
+        (self.0.as_ref()).filter(|block| block.route.place(line, 0.0).is_some())
+    }
+
+    fn fled(&self, line: &Arc<Line>, side: f32) -> Option<(&Block, &Fled)> {
+        let block = self.0.as_ref()?;
+        let fled = (block.fled.iter())
+            .find(|train| train.side == side && Arc::ptr_eq(&train.line, line))?;
+        Some((block, fled))
+    }
+}
+
+impl Block {
+    /// Sets a train in panic, that was at `along` on its line at `speed`.
+    fn alarm(&mut self, line: &Arc<Line>, side: f32, along: f32, speed: f32) {
+        let Some(x) = self.route.place(line, along) else {
+            return;
+        };
+        // On the armoured train's own track it runs before it, if the line
+        // goes on; every other runs from the station.
+        let ahead = (x - self.from) * self.way > 0.0;
+        let way = if side != self.side || !self.route.goes_on() {
+            if x < 0.0 { -1.0 } else { 1.0 }
+        } else if ahead {
+            self.way
+        } else {
+            -self.way
+        };
+        self.fled.push(Fled {
+            line: line.clone(),
+            side,
+            x,
+            speed,
+            way,
+            blast: 0.3 + (x.abs() % 1.0) * 1.5,
+        });
+    }
+
+    fn flee(&mut self, dt: f32, cues: &mut MessageWriter<SoundCue>) {
+        let [back, front] = self.route.ends();
+        for train in &mut self.fled {
+            // It stops at the last station rather than run off the rails.
+            let room = if train.way > 0.0 {
+                front - HALT - train.x
+            } else {
+                train.x - back - HALT
+            };
+            let most = (2.0 * PANIC_PULL * room.max(0.0)).sqrt().min(PANIC);
+            let pull = PANIC_PULL * 1.3 * dt;
+            train.speed += (train.way * most - train.speed).clamp(-pull, pull);
+            train.x += train.speed * dt;
+            train.blast -= dt;
+            if train.blast <= 0.0 && !self.lifted {
+                train.blast = BLAST;
+                cues.write(SoundCue::at(Sfx::TrainWhistle, self.route.at(train.x)).gain(0.7));
+            }
+        }
     }
 }
 
@@ -191,6 +280,8 @@ pub(super) fn run(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
     mut clock: ResMut<Clock>,
+    mut cleared: ResMut<Cleared>,
+    mut cues: MessageWriter<SoundCue>,
     mut carriages: Query<(
         &Carriage,
         &mut Position,
@@ -204,9 +295,26 @@ pub(super) fn run(
         return;
     }
     clock.0 += f64::from(dt);
+    if let Some(block) = &mut cleared.0 {
+        for (Carriage { line, side, .. }, ..) in &carriages {
+            let known = (block.fled.iter())
+                .any(|train| train.side == *side && Arc::ptr_eq(&train.line, line));
+            if !known && !block.lifted {
+                let now = along(line, *side, clock.0);
+                let speed = (now - along(line, *side, clock.0 - 0.1)) / 0.1;
+                block.alarm(line, *side, now, speed);
+            }
+        }
+        block.flee(dt, &mut cues);
+    }
     for (carriage, mut position, mut rotation, mut velocity, mut spin) in &mut carriages {
-        let middle = along(&carriage.line, carriage.side, clock.0);
-        let (at, turned) = pose(&carriage.line, carriage.side, middle + carriage.offset);
+        let (at, turned) = match cleared.fled(&carriage.line, carriage.side) {
+            Some((block, train)) => block.route.pose(train.side, train.x + carriage.offset),
+            None => {
+                let middle = along(&carriage.line, carriage.side, clock.0);
+                pose(&carriage.line, carriage.side, middle + carriage.offset)
+            }
+        };
         shove(
             (at, turned),
             dt,
@@ -282,17 +390,28 @@ pub(super) fn stream(
             .entry(key(&carriage.line, carriage.side))
             .or_insert_with(|| {
                 let (line, side) = (&carriage.line, carriage.side);
-                let off = away(line, side);
-                let banned = cleared
-                    .covers(line, side)
-                    .is_some_and(|block| !block.lifted && off > seen);
-                banned || off > seen + GONE
+                match cleared.fled(line, side) {
+                    Some((block, train)) => {
+                        let middle = block.route.at(train.x);
+                        middle.xz().distance(car.translation.xz()) > seen
+                    }
+                    None => away(line, side) > seen + GONE,
+                }
             });
         if *far {
             commands.entity(entity).despawn();
         }
     }
-    let mut held = false;
+    if let Some(block) = &mut cleared.0 {
+        // Those gone from sight are gone.
+        block
+            .fled
+            .retain(|train| !(running.get(&key(&train.line, train.side))).is_some_and(|far| *far));
+    }
+    let mut held = cleared
+        .0
+        .as_ref()
+        .is_some_and(|block| !block.fled.is_empty());
     for Track(line) in &tracks {
         for side in [-1.0, 1.0] {
             let key = key(line, side);
@@ -300,7 +419,7 @@ pub(super) fn stream(
             if running.contains_key(&key) || off > seen + NEAR {
                 continue;
             }
-            if let Some(block) = cleared.covers(line, side)
+            if let Some(block) = cleared.covers(line)
                 && (!block.lifted || off < seen)
             {
                 held = true;

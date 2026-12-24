@@ -654,7 +654,7 @@
     "repaired": "Good as new.",
     "cleared": "Place cleared. +{scrap} scrap.",
     "salvaged": "+{scrap} scrap.",
-    "alarm": "The clock was wired. The Legion is sending an armoured train.",
+    "alarm": "The clock was wired. An armoured train is coming through. It leaves you alone if you leave it alone.",
     "dark": "The light is out. Something stirs in the water off the pier.",
     "praise": {
       "who": {

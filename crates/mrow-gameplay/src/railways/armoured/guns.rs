@@ -232,7 +232,7 @@ pub(super) fn shoot(
     let (Some(run), Ok((car, velocity))) = (&raid.0, cars.single()) else {
         return;
     };
-    if run.stage != Stage::Running {
+    if run.stage != Stage::Running || !run.roused {
         return;
     }
     let dt = time.delta_secs();

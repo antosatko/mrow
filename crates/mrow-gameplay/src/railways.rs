@@ -1,13 +1,15 @@
 //! What stands on the railways the terrain lays (`terrain/railways/`): track
 //! on ballast, built chunk by chunk (`railways/track.rs`), and the trains
 //! that run along it (`railways/trains.rs`), the armoured train that comes
-//! when it is called (`railways/armoured.rs`), and the panels and paint of
+//! when it is called (`railways/armoured.rs`), the way it takes
+//! (`railways/route.rs`), and the panels and paint of
 //! level crossings (`railways/crossing.rs`). Bridges and tunnels come from
 //! `bridges.rs` and `tunnels.rs`, stations from `places.rs`, and signs and
 //! posts at crossings from the terrain's fixtures.
 
 mod armoured;
 mod crossing;
+mod route;
 mod track;
 mod trains;
 

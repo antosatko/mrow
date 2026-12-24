@@ -1,21 +1,21 @@
-//! The Legion's armoured train. Shooting out the clock of a station with a
-//! line on to both sides calls it up: it comes in off one line, creeps past
-//! the platforms with every gun on the player (`armoured/guns.rs`) and leaves
-//! by the other. Its wagons are broken one by one; without its engine it
-//! stands still. The other trains keep off its track meanwhile
-//! (`trains::Cleared`).
+//! The Legion's armoured train. Shooting out the clock of a station calls it
+//! up: it comes in off a line, passes the platforms and goes on down the
+//! railway, or back the way it came where the railway ends. Left alone it only
+//! drives by; once shot at, every gun is on the player (`armoured/guns.rs`).
+//! Its wagons are broken one by one; without its engine it stands still. The
+//! other trains flee it (`trains::Cleared`).
 
 mod guns;
 
-use std::{f32::consts::PI, sync::Arc};
+use std::f32::consts::PI;
 
 use avian3d::prelude::*;
 use bevy::{gltf::GltfAssetLabel, prelude::*, world_serialization::WorldAssetRoot};
 use mrow_core::state::AppState;
 
 use super::{
-    Carriage,
-    trains::{self, Cleared, pose},
+    route::Route,
+    trains::{self, Cleared},
 };
 use crate::{
     GameplaySet,
@@ -28,25 +28,31 @@ use crate::{
     particles::{self, Burst as _, Particles},
     places::ClockBroken,
     shops::Scrap,
-    terrain::{Line, RailStop, Terrain},
+    terrain::{RailStop, Terrain},
     weapons::{Armory, ShotRng, Upgrade, WeaponAssets, explosion},
 };
 
 /// Seconds from the alarm to the train at the least.
 const WARNING: f32 = 9.0;
-/// How far before the station it starts, and how far past it is gone (m).
+/// How far from the station it starts (m).
 const REACH: f32 = 430.0;
-/// How near the station, on its track, no other train may be when it comes.
-const ROOM: f32 = 560.0;
-/// Its speed on the way, and past the station (m/s); and how far to each side
-/// of the station's middle it creeps.
-const FAST: f32 = 17.0;
-const SLOW: f32 = 3.0;
-const CREEP: f32 = 105.0;
+/// Its speed on the way, through the station, up to so far from its middle,
+/// and in a fight (m/s).
+const FAST: f32 = 16.0;
+const SLOW: f32 = 9.0;
+const PLATFORMS: f32 = 90.0;
+const FIGHTING: f32 = 8.0;
 /// How it picks up speed and brakes (m/s²).
 const PULL: f32 = 0.9;
-/// Farther than this from it the player has got away (m).
-const LEASH: f32 = 480.0;
+/// How far from the end of the railway its middle stops, and the seconds it
+/// stands there before it goes back.
+const HALT: f32 = 44.0;
+const REST: f32 = 14.0;
+/// Farther than this from it the player has got away (m), once it has come
+/// near or been on its way this long (s).
+const LEASH: f32 = 600.0;
+const NEAR: f32 = 300.0;
+const ARRIVAL: f32 = 75.0;
 /// How much more a hit on the engine does while its vents stand open.
 const BARED: f32 = 2.5;
 /// Scrap for each wagon, and for the whole train.
@@ -123,16 +129,21 @@ struct Raid(Option<Run>);
 /// A train on its way.
 struct Run {
     stop: RailStop,
-    /// The line that ends at the station, and the one on from it.
-    lines: [Arc<Line>; 2],
+    route: Route,
     side: f32,
-    /// 1 if it goes the way the lines do, or -1.
+    /// The way along the route it looks, and the way it goes: 1 or -1.
+    facing: f32,
     way: f32,
     stage: Stage,
-    /// Seconds since the alarm.
+    /// Whether the player has shot at it: only then does it fight.
+    roused: bool,
+    /// Whether it has been near the player.
+    met: bool,
+    /// Seconds since the alarm, and that it has stood at the end of the way.
     clock: f32,
-    /// Metres its middle is past the station's, and its speed.
-    past: f32,
+    rested: f32,
+    /// Where on the route its middle is, and its speed.
+    x: f32,
     speed: f32,
     braked: bool,
 }
@@ -148,24 +159,25 @@ enum Stage {
 impl Run {
     /// Where a wagon that far ahead of the middle stands.
     fn pose(&self, wagon: &Wagon) -> (Vec3, Quat) {
-        let along = (self.past + wagon.ahead) * self.way;
-        let (at, rotation) = if along < 0.0 {
-            pose(&self.lines[0], self.side, self.lines[0].length() + along)
-        } else {
-            pose(&self.lines[1], self.side, along)
-        };
-        let back = (self.way < 0.0) != wagon.turned;
+        let (at, rotation) = (self.route).pose(self.side, self.x + wagon.ahead * self.facing);
+        let back = (self.facing < 0.0) != wagon.turned;
         let turn = if back { PI } else { 0.0 };
         (at, rotation * Quat::from_rotation_y(turn))
     }
 
     fn middle(&self) -> Vec3 {
-        let along = self.past * self.way;
-        if along < 0.0 {
-            self.lines[0].at(self.lines[0].length() + along)
+        self.route.at(self.x)
+    }
+
+    /// Metres left until it must stand.
+    fn room(&self) -> f32 {
+        let [back, front] = self.route.ends();
+        let room = if self.way > 0.0 {
+            front - self.x
         } else {
-            self.lines[1].at(along)
-        }
+            self.x - back
+        };
+        (room - HALT).max(0.0)
     }
 }
 
@@ -194,13 +206,12 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(FixedUpdate, run.run_if(in_state(AppState::InGame)));
 }
 
-/// Raises the alarm when a clock breaks where a line goes on to both sides.
+/// Raises the alarm when a station's clock breaks.
 fn call(
     mut broken: MessageReader<ClockBroken>,
     mut raid: ResMut<Raid>,
     mut cleared: ResMut<Cleared>,
     terrain: Res<Terrain>,
-    carriages: Query<&Carriage>,
     mut rng: ResMut<ShotRng>,
     mut notices: MessageWriter<GameNotice>,
 ) {
@@ -208,40 +219,43 @@ fn call(
         if raid.0.is_some() {
             continue;
         }
-        let at = stop.middle.xz();
-        let lines = terrain.height.railways.lines_near(at, at, &terrain.height);
-        let with = |end: usize| lines.iter().find(|line| line.stops[end] == *stop).cloned();
-        let (Some(into), Some(on)) = (with(1), with(0)) else {
-            info!("No line on to both sides of {at}: no train");
+        let Some(route) = Route::through(stop, &terrain) else {
+            info!("No line at {}: no train", stop.middle);
             continue;
         };
-        let lines = [into, on];
-        // The track with fewer trains about.
-        let busy = |side: f32| {
-            (carriages.iter())
-                .filter(|carriage| carriage.runs_on(&lines, side))
-                .count()
+        let [back, front] = route.ends();
+        let either = |rng: &mut ShotRng| if rng.next() < 0.5 { 1.0 } else { -1.0 };
+        let side = either(&mut rng);
+        // Where the railway ends it comes from the only side there is.
+        let way = match (back < 0.0, front > 0.0) {
+            (true, false) => 1.0,
+            (false, true) => -1.0,
+            _ => either(&mut rng),
         };
-        let side = if busy(1.0) <= busy(-1.0) { 1.0 } else { -1.0 };
-        let way = if rng.next() < 0.5 { 1.0 } else { -1.0 };
-        *cleared = Cleared::track(lines.clone(), side);
+        let x = (-REACH * way).clamp(back, front);
+        *cleared = Cleared::track(route.clone(), side, x, way);
         notices.write(GameNotice::Alarm);
-        info!("An armoured train is called to {at}");
+        info!("An armoured train is called to {}", stop.middle);
         raid.0 = Some(Run {
             stop: *stop,
-            lines,
+            route,
             side,
+            facing: way,
             way,
             stage: Stage::Called,
+            roused: false,
+            met: false,
             clock: 0.0,
-            past: -REACH,
+            rested: 0.0,
+            x,
             speed: FAST,
             braked: false,
         });
     }
 }
 
-/// Brings the train on, says when it brakes, and when it is over.
+/// Brings the train on, strikes up when it is shot at, and says when it is
+/// over.
 #[allow(clippy::too_many_arguments)]
 fn conduct(
     time: Res<Time>,
@@ -251,7 +265,6 @@ fn conduct(
     mut boss: ResMut<BossFight>,
     server: Res<AssetServer>,
     cars: Query<&Transform, With<Car>>,
-    carriages: Query<(&Carriage, &GlobalTransform)>,
     wagons: Query<(Entity, &Wagon, Option<&Plated>)>,
     mut armory: ResMut<Armory>,
     mut scrap: ResMut<Scrap>,
@@ -274,13 +287,9 @@ fn conduct(
                 cues.write(SoundCue::at(Sfx::TrainWhistle, far).gain(1.0));
             }
             over = run.stop.middle.distance(car.translation) > LEASH;
-            let taken = carriages.iter().any(|(carriage, at)| {
-                carriage.runs_on(&run.lines, run.side)
-                    && at.translation().distance(run.stop.middle) < ROOM
-            });
-            if !over && !taken && run.clock > WARNING {
+            if !over && !cleared.blocked() && run.clock > WARNING {
                 run.stage = Stage::Running;
-                score.0 = Movement::Legion;
+                run.clock = 0.0;
                 for (index, (kind, ahead, turned)) in MAKE_UP.into_iter().enumerate() {
                     let wagon = Wagon {
                         kind,
@@ -301,8 +310,15 @@ fn conduct(
                 .filter_map(|(.., hull)| Some(hull?.health))
                 .sum();
             let whole: f32 = MAKE_UP.iter().map(|(kind, ..)| kind.health()).sum();
-            boss.0 = Some((Boss::Legion, left / whole));
-            if !run.braked && run.past > -CREEP - 110.0 {
+            if run.roused {
+                boss.0 = Some((Boss::Legion, left / whole));
+                if score.0 != Movement::Legion {
+                    score.0 = Movement::Legion;
+                    cues.write(SoundCue::at(Sfx::TrainWhistle, run.middle()));
+                }
+            }
+            // Braking for the end of the railway.
+            if !run.braked && run.room() < 130.0 {
                 run.braked = true;
                 cues.write(SoundCue::at(Sfx::TrainBrake, run.middle()));
             }
@@ -320,13 +336,14 @@ fn conduct(
                 }
                 info!("The armoured train is broken");
             }
-            over = run.past > REACH || away > LEASH;
+            run.met |= away < NEAR || run.clock > ARRIVAL;
+            over = run.met && away > LEASH;
         }
         Stage::Running => {}
         Stage::Won => over = away > LEASH,
     }
     if over {
-        if run.stage != Stage::Won {
+        if run.stage == Stage::Running && run.roused {
             score.0 = Movement::Calm;
             boss.0 = None;
         }
@@ -378,7 +395,7 @@ fn spawn(commands: &mut Commands, server: &AssetServer, run: &Run, wagon: Wagon)
     });
 }
 
-/// Takes the train on: fast, then creeping past the station while it can.
+/// Takes the train on: down the railway while it can, and back from its end.
 fn run(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
@@ -399,17 +416,32 @@ fn run(
         return;
     }
     let drawn = (wagons.iter()).any(|(wagon, ..)| wagon.kind == Kind::Engine && !wagon.broken);
-    let wanted = if !drawn {
-        0.0
-    } else if run.past < CREEP {
-        // Braking so that it creeps by the time it is there.
-        let ahead = (-CREEP - run.past).max(0.0);
-        (SLOW * SLOW + 2.0 * PULL * ahead).sqrt().min(FAST)
+    let room = run.room();
+    let most = if run.roused {
+        FIGHTING
     } else {
-        FAST
+        // Slow by the time it is at the platforms.
+        let before = (-run.x * run.way - PLATFORMS).max(0.0);
+        let there = run.x * run.way < PLATFORMS;
+        let slow = (SLOW * SLOW + 2.0 * PULL * before).sqrt();
+        if there { slow.min(FAST) } else { FAST }
+    };
+    let wanted = if drawn {
+        (2.0 * PULL * room).sqrt().min(most)
+    } else {
+        0.0
     };
     run.speed += (wanted - run.speed).clamp(-1.6 * PULL * dt, PULL * dt);
-    run.past += run.speed * dt;
+    run.x += run.speed * run.way * dt;
+    if drawn && room < 1.0 {
+        run.rested += dt;
+        if run.rested > REST {
+            run.way = -run.way;
+            run.rested = 0.0;
+            run.speed = 0.0;
+            run.braked = false;
+        }
+    }
     for (wagon, mut position, mut rotation, mut velocity, mut spin) in &mut wagons {
         let to = run.pose(wagon);
         trains::shove(
@@ -427,6 +459,7 @@ fn run(
 #[allow(clippy::too_many_arguments)]
 fn hurt(
     mut damage: MessageReader<PlatedDamage>,
+    mut raid: ResMut<Raid>,
     mut wagons: Query<(&mut Wagon, &mut Plated, &GlobalTransform)>,
     vents: Query<&guns::Flap>,
     assets: Res<WeaponAssets>,
@@ -442,6 +475,9 @@ fn hurt(
         };
         if wagon.broken {
             continue;
+        }
+        if let Some(run) = raid.0.as_mut() {
+            run.roused = true;
         }
         let bared = wagon.kind == Kind::Engine && vents.iter().any(guns::Flap::bares);
         hull.health -= hit.amount * if bared { BARED } else { 1.0 };

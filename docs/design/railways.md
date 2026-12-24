@@ -74,16 +74,24 @@ drives relative to it.
 
 A clock hangs in each station's gable, shows the hour and breaks when shot
 (`gameplay/places/clock.rs`); `Visits::stopped` keeps it broken until the next
-day. In Survival, breaking one at a station with a line on to both sides calls
-the Legion's armoured train (`railways/armoured.rs`). It comes in off one
-line, creeps past the platforms and leaves by the other, turrets, mortar and
-machine guns on the player (`armoured/guns.rs`). Its two turret cars carry a
-T-34's turret and, tougher, a KV-1's. `trains::Cleared` keeps the
-other trains off its track: those out of sight are taken away, and it waits
-for one in sight to go. Each wagon is `Plated` (`bosses.rs`) and falls silent
-once broken, for scrap. Without its engine the train stands still; the
-engine is weakest while its vents stand open. Broken whole, it pays scrap and
-two upgrades. It is over too when the train or the player gets away.
+day. In Survival, breaking one calls the Legion's armoured train
+(`railways/armoured.rs`). It comes in off one line, slows at the platforms and
+goes on down the railway; from the end of a railway it goes back the way it
+came, so a station with a line to one side only will do (`railways/route.rs`).
+Left alone it drives by. Once shot at it slows down, trains its turrets,
+mortar and machine guns on the player (`armoured/guns.rs`), and counts as a
+boss. Its two turret cars carry a T-34's turret and, tougher, a KV-1's.
+
+Every other train on those lines panics (`trains::Cleared`): it leaves its
+timetable, whistles and flees from the station, or before the armoured train
+if they share a track, until it is out of sight and gone. The armoured train
+waits only for one that stands in its way. The timetable is back once the
+raid is over and they have gone.
+
+Each wagon is `Plated` (`bosses.rs`) and falls silent once broken, for scrap.
+Without its engine the train stands still; the engine is weakest while its
+vents stand open. Broken whole, it pays scrap and two upgrades. It is over too
+when the train or the player gets away.
 
 ## Cost
 
