@@ -456,7 +456,7 @@
     "load_title": "Load game",
     "save_title": "Save game",
     "load_help": [
-      "The autosave is written whenever you leave the game. The slots hold your own saves.",
+      "The autosave is written every minute, around fights, and when you leave the game. The slots hold your own saves.",
       "{bad: Deleting cannot be undone.}"
     ],
     "load_game_help": "Your current drive is kept in the {em: autosave}, so nothing is lost.",

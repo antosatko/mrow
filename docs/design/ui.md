@@ -77,7 +77,9 @@ documents the widget library.
   - `god`, `time` and `enemies` last until the drive ends and are not saved.
     `spawn` and `kill` go through `EnemyOrders`, carried out once the console
     closes, as the drive is paused until then.
-- **Saves** (not in races): autosave on leaving the game, five manual slots with rename and
+- **Saves** (not in races): autosave every minute of driving, as a fight begins and ends (by
+  the `Score`; none in between, so "try again" starts before the fight) and on
+  leaving the game (`persistence/autosave.rs`), five manual slots with rename and
   delete.
 - **Toasts**: `GameNotice` messages worded from `notice.*` strings.
 

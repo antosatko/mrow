@@ -23,8 +23,10 @@ use crate::{
 };
 use mrow_core::storage::Storage;
 
+mod autosave;
 mod slots;
 
+pub(crate) use autosave::{Autosave, autosave, reset as reset_autosave};
 pub use slots::{
     SaveAction, SaveRequest, SaveSlot, SaveSlots, SaveSummary, apply_save_request,
     refresh_save_slots,
@@ -174,39 +176,6 @@ impl GameSnapshot<'_, '_> {
         }
         Ok(serialize_save(&save))
     }
-}
-
-/// Whether a new drive has been autosaved since it entered play.
-#[derive(Resource, Debug, Default)]
-pub(crate) struct NewDriveSaved(bool);
-
-pub(crate) fn reset_new_drive_saved(mut saved: ResMut<NewDriveSaved>) {
-    saved.0 = false;
-}
-
-/// Autosaves a new drive once its car exists, so the autosave (Continue,
-/// and the wreck screen's Try again) always belongs to the current world.
-pub(crate) fn autosave_new_drive(
-    mut saved: ResMut<NewDriveSaved>,
-    start_mode: Res<crate::GameStartMode>,
-    snapshot: GameSnapshot,
-    mut slots: ResMut<SaveSlots>,
-) {
-    if saved.0 || !snapshot.can_save() {
-        return;
-    }
-    if *start_mode != crate::GameStartMode::NewGame {
-        saved.0 = true;
-        return;
-    }
-    if snapshot.car.is_empty() {
-        return;
-    }
-    saved.0 = true;
-    if let Err(error) = snapshot.save(SaveSlot::Autosave) {
-        warn!("Could not autosave the new drive: {error}");
-    }
-    slots.set_if_neq(SaveSlots::read(&snapshot.storage));
 }
 
 /// Whether there is an autosave (or a backup of one) to continue from.

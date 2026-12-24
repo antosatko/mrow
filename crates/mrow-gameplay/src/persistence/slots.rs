@@ -20,7 +20,7 @@ use super::{GameSnapshot, clean_save_name, load_game, rename_save};
 /// How many manual save slots there are.
 pub const MANUAL_SLOTS: u8 = 5;
 
-/// Where a game is saved: the autosave, written whenever the player leaves
+/// Where a game is saved: the autosave, written as it is played (`autosave.rs`) and whenever the player leaves
 /// the game, or a manual slot the player saves to from the game menu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SaveSlot {

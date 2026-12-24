@@ -54,8 +54,8 @@ lowers engine force, down to `WORN_ENGINE` of full. At zero the engine
 stops and `CarWrecked` is sent; the UI opens the `UiLayer::Wrecked`
 game-over window, which only its buttons close: try again from the most
 recent save (or restart with the same car), new game (garage), or main
-menu. A wrecked car is never saved, and a new drive is autosaved as soon as play
-begins, so "try again" never lands in an older world.
+menu. A wrecked car is never saved, and a drive is autosaved as soon as play
+begins and as it goes on, so "try again" never lands in an older world.
 
 Saves store the build and durability share (version 2 on); version 1 saves
 load with the stock hatchback at full durability. Saves before version 3

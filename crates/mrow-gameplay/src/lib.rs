@@ -182,12 +182,9 @@ impl Plugin for GameplayPlugin {
         )
         .add_systems(
             OnEnter(AppState::InGame),
-            (
-                persistence::refresh_save_slots,
-                persistence::reset_new_drive_saved,
-            ),
+            (persistence::refresh_save_slots, persistence::reset_autosave),
         )
-        .init_resource::<persistence::NewDriveSaved>()
+        .init_resource::<persistence::Autosave>()
         .add_systems(First, systems::exit_on_window_close)
         .add_systems(
             Update,
@@ -197,7 +194,7 @@ impl Plugin for GameplayPlugin {
             Update,
             (
                 systems::save_and_quit_key.in_set(GameplaySet::Input),
-                persistence::autosave_new_drive.after(GameplaySet::Simulation),
+                persistence::autosave.after(GameplaySet::Simulation),
                 systems::exit_game.after(GameplaySet::Simulation),
             )
                 .run_if(in_state(AppState::InGame)),
