@@ -19,6 +19,7 @@ use mrow_gameplay::{
     shops::{BuyRequests, NearbyPlace, Scrap, SoldWares, Ware},
     terrain::{SiteKind, Trade},
     utilities::{Activation, Utilities, Utility, UtilitySlot},
+    visits::Visits,
     weapons::{Armory, Loadout},
 };
 
@@ -162,7 +163,7 @@ pub(crate) fn sync_shop_view_model(
     utilities: Res<Utilities>,
     loadout: Res<Loadout>,
     armory: Res<Armory>,
-    (deliveries, board): (Res<Deliveries>, Res<JobBoard>),
+    (deliveries, board, visits): (Res<Deliveries>, Res<JobBoard>, Res<Visits>),
     strings: Res<CarbonStrings>,
     index: Res<CarbonReferenceIndex>,
     reveal: Res<CarbonReveal>,
@@ -217,7 +218,7 @@ pub(crate) fn sync_shop_view_model(
         }
     };
     let offer = |index: usize, ware: Ware| {
-        let price = ware.price(&sold);
+        let price = place.price(ware, &sold, &visits);
         if place.sold(&sold, index) {
             (strings.text("shop.sold"), false)
         } else if ware.owned(&utilities, &loadout) {
@@ -250,14 +251,19 @@ pub(crate) fn sync_shop_view_model(
         })
         .collect();
     let (job, job_request) = job_row(&strings, &deliveries, &board, rich);
+    let mut title = strings.text(match (place.trade, place.kind) {
+        (Some(Trade::Outfitter), _) => "shop.outfitter",
+        (Some(_), _) => "shop.gunsmith",
+        (_, SiteKind::Farm) => "shop.farm",
+        (_, SiteKind::Town) => "shop.town",
+        _ => "shop.warehouse",
+    });
+    if place.grateful(&visits) {
+        title.push(' ');
+        title.push_str(&strings.text("shop.grateful"));
+    }
     view_model.set_if_neq(ShopViewModel {
-        place: strings.text(match (place.trade, place.kind) {
-            (Some(Trade::Outfitter), _) => "shop.outfitter",
-            (Some(_), _) => "shop.gunsmith",
-            (_, SiteKind::Farm) => "shop.farm",
-            (_, SiteKind::Town) => "shop.town",
-            _ => "shop.warehouse",
-        }),
+        place: title,
         scrap: rich("shop.scrap", &[("scrap", number(scrap.0))]),
         rows,
         job,

@@ -59,6 +59,7 @@ use bevy::prelude::*;
 
 use mrow_core::{UiSet, state::AppState};
 
+pub use enemies::{Front, Siege};
 pub use mode::{DriveRules, GameMode, GameSetup, Threat};
 pub use persistence::{
     MAX_SAVE_NAME_CHARS, SaveAction, SaveRequest, SaveSlot, SaveSlots, SaveSummary, has_saved_game,

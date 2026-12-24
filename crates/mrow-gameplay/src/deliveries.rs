@@ -103,7 +103,7 @@ pub struct Job {
     /// The kind of place, its region, and where it trades.
     pub kind: SiteKind,
     pub(crate) region: IVec2,
-    pub(crate) to: Vec2,
+    pub to: Vec2,
     /// Straight from where it was taken to there, and along the road (m).
     far: f32,
     pub road: f32,

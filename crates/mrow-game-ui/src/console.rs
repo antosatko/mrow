@@ -256,6 +256,8 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
         ConsoleOutcome::Heard => plain("console.heard", &[]),
         ConsoleOutcome::Effect => plain("console.effect", &[]),
         ConsoleOutcome::Raft(out) => switched(*out, "raft"),
+        ConsoleOutcome::Siege => plain("console.siege", &[]),
+        ConsoleOutcome::NoTown => plain("console.no_town", &[]),
         ConsoleOutcome::NoRaft => plain("console.no_raft", &[]),
         ConsoleOutcome::Weather(None) => plain("console.weather_auto", &[]),
         ConsoleOutcome::NoEnemies => plain("console.no_enemies", &[]),

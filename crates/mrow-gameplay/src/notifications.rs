@@ -28,6 +28,12 @@ pub enum GameNotice {
     CargoLost(crate::deliveries::Cargo),
     /// Raiders are after the cargo.
     CargoAmbush,
+    /// Raiders are about to attack the town the player is in.
+    Besieged,
+    /// They are beaten, which pays `scrap`.
+    TownSaved { scrap: u32 },
+    /// They took the town.
+    TownLost,
     /// A gas station repaired the car.
     Repaired,
     /// A fitted upgrade made a turret's shot cost more than the reactor

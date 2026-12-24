@@ -1,6 +1,6 @@
 //! Enemy cars: raiders who hold places of interest (`enemies/guards.rs`),
 //! hunt the player near them (`enemies/drive.rs`, `enemies/route.rs`) in any
-//! of the vehicle models, and fire one of the player's own turret models,
+//! of the vehicle models, or attack a town (`enemies/siege.rs`), and fire one of the player's own turret models,
 //! nerfed (`weapons::EnemyArmament`), through their `EnemyGunner`
 //! (`enemies/gunner.rs`). The longer a drive lasts, the more upgrades each
 //! new enemy's gun has fitted. A wrecked enemy pays `Scrap` and now and then
@@ -13,6 +13,8 @@ pub(crate) use drive::knock_props;
 mod guards;
 mod gunner;
 mod route;
+mod siege;
+pub use siege::{Front, Siege};
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -100,6 +102,8 @@ pub(crate) struct Enemy {
 struct Home {
     post: IVec2,
     at: Vec3,
+    /// It attacks the place rather than guards it.
+    siege: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +131,8 @@ pub(crate) struct EnemyOrders {
     pub spawn: usize,
     /// Wreck every enemy.
     pub kill: bool,
+    /// Attack the town the player is in.
+    pub siege: bool,
     /// Send a tank or a helicopter (`hunters.rs`).
     pub tank: bool,
     pub heli: bool,
@@ -196,12 +202,15 @@ impl Plugin for EnemiesPlugin {
             .init_resource::<guards::Posts>()
             .init_resource::<EnemyRng>()
             .init_resource::<EnemyOrders>()
+            .init_resource::<Siege>()
             .add_message::<EnemyDamage>()
             .add_systems(
                 OnEnter(AppState::InGame),
                 |mut danger: ResMut<Danger>,
                  mut posts: ResMut<guards::Posts>,
-                 mut orders: ResMut<EnemyOrders>| {
+                 mut orders: ResMut<EnemyOrders>,
+                 mut siege: ResMut<Siege>| {
+                    *siege = Siege::default();
                     *danger = Danger::default();
                     *posts = guards::Posts::default();
                     *orders = EnemyOrders::default();
@@ -210,7 +219,13 @@ impl Plugin for EnemiesPlugin {
             .add_systems(
                 Update,
                 (
-                    (guards::post_guards, send_ordered_enemies, guards::rouse).chain(),
+                    (
+                        guards::post_guards,
+                        siege::lay_siege,
+                        send_ordered_enemies,
+                        guards::rouse,
+                    )
+                        .chain(),
                     drive::drive_enemies,
                     drive::right_enemies,
                     knock_props::<With<AiCar>>,
@@ -298,10 +313,11 @@ fn spawn_raider(commands: &mut Commands, rng: &mut EnemyRng, threat: usize, raid
     let enemy = Enemy {
         health: BASE_HEALTH * toughness(model) * armour,
         home,
-        mood: if home.is_some() {
-            Mood::Watching
-        } else {
-            Mood::Hunting
+        mood: match home {
+            // On its way to where it will stand.
+            Some(home) if home.siege => Mood::Returning,
+            Some(_) => Mood::Watching,
+            None => Mood::Hunting,
         },
         sees: false,
         look: rng.next() * 0.3,

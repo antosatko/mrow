@@ -44,6 +44,7 @@ pub enum CommandName {
     Scrap,
     Enemies,
     Spawn,
+    Siege,
     Kill,
     Weather,
     Hour,
@@ -57,7 +58,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -72,6 +73,7 @@ impl CommandName {
         Self::Scrap,
         Self::Enemies,
         Self::Spawn,
+        Self::Siege,
         Self::Kill,
         Self::Weather,
         Self::Hour,
@@ -101,6 +103,7 @@ impl CommandName {
             Self::Scrap => "scrap",
             Self::Enemies => "enemies",
             Self::Spawn => "spawn",
+            Self::Siege => "siege",
             Self::Kill => "kill",
             Self::Weather => "weather",
             Self::Hour => "hour",
@@ -277,6 +280,8 @@ pub(super) enum Command {
     /// Send a tank, or a helicopter.
     SpawnTank,
     SpawnHeli,
+    /// Raiders attack the town the car is in.
+    Siege,
     Kill,
     /// This weather from now on, or the usual changes again.
     Weather(Option<WeatherKind>),
@@ -425,6 +430,7 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
             Some("heli") => Command::SpawnHeli,
             _ => Command::Spawn(count(first, MAX_SPAWN)?),
         },
+        CommandName::Siege => Command::Siege,
         CommandName::Kill => Command::Kill,
         CommandName::Raft => Command::Raft(match first {
             None => RaftTask::Out(None),

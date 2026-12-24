@@ -9,8 +9,8 @@ use avian3d::prelude::*;
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{
-    CLEARED_BOUNTY, Danger, Enemy, EnemyOrders, EnemyRng, Home, Mood, Raider, room_for,
-    spawn_raider,
+    CLEARED_BOUNTY, Danger, Enemy, EnemyOrders, EnemyRng, Home, Mood, Raider, room_for, siege,
+    siege::Siege, spawn_raider,
 };
 use crate::{
     DriveRules,
@@ -58,7 +58,7 @@ pub(super) struct Posts {
     wait: f32,
 }
 
-fn key(site: &Site) -> IVec2 {
+pub(super) fn key(site: &Site) -> IVec2 {
     site.center.round().as_ivec2()
 }
 
@@ -74,6 +74,13 @@ fn garrison(kind: SiteKind) -> (f32, usize) {
 }
 
 impl Posts {
+    /// Leaves `count` guards at a place.
+    pub(super) fn hold(&mut self, post: IVec2, count: usize) {
+        if let Some(post) = self.held.get_mut(&post) {
+            post.left = count;
+        }
+    }
+
     /// How far from its middle the guards of a place follow the player.
     fn reach(&self, post: IVec2) -> Option<(Vec2, f32)> {
         let site = &self.held.get(&post)?.site;
@@ -87,6 +94,7 @@ pub(super) struct Ledger<'w> {
     posts: ResMut<'w, Posts>,
     visits: ResMut<'w, Visits>,
     weather: Res<'w, Weather>,
+    siege: ResMut<'w, Siege>,
     pub(super) scrap: ResMut<'w, Scrap>,
     pub(super) notices: MessageWriter<'w, GameNotice>,
 }
@@ -94,6 +102,10 @@ pub(super) struct Ledger<'w> {
 impl Ledger<'_> {
     /// Strikes a guard off; the last one of a place pays for all of it.
     pub(super) fn fallen(&mut self, home: &Home) {
+        if home.siege {
+            self.siege.fallen();
+            return;
+        }
         let Some(post) = self.posts.held.get_mut(&home.post) else {
             return;
         };
@@ -155,7 +167,9 @@ pub(super) fn post_guards(
             posts.held.entry(key(&site)).or_insert_with(|| {
                 let (chance, count) = garrison(site.kind);
                 let mut lot = SplitMix::from_key(site.seed ^ u64::from(today) << 40);
-                let held = lot.unit() < chance && !visits.cleared(key(&site), today);
+                let held = lot.unit() < chance
+                    && !visits.cleared(key(&site), today)
+                    && !siege::due(&site, today, &visits);
                 let extra = (threat / LEVELS_PER_GUARD).min(MOST_EXTRA);
                 Post {
                     left: if held { count + extra } else { 0 },
@@ -170,32 +184,60 @@ pub(super) fn post_guards(
 
     for (&key, post) in &posts.held {
         let alive = (enemies.iter())
-            .filter(|enemy| enemy.home.is_some_and(|home| home.post == key))
+            .filter(|enemy| (enemy.home).is_some_and(|home| home.post == key && !home.siege))
             .count();
         // One at a time, so they never appear inside each other.
         if alive >= post.left {
             continue;
         }
         let model = rng.pick(&VehicleModel::ALL);
-        let found = (0..10).find_map(|_| {
-            let (at, yaw) = spot(&terrain, &post.site, &mut rng)?;
-            let off = at.distance(here);
-            if !(APPEARS.0..APPEARS.1).contains(&off) {
-                return None;
-            }
-            let at = room_for(&terrain, &chunks, model, at)?;
-            clear(&spatial, model, at, yaw).then_some((at, yaw))
-        });
+        let found = place_for(
+            &terrain,
+            &chunks,
+            &spatial,
+            &post.site,
+            &mut rng,
+            model,
+            |at| out_of_the_way(at, here),
+        );
         if let Some((at, yaw)) = found {
             let raider = Raider {
                 model,
                 at,
                 yaw,
-                home: Some(Home { post: key, at }),
+                home: Some(Home {
+                    post: key,
+                    at,
+                    siege: false,
+                }),
             };
             spawn_raider(&mut commands, &mut rng, threat, raider);
         }
     }
+}
+
+/// Whether a raider may appear at `at` with the player at `here`: not under
+/// their nose, nor so far off that it is lost.
+pub(super) fn out_of_the_way(at: Vec2, here: Vec2) -> bool {
+    (APPEARS.0..APPEARS.1).contains(&at.distance(here))
+}
+
+/// A free spot of `site` for a `model`, and which way it faces there, if a few
+/// tries find one that `suits`.
+pub(super) fn place_for(
+    terrain: &Terrain,
+    chunks: &TerrainChunks,
+    spatial: &SpatialQuery,
+    site: &Site,
+    rng: &mut EnemyRng,
+    model: VehicleModel,
+    suits: impl Fn(Vec2) -> bool,
+) -> Option<(Vec3, f32)> {
+    (0..10).find_map(|_| {
+        let (at, yaw) = spot(terrain, site, rng).filter(|(at, _)| suits(*at))?;
+        let at = room_for(terrain, chunks, model, at)?;
+        clear(spatial, model, at, yaw).then_some((at, yaw))
+    })
 }
 
 /// Somewhere a guard of `site` may stand: beside the middle of a town's

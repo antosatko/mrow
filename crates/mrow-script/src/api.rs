@@ -7,12 +7,14 @@ use bevy::{platform::collections::HashMap, prelude::*};
 use bevy_remote::{RemoteMethodSystemId, RemoteMethods};
 use mrow_core::state::AppState;
 use mrow_gameplay::{
-    GameMode, GameStartMode, SaveSlot,
+    GameMode, GameStartMode, SaveSlot, Siege,
     bosses::BossFight,
     camera::{Freecam, GameplayCamera},
     car::{Car, CarDamage, CarTelemetry, heading},
     console::{ConsoleLog, ConsoleOutcome, TeleportHold, run_line},
+    deliveries::Deliveries,
     settings::PlayerSettings,
+    shops::Scrap,
     terrain::{Terrain, TerrainChunks, WATER_LEVEL},
     ui_stack::UiStack,
     weather::Weather,
@@ -307,6 +309,19 @@ fn state(world: &mut World, _: &Value) -> Answer {
     if let Some((boss, left)) = world.resource::<BossFight>().0 {
         answer["boss"] = json!({"who": boss.key(), "left": short(left)});
     }
+    if let Some(front) = world.resource::<Siege>().front() {
+        answer["siege"] = json!({
+            "wave": front.wave, "left": front.left, "hold": short(front.hold),
+        });
+    }
+    if let Some(haul) = &world.resource::<Deliveries>().haul {
+        answer["cargo"] = json!({
+            "what": haul.job.cargo.key(), "whole": short(haul.whole),
+            "to": [short(haul.job.to.x), short(haul.job.to.y)],
+            "left": short(haul.left(at)), "pay": haul.pay(),
+        });
+    }
+    answer["scrap"] = json!(world.resource::<Scrap>().0);
     answer["weather"] = json!({
         "cloud": short(weather.cloud), "rain": short(weather.rain), "haze": short(weather.haze),
     });
@@ -351,6 +366,7 @@ fn outcome(line: &str, outcome: &ConsoleOutcome) -> Value {
             | ConsoleOutcome::NoEnemies
             | ConsoleOutcome::NotInRace
             | ConsoleOutcome::NoRaft
+            | ConsoleOutcome::NoTown
     );
     json!({ "ok": !failed, "line": line, "outcome": format!("{outcome:?}") })
 }

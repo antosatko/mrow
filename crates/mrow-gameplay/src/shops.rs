@@ -5,7 +5,8 @@
 //! own along its streets (`terrain/towns/trades.rs`).
 //! Each place's stock comes from the world's seed; `SoldWares` remembers
 //! what is gone and is saved with the game. Wares cost `Scrap`, which
-//! wrecked enemies pay. Zen drives have no shops.
+//! wrecked enemies pay. A town saved from a siege sells for less, one that fell
+//! is shut for the day. Zen drives have no shops.
 
 use std::collections::BTreeSet;
 
@@ -36,6 +37,8 @@ const TOWN_UPGRADES: u32 = 4;
 const GUN_CHANCE: f32 = 0.5;
 /// Share of its first price everything gets dearer by with each purchase.
 const INFLATION: f32 = 0.05;
+/// Share of the price a town asks of who saved it.
+const GRATEFUL: f32 = 0.75;
 /// The most wares one place has.
 pub const MAX_WARES: usize = 5;
 /// Numbers `SoldWares` sets aside for each shop of a region; saved games
@@ -58,8 +61,8 @@ pub enum Ware {
 }
 
 impl Ware {
-    /// What it costs after the purchases in `sold`.
-    pub fn price(self, sold: &SoldWares) -> u32 {
+    /// What it costs after the purchases in `sold`, at most places.
+    fn price(self, sold: &SoldWares) -> u32 {
         let first = match self {
             Self::Utility(Utility::LuckyCat | Utility::Battery | Utility::Gyro) => 60,
             Self::Utility(Utility::Shield | Utility::PointDefense | Utility::RocketBurst) => 100,
@@ -99,6 +102,8 @@ pub struct Place {
     /// Which of the region's shops it is: a place's own first, then a
     /// town's others.
     pub(crate) shop: u8,
+    /// Raiders sacked the town today, and nothing is open.
+    pub shut: bool,
     /// What it sells. Positions stay the same as things are sold.
     pub stock: Vec<Ware>,
 }
@@ -106,7 +111,22 @@ pub struct Place {
 impl Place {
     /// Whether the car is mended here, for free.
     pub fn repairs(&self) -> bool {
-        self.kind == SiteKind::GasStation || self.trade == Some(Trade::Garage)
+        !self.shut && (self.kind == SiteKind::GasStation || self.trade == Some(Trade::Garage))
+    }
+
+    /// Whether the player saved this town.
+    pub fn grateful(&self, visits: &Visits) -> bool {
+        self.kind == SiteKind::Town && visits.rescued(self.region)
+    }
+
+    /// What it asks for a ware.
+    pub fn price(&self, ware: Ware, sold: &SoldWares, visits: &Visits) -> u32 {
+        let price = ware.price(sold);
+        if self.grateful(visits) {
+            (price as f32 * GRATEFUL).round() as u32
+        } else {
+            price
+        }
     }
 
     /// Whether it has mended the car today and can do no more.
@@ -253,6 +273,7 @@ pub(crate) fn sold_out(
 fn find_place(
     terrain: Res<Terrain>,
     mode: Res<GameMode>,
+    (visits, weather): (Res<Visits>, Res<Weather>),
     cars: Query<&Transform, With<Car>>,
     mut nearby: ResMut<NearbyPlace>,
 ) {
@@ -271,14 +292,21 @@ fn find_place(
     if let Some((center, (index, trade))) = serving {
         let region = SiteMap::region_of(center);
         let shop = index as u8 + 1;
-        let same = |place: &Place| place.region == region && place.shop == shop;
+        let shut = visits.sacked(region, weather.today());
+        let same =
+            |place: &Place| place.region == region && place.shop == shop && place.shut == shut;
         if !nearby.0.as_ref().is_some_and(same) {
             nearby.0 = Some(Place {
                 kind: SiteKind::Town,
                 trade: Some(trade),
                 region,
                 shop,
-                stock: trade_stock(terrain.seed, region, shop, trade),
+                shut,
+                stock: if shut {
+                    Vec::new()
+                } else {
+                    trade_stock(terrain.seed, region, shop, trade)
+                },
             });
         }
         return;
@@ -297,17 +325,22 @@ fn find_place(
     };
     let region = SiteMap::region_of(site.center);
     let kind = site.kind;
-    if nearby
-        .0
-        .as_ref()
-        .is_none_or(|place| place.region != region || place.kind != kind || place.shop != 0)
-    {
+    let shut = kind == SiteKind::Town && visits.sacked(region, weather.today());
+    let same = |place: &Place| {
+        place.region == region && place.kind == kind && place.shop == 0 && place.shut == shut
+    };
+    if !nearby.0.as_ref().is_some_and(same) {
         nearby.0 = Some(Place {
             kind,
             trade: None,
             region,
             shop: 0,
-            stock: stock(terrain.seed, region, kind),
+            shut,
+            stock: if shut {
+                Vec::new()
+            } else {
+                stock(terrain.seed, region, kind)
+            },
         });
     }
 }
@@ -350,6 +383,7 @@ fn buy_wares(
     mut armory: ResMut<Armory>,
     mut loadout: ResMut<Loadout>,
     mut utilities: ResMut<Utilities>,
+    visits: Res<Visits>,
 ) {
     if requests.0.is_empty() {
         return;
@@ -364,11 +398,11 @@ fn buy_wares(
         };
         if ware.owned(&utilities, &loadout)
             || place.sold(&sold, index)
-            || scrap.0 < ware.price(&sold)
+            || scrap.0 < place.price(ware, &sold, &visits)
         {
             continue;
         }
-        scrap.0 -= ware.price(&sold);
+        scrap.0 -= place.price(ware, &sold, &visits);
         sold.0.insert(place.key(index));
         match ware {
             Ware::Utility(utility) => utilities.add(utility),

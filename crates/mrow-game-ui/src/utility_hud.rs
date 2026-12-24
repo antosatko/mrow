@@ -1,5 +1,5 @@
 //! The HUD's utility cards, scrap count, the prompt at a place of interest,
-//! where the guide leads, the cargo on board, and the next weather a forecast told of: their ViewModel and projection.
+//! where the guide leads, the cargo on board, a siege, and the next weather a forecast told of: their ViewModel and projection.
 
 use bevy::prelude::*;
 use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme};
@@ -11,7 +11,7 @@ use crate::{
     strings::number,
 };
 use mrow_gameplay::{
-    GameMode,
+    GameMode, Siege,
     car::{Car, CarDamage},
     deliveries::Deliveries,
     navigation::{Goal, GuideState, Navigation},
@@ -48,6 +48,9 @@ pub(crate) enum UtilityPart {
     CargoBox,
     /// What the car carries, how whole it is and how far it has to go.
     Cargo,
+    SiegeBox,
+    /// How the siege of the town goes.
+    Siege,
     WeatherBox,
     /// The next weather, once a station has told of it.
     Weather,
@@ -73,6 +76,7 @@ pub(crate) struct UtilityHudViewModel {
     sight: bool,
     guide: Option<String>,
     cargo: Option<String>,
+    siege: Option<String>,
     weather: Option<String>,
 }
 
@@ -107,7 +111,7 @@ pub(crate) fn sync_utility_hud_view_model(
     scrap: Res<Scrap>,
     (nearby, reefs): (Res<NearbyPlace>, Res<ReefPrompt>),
     (damage, visits): (Res<CarDamage>, Res<Visits>),
-    mode: Res<GameMode>,
+    (mode, siege): (Res<GameMode>, Res<Siege>),
     ui: Res<UiStack>,
     navigation: Res<Navigation>,
     (deliveries, cars): (Res<Deliveries>, Query<&Transform, With<Car>>),
@@ -152,6 +156,7 @@ pub(crate) fn sync_utility_hud_view_model(
     let open = ui.is_empty();
     let prompt = nearby.0.as_ref().filter(|_| open).map(|place| {
         let key = match place.kind {
+            _ if place.shut => "hud.prompt.sacked",
             _ if place.dry(&visits, weather.today()) => "hud.prompt.gas_dry",
             _ if place.repairs() && damage.current < damage.max => "hud.prompt.gas",
             _ if place.repairs() => "hud.prompt.gas_full",
@@ -210,6 +215,22 @@ pub(crate) fn sync_utility_hud_view_model(
         ];
         strings.plain("hud.cargo", &arguments)
     });
+    let siege = siege.front().map(|front| {
+        let hold = ("hold", number((front.hold * 100.0).ceil() as u32));
+        if front.wave == 0 {
+            return strings.plain("hud.siege.coming", &[]);
+        }
+        if front.left == 0 {
+            return strings.plain("hud.siege.rest", &[hold]);
+        }
+        let arguments = [
+            hold,
+            ("wave", number(front.wave)),
+            ("waves", number(front.waves)),
+            ("left", number(front.left)),
+        ];
+        strings.plain("hud.siege.wave", &arguments)
+    });
     let weather = weather.known_change(terrain.seed).map(|next| {
         let time = duration(&strings, next.start - weather.clock.now);
         let arguments = [
@@ -228,6 +249,7 @@ pub(crate) fn sync_utility_hud_view_model(
         sight: open && *reefs == ReefPrompt::Manned && !mode.has_weapons(),
         guide,
         cargo,
+        siege,
         weather,
     });
 }
@@ -252,6 +274,7 @@ pub(crate) fn utility_hud_projection(
             UtilityPart::Prompt => view_model.prompt.as_deref().unwrap_or(""),
             UtilityPart::Guide => view_model.guide.as_deref().unwrap_or(""),
             UtilityPart::Cargo => view_model.cargo.as_deref().unwrap_or(""),
+            UtilityPart::Siege => view_model.siege.as_deref().unwrap_or(""),
             UtilityPart::Weather => view_model.weather.as_deref().unwrap_or(""),
             _ => continue,
         };
@@ -266,6 +289,7 @@ pub(crate) fn utility_hud_projection(
             UtilityPart::Sight => view_model.sight,
             UtilityPart::GuideBox => view_model.guide.is_some(),
             UtilityPart::CargoBox => view_model.cargo.is_some(),
+            UtilityPart::SiegeBox => view_model.siege.is_some(),
             UtilityPart::WeatherBox => view_model.weather.is_some(),
             UtilityPart::Charge(slot) => {
                 let Some(card) = card(slot) else {

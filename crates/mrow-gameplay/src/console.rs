@@ -161,6 +161,10 @@ pub enum ConsoleOutcome {
     /// Scrap the player has now.
     Scrap(u32),
     Spawning(usize),
+    /// Raiders attack this town once the console closes.
+    Siege,
+    /// The car is in no town.
+    NoTown,
     /// So many enemies are about to be wrecked.
     Killed(usize),
     /// This mode has no enemies.
@@ -426,6 +430,7 @@ impl Game<'_, '_> {
             | Command::Spawn(_)
             | Command::SpawnTank
             | Command::SpawnHeli
+            | Command::Siege
             | Command::Kill
                 if !self.mode.has_enemies() =>
             {
@@ -439,6 +444,17 @@ impl Game<'_, '_> {
             Command::Spawn(count) => {
                 self.orders.spawn = count;
                 ConsoleOutcome::Spawning(count)
+            }
+            Command::Siege => {
+                let Ok((car, _)) = self.car.single() else {
+                    return ConsoleOutcome::NoCar;
+                };
+                let town = self.terrain.height.town_near(car.translation.xz());
+                if town.is_none() {
+                    return ConsoleOutcome::NoTown;
+                }
+                self.orders.siege = true;
+                ConsoleOutcome::Siege
             }
             Command::SpawnTank => {
                 self.orders.tank = true;

@@ -1,8 +1,9 @@
 //! What the places of interest remember of the player, and until when: which
-//! pumps are dry and which guards are dead. Both last until the day after,
-//! and are saved with the game.
+//! pumps are dry, which guards are dead and which towns raiders sacked last
+//! until the day after; the towns the player saved from them stay so. All are
+//! saved with the game.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 
@@ -22,6 +23,10 @@ pub struct Visits {
     /// The day a railway station's clock was broken (`places/clock.rs`), by
     /// the middle of its track in whole metres.
     pub(crate) stopped: BTreeMap<(i32, i32), u32>,
+    /// The day a town fell to raiders (`enemies/siege.rs`), by its region.
+    pub(crate) sacked: BTreeMap<(i32, i32), u32>,
+    /// The towns saved from them, for good.
+    pub(crate) rescued: BTreeSet<(i32, i32)>,
 }
 
 impl Visits {
@@ -65,6 +70,23 @@ impl Visits {
 
     pub(crate) fn stopped(&self, station: IVec2, today: u32) -> bool {
         self.stopped.get(&(station.x, station.y)) == Some(&today)
+    }
+
+    pub(crate) fn sack(&mut self, town: IVec2, today: u32) {
+        self.sacked.retain(|_, day| *day >= today);
+        self.sacked.insert((town.x, town.y), today);
+    }
+
+    pub(crate) fn sacked(&self, town: IVec2, today: u32) -> bool {
+        self.sacked.get(&(town.x, town.y)) == Some(&today)
+    }
+
+    pub(crate) fn rescue(&mut self, town: IVec2) {
+        self.rescued.insert((town.x, town.y));
+    }
+
+    pub(crate) fn rescued(&self, town: IVec2) -> bool {
+        self.rescued.contains(&(town.x, town.y))
     }
 
     /// Whether a station has nothing left to give today.

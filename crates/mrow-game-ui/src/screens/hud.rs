@@ -284,8 +284,8 @@ fn race_text(part: RacePart, size: f32) -> impl Scene {
     }
 }
 
-/// Where the arrows on the road lead, and the cargo and the next weather under
-/// it.
+/// Where the arrows on the road lead, and under it the cargo, a siege and the
+/// next weather.
 fn guide() -> impl Scene {
     bsn! {
         Node {
@@ -302,6 +302,8 @@ fn guide() -> impl Scene {
             @pill(UtilityPart::GuideBox, UtilityPart::Guide)
             --
             @pill(UtilityPart::CargoBox, UtilityPart::Cargo)
+            --
+            @pill(UtilityPart::SiegeBox, UtilityPart::Siege)
             --
             @pill(UtilityPart::WeatherBox, UtilityPart::Weather)
         ]

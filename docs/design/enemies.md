@@ -33,6 +33,24 @@ and notes the place in `Visits::cleared` (saved), which keeps it empty until
 the next in-game day. The console's `spawn` sends raiders without a place,
 who always hunt; `enemies off` stops new guards.
 
+## Sieges (`enemies/siege.rs`)
+
+On about a third of days a town the player has not saved yet is `due` a siege
+instead of guards. `lay_siege` starts it as the player drives in: three waves
+come in along the streets, each raider with a `Home` by the market marked
+`siege`, so they drive there as guards drive home and hunt the player once
+they notice them. Those at the market who are not hunting wear down the
+town's hold.
+
+- Every wave beaten: scrap, and the town's shops charge a quarter less for
+  good (`Visits::rescued`, `Place::price`).
+- The hold gone, or the player far away: the raiders stay as guards and the
+  shops are shut for the day (`Visits::sacked`, `Place::shut`).
+
+A siege is not saved. One is due by the town's seed and the day, so a game
+loaded that day has it start over. The console's `siege` starts one in any
+town.
+
 ## Ambush music (`enemies/ambush.rs`)
 
 While a raider within 130 m or a hunter ([hunters.md](hunters.md)) is after
