@@ -53,7 +53,10 @@ in `NearbyPlace`, with its stock drawn from the seed and the place's region:
   (`Loadout::add`).
 - **Gas station**: no stock. The interact key repairs the car for free, once a
   day (`visits.rs`, saved as `mended` lines); a town's garage too. Dry gas
-  stations are passed over by the guide.
+  stations are passed over by the guide. Its pumps (`places/pumps.rs`) are
+  structures of their own: one that breaks sends `Collapsed`, blows up
+  (`weapons/fuel.rs`), and leaves the station dry and without pumps for the
+  day.
 - **A town's own shops** ([towns.md](towns.md#shops-that-serve-the-player)),
   each at its bay: a gunsmith has four upgrades and a gun, an outfitter three
   utilities, a garage repairs. `SoldWares` numbers each shop's wares from

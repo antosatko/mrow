@@ -13,6 +13,7 @@ mod burn;
 mod effects;
 mod firing;
 mod flight;
+mod fuel;
 mod gadgets;
 mod hostile;
 mod impact;
@@ -330,6 +331,7 @@ impl Plugin for WeaponsPlugin {
                         )
                             .chain(),
                         impact::detonate_charges,
+                        (fuel::light_fuses, fuel::blow_up_fuel).chain(),
                         thunder::roll_thunder,
                         burn::burn_fires,
                         effects::age_debris,

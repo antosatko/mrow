@@ -11,12 +11,24 @@ pub struct Visits {
     /// The day a gas station or a garage last mended the car, by its region
     /// and its number there.
     pub(crate) mended: BTreeMap<(i32, i32, u8), u32>,
+    /// The day a gas station's pumps blew up, by its region.
+    pub(crate) blown: BTreeMap<(i32, i32), u32>,
 }
 
 impl Visits {
     pub(crate) fn mend(&mut self, region: IVec2, shop: u8, today: u32) {
         self.mended.retain(|_, day| *day >= today);
         self.mended.insert((region.x, region.y, shop), today);
+    }
+
+    pub(crate) fn blow_up(&mut self, region: IVec2, today: u32) {
+        self.blown.retain(|_, day| *day >= today);
+        self.blown.insert((region.x, region.y), today);
+        self.mend(region, 0, today);
+    }
+
+    pub(crate) fn blown(&self, region: IVec2, today: u32) -> bool {
+        self.blown.get(&(region.x, region.y)) == Some(&today)
     }
 
     /// Whether a station has nothing left to give today.

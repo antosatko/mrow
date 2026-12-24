@@ -395,6 +395,7 @@ fn hall(b: &mut Builder, wall: Paint, trim: Paint) {
 
 /// Pumps under a canopy beside the road, a shop with a glass front behind
 /// them, and a sign on a pole at the roadside.
+/// Its pumps stand by themselves (`places/pumps.rs`).
 fn gas_station(b: &mut Builder) {
     b.at(Vec2::new(0.0, -11.0), 0.0);
     for (x, z) in [(-4.5, -3.0), (-4.5, 3.0), (4.5, -3.0), (4.5, 3.0)] {
@@ -427,22 +428,6 @@ fn gas_station(b: &mut Builder) {
         Paint::Concrete,
         false,
     );
-    for x in [-2.0, 2.0] {
-        b.add(
-            Shape::Block,
-            Vec3::new(x, 1.0, 0.0),
-            Vec3::new(0.7, 1.7, 0.5),
-            Paint::BarnRed,
-            true,
-        );
-        b.add(
-            Shape::Block,
-            Vec3::new(x, 1.35, 0.0),
-            Vec3::new(0.5, 0.5, 0.54),
-            Paint::Glass,
-            false,
-        );
-    }
     // The shop, its glass front toward the pumps.
     b.at(Vec2::new(0.0, -20.0), 0.0);
     b.add(

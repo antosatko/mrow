@@ -2,9 +2,17 @@
 //! pieces (`shatter.rs`): how much each takes, and what it is made of.
 
 use avian3d::prelude::*;
+use bevy::prelude::{Message, Vec3};
 
 use super::{PropKind, debris::StandingProp};
 use crate::{audio::Sfx, layers::GameLayer};
+
+/// A structure has just been broken to pieces, standing here.
+#[derive(Message, Clone, Copy, Debug)]
+pub(crate) struct Collapsed {
+    pub structure: Structure,
+    pub at: Vec3,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Structure {
@@ -13,6 +21,8 @@ pub enum Structure {
     Gateway,
     /// A ramp truck, whole (`ramp_trucks.rs`).
     RampTruck,
+    /// At a gas station (`places/pumps.rs`).
+    FuelPump,
     /// The arch over a race's course (`race/gates.rs`).
     RaceGate,
 }
@@ -23,6 +33,7 @@ impl Structure {
         match self {
             Self::Shed => (60.0, 14_000.0),
             Self::Gateway => (45.0, 12_000.0),
+            Self::FuelPump => (25.0, 9_000.0),
             Self::RampTruck => (220.0, 36_000.0),
             // Clipping a post must not end a race.
             Self::RaceGate => (30.0, 2_500.0),

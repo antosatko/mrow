@@ -90,6 +90,7 @@ pub(crate) use roads::{HEADWALL, LINING};
 pub(crate) use scatter::SplitMix;
 pub use scatter::{PropKind, PropPlacement, placements};
 pub use sites::{REGION, Site, SiteKind, SiteMap};
+pub(crate) use structures::Collapsed;
 pub use structures::Structure;
 pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
@@ -258,6 +259,7 @@ pub struct TerrainPlugin;
 
 impl Plugin for TerrainPlugin {
     fn build(&self, app: &mut App) {
+        app.add_message::<structures::Collapsed>();
         app.add_plugins((
             ground::plugin,
             grass::plugin,

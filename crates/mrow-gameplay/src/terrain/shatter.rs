@@ -241,6 +241,12 @@ pub(super) fn shatter(world: &mut World, root: Entity, velocity: Vec3) {
         return;
     };
     let frame = global.compute_transform();
+    if let PropKind::Structure(structure) = kind {
+        world.write_message(super::Collapsed {
+            structure,
+            at: frame.translation,
+        });
+    }
     let parts: Vec<(Vec<Triangle>, Handle<StandardMaterial>)> = {
         let meshes = world.resource::<Assets<Mesh>>();
         let children = world.get::<Children>(root).into_iter().flatten();

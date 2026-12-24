@@ -7,6 +7,7 @@
 
 mod layout;
 mod pieces;
+mod pumps;
 
 use avian3d::prelude::*;
 use bevy::{
@@ -18,8 +19,11 @@ use mrow_core::state::AppState;
 use crate::{
     lamps::{BEACON, BEACON_COLOR, LAMP_COLOR, LAMPLIGHT, Lamp, LampGlass, lamp_light},
     terrain::{
-        ChunkCoord, DistanceFade, PropModels, Site, SiteMap, SummitMap, Terrain, TerrainChunk,
+        ChunkCoord, DistanceFade, PropModels, Site, SiteKind, SiteMap, SummitMap, Terrain,
+        TerrainChunk,
     },
+    visits::Visits,
+    weather::Weather,
 };
 use layout::{layout, rail_station, rest_site};
 use pieces::{Building, Paint, Piece, Shape};
@@ -30,7 +34,7 @@ impl Plugin for PlacesPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_place_assets).add_systems(
             Update,
-            (spawn_places, draw_buildings)
+            (spawn_places, draw_buildings, pumps::draw, pumps::note_blown)
                 .chain()
                 .run_if(|state: Res<State<AppState>>| {
                     matches!(state.get(), AppState::Loading | AppState::InGame)
@@ -49,6 +53,8 @@ struct PlaceAssets {
     paints: Vec<Handle<StandardMaterial>>,
     /// The buildings' models, in `Building::ALL` order.
     buildings: [PropModels; Building::ALL.len()],
+    /// A fuel pump, once cut out of the gas station.
+    pump: Option<pumps::PumpModel>,
 }
 
 /// A building whose model is yet to be drawn, once its file has loaded.
@@ -103,6 +109,7 @@ fn setup_place_assets(
         paints,
         buildings: Building::ALL
             .map(|building| PropModels::load(Some(building.model_name()), &server)),
+        pump: None,
     });
 }
 
@@ -112,6 +119,7 @@ fn draw_buildings(
     mut assets: ResMut<PlaceAssets>,
     gltfs: Res<Assets<Gltf>>,
     gltf_meshes: Res<Assets<GltfMesh>>,
+    mut meshes: ResMut<Assets<Mesh>>,
     server: Res<AssetServer>,
     mut commands: Commands,
 ) {
@@ -122,6 +130,12 @@ fn draw_buildings(
         if !models.ready() {
             models.resolve(&gltfs, &gltf_meshes, &server);
         }
+    }
+    let assets = &mut *assets;
+    let station = &mut assets.buildings[Building::GasStation as usize];
+    if assets.pump.is_none() && station.ready() {
+        let glass = Building::GasStation.lamps().map(|(_, glass)| glass);
+        assets.pump = Some(pumps::cut_out(station, glass, &mut meshes));
     }
     for (entity, &Undrawn(building, variant)) in &undrawn {
         let models = assets.building(building);
@@ -163,6 +177,8 @@ fn spawn_places(
     chunks: Query<(Entity, &TerrainChunk), Added<TerrainChunk>>,
     terrain: Res<Terrain>,
     assets: Res<PlaceAssets>,
+    visits: Res<Visits>,
+    weather: Res<Weather>,
     mut commands: Commands,
 ) {
     for (entity, chunk) in &chunks {
@@ -232,7 +248,10 @@ fn spawn_places(
         for site in sites {
             let center = Vec3::new(site.center.x, 0.0, site.center.y);
             if ChunkCoord::containing(center).0 == coord.0 {
-                spawn_place(&mut commands, &assets, entity, coord, &site);
+                let place = spawn_place(&mut commands, &assets, entity, coord, &site);
+                if site.kind == SiteKind::GasStation && !pumps::blown(&site, &visits, &weather) {
+                    pumps::stand(&mut commands, entity, place);
+                }
             }
         }
     }
@@ -244,12 +263,13 @@ fn spawn_place(
     chunk: Entity,
     coord: ChunkCoord,
     site: &Site,
-) {
+) -> Transform {
     let local = site.center - coord.center();
     let root = Transform::from_xyz(local.x, site.ground, local.y)
         .with_rotation(Quat::from_rotation_y(site.yaw));
     let name = format!("{:?}", site.kind);
     build(commands, assets, chunk, name, root, layout(site));
+    root
 }
 
 /// Builds `pieces` in the frame `place`, as a child of `chunk`.

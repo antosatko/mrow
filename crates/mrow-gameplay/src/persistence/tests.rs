@@ -37,6 +37,7 @@ fn sample() -> SaveData {
         sold: SoldWares([(-2, 5, 3), (0, 1, 0)].into_iter().collect()),
         visits: Visits {
             mended: [((-2, 5, 1), 3)].into_iter().collect(),
+            blown: [((4, -1), 3)].into_iter().collect(),
         },
         weather: WeatherClock {
             now: 754.25,
