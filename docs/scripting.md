@@ -21,6 +21,7 @@ Open only the one you need. `tools/mrow.py COMMAND --help` and
 | You want to | Use | Read |
 | --- | --- | --- |
 | Start, build or stop a game; choose settings, seed, save | `start`, `build`, `stop` | [game.md](scripting/game.md) |
+| Run a test in a game that is already running, also another session's | `queue` | [queue.md](scripting/queue.md) |
 | Look at a place, a model or an effect | `shot` | [looking.md](scripting/looking.md) |
 | Set something once: hour, weather, a `tune` number | `do` | [asking.md](scripting/asking.md) |
 | Know what the game thinks | `state`, `near`, `call` | [asking.md](scripting/asking.md) |

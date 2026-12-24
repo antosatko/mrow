@@ -3,7 +3,7 @@
 //! of them, or any other remote method, for a WebAssembly script.
 
 use avian3d::prelude::LinearVelocity;
-use bevy::prelude::*;
+use bevy::{platform::collections::HashMap, prelude::*};
 use bevy_remote::{RemoteMethodSystemId, RemoteMethods};
 use mrow_core::state::AppState;
 use mrow_gameplay::{
@@ -54,7 +54,7 @@ pub static METHODS: &[Method] = &[
     ),
     method(
         "mrow.play",
-        "{} -> continue the autosave from the main menu",
+        "{} -> load the autosave, from the main menu or anew from a drive, with nothing left of any script",
         play,
     ),
     method(
@@ -293,8 +293,17 @@ fn state(world: &mut World, _: &Value) -> Answer {
 
 fn play(world: &mut World, _: &Value) -> Answer {
     let state = *world.resource::<State<AppState>>().get();
-    if state != AppState::MainMenu {
-        return Err(format!("the game is in {state:?}, not in the main menu"));
+    if !matches!(state, AppState::MainMenu | AppState::InGame) {
+        return Err(format!(
+            "the game is in {state:?}, not in the main menu or a drive"
+        ));
+    }
+    wasm::stop(world, &json!({}))?;
+    props::clear(world, |_| true);
+    // The rest of what the console set goes with the drive.
+    let usual = std::mem::take(&mut world.resource_mut::<Tuned>().0);
+    for (name, value) in usual {
+        run_line(world, &format!("tune {name} {value}"));
     }
     *world.resource_mut::<GameStartMode>() = GameStartMode::Load(SaveSlot::Autosave);
     world
@@ -317,12 +326,36 @@ fn outcome(line: &str, outcome: &ConsoleOutcome) -> Value {
     json!({ "ok": !failed, "line": line, "outcome": format!("{outcome:?}") })
 }
 
+/// The renderer's numbers scripts have changed, and what they were before:
+/// unlike the rest, they outlast a drive.
+#[derive(Resource, Default)]
+pub struct Tuned(HashMap<String, f32>);
+
+/// Remembers the numbers a `tune` line is about to change.
+fn note_tuning(world: &mut World, line: &str) {
+    let mut words = line.split([' ', ',']).filter(|word| !word.is_empty());
+    if words.next() != Some("tune") || words.next().is_none() {
+        return;
+    }
+    let Some(ConsoleOutcome::Tuned(numbers)) = run_line(world, "tune") else {
+        return;
+    };
+    let mut tuned = world.resource_mut::<Tuned>();
+    for (name, value) in numbers
+        .into_iter()
+        .filter(|(name, _)| line.contains(name.as_str()))
+    {
+        tuned.0.entry(name).or_insert(value);
+    }
+}
+
 fn console_line(world: &mut World, params: &Value) -> Answer {
     in_game(world)?;
     let line = params
         .get("line")
         .and_then(Value::as_str)
         .ok_or("line is missing")?;
+    note_tuning(world, line);
     let answer = run_line(world, line).map(|outcome_| outcome(line, &outcome_));
     Ok(answer.unwrap_or_else(|| json!({ "ok": true, "line": line })))
 }

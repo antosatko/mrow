@@ -163,10 +163,12 @@ graphics on the lowest settings unless the test is about one of them
     tools/mrow.py shot --sheet forest '.@-8:3:0:-8'
     tools/mrow.py new                  # starter scripts to copy
     tools/mrow.py run FILE             # .rs (WebAssembly, no rebuild) or .py
+    tools/mrow.py queue --start FILE   # the same in any game already running
     tools/mrow.py dev FILE             # reload on save, stream events
     tools/mrow.py stop
 
-Use only games your own session started. When a new feature is hard to test
+Prefer `queue` to starting a second game when the running build has what you
+test. Work by hand only in games your own session started. When a new feature is hard to test
 this way, add a method to `crates/mrow-script/src/api.rs`.
 
 ## Verification

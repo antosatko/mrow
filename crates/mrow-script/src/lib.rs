@@ -73,6 +73,7 @@ impl Plugin for ScriptPlugin {
             wasm::plugin,
         ))
         .insert_resource(LastRequest(Instant::now()))
+        .init_resource::<api::Tuned>()
         .add_systems(
             Last,
             move |mut quit: MessageWriter<AppExit>, last: Res<LastRequest>| {

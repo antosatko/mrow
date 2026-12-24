@@ -34,6 +34,9 @@ BINARY = ROOT / "target" / "quick" / "mrow"
 OWNER = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 # Megabytes that must be free before a game starts, and the most it may use.
 NEEDED, LIMIT = 5000, 10000
+# A game younger than this many seconds has yet to take its memory; one that
+# leaves less than so many megabytes while it loads is given up.
+LOADING, SPARE = 60, 400
 
 # The lowest graphics, every feature off, silent and windowed. Reflections
 # cannot be off: the game would ignore that and take its default.
@@ -84,6 +87,26 @@ def memory_free():
 
 # ---------------------------------------------------------------- games
 
+def no_room():
+    """Why a game should not start now, if it should not."""
+    free = memory_free()
+    if free is not None and free < NEEDED:
+        return (f"only {free} MB of memory free, {NEEDED} needed: "
+                "other programs are using it")
+    ages = subprocess.run(["ps", "-C", "mrow", "-o", "etimes="],
+                          capture_output=True, text=True).stdout.split()
+    if any(int(age) < LOADING for age in ages):
+        return "another game is still loading"
+    return None
+
+
+def sources():
+    """The commit checked out, and whether files differ from it."""
+    done = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT,
+                          capture_output=True, text=True)
+    return done.stdout.strip() or "unknown"
+
+
 def games():
     """Every game known here, running or not, as its record."""
     found = []
@@ -116,14 +139,15 @@ def connect(name=None, force=False):
         raise GameError(f"no such game is running (running: {others}); "
                         "start one with: tools/mrow.py start")
     game = max(chosen, key=lambda game: game["started"])
-    if game["owner"] != OWNER and not force:
+    # A queued test may use the game while it is its turn.
+    if game["owner"] != OWNER and not force and os.environ.get("MROW_TURN") != game["name"]:
         raise GameError(f"{game['name']} belongs to another session; "
-                        "start your own, or pass --force if the user asked")
+                        "queue tests in it (tools/mrow.py queue FILE) or start your own")
     return Game(game)
 
 
 def start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
-          save=None, wait=300, idle=900, play=True):
+          save=None, wait=300, idle=900, play=True, private=False):
     """Starts a game with scratch data and waits until it can be played.
     `wait` is how long to wait for free memory."""
     binary = pathlib.Path(binary or BINARY).resolve()
@@ -133,10 +157,9 @@ def start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     if unknown:
         raise GameError(f"no setting {', '.join(unknown)}; there are {', '.join(SETTINGS)}")
     until = time.time() + wait
-    while (free := memory_free()) is not None and free < NEEDED:
+    while problem := no_room():
         if time.time() > until:
-            raise GameError(f"only {free} MB of memory free, {NEEDED} needed: "
-                            "other programs are using it; try again later")
+            raise GameError(f"{problem}; try again later")
         time.sleep(2)
 
     name = name or f"game-{os.getpid()}"
@@ -156,6 +179,10 @@ def start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
+    # What the last game of this name left for those taking turns.
+    for left in ("kept", "closing"):
+        (folder / left).unlink(missing_ok=True)
+    shutil.rmtree(folder / "queue", ignore_errors=True)
     # The shell notes how the game ended, for `events` and `died`.
     ended = folder / "exit"
     ended.unlink(missing_ok=True)
@@ -174,11 +201,15 @@ def start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
         process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=log,
                                    stderr=log, stdin=subprocess.DEVNULL,
                                    start_new_session=True)
+    built = time.localtime(binary.stat().st_mtime)
     record = {"name": name, "pid": process.pid, "port": port, "owner": OWNER,
-              "folder": str(folder), "binary": str(binary), "started": time.time()}
+              "folder": str(folder), "binary": str(binary), "started": time.time(),
+              "private": private,
+              "sources": f"{sources()}, built {time.strftime('%d %b %H:%M', built)}"}
     (folder / "game.json").write_text(json.dumps(record))
     game = Game(record)
     try:
+        game.watch_memory = True
         game.until(lambda: game.state()["app"] == "MainMenu", 90, "the main menu")
         if play:
             game.call("mrow.play")
@@ -189,6 +220,7 @@ def start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
             if wanted and game.state()["seed"] != int(wanted[1]):
                 raise GameError("the game did not take the save: "
                                 + "; ".join(game.log("save", 3)))
+        game.watch_memory = False
     except BaseException:
         game.stop()
         raise
@@ -203,7 +235,8 @@ class Game:
         self.record = record
         self.port = record["port"]
         self.folder = pathlib.Path(record["folder"])
-        self.shots = self.folder / "shots"
+        self.watch_memory = False
+        self.shots = pathlib.Path(os.environ.get("MROW_SHOT_FOLDER", self.folder / "shots"))
 
     # -- asking
 
@@ -242,8 +275,15 @@ class Game:
     def until(self, holds, timeout=60, what="that"):
         """Waits until `holds()` is true and returns it."""
         end = time.time() + timeout
+        short = 0
         while True:
             problem = None
+            if self.watch_memory:
+                free = memory_free()
+                short = short + 1 if free is not None and free < SPARE else 0
+                if short > 20:
+                    raise GameError("memory ran short while loading, so the game "
+                                    "was closed; try again later")
             try:
                 if value := holds():
                     return value
@@ -261,6 +301,13 @@ class Game:
         self.until(lambda: self.state()["ready"], timeout, "the land to load")
 
     # -- acting
+
+    def restart(self):
+        """Loads the save again: the world as after `start`, with nothing
+        left of what was tried."""
+        self.call("mrow.play")
+        self.until(lambda: self.state()["app"] != "InGame", 10, "loading to begin")
+        self.wait_ready(180)
 
     def teleport(self, target, timeout=120):
         """To a console target (`road`), or `"120 -340"`."""

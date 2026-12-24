@@ -9,6 +9,7 @@ it.
 | Part | Where |
 | --- | --- |
 | Command line and dev server | `tools/mrow.py` |
+| Turns and the test queue: tickets, the lock, keeping a game for its owner | `tools/mrow_queue.py` |
 | Python library: games, asking, events, compiling | `tools/mrow_game.py` |
 | What scripts are written with | `scripts/sdk/` |
 | Methods, events, the WebAssembly host | `crates/mrow-script/` |

@@ -4,6 +4,7 @@ scratch game, then drive, look, listen and script it. Manual, with examples:
 docs/scripting.md. Every command has --help."""
 
 import argparse
+import fcntl
 import json
 import os
 import pathlib
@@ -14,6 +15,7 @@ import threading
 import time
 
 import mrow_game as mrow
+import mrow_queue
 from mrow_game import CompileError, GameError
 
 STARTERS = mrow.ROOT / "scripts" / "starters"
@@ -64,10 +66,11 @@ def stale(binary):
 def start(args):
     settings = dict(pair.split("=", 1) for pair in args.set)
     game = mrow.start(args.name, args.seed, args.mode, args.binary, settings,
-                      args.save, args.wait, args.idle * 60, not args.menu)
+                      args.save, args.wait, args.idle * 60, not args.menu, args.private)
     if stale(game.record["binary"]):
         print("note: the sources are newer than this build (tools/mrow.py build)")
     print(f"{game.name} is running; log: {game.folder / 'log.txt'}")
+    mrow_queue.keep(game)
     if args.tp:
         print(game.teleport(args.tp))
 
@@ -77,11 +80,18 @@ def games(_):
         if mrow.running(record):
             whose = "yours" if record["owner"] == mrow.OWNER else "another session's"
             minutes = (time.time() - record["started"]) / 60
-            print(f"{record['name']}: {whose}, {minutes:.0f} min, port {record['port']}")
+            print(f"{record['name']}: {whose}, {minutes:.0f} min, of {record['sources']}"
+                  + (", private" if record["private"] else ""))
+            for ticket in mrow_queue.tickets(mrow.Game(record)):
+                print(f"  {'yours' if ticket['owner'] == mrow.OWNER else 'another'}: "
+                      f"{ticket['what']}")
 
 
 def stop(args):
     game = mrow.connect(args.game, args.force)
+    if not args.now and (waiting := mrow_queue.close_when_done(game)):
+        print(f"{game.name} closes after the {waiting} tests queued in it")
+        return
     game.stop()
     print(f"{game.name} is closed")
 
@@ -185,21 +195,31 @@ def new(args):
     print(f"{file}\nrun it with: tools/mrow.py run {os.path.relpath(file)}")
 
 
-def run_python(game, file, arguments):
+def run_python(game, file, arguments, timeout=None):
     """Runs a Python script against the game, and returns how it ended."""
     paths = [str(mrow.ROOT / "tools"), os.environ.get("PYTHONPATH", "")]
-    environment = os.environ | {"MROW_GAME": game.name,
+    environment = os.environ | {"MROW_GAME": game.name, mrow_queue.INSIDE: game.name,
+                                "MROW_SHOT_FOLDER": str(game.shots),
                                 "PYTHONPATH": os.pathsep.join(filter(None, paths))}
-    return subprocess.run([sys.executable, str(file), *arguments], env=environment).returncode
+    try:
+        return subprocess.run([sys.executable, str(file), *arguments], env=environment,
+                              timeout=timeout).returncode
+    except subprocess.TimeoutExpired:
+        raise GameError(f"{file.name} did not end within {timeout:.0f} s") from None
+
+
+def script_file(name):
+    file = pathlib.Path(name)
+    if not file.exists():
+        raise GameError(f"{file} is not there; tools/mrow.py new makes one")
+    return file
 
 
 def run(args):
     """Runs a script to its end; 0 if it went well."""
-    game, file = args.on, pathlib.Path(args.file)
-    if not file.exists():
-        raise GameError(f"{file} is not there; tools/mrow.py new makes one")
+    game, file = args.on, script_file(args.file)
     if file.suffix == ".py":
-        return run_python(game, file, args.arguments)
+        return run_python(game, file, args.arguments, args.timeout)
     name = game.load(file)
     end, after, ticking = time.time() + args.timeout, 0, None
     try:
@@ -226,6 +246,43 @@ def run(args):
     finally:
         if not args.keep and mrow.running(game.record):
             game.call("mrow.script.stop", {"name": name})
+
+
+def queue(args):
+    """Adds a test to a running game, whoever started it: waits for its turn,
+    begins with a fresh world, and reports as `run` does."""
+    file = script_file(args.file)
+    if file.suffix == ".rs":
+        mrow.compile_script(file)  # What does not compile takes no turn.
+    args.keep = False
+    while True:
+        record = find_game(args)
+        game = mrow.Game(record)
+        try:
+            with mrow_queue.turn(game, file.name, direct=False) as ticket:
+                if ticket:
+                    game.shots = game.folder / "shots" / ticket["number"]
+                    game.restart()
+                print(f"running in {game.name}, built from {record['sources']}", flush=True)
+                args.on = game
+                return run(args)
+        except mrow_queue.GameGone:
+            if not args.start:
+                raise
+
+
+def find_game(args):
+    """The game to queue in; starts one if asked to and there is none."""
+    mrow.PLAY.mkdir(parents=True, exist_ok=True)
+    with open(mrow.PLAY / "starting", "w") as lock:
+        # Whoever comes second finds the game the first has started.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if record := mrow_queue.choose(args.game):
+            return record
+        if not args.start:
+            raise GameError("no game takes tests now; add --start to start one")
+        print("starting a game", flush=True)
+        return mrow.start().record
 
 
 def unload(args):
@@ -348,9 +405,9 @@ def parser():
                      help="also one another session started")
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
 
-    def command(function, about, connects=True, name=None):
-        made = commands.add_parser(name or function.__name__, help=about, description=about)
-        made.set_defaults(run_command=function, connects=connects)
+    def command(function, about, connects=True, acts=False):
+        made = commands.add_parser(function.__name__, help=about, description=about)
+        made.set_defaults(run_command=function, connects=connects, acts=acts)
         return made
 
     made = command(build, "build the game, once nothing else compiles", False)
@@ -369,14 +426,16 @@ def parser():
     made.add_argument("--wait", type=float, default=300, help="seconds to wait for memory")
     made.add_argument("--idle", type=int, default=15,
                       help="minutes unasked after which it closes itself; 0 for never")
-    command(games, "list the games running", False)
-    command(stop, "close the game", False)
+    made.add_argument("--private", action="store_true", help="no queued tests of other sessions")
+    command(games, "list the games running, and the tests queued in them", False)
+    made = command(stop, "close the game, after the tests queued in it", False)
+    made.add_argument("--now", action="store_true", help="without waiting for them")
 
     made = command(state, "print the state, or a part such as car.pos")
     made.add_argument("path", nargs="?")
-    made = command(do, "run console lines, waiting for tp to arrive")
+    made = command(do, "run console lines, waiting for tp to arrive", acts=True)
     made.add_argument("line", nargs="+")
-    made = command(call, "call any method; mrow.help lists them")
+    made = command(call, "call any method; mrow.help lists them", acts=True)
     made.add_argument("method")
     made.add_argument("params", nargs="?", default="{}", help="JSON")
     made = command(near, "list entities near the car")
@@ -384,12 +443,12 @@ def parser():
     made.add_argument("--radius", type=float, default=30)
     made.add_argument("--limit", type=int, default=20)
     made.add_argument("--components", action="store_true")
-    made = command(shot, "save pictures: TARGET, TARGET@forward:up:yaw:pitch, or .@...")
+    made = command(shot, "save pictures: TARGET, TARGET@forward:up:yaw:pitch, or .@...", acts=True)
     made.add_argument("view", nargs="*")
     made.add_argument("--settle", type=float, help="seconds to wait before each")
     made.add_argument("--sheet", action="store_true", help="also all of them in one")
     made.add_argument("--width", type=int, default=800, help="of each in the sheet")
-    made = command(perf, "measure frame times")
+    made = command(perf, "measure frame times", acts=True)
     made.add_argument("seconds", nargs="?", type=float, default=5)
     made = command(log, "print errors and warnings from the game's log")
     made.add_argument("pattern", nargs="?", help="lines matching this instead")
@@ -399,14 +458,21 @@ def parser():
     made = command(new, "copy a starter script, or list them", False)
     made.add_argument("starter", nargs="?")
     made.add_argument("file", nargs="?")
-    made = command(run, "run a .rs, .wasm or .py script and report how it went")
+    made = command(run, "run a .rs, .wasm or .py script and report how it went", acts=True)
     made.add_argument("file")
     made.add_argument("arguments", nargs="*", help="for a .py script")
     made.add_argument("--timeout", type=float, default=120)
     made.add_argument("--ticks", type=float, default=10,
                       help="seconds update and fixed go on after run")
     made.add_argument("--keep", action="store_true", help="leave it running")
-    made = command(unload, "stop a script left running, or all")
+    made = command(queue, "run a script in any session's running game, when its turn comes", False)
+    made.add_argument("file")
+    made.add_argument("arguments", nargs="*", help="for a .py script")
+    made.add_argument("--start", action="store_true", help="start a game if none runs")
+    made.add_argument("--timeout", type=float, default=120)
+    made.add_argument("--ticks", type=float, default=10,
+                      help="seconds update and fixed go on after run")
+    made = command(unload, "stop a script left running, or all", acts=True)
     made.add_argument("name", nargs="?")
 
     react_help = "run a console line on an event, such as hit=repair"
@@ -417,7 +483,7 @@ def parser():
     made.add_argument("--after", type=int, help="begin with the event of this number")
     made.add_argument("--on", action="append", default=[], dest="on_event",
                       metavar="KIND=LINE", help=react_help)
-    made = command(dev, "dev server: reload scripts on save, and print events")
+    made = command(dev, "dev server: reload scripts on save, and print events", acts=True)
     made.add_argument("file", nargs="*")
     made.add_argument("--assets", action="store_true", help="also reload changed assets")
     made.add_argument("--on", action="append", default=[], dest="on_event",
@@ -430,7 +496,15 @@ def main():
     try:
         if args.connects:
             args.on = mrow.connect(args.game, args.force)
-        return args.run_command(args) or 0
+            if args.command != "listen":
+                mrow_queue.keep(args.on)
+        if not args.acts:
+            return args.run_command(args) or 0
+        with mrow_queue.turn(args.on, args.command):
+            try:
+                return args.run_command(args) or 0
+            finally:
+                mrow_queue.keep(args.on)
     except (GameError, CompileError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
