@@ -323,6 +323,47 @@ def lucky_cat():
     return [cat, paw]
 
 
+def transmitter():
+    """A field radio pieced together from three masts: a case with dials and
+    a handset, a whip antenna on springs, and a lamp that is lit while a call
+    can be made. It faces the driver."""
+    case, lamp = parts("case", "lamp")
+    case.box("black", (0, 0, 0.0), (0.44, 0.3, 0.1), 0.012)
+    case.box("olive", (0, 0, 0.17), (0.4, 0.24, 0.26), 0.014)
+    # Modelled facing -Y: the panel, its dials and grille.
+    case.box("slate", (0, -0.122, 0.17), (0.35, 0.012, 0.21), 0.004)
+    for x, z, r in ((-0.11, 0.225, 0.034), (-0.03, 0.225, 0.022), (-0.03, 0.17, 0.022)):
+        case.lathe("black", (x, -0.126, z), (0, -1, 0), [(0, r), (0.018, r * 0.9), (0.022, 0)], 20, 0.001)
+        case.rods("white", [((x, -0.149, z), (x + r * 0.5, -0.149, z + r * 0.6), 0.0025)], 5)
+    case.lathe("china", (0.095, -0.126, 0.2), (0, -1, 0), [(0, 0.05), (0.006, 0.05), (0.006, 0)], 28)
+    case.ring("steel", (0.095, -0.131, 0.2), (0, -1, 0), 0.052, 0.006, 28, 6)
+    case.rods("ink", [((0.095, -0.135, 0.18), (0.118, -0.135, 0.232), 0.0025)], 5)
+    for i in range(5):
+        case.box("dark", (-0.1, -0.13, 0.095 + i * 0.016), (0.11, 0.006, 0.006), 0.001)
+    # Pieces of other colours: it was three things once.
+    case.box("red", (0.212, 0.02, 0.17), (0.03, 0.16, 0.17), 0.006)
+    case.bolts("steel", (0.228, 0.02, 0.17), X, 0.06, 4, 0.007)
+    case.box("yellow", (-0.05, 0.03, 0.312), (0.2, 0.13, 0.035), 0.006)
+    # Straps, and the handset on its curled lead.
+    for x in (-0.15, 0.15):
+        case.box("rope", (x, 0, 0.172), (0.026, 0.252, 0.268), 0.004)
+    case.cable("black", [(-0.235, -0.1, 0.26), (-0.25, 0, 0.275), (-0.235, 0.1, 0.26)], 0.02, 10, 6)
+    for y in (-0.1, 0.1):
+        case.ball("black", (-0.235, y, 0.25), 0.034, 7, 14)
+    case.cable("ink", [(-0.235, -0.1, 0.23), (-0.26, -0.13, 0.12), (-0.2, -0.17, 0.08), (-0.14, -0.125, 0.08)], 0.007, 6, 6)
+    # The whip antenna, and a dipole of tubes off the mast.
+    case.lathe("gunmetal", (0.13, 0.05, 0.29), Z, [(0, 0.035), (0.03, 0.03), (0.04, 0.014), (0.05, 0)], 20)
+    for i in range(7):
+        case.ring("steel", (0.13, 0.05, 0.335 + i * 0.011), Z, 0.017, 0.005, 16, 6)
+    case.cable("gunmetal", [(0.13, 0.05, 0.4), (0.13, 0.06, 0.72), (0.13, 0.09, 1.02), (0.13, 0.14, 1.3)], 0.006, 8, 8)
+    case.ball("steel", (0.13, 0.14, 1.3), 0.013, 6, 10)
+    case.rod("steel", (-0.05, 0.05, 0.32), (-0.05, 0.05, 0.6), 0.009)
+    for z, half in ((0.5, 0.15), (0.55, 0.12), (0.6, 0.09)):
+        case.rod("copper", (-0.05 - half, 0.05, z), (-0.05 + half, 0.05, z), 0.006)
+    lamp.lathe("dark", (0.03, -0.03, 0.33), Z, [(0, 0.026), (0.022, 0.026), (0.036, 0.016), (0.042, 0)], 16)
+    return [case, lamp]
+
+
 def propeller():
     """An outboard drive; the blades turn 0.36 behind the tail face."""
     drive, blades = parts("drive", "blades")
@@ -447,6 +488,7 @@ GADGETS = {
     "ram-plate": ram_plate,
     "pulse": pulse,
     "lucky-cat": lucky_cat,
+    "transmitter": transmitter,
     "propeller": propeller,
     "rocket-boost": lambda: rocket(1.1, 0.19, "white"),
     "rocket-burst": lambda: rocket(0.6, 0.105, "red"),
