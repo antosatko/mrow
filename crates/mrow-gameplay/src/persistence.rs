@@ -316,6 +316,9 @@ fn serialize_save(save: &SaveData) -> String {
     let rescued: String = (save.visits.rescued.iter())
         .map(|(x, z)| format!("rescued {x} {z}\n"))
         .collect();
+    let rested: String = (save.visits.rested.iter())
+        .map(|(x, z)| format!("rested {x} {z}\n"))
+        .collect();
     let raid = (save.raid)
         .map(|raid| format!("raid {}\n", raid.text()))
         .unwrap_or_default();
@@ -342,7 +345,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{sacked}{rescued}{raid}{}{}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{sacked}{rescued}{rested}{raid}{}{}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -515,6 +518,11 @@ fn parse_save(content: &str) -> Option<SaveData> {
                     let x = parts.next()?.parse().ok()?;
                     let z = parts.next()?.parse().ok()?;
                     visits.rescued.insert((x, z));
+                }
+                "rested" => {
+                    let x = parts.next()?.parse().ok()?;
+                    let z = parts.next()?.parse().ok()?;
+                    visits.rested.insert((x, z));
                 }
                 "jobs" => deliveries.parse_jobs(&mut parts)?,
                 "haul" => deliveries.parse_haul(&mut parts)?,

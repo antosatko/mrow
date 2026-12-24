@@ -22,7 +22,8 @@ ground in seconds and it dries in a minute (`wet`). Wet ground takes a share
 of every car's tire grip that depends on the ground kind (`Footing::wet_loss`), except in zen drives.
 
 The console's `weather <kind>` holds one kind (`Weather::forced`) and
-`weather auto` lets it change again. Forecasts ignore it.
+`weather auto` lets it change again. Forecasts ignore it. A fight
+can bring its own weather (`Weather::haunt`), over all of these while it lasts.
 
 ## Drawing (`environment/`)
 

@@ -45,6 +45,8 @@ pub(super) struct Lighthouse {
     warmth: f32,
     speed: f32,
     angle: f32,
+    /// The angle one of its beams is held at.
+    pub held: Option<f32>,
     /// What turns, and the lens' own material, once the model is there.
     parts: Option<(Entity, Handle<StandardMaterial>)>,
 }
@@ -57,24 +59,25 @@ pub(super) struct Beam(Entity);
 pub(super) struct BeamMesh(Handle<Mesh>);
 
 pub(super) fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
-    commands.insert_resource(BeamMesh(meshes.add(cones())));
+    commands.insert_resource(BeamMesh(meshes.add(cone(SHOWN, SPREAD))));
 }
 
-/// Cones within cones along -Z, brightest at the lamp and gone at the end.
-fn cones() -> Mesh {
+/// A beam's air: cones within cones along -Z, `long` and `spread` to each
+/// side (radians), brightest at the lamp and gone at the end.
+pub(crate) fn cone(long: f32, spread: f32) -> Mesh {
     const SIDES: u32 = 24;
     const RINGS: u32 = 10;
     let (mut positions, mut normals, mut colors, mut indices) = (vec![], vec![], vec![], vec![]);
     for layer in 1..=LAYERS {
-        let wide = SPREAD * layer as f32 / LAYERS as f32;
+        let wide = spread * layer as f32 / LAYERS as f32;
         let first = positions.len() as u32;
         for ring in 0..=RINGS {
             let t = (ring as f32 / RINGS as f32).powi(2);
             let bright = (1.0 - t).powi(2) / LAYERS as f32;
             for side in 0..=SIDES {
                 let (sin, cos) = (side as f32 / SIDES as f32 * TAU).sin_cos();
-                let radius = 0.5 + t * SHOWN * wide;
-                positions.push([cos * radius, sin * radius, -0.8 - t * SHOWN]);
+                let radius = 0.5 + t * long * wide;
+                positions.push([cos * radius, sin * radius, -0.8 - t * long]);
                 normals.push([cos, sin, 0.0]);
                 colors.push([bright, bright, bright, 1.0]);
                 if ring < RINGS && side < SIDES {
@@ -107,6 +110,7 @@ pub(super) fn build(
                 warmth: steady,
                 speed: steady,
                 angle: 0.0,
+                held: None,
                 parts: None,
             },
             place,
@@ -241,7 +245,17 @@ pub(super) fn burn(
         let goal = f32::from(u8::from(lighthouse.lit));
         lighthouse.speed = toward(lighthouse.speed, goal, SPIN_UP);
         lighthouse.warmth = toward(lighthouse.warmth, goal, WARM_UP);
-        lighthouse.angle = (lighthouse.angle + lighthouse.speed * dt * TAU / TURN) % TAU;
+        match lighthouse.held {
+            // The nearer of the two beams, at the speed they have.
+            Some(held) => {
+                let off = (held - lighthouse.angle + PI / 2.0).rem_euclid(PI) - PI / 2.0;
+                let step = lighthouse.speed * dt * TAU / TURN;
+                lighthouse.angle += off.clamp(-step, step);
+            }
+            None => {
+                lighthouse.angle = (lighthouse.angle + lighthouse.speed * dt * TAU / TURN) % TAU;
+            }
+        }
         let Some((reflector, lens)) = &lighthouse.parts else {
             continue;
         };

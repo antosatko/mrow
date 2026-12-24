@@ -120,6 +120,9 @@ fn describe(notice: GameNotice, context: &ReferenceText) -> (CarbonStatus, Carbo
         GameNotice::Salvaged { scrap } => (Positive, line("salvaged", &[("scrap", number(scrap))])),
         GameNotice::Alarm => (Warning, line("alarm", &[])),
         GameNotice::Dark => (Warning, line("dark", &[])),
+        GameNotice::LastRun => (Warning, line("last_run", &[])),
+        GameNotice::Laid => (Neutral, line("laid", &[])),
+        GameNotice::Rested => (Positive, line("rested", &[])),
         GameNotice::Delivered { scrap, whole } => (
             Positive,
             line(

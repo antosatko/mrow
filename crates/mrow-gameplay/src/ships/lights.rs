@@ -288,18 +288,27 @@ pub(super) fn hang(commands: &mut Commands, lights: &Lights, look: Entity, ship:
     }
 }
 
+impl Lights {
+    /// The glowing glass of the searchlight on `mount`.
+    pub(super) fn lens(&self, commands: &mut Commands, mount: Entity) -> Entity {
+        commands
+            .spawn((
+                Mesh3d(self.lens.clone()),
+                MeshMaterial3d(self.looks[4].clone()),
+                glass(LinearRgba::rgb(14.0, 14.0, 13.0)),
+                Transform::from_xyz(0.0, 0.88, -0.365).with_rotation(Quat::from_rotation_y(PI)),
+                ChildOf(mount),
+            ))
+            .id()
+    }
+}
+
 /// Lights the searchlight `mount`, which sweeps about `home`.
 pub(super) fn light(commands: &mut Commands, lights: &Lights, mount: Entity, home: f32) {
     commands
         .entity(mount)
         .insert(Searchlight { home, phase: home });
-    commands.spawn((
-        Mesh3d(lights.lens.clone()),
-        MeshMaterial3d(lights.looks[4].clone()),
-        glass(LinearRgba::rgb(14.0, 14.0, 13.0)),
-        Transform::from_xyz(0.0, 0.88, -0.365).with_rotation(Quat::from_rotation_y(PI)),
-        ChildOf(mount),
-    ));
+    lights.lens(commands, mount);
     commands.spawn((
         SpotLight {
             color: COOL,

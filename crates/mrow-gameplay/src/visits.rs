@@ -20,6 +20,8 @@ pub struct Visits {
     /// The night the wrecks off a coast of the Reefs were sent back down
     /// (`ships/wake.rs`), by its cell.
     pub(crate) laid: BTreeMap<(i32, i32), u32>,
+    /// The coasts whose wrecks found home (`ships/wake/home.rs`), for good.
+    pub(crate) rested: BTreeSet<(i32, i32)>,
     /// The day a railway station's clock was broken (`places/clock.rs`), by
     /// the middle of its track in whole metres.
     pub(crate) stopped: BTreeMap<(i32, i32), u32>,
@@ -61,6 +63,18 @@ impl Visits {
 
     pub(crate) fn laid(&self, coast: IVec2, tonight: u32) -> bool {
         self.laid.get(&(coast.x, coast.y)) == Some(&tonight)
+    }
+
+    pub(crate) fn rest(&mut self, coast: IVec2) {
+        self.rested.insert((coast.x, coast.y));
+    }
+
+    pub(crate) fn rested(&self, coast: IVec2) -> bool {
+        self.rested.contains(&(coast.x, coast.y))
+    }
+
+    pub(crate) fn at_rest(&self) -> impl Iterator<Item = IVec2> + '_ {
+        self.rested.iter().map(|(x, z)| IVec2::new(*x, *z))
     }
 
     pub(crate) fn stop(&mut self, station: IVec2, today: u32) {

@@ -176,6 +176,10 @@ fn fire_coax(
     commands.write_message(SoundCue::at(Sfx::MachineGun, from).gain(0.8));
 }
 
+/// The player's turret fired from here, for whoever listens.
+#[derive(Message, Clone, Copy, Debug)]
+pub(crate) struct PlayerShot(pub Vec3);
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn fire_turrets(
     mut commands: Commands,
@@ -358,6 +362,9 @@ pub(super) fn fire_turrets(
             continue;
         };
         shot_sounds(&mut commands, turret.kind, origin, power, hostile);
+        if !hostile {
+            commands.write_message(PlayerShot(origin));
+        }
 
         turret.recoil = 1.0;
         turret.flash = 1.0;

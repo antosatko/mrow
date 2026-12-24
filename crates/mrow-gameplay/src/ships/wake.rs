@@ -1,70 +1,65 @@
-//! The fight with the wrecks off the Reefs. When the lighthouse is put out
-//! by night and the player drives onto the pier, the monitor and its two
-//! gunboats wake: they rise from under the sea floor, where only a faint glow by
-//! night gives them away (`wake/lure.rs`), and sail about (`wake/voyage.rs`), train
-//! their guns and open fire (`weapons/naval.rs`). Gun
-//! mounts can be shot out one by one. Sent back down, they leave a chest for
-//! the harpoon gun to reel in, and stay away until the next night
-//! (`Visits::laid`). Lighting the lighthouse or leaving ends it too.
+//! The fight with the wrecks off the Reefs: the story it tells, act by act.
+//! When the lighthouse is put out by night and the player drives onto the
+//! pier, the monitor and its two gunboats wake: they rise from under the sea
+//! floor, where only a faint glow by night gives them away (`wake/lure.rs`).
+//! They look for the light that should be there, and hunt who put it out:
+//! what they know is `wake/hunt.rs`, what each does `wake/crew.rs`, how they
+//! sail `wake/voyage.rs`, and their guns `wake/battle.rs`. First they hunt in
+//! the open, then in fog. At last the captain runs for the lighthouse. Sunk,
+//! they leave a chest and stay away until the next night (`Visits::laid`); if
+//! the player lights the lighthouse for her, they go home (`wake/home.rs`).
+//! Lighting it earlier, leaving, or daybreak ends the fight too.
 
+mod battle;
 mod chest;
+mod crew;
+mod home;
+mod hunt;
 mod lure;
+mod morse;
 mod voyage;
+mod waters;
 
-use avian3d::prelude::*;
+use avian3d::prelude::{Physics, PhysicsTime};
 use bevy::{ecs::system::SystemParam, prelude::*};
 use mrow_core::state::AppState;
 
-use super::{
-    Ship, Wrecked,
-    guns::Gun,
-    hitboxes::{End, ShipPart},
-    lights::{self, Lights},
-    mounts::{MachineGun, Turntable},
-};
+use super::{Ship, Wrecked, hitboxes::ShipPart, lights::Lights};
 use crate::{
     GameplaySet,
     audio::{Movement, Score, Sfx, SoundCue},
-    bosses::{Boss, BossFight, Plated, PlatedDamage},
+    bosses::{Boss, BossFight, Plated},
     camera::CameraShake,
     car::Car,
     environment::MistLamp,
     mode::with_enemies,
-    particles::{self, Burst as _},
+    notifications::GameNotice,
     reefs::Coasts,
+    shops::Scrap,
+    terrain::Terrain,
+    utilities::{Utilities, Utility},
     visits::Visits,
-    weapons::{ShotRng, WeaponAssets, explosion},
-    weather::Weather,
+    weather::{Weather, WeatherKind},
 };
+use hunt::Hunt;
+use waters::Waters;
 
 /// How dark it must be, as `Day::night`.
 const DARK: f32 = 0.5;
-/// Seconds from the first sound to the first shot.
+/// And how dark, under which the dead lie down again.
+const DAWN: f32 = 0.2;
+/// Seconds from the first sound until they look about.
 const WAKING: f32 = voyage::EMERGENCE;
-/// Farther than this from the gun the player has got away.
+/// Farther than this from both gun and lighthouse the player has got away.
 const LEASH: f32 = 340.0;
 /// Health of the big one and of a gunboat.
-const HEALTH: (f32, f32) = (3_000.0, 1_200.0);
-/// What it takes to shoot out a gun and a machine gun, and the share of the
-/// ship's health that goes with it.
-const MOUNT: (f32, f32) = (450.0, 160.0);
-const LOSS: f32 = 0.08;
-/// How much more a hit on the engine room does.
-const ENGINE: f32 = 1.5;
-/// Seconds between salvos of the big one and of a gunboat; the share of
-/// health under which the big one's after guns join in; and how much quicker
-/// all get toward the end.
-const SALVO: (f32, f32) = (6.5, 4.6);
-const CORNERED: f32 = 0.6;
-const HURRY: f32 = 0.35;
-/// How much of the way the player will have gone guns aim for, and how far
-/// off they may be (m).
-const LEAD: f32 = 0.55;
-const SCATTER: f32 = 7.0;
-/// Reach of the machine guns, and the seconds one ship's fire before the next
-/// one's take over.
-const REACH: f32 = 240.0;
-const TURN: f32 = 4.0;
+const HEALTH: (f32, f32) = (3_600.0, 1_300.0);
+/// The share of their health together under which the fog comes in.
+const FOG: f32 = 0.74;
+/// Seconds they mourn one of their own, and of those how many a shot does not
+/// yet break the silence.
+const MOURNING: f32 = 11.0;
+const GRACE: f32 = 3.0;
 /// Seconds from the last ship's end to the reward.
 const HUSH: f32 = 2.4;
 /// The light of drowned lamps.
@@ -81,6 +76,11 @@ struct Fight {
     stage: Stage,
     /// Seconds in this stage.
     clock: f32,
+    /// Seconds they still mourn the last one sunk, where that was, and
+    /// whether the player did not let them.
+    mourning: f32,
+    fallen: Vec3,
+    wrath: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,9 +88,30 @@ enum Stage {
     #[default]
     Asleep,
     Waking,
-    Fighting,
+    /// They hunt in the open.
+    Muster,
+    /// They hunt in the fog, dark, with only their bells to tell them by.
+    Fog,
+    /// The captain makes for the lighthouse.
+    LastRun,
+    /// It is lit for her.
+    Home,
     /// All are going down; whether the chest is out.
     Won(bool),
+}
+
+impl Stage {
+    fn fighting(self) -> bool {
+        matches!(self, Self::Muster | Self::Fog | Self::LastRun)
+    }
+}
+
+/// Which of the three it is (`wake/crew.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Role {
+    Captain,
+    Loyal,
+    Reckless,
 }
 
 /// On the hull of a wreck that has woken.
@@ -99,12 +120,15 @@ struct Woken {
     /// The entity of its look, which its guns know it by.
     look: Entity,
     ship: Ship,
+    role: Role,
     whole: f32,
     /// Seconds until its next salvo, and until its next puff of smoke.
     due: f32,
     /// Its turn to use machine guns.
     turn: u32,
     smoke: f32,
+    /// Seconds it still glows from being hit.
+    flare: f32,
     /// Damage each mount has taken, and those shot out.
     worn: Vec<(ShipPart, f32)>,
     broken: Vec<ShipPart>,
@@ -118,14 +142,18 @@ struct Ghost;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Fight>()
+        .init_resource::<Hunt>()
+        .init_resource::<Waters>()
         .add_message::<Refloat>()
         .add_systems(OnEnter(AppState::InGame), |mut fight: ResMut<Fight>| {
             *fight = default();
         })
         .add_systems(
             Update,
-            (lure::bury.after(super::station), lure::breathe)
-                .chain()
+            (
+                (lure::bury.after(super::station), lure::breathe).chain(),
+                home::watch,
+            )
                 .in_set(GameplaySet::Simulation)
                 .run_if(with_enemies)
                 .run_if(in_state(AppState::InGame)),
@@ -133,15 +161,14 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                rouse,
-                voyage::chart,
-                voyage::sail,
-                hurt,
-                attack,
-                smoulder,
+                (rouse, unfold).chain(),
+                (hunt::notice, hunt::throw_flares),
+                (crew::command, crew::drift, crew::toll),
+                (home::sail_home, voyage::sail).chain(),
+                hunt::look_about,
+                (battle::hurt, battle::attack, battle::smoulder).chain(),
                 voyage::sink,
-                chest::float,
-                chest::open,
+                (chest::float, chest::open).chain(),
             )
                 .chain()
                 .in_set(GameplaySet::Simulation)
@@ -155,130 +182,194 @@ pub(super) fn plugin(app: &mut App) {
 /// What starts and ends the fight.
 #[derive(SystemParam)]
 struct Night<'w> {
-    coasts: Res<'w, Coasts>,
-    weather: Res<'w, Weather>,
+    coasts: ResMut<'w, Coasts>,
+    weather: ResMut<'w, Weather>,
     visits: ResMut<'w, Visits>,
     score: ResMut<'w, Score>,
     boss: ResMut<'w, BossFight>,
     refloat: MessageWriter<'w, Refloat>,
     cues: MessageWriter<'w, SoundCue>,
+    notices: MessageWriter<'w, GameNotice>,
+    gifts: (ResMut<'w, Utilities>, ResMut<'w, Scrap>),
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Wakes the wrecks once the light is out and the player on the pier.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn rouse(
-    time: Res<Time>,
     mut fight: ResMut<Fight>,
     mut night: Night,
+    terrain: Res<Terrain>,
     lamps: Res<Lights>,
-    server: Res<AssetServer>,
+    (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
     cars: Query<&Transform, With<Car>>,
     wrecks: Query<(Entity, &Ship, &Wrecked, &ChildOf)>,
     hulls: Query<(&GlobalTransform, &Transform), Without<Car>>,
-    woken: Query<(&Woken, &Plated, &GlobalTransform)>,
     (children, names): (Query<&Children>, Query<&Name>),
     mut shake: ResMut<CameraShake>,
     mut commands: Commands,
 ) {
-    let Ok(car) = cars.single() else {
+    if fight.coast.is_some() || night.weather.day().night < DARK {
+        return;
+    }
+    let Ok(player) = cars.single().map(|car| car.translation) else {
         return;
     };
-    let player = car.translation;
-    fight.clock += time.delta_secs();
-    let Some(coast) = fight.coast else {
-        if night.weather.day().night < DARK {
-            return;
-        }
-        let Some(coast) = night.coasts.on_pier(player) else {
-            return;
-        };
-        if !night.coasts.dark(coast) || night.visits.laid(coast, night.weather.tonight()) {
-            return;
-        }
-        let ships: Vec<_> = (wrecks.iter())
-            .filter(|(look, _, wreck, _)| wreck.0 == coast && children.contains(*look))
-            .collect();
-        // The big one's model may still be loading.
-        if !ships.iter().any(|(_, ship, ..)| ship.big()) {
-            return;
-        }
-        for (index, (look, ship, _, hull)) in ships.into_iter().enumerate() {
-            let hull = hull.parent();
-            let whole = if ship.big() { HEALTH.0 } else { HEALTH.1 };
-            let rest = hulls
-                .get(hull)
-                .map_or(Transform::IDENTITY, |(_, rest)| *rest);
-            commands.entity(hull).insert((
-                voyage::cast_off(rest, ship.big()),
-                Plated { health: whole },
-                Woken {
-                    look,
-                    ship: *ship,
-                    whole,
-                    due: WAKING + 1.3 * index as f32,
-                    turn: index as u32,
-                    smoke: 0.0,
-                    worn: Vec::new(),
-                    broken: Vec::new(),
-                    sunk: None,
-                },
-            ));
-            commands.spawn((
-                Ghost,
-                PointLight {
-                    color: GLOW.into(),
-                    intensity: 0.0,
-                    range: 75.0,
-                    ..default()
-                },
-                MistLamp {
-                    tint: GLOW,
-                    strength: 0.0,
-                },
-                Transform::from_xyz(0.0, 7.0, -2.0),
-                ChildOf(look),
-            ));
-            let at = hulls.get(hull).map_or(player, |(at, _)| at.translation());
-            night.cues.write(SoundCue::at(Sfx::Groan, at));
-            if ship.big()
-                && let Some(mount) = (children.iter_descendants(look))
-                    .find(|part| names.get(*part).is_ok_and(|n| n.as_str() == "searchlight"))
-            {
-                let to = hulls.get(hull).map_or(Vec3::NEG_Z, |(hull, _)| {
-                    hull.affine().inverse().transform_point3(player)
-                });
-                lights::light(&mut commands, &lamps, mount, (-to.x).atan2(-to.z));
-            }
-        }
-        shake.add(0.5);
-        night.score.0 = Movement::Wrecks;
-        *fight = Fight {
-            coast: Some(coast),
-            stage: Stage::Waking,
-            clock: 0.0,
-        };
-        info!("The wrecks off {coast} wake");
+    let Some(coast) = night.coasts.on_pier(player) else {
         return;
     };
+    let gone = night.visits.laid(coast, night.weather.tonight()) || night.visits.rested(coast);
+    let (Some(gun), true, false) = (night.coasts.gun(coast), night.coasts.dark(coast), gone) else {
+        return;
+    };
+    let mut ships: Vec<_> = (wrecks.iter())
+        .filter(|(look, _, wreck, _)| wreck.0 == coast && children.contains(*look))
+        .filter_map(|(look, ship, _, hull)| {
+            let (global, local) = hulls.get(hull.parent()).ok()?;
+            Some((look, *ship, hull.parent(), *global, *local))
+        })
+        .collect();
+    // The big one's model may still be loading.
+    let Some(captain) = (ships.iter())
+        .find(|(_, ship, ..)| ship.big())
+        .map(|(.., global, _)| global.translation())
+    else {
+        return;
+    };
+    // The gunboat that lies nearer to her is the loyal one.
+    ships.sort_by(|a, b| {
+        let off = |place: &GlobalTransform| place.translation().distance_squared(captain);
+        off(&a.3).total_cmp(&off(&b.3))
+    });
+    for (index, (look, ship, hull, global, local)) in ships.into_iter().enumerate() {
+        let role = match index {
+            0 => Role::Captain,
+            1 => Role::Loyal,
+            _ => Role::Reckless,
+        };
+        let whole = if ship.big() { HEALTH.0 } else { HEALTH.1 };
+        let at = global.translation();
+        commands.entity(hull).insert((
+            voyage::cast_off(&global, &local),
+            crew::Orders::from(at.xz(), index as u32),
+            Plated { health: whole },
+            Woken {
+                look,
+                ship,
+                role,
+                whole,
+                due: 2.0 + 1.3 * index as f32,
+                turn: index as u32,
+                smoke: 0.0,
+                flare: 0.0,
+                worn: Vec::new(),
+                broken: Vec::new(),
+                sunk: None,
+            },
+        ));
+        commands.spawn((
+            Ghost,
+            PointLight {
+                color: GLOW.into(),
+                intensity: 0.0,
+                range: 75.0,
+                ..default()
+            },
+            MistLamp {
+                tint: GLOW,
+                strength: 0.0,
+            },
+            Transform::from_xyz(0.0, 7.0, -2.0),
+            ChildOf(look),
+        ));
+        night.cues.write(SoundCue::at(Sfx::Groan, at));
+        if role == Role::Captain
+            && let Some(mount) = (children.iter_descendants(look))
+                .find(|part| names.get(*part).is_ok_and(|n| n.as_str() == "searchlight"))
+        {
+            let to = player - at;
+            let turned = (-to.x).atan2(-to.z);
+            let assets = (&mut *meshes, &mut *materials);
+            hunt::light(
+                &mut commands,
+                &lamps,
+                assets.0,
+                assets.1,
+                (look, mount),
+                turned,
+            );
+        }
+    }
+    commands.insert_resource(Waters::chart(&terrain, coast, gun.translation.xz()));
+    commands.insert_resource(Hunt::from(gun.translation));
+    shake.add(0.5);
+    night.score.0 = Movement::Wrecks;
+    *fight = Fight {
+        coast: Some(coast),
+        stage: Stage::Waking,
+        ..default()
+    };
+    info!("The wrecks off {coast} wake");
+}
 
+/// Moves the story on, and ends it.
+fn unfold(
+    time: Res<Time>,
+    mut fight: ResMut<Fight>,
+    mut night: Night,
+    hunt: Res<Hunt>,
+    server: Res<AssetServer>,
+    cars: Query<&Transform, With<Car>>,
+    woken: Query<(&Woken, &Plated, &GlobalTransform)>,
+    mut commands: Commands,
+) {
+    let (Some(coast), Ok(car)) = (fight.coast, cars.single()) else {
+        return;
+    };
+    let dt = time.delta_secs();
+    fight.clock += dt;
+    fight.mourning = (fight.mourning - dt).max(0.0);
+    let player = car.translation;
     let gun = night.coasts.gun(coast);
-    let gone = gun.is_none_or(|gun| gun.translation.distance(player) > LEASH);
-    let won = matches!(fight.stage, Stage::Won(_));
-    if !won && (gone || !night.coasts.dark(coast) || woken.is_empty() && fight.clock > 1.0) {
-        info!("The wrecks off {coast} lie down again");
-        night.refloat.write(Refloat(coast));
-        night.score.0 = Movement::Calm;
+    let near = [gun.map(|gun| gun.translation), night.coasts.light(coast)]
+        .into_iter()
+        .flatten()
+        .any(|place| place.distance(player) < LEASH);
+    let lit = !night.coasts.dark(coast);
+    let over = matches!(fight.stage, Stage::Won(_) | Stage::Home);
+    if fight.stage == Stage::LastRun && lit {
+        info!("The light is lit for the wrecks off {coast}");
         night.boss.0 = None;
+        night.score.0 = Movement::Rest;
+        fight.stage = Stage::Home;
+        fight.clock = 0.0;
+        fight.mourning = 0.0;
+        // Whatever comes after, this much is done.
+        night.visits.rest(coast);
+        return;
+    }
+    // They leave her lamp, wherever the player went meanwhile.
+    if fight.stage == Stage::Home && (fight.clock > home::OVER || woken.is_empty()) {
+        night.notices.write(GameNotice::Rested);
+        night.gifts.0.add(Utility::DrownedLamp);
+        night.gifts.1.0 += home::SCRAP;
+        night.leave(coast);
+        *fight = default();
+        return;
+    }
+    let dawn = night.weather.day().night < DAWN;
+    let gone = gun.is_none() || woken.is_empty() && fight.clock > 1.0;
+    if gone || !over && (!near || lit || dawn) {
+        info!("The wrecks off {coast} lie down again");
+        night.leave(coast);
         *fight = default();
         return;
     }
     let left: f32 = woken.iter().map(|(_, hull, _)| hull.health.max(0.0)).sum();
     let whole: f32 = woken.iter().map(|(ship, ..)| ship.whole).sum();
     let share = left / whole.max(1.0);
-    let next = |stage| Fight {
-        coast: Some(coast),
-        stage,
-        clock: 0.0,
-    };
+    let captain = woken.iter().find(|(ship, ..)| ship.role == Role::Captain);
+    let hers = captain.map_or(0.0, |(ship, hull, _)| hull.health / ship.whole);
+    let mut turn_to = None;
     match fight.stage {
         Stage::Asleep => {}
         Stage::Waking => {
@@ -286,31 +377,48 @@ fn rouse(
                 night.boss.0 = Some((Boss::Wrecks, share));
             }
             if fight.clock > WAKING {
-                *fight = next(Stage::Fighting);
+                turn_to = Some(Stage::Muster);
             }
         }
-        Stage::Fighting => {
+        Stage::Muster | Stage::Fog | Stage::LastRun => {
             night.boss.0 = Some((Boss::Wrecks, share));
-            if share <= 0.0 && !woken.is_empty() {
+            night.score.0 = match fight.stage {
+                Stage::Fog if !hunt.chasing => Movement::WrecksFar,
+                _ if fight.mourning > 0.0 => Movement::WrecksFar,
+                _ => Movement::Wrecks,
+            };
+            let quiet = fight.mourning <= 0.0;
+            if woken.iter().all(|(ship, ..)| ship.sunk.is_some()) {
                 night.score.0 = Movement::Calm;
                 night.boss.0 = None;
                 let tonight = night.weather.tonight();
                 night.visits.lay(coast, tonight);
-                *fight = next(Stage::Won(false));
+                turn_to = Some(Stage::Won(false));
+            } else if quiet && fight.stage != Stage::LastRun && hers <= battle::LAST + 0.001 {
+                night.notices.write(GameNotice::LastRun);
+                if let Some((.., place)) = captain {
+                    let at = place.translation();
+                    night.cues.write(SoundCue::at(Sfx::ShipLament, at));
+                }
+                night.weather.haunt(Some(WeatherKind::Fog));
+                turn_to = Some(Stage::LastRun);
+            } else if quiet && fight.stage == Stage::Muster && share < FOG {
+                night.weather.haunt(Some(WeatherKind::Fog));
+                turn_to = Some(Stage::Fog);
             }
         }
+        Stage::Home => {}
         Stage::Won(false) => {
             if fight.clock < HUSH {
                 return;
             }
             fight.stage = Stage::Won(true);
+            night.weather.haunt(None);
             night.cues.write(SoundCue::flat(Sfx::ScoreWon));
-            let from = (woken.iter())
-                .find(|(ship, ..)| ship.ship.big())
-                .map(|(.., place)| place.translation());
-            if let (Some(gun), Some(from)) = (gun, from) {
+            night.notices.write(GameNotice::Laid);
+            if let (Some(gun), Some((.., from))) = (gun, captain) {
                 let rest = gun.translation + gun.rotation * chest::OFFING;
-                chest::set_afloat(&mut commands, &server, from, rest.xz());
+                chest::set_afloat(&mut commands, &server, from.translation(), rest.xz());
             }
         }
         Stage::Won(true) => {
@@ -320,206 +428,20 @@ fn rouse(
             }
         }
     }
-}
-
-/// What a mount takes before it is out of the fight; nothing for the rest.
-fn toughness(part: ShipPart) -> Option<f32> {
-    match part {
-        ShipPart::Turret(_) => Some(MOUNT.0),
-        ShipPart::MachineGun(_) => Some(MOUNT.1),
-        _ => None,
+    if let Some(stage) = turn_to {
+        info!("The wrecks off {coast}: {stage:?}");
+        fight.stage = stage;
+        fight.clock = 0.0;
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn hurt(
-    mut damage: MessageReader<PlatedDamage>,
-    mut ships: Query<(&mut Woken, &mut Plated, &GlobalTransform)>,
-    parts: Query<(&ShipPart, &GlobalTransform)>,
-    children: Query<&Children>,
-    colliders: Query<(), With<Collider>>,
-    assets: Res<WeaponAssets>,
-    mut rng: ResMut<ShotRng>,
-    mut cues: MessageWriter<SoundCue>,
-    mut commands: Commands,
-) {
-    for hit in damage.read() {
-        let Ok((mut ship, mut hull, place)) = ships.get_mut(hit.body) else {
-            continue;
-        };
-        if ship.sunk.is_some() {
-            continue;
-        }
-        let mut amount = hit.amount;
-        if let Ok((&part, at)) = parts.get(hit.part) {
-            if part == ShipPart::Engine {
-                amount *= ENGINE;
-            }
-            // The smaller mounts of a gunboat hold half as much.
-            let small = if ship.ship.big() { 1.0 } else { 0.5 };
-            if let Some(most) = toughness(part)
-                && !ship.broken.contains(&part)
-            {
-                let index = (ship.worn.iter()).position(|(other, _)| *other == part);
-                let index = index.unwrap_or_else(|| {
-                    ship.worn.push((part, 0.0));
-                    ship.worn.len() - 1
-                });
-                ship.worn[index].1 += hit.amount;
-                if ship.worn[index].1 >= most * small {
-                    ship.broken.push(part);
-                    amount += ship.whole * LOSS;
-                    explosion(
-                        &mut commands,
-                        &assets,
-                        &mut rng,
-                        at.translation(),
-                        Vec3::Y,
-                        3.5,
-                    );
-                }
-            }
-        }
-        hull.health -= amount;
-        if hull.health > 0.0 {
-            continue;
-        }
-        ship.sunk = Some(0.0);
-        let at = place.translation();
-        cues.write(SoundCue::at(Sfx::WreckSink, at));
-        explosion(
-            &mut commands,
-            &assets,
-            &mut rng,
-            at + Vec3::Y * 2.5,
-            Vec3::Y,
-            9.0,
-        );
-        let shapes = (children.iter_descendants(hit.body)).filter(|part| colliders.contains(*part));
-        for shape in shapes.chain([hit.body]) {
-            commands.entity(shape).insert(ColliderDisabled);
-        }
-    }
-}
-
-/// Trains the guns on the player and opens fire.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn attack(
-    time: Res<Time>,
-    fight: Res<Fight>,
-    cars: Query<(&Transform, &LinearVelocity), With<Car>>,
-    mut ships: Query<(&mut Woken, &Plated, &GlobalTransform)>,
-    mut tables: Query<&mut Turntable>,
-    mut guns: Query<(&mut Gun, &mut Transform, &GlobalTransform), Without<Car>>,
-    mut small: Query<(&mut MachineGun, &ChildOf)>,
-    mut rng: ResMut<ShotRng>,
-) {
-    let Ok((car, velocity)) = cars.single() else {
-        return;
-    };
-    let player = car.translation;
-    let fighting = fight.stage == Stage::Fighting;
-    let turn = (fight.clock / TURN) as u32 % 3;
-    for (mut ship, hull, place) in &mut ships {
-        let up = ship.sunk.is_none();
-        let to = place.affine().inverse().transform_point3(player);
-        let bearing = (-to.x).atan2(-to.z);
-        for mut table in &mut tables {
-            if up && table.ship == ship.look && !ship.broken.contains(&ShipPart::Turret(table.end))
-            {
-                table.wanted = bearing;
-            }
-        }
-        let share = hull.health / ship.whole;
-        for (mut gun, mount) in &mut small {
-            let Ok(table) = tables.get(mount.parent()) else {
-                continue;
-            };
-            if table.ship != ship.look {
-                continue;
-            }
-            let shoots = up
-                && fighting
-                && !ship.broken.contains(&ShipPart::MachineGun(table.end))
-                && ship.turn == turn
-                && to.length() < REACH
-                && (!ship.ship.big() || share < CORNERED);
-            gun.target = shoots.then_some(player + Vec3::Y * 0.4);
-        }
-        if !up {
-            continue;
-        }
-        ship.due -= time.delta_secs();
-        if !fighting || ship.due > 0.0 {
-            continue;
-        }
-        let every = if ship.ship.big() { SALVO.0 } else { SALVO.1 };
-        ship.due = every * (1.0 - HURRY * (1.0 - share)) * (0.85 + 0.3 * rng.next());
-        for (mut gun, mut barrels, at) in &mut guns {
-            let end = if gun.aft { End::Aft } else { End::Fore };
-            if gun.ship != ship.look
-                || ship.broken.contains(&ShipPart::Turret(end))
-                || (gun.aft && ship.ship.big() && share > CORNERED)
-            {
-                continue;
-            }
-            let caliber = gun.caliber();
-            let off = rng.jitter() * Vec3::new(1.0, 0.0, 1.0) * SCATTER;
-            let target = player + velocity.0.with_y(0.0) * caliber.flight * LEAD + off;
-            let throw = caliber.lob(at.translation(), target);
-            barrels.rotation = Quat::from_rotation_x(throw.y.atan2(throw.xz().length()));
-            gun.target = Some(target);
-            gun.due = Some(if gun.aft { 0.7 } else { 0.0 });
-        }
-    }
-}
-
-/// Smoke and flames on ships that are hurt, and their ghostly light.
-fn smoulder(
-    time: Res<Time>,
-    fight: Res<Fight>,
-    mut ships: Query<(&mut Woken, &Plated, &GlobalTransform)>,
-    mut glows: Query<(&mut PointLight, &mut MistLamp, &ChildOf), With<Ghost>>,
-    mut commands: Commands,
-) {
-    let dt = time.delta_secs();
-    let lit = match fight.stage {
-        Stage::Waking => (fight.clock / WAKING).clamp(0.0, 1.0),
-        _ => 1.0,
-    };
-    // Unsteady, like something shorted by the sea.
-    let now = time.elapsed_secs_wrapped();
-    let flicker = 0.8 + 0.2 * (now * 9.0).sin() * (now * 2.3).sin();
-    for (mut light, mut mist, look) in &mut glows {
-        let left = (ships.iter())
-            .find(|(ship, ..)| ship.look == look.parent())
-            .and_then(|(ship, ..)| ship.sunk)
-            .map_or(1.0, |age| (1.0 - age / voyage::SINKING * 1.6).max(0.0));
-        light.intensity = LUMENS * lit * flicker * left;
-        mist.strength = 5.0 * lit * flicker * left;
-    }
-    for (mut ship, hull, place) in &mut ships {
-        ship.smoke -= dt;
-        let share = hull.health.max(0.0) / ship.whole;
-        if ship.smoke > 0.0 || ship.sunk.is_some_and(|age| age > voyage::SINKING * 0.4) {
-            continue;
-        }
-        ship.smoke = 0.12;
-        let long = if ship.ship.big() { 14.0 } else { 7.5 };
-        let mut spots = Vec::new();
-        for part in &ship.broken {
-            match part {
-                ShipPart::Turret(End::Fore) => spots.push(-long),
-                ShipPart::Turret(End::Aft) => spots.push(long),
-                _ => {}
-            }
-        }
-        if share < 0.5 {
-            spots.push(0.0);
-        }
-        for z in spots {
-            let at = place.transform_point(Vec3::new(0.0, 2.6, z));
-            commands.burst(move |p| particles::flames(p, at, 1.6));
-        }
+impl Night<'_> {
+    /// Gives the coast, its weather and its quiet back.
+    fn leave(&mut self, coast: IVec2) {
+        self.refloat.write(Refloat(coast));
+        self.weather.haunt(None);
+        self.coasts.shine_on(coast, None);
+        self.score.0 = Movement::Calm;
+        self.boss.0 = None;
     }
 }

@@ -102,17 +102,48 @@ tonight.
 
 ## The fight with the wrecks (`ships/wake.rs`)
 
-In Survival, putting the light out by night and driving onto the pier wakes
-the river monitor and her two gunboats. They rise through the sea floor
-(`wake/voyage.rs`) and sail slow figures of eight, shrunk until they keep off
-rocks and each other. Their shells (`weapons/naval.rs`) mark where they fall
-with a ring; machine guns take turns. The hulls are `Plated` with one pool of
-health each; shooting out a gun silences it and costs the ship some more. The
-monitor's after guns join in once it is badly hurt. The fight ends when the
-light is lit or the player leaves, and the wrecks are then buried again.
+A long hide and seek, in Survival only. The wrecks are not after the player:
+they look for the light that would have brought them home, and hunt who put
+it out. The game never says so; their lamp does, in Morse (`morse.rs`), and so
+does what they do.
 
-Sunk, they leave a chest (`wake/chest.rs`) that drifts in off the harpoon gun
-and opens once it is reeled in: the coaxial gun, or two other upgrades if the
-player has that, and scrap. `Visits::laid` keeps the wrecks away until the
-next night. `bosses.rs` holds what this fight shares with the armoured train
+Putting the light out by night and driving onto the pier wakes the river
+monitor and her two gunboats. The player may then go anywhere within reach of
+the gun or the lighthouse. Cover is only what the coast has: cliffs, stacks,
+basalt and the land behind the brow. The pier has none.
+
+- **What they know** (`hunt.rs`). The guns and the helm go by `Hunt::known`,
+  never by the car itself. The monitor's searchlight sees a car in its beam if
+  no rock stands between; gunboats see one close by; a shot gives away about
+  where it came from. The beam follows slowly enough to outrun. Having lost the car she
+  shells where it was for a while and searches wider and wider. With the
+  lamp shot out she throws star shells instead, and hunts by their light.
+- **Who they are** (`crew.rs`). The captain is slow, and when she has lost the
+  player she sails to a place that sees behind their cover, so no hiding
+  place lasts. The gunboat that lay nearer to her is loyal and keeps between
+  her and the player. The other runs at the shore and leaves mines that drift
+  in. When one sinks, the rest cease fire and toll their bells; a shot fired
+  into that silence ends it and makes them shoot faster. Without the
+  reckless one the loyal one leaves her side to do the same; without the loyal
+  one she comes in close.
+- **How they sail** (`voyage.rs`, `waters.rs`). `Waters` charts deep spots
+  clear of rocks once as they wake, and orders only go to those with a clear
+  way.
+- **The acts** (`wake.rs`, `Stage`). They hunt in the open first. Once they are
+  hurt enough, fog comes in (`Weather::haunt`), their glow goes out, and only bells, flashes
+  and the beam tell where they are. The captain cannot be sunk before
+  she is down to `LAST`; then she turns her lamp on the dark lighthouse and
+  sails for the shore.
+
+It ends in one of two ways. Sunk, the captain takes the rest down with her;
+they leave a chest (`wake/chest.rs`) that drifts in off the harpoon gun and
+opens once it is reeled in: the coaxial gun, or two other upgrades if the
+player has that, and scrap. `Visits::laid` keeps them away until the next
+night. If the player lights the lighthouse during her last run, they go home
+(`wake/home.rs`): the guns stop, the sunk rise, and all sail out. They leave the
+drowned lamp, a utility that hides the car from raiders, and `Visits::rested`
+keeps that coast at peace for good, with three lamps far out by night.
+Lighting it earlier, leaving, or daybreak buries them again.
+
+`bosses.rs` holds what this fight shares with the armoured train
 ([railways.md](railways.md)) and tells the HUD how it stands.

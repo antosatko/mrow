@@ -43,6 +43,7 @@ fn sample() -> SaveData {
             stopped: [((-812, 95), 3)].into_iter().collect(),
             sacked: [((6, -2), 3)].into_iter().collect(),
             rescued: [(-1, 9)].into_iter().collect(),
+            rested: [(3, -2)].into_iter().collect(),
         },
         raid: Some(SavedRaid {
             station: IVec2::new(-812, 95),

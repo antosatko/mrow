@@ -91,7 +91,7 @@ pub(super) fn breathe(
                 Stage::Waking => 1.0 - fight.clock / WAKING,
                 _ => 0.0,
             }
-        } else if visits.laid(*coast, weather.tonight()) {
+        } else if visits.laid(*coast, weather.tonight()) || visits.rested(*coast) {
             0.0
         } else if coasts.dark(*coast) {
             LURE.1 * night

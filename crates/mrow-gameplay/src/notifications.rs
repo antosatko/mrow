@@ -22,6 +22,12 @@ pub enum GameNotice {
     Alarm,
     /// The light was put out by night, with the wrecks still out there.
     Dark,
+    /// The captain of the wrecks gave up the hunt and makes for the light.
+    LastRun,
+    /// The wrecks were sunk, until the next night.
+    Laid,
+    /// They found home, and left their captain's lamp.
+    Rested,
     /// Cargo came to its place, `whole` percent of it, which pays `scrap`.
     Delivered { scrap: u32, whole: u32 },
     /// Nothing is left of the cargo.

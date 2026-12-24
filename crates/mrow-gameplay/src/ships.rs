@@ -270,7 +270,8 @@ fn station(
             }
         } else if away < view
             && station.shown.is_none()
-            && !(station.coast).is_some_and(|coast| visits.laid(coast, tonight))
+            && !(station.coast)
+                .is_some_and(|coast| visits.laid(coast, tonight) || visits.rested(coast))
         {
             let root = commands
                 .spawn((

@@ -137,6 +137,7 @@ pub(super) fn notices(mut notices: MessageReader<GameNotice>, mut cues: MessageW
             GameNotice::Cleared { .. } => Sfx::Praise,
             GameNotice::Salvaged { .. } => Sfx::Praise,
             GameNotice::Dark => Sfx::Groan,
+            GameNotice::Rested => Sfx::Praise,
             GameNotice::Alarm => Sfx::TrainWhistle,
             GameNotice::Piece { .. } | GameNotice::Transmitter => Sfx::Pickup,
             GameNotice::Answered => Sfx::ShipHorn,

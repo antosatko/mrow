@@ -29,6 +29,7 @@ use crate::{
     weather::Weather,
 };
 pub(crate) use harpoon::{Haul, Manning, manned};
+pub(crate) use lighthouse::cone as beam_cone;
 pub(crate) use rocks::ReefRocks;
 pub(crate) use surf::ReefSurf;
 
@@ -65,6 +66,8 @@ struct Coast {
     gun: Transform,
     /// Whether the lighthouse is lit.
     lit: bool,
+    /// What its beam is held on instead of sweeping; nobody puts it out then.
+    held: Option<Vec3>,
     /// Where the pier leaves the beach, and its way out.
     pier: (Vec2, Vec2),
     /// The lighthouse and the gun, while they are near.
@@ -111,7 +114,7 @@ impl Plugin for ReefsPlugin {
             .add_systems(
                 Update,
                 (
-                    (keep, show).chain(),
+                    (keep, show, hold).chain(),
                     interact,
                     lighthouse::burn,
                     (
@@ -158,6 +161,18 @@ impl Coasts {
         })
     }
 
+    /// Where the lighthouse of a coast stands.
+    pub(crate) fn light(&self, cell: IVec2) -> Option<Vec3> {
+        Some(self.0.get(&cell)?.light.translation)
+    }
+
+    /// Holds the beam of a coast's lighthouse on a point, or lets it sweep.
+    pub(crate) fn shine_on(&mut self, cell: IVec2, at: Option<Vec3>) {
+        if let Some(coast) = self.0.get_mut(&cell) {
+            coast.held = at;
+        }
+    }
+
     /// Where the harpoon gun of a coast stands, facing out along its +Z.
     pub(crate) fn gun(&self, cell: IVec2) -> Option<Transform> {
         Some(self.0.get(&cell)?.gun)
@@ -200,6 +215,7 @@ fn show(
                 light: facing(foot, door),
                 gun: facing(gun, out),
                 lit: night,
+                held: None,
                 pier: reef.pier(),
                 shown: None,
             }
@@ -242,6 +258,25 @@ fn keep(
     }
     for mut light in &mut lights {
         light.lit = night;
+    }
+}
+
+/// Turns beams that are held on something there.
+fn hold(coasts: Res<Coasts>, mut lights: Query<&mut lighthouse::Lighthouse>) {
+    for coast in coasts.0.values() {
+        let Some((light, _)) = coast.shown else {
+            continue;
+        };
+        let Ok(mut lighthouse) = lights.get_mut(light) else {
+            continue;
+        };
+        let held = coast.held.map(|at| {
+            let to = coast.light.rotation.inverse() * (at - coast.light.translation);
+            (-to.x).atan2(-to.z)
+        });
+        if lighthouse.held != held {
+            lighthouse.held = held;
+        }
     }
 }
 
@@ -297,7 +332,7 @@ fn interact(
                 if pressed {
                     manning.0 = Some(gun);
                 }
-            } else if near(&coast.light, AT_LIGHT) {
+            } else if near(&coast.light, AT_LIGHT) && coast.held.is_none() {
                 next = if coast.lit {
                     ReefPrompt::PutOut
                 } else {
@@ -309,6 +344,7 @@ fn interact(
                         && race.has_enemies()
                         && weather.day().night > DARK
                         && !visits.laid(cell, weather.tonight())
+                        && !visits.rested(cell)
                     {
                         notices.write(GameNotice::Dark);
                     }

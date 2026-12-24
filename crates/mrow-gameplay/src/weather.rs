@@ -219,6 +219,8 @@ pub struct Weather {
     pub clock: WeatherClock,
     /// Set by the drive's rules or the console in place of the spell due now.
     forced: Option<WeatherKind>,
+    /// Weather that a fight brings with it, over all else while it lasts.
+    haunt: Option<WeatherKind>,
     /// An hour set by the console, at which the day stands still.
     pub(crate) fixed_hour: Option<f32>,
     /// Hours the sky is still behind the clock.
@@ -278,6 +280,11 @@ impl Weather {
         self.clock.chosen = None;
     }
 
+    /// Lets a fight bring its own weather, or gives the sky back.
+    pub(crate) fn haunt(&mut self, kind: Option<WeatherKind>) {
+        self.haunt = kind;
+    }
+
     fn grant(&mut self, request: SkyRequest) {
         match request {
             SkyRequest::Hour(hour) => {
@@ -323,8 +330,8 @@ impl Weather {
     }
 
     fn kind(&self, seed: u32) -> WeatherKind {
-        self.chosen()
-            .map(|spell| spell.kind)
+        self.haunt
+            .or(self.chosen().map(|spell| spell.kind))
             .or(self.forced)
             .or_else(|| self.forecast(seed).next().map(|spell| spell.kind))
             .unwrap_or_default()

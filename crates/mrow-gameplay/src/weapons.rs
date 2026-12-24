@@ -35,6 +35,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 
 pub(crate) use effects::{WeaponAssets, explosion};
+pub(crate) use firing::PlayerShot;
 pub(crate) use hostile::{EnemyArmament, EnemyGunner, SeaMine, hostile_build, shoot};
 pub(crate) use model::spawn_display_gun;
 pub(crate) use naval::{Bombard, Caliber};
@@ -313,6 +314,7 @@ impl Plugin for WeaponsPlugin {
             .add_message::<burn::Kindle>()
             .add_message::<WeaponHit>()
             .add_message::<naval::Bombard>()
+            .add_message::<PlayerShot>()
             .add_systems(Startup, (effects::setup_weapon_assets, naval::setup))
             .add_systems(OnEnter(AppState::InGame), arm_vehicle)
             .add_systems(
