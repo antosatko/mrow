@@ -422,7 +422,13 @@ impl Game<'_, '_> {
                 self.scrap.0 = self.scrap.0.saturating_add(amount);
                 ConsoleOutcome::Scrap(self.scrap.0)
             }
-            Command::Enemies(_) | Command::Spawn(_) | Command::Kill if !self.mode.has_enemies() => {
+            Command::Enemies(_)
+            | Command::Spawn(_)
+            | Command::SpawnTank
+            | Command::SpawnHeli
+            | Command::Kill
+                if !self.mode.has_enemies() =>
+            {
                 ConsoleOutcome::NoEnemies
             }
             Command::Enemies(on) => {
@@ -433,6 +439,14 @@ impl Game<'_, '_> {
             Command::Spawn(count) => {
                 self.orders.spawn = count;
                 ConsoleOutcome::Spawning(count)
+            }
+            Command::SpawnTank => {
+                self.orders.tank = true;
+                ConsoleOutcome::Spawning(1)
+            }
+            Command::SpawnHeli => {
+                self.orders.heli = true;
+                ConsoleOutcome::Spawning(1)
             }
             Command::Weather(kind) => {
                 self.weather.force(kind);
@@ -473,6 +487,7 @@ impl Game<'_, '_> {
             Command::Kill => {
                 self.orders.kill = true;
                 self.orders.spawn = 0;
+                (self.orders.tank, self.orders.heli) = (false, false);
                 ConsoleOutcome::Killed(self.enemies.iter().count())
             }
         }

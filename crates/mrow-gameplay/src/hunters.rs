@@ -1,0 +1,222 @@
+//! What hunts the player away from the places raiders hold: a tank that keeps
+//! to the woods (`hunters/tank.rs`, with its driving below it and its tracks in
+//! `hunters/tracks.rs`) and a
+//! helicopter (`hunters/heli.rs`). This file owns when each comes, how its
+//! gun is laid, and what both pay. Models: `tools/blender_hunters.py`.
+
+mod heli;
+mod tank;
+mod tracks;
+
+use std::f32::consts::{PI, TAU};
+
+use avian3d::prelude::*;
+use bevy::{gltf::GltfAssetLabel, prelude::*, world_serialization::WorldAssetRoot};
+use mrow_core::state::AppState;
+
+use crate::{
+    GameplaySet,
+    audio::{Drone, Sfx, SoundCue},
+    enemies::EnemyOrders,
+    layers::GameLayer,
+    mode::with_enemies,
+    notifications::GameNotice,
+    shops::Scrap,
+    weapons::{Armory, ShotRng, Upgrade},
+};
+
+/// One of them, and whether it is after the player now, which the music
+/// follows (`enemies/ambush.rs`).
+#[derive(Component, Default)]
+pub(crate) struct Hunter {
+    pub fighting: bool,
+}
+
+/// The model of a hunter, a child of its body.
+#[derive(Component)]
+struct Look;
+
+/// Seconds until either may come again; it is not counted while one is here.
+#[derive(Resource)]
+struct Prowl {
+    tank: f32,
+    heli: f32,
+}
+
+impl Default for Prowl {
+    fn default() -> Self {
+        Self {
+            tank: tank::FIRST,
+            heli: heli::FIRST,
+        }
+    }
+}
+
+pub(crate) struct HuntersPlugin;
+
+impl Plugin for HuntersPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Prowl>()
+            .add_systems(OnEnter(AppState::InGame), |mut prowl: ResMut<Prowl>| {
+                *prowl = Prowl::default();
+            })
+            .add_systems(
+                Update,
+                (
+                    (tank::arrive, tank::think, tank::shoot, tank::hurt),
+                    (tank::burn, tracks::lay),
+                    (heli::arrive, heli::think, heli::shoot, heli::hurt),
+                    heli::turn,
+                )
+                    .chain()
+                    .in_set(GameplaySet::Simulation)
+                    .run_if(|time: Res<Time<Physics>>| !time.is_paused())
+                    .run_if(with_enemies)
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                FixedUpdate,
+                ((tank::drive, tank::place).chain(), heli::fly).run_if(in_state(AppState::InGame)),
+            );
+    }
+}
+
+/// Counts down to the next visit, or takes up the console's order for one.
+fn due(wait: &mut f32, ordered: &mut bool, orders: bool, dt: f32) -> bool {
+    if std::mem::take(ordered) {
+        return true;
+    }
+    if orders {
+        *wait -= dt;
+    }
+    *wait <= 0.0
+}
+
+/// What every hunter's body is made of: weapons find it as they do raiders'
+/// cars, and the player's car runs into it.
+fn body(at: Vec3, rotation: Quat, shapes: Vec<(Vec3, Quat, Collider)>) -> impl Bundle {
+    (
+        Hunter::default(),
+        Transform::from_translation(at).with_rotation(rotation),
+        Visibility::default(),
+        RigidBody::Kinematic,
+        Collider::compound(shapes),
+        CollisionLayers::new(GameLayer::Prop, [GameLayer::Car, GameLayer::Debris]),
+        TransformInterpolation,
+        DespawnOnExit::<AppState>(AppState::InGame),
+    )
+}
+
+fn model(server: &AssetServer, path: &'static str) -> impl Bundle {
+    let scene = GltfAssetLabel::Scene(0).from_asset(path);
+    (
+        Look,
+        WorldAssetRoot(server.load(scene)),
+        Transform::default(),
+    )
+}
+
+/// A loop heard from the hunter it is put on as a child.
+fn drone(sfx: Sfx, reach: f32) -> Drone {
+    Drone {
+        sfx,
+        reach,
+        speed: 1.0,
+        level: 1.0,
+    }
+}
+
+/// `angle` as the turn that gets there the short way.
+fn short(angle: f32) -> f32 {
+    (angle + PI).rem_euclid(TAU) - PI
+}
+
+/// The turn about the upright axis that faces along `way`.
+fn heading(way: Vec3) -> f32 {
+    (-way.x).atan2(-way.z)
+}
+
+/// A gun on a mount: where both point now, in the frame they stand on.
+#[derive(Clone, Copy, Debug, Default)]
+struct Aim {
+    turn: f32,
+    tilt: f32,
+}
+
+impl Aim {
+    /// Moves toward pointing along `way`, and says how far it is off.
+    fn follow(&mut self, way: Vec3, tilts: (f32, f32), step: f32) -> f32 {
+        let turn = short(heading(way) - self.turn);
+        let wanted = way.y.atan2(way.xz().length()).clamp(tilts.0, tilts.1);
+        let tilt = wanted - self.tilt;
+        self.turn = short(self.turn + turn.clamp(-step, step));
+        self.tilt += tilt.clamp(-step, step);
+        turn.abs().max(tilt.abs())
+    }
+}
+
+/// Whether nothing solid but trees is between two points.
+fn in_sight(spatial: &SpatialQuery, from: Vec3, to: Vec3) -> bool {
+    let Ok((way, length)) = Dir3::new_and_length(to - from) else {
+        return true;
+    };
+    let filter = SpatialQueryFilter::from_mask(GameLayer::Ground);
+    spatial.cast_ray(from, way, length, true, &filter).is_none()
+}
+
+/// What a hit on armour sounds like.
+fn clang(cues: &mut MessageWriter<SoundCue>, at: Vec3, amount: f32) {
+    let gain = (0.3 + amount * 0.02).min(0.9);
+    cues.write(SoundCue::at(Sfx::HitMetal, at).gain(gain));
+}
+
+/// What a dead hunter leaves: scrap and an upgrade.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Spoils<'w> {
+    armory: ResMut<'w, Armory>,
+    scrap: ResMut<'w, Scrap>,
+    notices: MessageWriter<'w, GameNotice>,
+}
+
+impl Spoils<'_> {
+    fn pay(&mut self, scrap: u32, rng: &mut ShotRng, cues: &mut MessageWriter<SoundCue>) {
+        self.scrap.0 += scrap;
+        self.notices.write(GameNotice::Salvaged { scrap });
+        let found = Upgrade::drawn((rng.next() * 1.0e6) as u32);
+        self.armory.stash.push(found);
+        self.notices.write(GameNotice::Found(found));
+        cues.write(SoundCue::flat(Sfx::Kill));
+    }
+}
+
+/// Whether hunters come by themselves.
+fn roused(orders: &EnemyOrders) -> bool {
+    !orders.stay_away
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Bevy finds queries that conflict only once a system starts.
+    #[test]
+    fn queries_do_not_conflict() {
+        fn check<M>(system: impl IntoSystem<(), (), M>) {
+            IntoSystem::into_system(system).initialize(&mut World::new());
+        }
+        check(tank::arrive);
+        check(tank::think);
+        check(tank::drive);
+        check(tank::place);
+        check(tank::shoot);
+        check(tank::hurt);
+        check(tank::burn);
+        check(tracks::lay);
+        check(heli::arrive);
+        check(heli::think);
+        check(heli::fly);
+        check(heli::turn);
+        check(heli::shoot);
+        check(heli::hurt);
+    }
+}

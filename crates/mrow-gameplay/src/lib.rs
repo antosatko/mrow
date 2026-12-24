@@ -13,6 +13,7 @@ mod day;
 mod enemies;
 mod environment;
 pub mod graphics;
+mod hunters;
 mod lamps;
 pub mod layers;
 pub mod loading;
@@ -116,7 +117,12 @@ impl Plugin for GameplayPlugin {
                 ships::ShipsPlugin,
             ),
             (console::ConsolePlugin, controls::pad::plugin),
-            (enemies::EnemiesPlugin, race::RacePlugin, bosses::plugin),
+            (
+                enemies::EnemiesPlugin,
+                hunters::HuntersPlugin,
+                race::RacePlugin,
+                bosses::plugin,
+            ),
             audio::AudioPlugin,
         ))
         .register_type::<world::CarSpawn>()

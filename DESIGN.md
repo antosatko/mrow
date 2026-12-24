@@ -53,6 +53,7 @@ This file holds the rules every change follows. Feature designs live in
 | [gun-building.md](docs/design/gun-building.md) | Upgrade sockets and tags, stacking order, fire, pickups, the gun-building window |
 | [utilities.md](docs/design/utilities.md) | Utilities and their slots, scrap, shops and repairs at places of interest, the guide along the roads |
 | [enemies.md](docs/design/enemies.md) | Enemy cars: spawning, AI driving, guns, and upgrades |
+| [hunters.md](docs/design/hunters.md) | The tank that roams the woods, its tracks, and the helicopter |
 | [environment.md](docs/design/environment.md) | Sky, sun, haze, sea, clouds, graphics settings and presets |
 | [weather.md](docs/design/weather.md) | Weather schedule, rain, fog, lightning, forecast stations |
 | [roads.md](docs/design/roads.md) | Road network, routing, trunks and forks, bridges, tunnels, railings, ramp trucks |

@@ -126,7 +126,10 @@ pub(crate) struct EnemyOrders {
     pub spawn: usize,
     /// Wreck every enemy.
     pub kill: bool,
-    /// No place gets any more guards.
+    /// Send a tank or a helicopter (`hunters.rs`).
+    pub tank: bool,
+    pub heli: bool,
+    /// No place gets any more guards, and no hunter comes by itself.
     pub stay_away: bool,
 }
 
@@ -136,14 +139,15 @@ pub(crate) struct EnemyWreck {
     remaining: f32,
 }
 
-/// How long the drive has lasted, which decides how well enemies are armed.
+/// How long the drive has lasted, which decides how well enemies are armed
+/// and when a helicopter comes.
 #[derive(Resource, Debug, Default)]
-struct Danger {
+pub(crate) struct Danger {
     elapsed: f32,
 }
 
 impl Danger {
-    fn threat(&self) -> usize {
+    pub(crate) fn threat(&self) -> usize {
         (self.elapsed / THREAT_STEP) as usize
     }
 }

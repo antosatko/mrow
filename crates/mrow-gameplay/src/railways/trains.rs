@@ -218,8 +218,9 @@ pub(super) fn run(
     }
 }
 
-/// Gives a wagon the speeds that take it to its place within `dt` seconds.
-pub(super) fn shove(
+/// Gives a body that is steered, not pushed, the speeds that take it to its
+/// place within `dt` seconds.
+pub(crate) fn shove(
     (at, turned): (Vec3, Quat),
     dt: f32,
     position: &mut Position,

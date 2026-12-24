@@ -1049,7 +1049,7 @@
       "util": "util <name> or util all - gives you a utility and fits it. Part of a name is enough.",
       "scrap": "scrap or scrap <amount> - adds scrap, 500 if you give no amount.",
       "enemies": "enemies, enemies on, or enemies off - whether raiders guard the places you come to.",
-      "spawn": "spawn or spawn <count> - sends enemies right away.",
+      "spawn": "spawn, spawn <count>, spawn tank, or spawn heli - sends enemies right away. A tank needs a wood nearby.",
       "kill": "kill - wrecks every enemy.",
       "freecam": "freecam, freecam on, or freecam off - flies the camera free of the car.",
       "tune": "tune or tune <name> <number> - lists the numbers of the Cinematic look, or changes one until the game closes.",

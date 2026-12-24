@@ -274,6 +274,9 @@ pub(super) enum Command {
     Util(Option<Utility>),
     Scrap(u32),
     Spawn(usize),
+    /// Send a tank, or a helicopter.
+    SpawnTank,
+    SpawnHeli,
     Kill,
     /// This weather from now on, or the usual changes again.
     Weather(Option<WeatherKind>),
@@ -417,7 +420,11 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
             None => SCRAP_DEFAULT,
             Some(_) => count(first, MAX_SCRAP)?,
         } as u32),
-        CommandName::Spawn => Command::Spawn(count(first, MAX_SPAWN)?),
+        CommandName::Spawn => match first {
+            Some("tank") => Command::SpawnTank,
+            Some("heli") => Command::SpawnHeli,
+            _ => Command::Spawn(count(first, MAX_SPAWN)?),
+        },
         CommandName::Kill => Command::Kill,
         CommandName::Raft => Command::Raft(match first {
             None => RaftTask::Out(None),

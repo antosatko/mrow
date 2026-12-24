@@ -228,7 +228,7 @@ impl Vegetation {
 }
 
 /// How woody `world` is, 0 (open land) to 1 (inside a wood).
-pub(super) fn woodiness(height: &TerrainHeight, world: Vec2) -> f32 {
+pub(crate) fn woodiness(height: &TerrainHeight, world: Vec2) -> f32 {
     let density = height.biomes.params(world.x, world.y).tree_density;
     height.vegetation.canopy(world, density)
 }

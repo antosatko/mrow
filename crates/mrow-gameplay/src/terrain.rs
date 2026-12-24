@@ -95,6 +95,8 @@ pub use structures::Structure;
 pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
 pub use towns::{Sight, Town, TownKind, TownMap, Trade};
+pub(crate) use vegetation::woodiness;
+
 use towns::{TownChunk, TownKit, TownMaterials, town_chunk};
 
 pub(crate) use grass::set_grass;
