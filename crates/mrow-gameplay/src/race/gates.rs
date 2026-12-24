@@ -2,15 +2,21 @@
 //! next one, with a beam over it that shows from afar, and a chequered
 //! banner on the finish. Only the next two gates are shown. The arch is put
 //! together from the parts in `props/race-gate.glb`, or from plain blocks
-//! without it.
+//! without it. Shots and the player's car break it; the beam and the race go
+//! on without it.
 
 use std::f32::consts::PI;
 
+use avian3d::prelude::*;
 use bevy::{light::NotShadowCaster, prelude::*};
 use mrow_core::state::AppState;
 
 use super::{Gate, Race, RacePart};
-use crate::assets::{asset_exists, model_material, model_mesh};
+use crate::{
+    assets::{asset_exists, model_material, model_mesh},
+    layers::GameLayer,
+    terrain::Structure,
+};
 
 /// Its meshes are in the order of `GateModel`'s fields.
 const MODEL: &str = "props/race-gate.glb";
@@ -131,14 +137,24 @@ fn spawn_gate(
     finish: bool,
     reach: f32,
 ) {
+    let place = Transform::from_translation(gate.at).looking_to(gate.forward, Vec3::Y);
     let arch = commands
         .spawn((
             Name::new("Gate"),
             GateArch(number),
             RacePart,
-            Transform::from_translation(gate.at).looking_to(gate.forward, Vec3::Y),
+            place,
             Visibility::Hidden,
             DespawnOnExit::<AppState>(AppState::InGame),
+        ))
+        .insert((
+            Structure::RaceGate.standing(),
+            Structure::RaceGate.sturdy(),
+            RigidBody::Static,
+            arch_shape(reach),
+            // Rivals keep to their line through it.
+            CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
+            ColliderDisabled,
         ))
         .id();
     let lights = match &assets.model {
@@ -152,11 +168,27 @@ fn spawn_gate(
         GateBeam(number),
         Mesh3d(assets.beam.clone()),
         MeshMaterial3d(assets.light.clone()),
-        Transform::from_xyz(0.0, HEIGHT + BEAM * 0.5, 0.0),
+        place * Transform::from_xyz(0.0, HEIGHT + BEAM * 0.5, 0.0),
         Visibility::Hidden,
         NotShadowCaster,
-        ChildOf(arch),
+        RacePart,
+        DespawnOnExit::<AppState>(AppState::InGame),
     ));
+}
+
+/// Its two posts and what they carry.
+fn arch_shape(reach: f32) -> Collider {
+    let post = Collider::cuboid(0.4, HEIGHT + 1.0, 0.4);
+    let up = HEIGHT * 0.5 - 0.5;
+    Collider::compound(vec![
+        (Vec3::new(-reach, up, 0.0), Quat::IDENTITY, post.clone()),
+        (Vec3::new(reach, up, 0.0), Quat::IDENTITY, post),
+        (
+            Vec3::new(0.0, HEIGHT - 0.1, 0.0),
+            Quat::IDENTITY,
+            Collider::cuboid(reach * 2.0, 0.8, 0.3),
+        ),
+    ])
 }
 
 /// Puts the model's parts together as `arch`, and gives those that light up.
@@ -244,14 +276,16 @@ fn raise_blocks(
     lights
 }
 
-/// Shows the next two gates and lights the first of them.
+/// Shows the next two gates, which can be hit only then, and lights the first
+/// of them.
 #[allow(clippy::type_complexity)]
 pub(super) fn show_gates(
+    mut commands: Commands,
     race: Res<Race>,
     assets: Res<GateAssets>,
     added: Query<(), Added<GateArch>>,
     mut shown: Local<usize>,
-    mut arches: Query<(&GateArch, &mut Visibility), Without<GateBeam>>,
+    mut arches: Query<(Entity, &GateArch, &mut Visibility), Without<GateBeam>>,
     mut beams: Query<(&GateBeam, &mut Visibility), Without<GateArch>>,
     mut lights: Query<(&GateLight, &mut MeshMaterial3d<StandardMaterial>)>,
 ) {
@@ -266,8 +300,14 @@ pub(super) fn show_gates(
             Visibility::Hidden
         }
     };
-    for (arch, mut visibility) in &mut arches {
-        visibility.set_if_neq(visible((race.next..race.next + 2).contains(&arch.0)));
+    for (entity, arch, mut visibility) in &mut arches {
+        let near = (race.next..race.next + 2).contains(&arch.0);
+        visibility.set_if_neq(visible(near));
+        if near {
+            commands.entity(entity).try_remove::<ColliderDisabled>();
+        } else {
+            commands.entity(entity).try_insert(ColliderDisabled);
+        }
     }
     for (beam, mut visibility) in &mut beams {
         visibility.set_if_neq(visible(beam.0 == race.next));

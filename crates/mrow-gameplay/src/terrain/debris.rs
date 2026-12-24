@@ -75,6 +75,8 @@ fn impact(prop: StandingProp) -> (f32, f32) {
         PropKind::Reeds => (15.0, 0.006),
         PropKind::Bush => (40.0 * volume, 0.015 * volume),
         PropKind::Fixture(fixture) => fixture.impact(),
+        // Those shatter.
+        PropKind::Structure(_) => (1000.0, 0.0),
     }
 }
 
@@ -148,7 +150,7 @@ pub(crate) fn knock_props(
 
 /// Whether it stands solid until something breaks it (`shatter.rs`).
 pub(crate) fn sturdy(kind: PropKind) -> bool {
-    matches!(kind, PropKind::Fixture(fixture) if fixture.sturdiness().is_some())
+    kind.sturdiness().is_some()
 }
 
 /// Knocks a standing prop at `velocity`: over about its base, away as loose
@@ -171,13 +173,14 @@ pub(crate) fn topple(
         PropKind::Bale | PropKind::Haystack | PropKind::Potatoes => (Sfx::HitDirt, 0.8),
         PropKind::Reeds | PropKind::Bush => (Sfx::Foliage, 0.8),
         PropKind::Fixture(fixture) => fixture.sound(),
+        PropKind::Structure(structure) => structure.sound(),
     };
     commands.write_message(SoundCue::at(sfx, global.translation()).gain(gain));
     if prop.kind == PropKind::Fixture(Fixture::ParkedCar) {
         commands.queue(move |world: &mut World| parked::shove(world, root, velocity));
         return;
     }
-    if matches!(prop.kind, PropKind::Fixture(fixture) if fixture.shatters()) {
+    if prop.kind.shatters() {
         commands.queue(move |world: &mut World| shatter(world, root, velocity));
         return;
     }
@@ -254,6 +257,7 @@ pub(crate) fn prop_toughness(prop: StandingProp) -> f32 {
         PropKind::Reeds => 4.0,
         PropKind::Bush => 5.0 * volume,
         PropKind::Fixture(fixture) => fixture.toughness(),
+        PropKind::Structure(structure) => structure.sturdiness().0,
     }
 }
 

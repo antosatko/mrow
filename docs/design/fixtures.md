@@ -20,7 +20,10 @@ solid: the car stops against them. The smaller of these are sturdy
 car, breaks them into pieces cut from their own model (`shatter.rs`), so the
 pieces keep its textures. Until then they hold the car, and breaking one
 costs it speed and some durability; `car/contacts.rs` decides in the
-collision hook, as for railings, so the car goes through without a jolt. The rest are standing props (`PropKind::Fixture`) that the car or a
+collision hook, as for railings, so the car goes through without a jolt.
+What other modules build breaks the same way as a `Structure`
+(`structures.rs`): the start camp's shed and gateway, ramp trucks and race
+gates. The rest are standing props (`PropKind::Fixture`) that the car or a
 weapon knocks over, as [terrain.md](terrain.md) describes. A fixture's
 collider is the box around its model; a pole's or a lamp's is a cylinder
 round its shaft.

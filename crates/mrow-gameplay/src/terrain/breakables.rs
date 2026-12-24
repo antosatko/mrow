@@ -107,7 +107,8 @@ impl Breakables {
             | PropKind::Bush
             | PropKind::Rock
             | PropKind::Rail
-            | PropKind::Fixture(_) => return None,
+            | PropKind::Fixture(_)
+            | PropKind::Structure(_) => return None,
         };
         let look = looks[variant as usize % looks.len()].clone();
         Some((look, collider, place))

@@ -36,7 +36,8 @@ flying or cutting ahead and resetting gains nothing.
 
 Gates (`race/gates.rs`) are put together from the parts in
 `props/race-gate.glb`, as many spans as the gate is wide; the next one's
-lights glow.
+lights glow. Shots and the player's car break the two that show; the race and
+the beam do not need them, and rivals pass through the posts.
 
 The way is shown by the road's own arrows, a large arrow on the HUD
 (`Race::way`, `ui/way_arrow.rs`: always across country, on a road only when

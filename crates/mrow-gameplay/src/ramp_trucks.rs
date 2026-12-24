@@ -5,18 +5,25 @@
 //! terrain's roads (`terrain/roads/ramps.rs`); each is built when the chunk
 //! under its foot loads, as a child of that chunk, so it streams with it.
 //! The ramp and trailer are `props/ramp-truck.glb` and the cab
-//! `props/semi-truck.glb` when present, else plain shapes.
+//! `props/semi-truck.glb` when present, else plain shapes. Shots break a
+//! truck to pieces, and so does a hard crash into its cab or trailer; the
+//! ramp itself never gives way to a car.
+
+use std::collections::HashMap;
 
 use avian3d::prelude::*;
 use bevy::{
-    mesh::{Indices, PrimitiveTopology},
+    mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
     prelude::*,
 };
 use mrow_core::state::AppState;
 
 use crate::{
     assets::{asset_exists, model_material, model_mesh},
-    terrain::{ChunkCoord, DistanceFade, Ramp, TRUCK_WIDTH, Terrain, TerrainChunk},
+    terrain::{
+        ChunkCoord, DistanceFade, Ramp, Structure, TRUCK_WIDTH, Terrain, TerrainChunk,
+        TerrainHeight,
+    },
 };
 
 /// Ramp length along the road, from its foot to the lip.
@@ -29,6 +36,10 @@ const RAMP_HEIGHT: f32 = 4.4;
 const CURVE: f32 = 2.6;
 /// How far below the lowest ground under it the ramp's foot is sunk.
 const FOOT_SINK: f32 = 0.12;
+/// What is drawn of a truck stays this far above the ground, and what would
+/// lie lower is pressed together in as much again.
+const CLEAR: f32 = 0.04;
+const PRESSED: f32 = 0.06;
 /// Steps the curve is drawn and collided with.
 const STATIONS: usize = 40;
 /// Height of the trailer's deck, which carries the ramp's upper part.
@@ -52,9 +63,11 @@ impl Plugin for RampTrucksPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_truck_assets).add_systems(
             Update,
-            spawn_trucks.run_if(|state: Res<State<AppState>>| {
-                matches!(state.get(), AppState::Loading | AppState::InGame)
-            }),
+            (spawn_trucks, trim_ramps)
+                .chain()
+                .run_if(|state: Res<State<AppState>>| {
+                    matches!(state.get(), AppState::Loading | AppState::InGame)
+                }),
         );
     }
 }
@@ -230,6 +243,7 @@ fn spawn_truck(
             frame,
             Visibility::default(),
             RigidBody::Static,
+            Structure::RampTruck.standing(),
             ChildOf(chunk),
         ))
         .id();
@@ -241,6 +255,8 @@ fn spawn_truck(
         Mesh3d(mesh.clone()),
         MeshMaterial3d(material.clone()),
         assets.ramp_shape.clone(),
+        Structure::layers(),
+        Sunk(Transform::from_translation(foot).looking_to(ramp.forward, Vec3::Y)),
         DistanceFade,
         Transform::default(),
         ChildOf(root),
@@ -274,21 +290,21 @@ fn spawn_truck(
     let cab_z = TRAILER.1 + CAB_OVERLAP - CAB_HALF.z;
     match &assets.cab {
         Some((mesh, material)) => {
-            let body = commands
-                .spawn((
-                    Transform::from_xyz(0.0, CAB_HALF.y, cab_z),
-                    Visibility::default(),
-                    Collider::cuboid(CAB_HALF.x * 2.0, CAB_HALF.y * 2.0, CAB_HALF.z * 2.0),
-                    ChildOf(root),
-                ))
-                .id();
+            solid(
+                commands,
+                assets,
+                root,
+                CAB_HALF * 2.0,
+                Vec3::new(0.0, CAB_HALF.y, cab_z),
+                None,
+            );
             commands.spawn((
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
                 DistanceFade,
                 // The model stands on its origin, facing -Z.
-                Transform::from_xyz(0.0, -CAB_HALF.y, 0.0),
-                ChildOf(body),
+                Transform::from_xyz(0.0, 0.0, cab_z),
+                ChildOf(root),
             ));
         }
         None => solid(
@@ -312,14 +328,13 @@ fn solid(
     center: Vec3,
     material: Option<&Handle<StandardMaterial>>,
 ) {
-    let body = commands
-        .spawn((
-            Transform::from_translation(center),
-            Visibility::default(),
-            Collider::cuboid(size.x, size.y, size.z),
-            ChildOf(root),
-        ))
-        .id();
+    commands.spawn((
+        Transform::from_translation(center),
+        Collider::cuboid(size.x, size.y, size.z),
+        Structure::layers(),
+        Structure::RampTruck.sturdy(),
+        ChildOf(root),
+    ));
     let Some(material) = material else {
         return;
     };
@@ -327,7 +342,120 @@ fn solid(
         Mesh3d(assets.block.clone()),
         MeshMaterial3d(material.clone()),
         DistanceFade,
-        Transform::from_scale(size),
-        ChildOf(body),
+        Transform::from_translation(center).with_scale(size),
+        ChildOf(root),
     ));
+}
+
+/// A ramp as it was modelled, whose foot dips into the ground, standing here
+/// in the world.
+#[derive(Component)]
+struct Sunk(Transform);
+
+/// Gives each new ramp a mesh of its own that lies on the ground it stands on
+/// where the model would go under. Its collider stays sunk, so that wheels
+/// meet no ledge.
+fn trim_ramps(
+    mut commands: Commands,
+    mut ramps: Query<(Entity, &Sunk, &mut Mesh3d)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    terrain: Res<Terrain>,
+) {
+    for (entity, Sunk(place), mut shown) in &mut ramps {
+        let Some(mut mesh) = meshes.get(&shown.0).cloned() else {
+            continue;
+        };
+        if let Some(VertexAttributeValues::Float32x3(positions)) =
+            mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+        {
+            let mut bed = Bed::new(place, &terrain.height);
+            for position in positions {
+                let [x, y, z] = *position;
+                let floor = bed.floor(x, z);
+                let above = y - floor;
+                if above < CLEAR + PRESSED {
+                    // Keeps what lies lower lower, so that nothing flickers.
+                    position[1] = floor + CLEAR + PRESSED * ((above - CLEAR) / PRESSED - 1.0).exp();
+                }
+            }
+        }
+        shown.0 = meshes.add(mesh);
+        commands.entity(entity).remove::<Sunk>();
+    }
+}
+
+/// How far apart the ground under a ramp is looked at, across and along it.
+const LOOK: f32 = 0.2;
+
+/// What a ramp lies on, in its own frame: at each place along it a straight
+/// line across, clear of all the ground there, since its planks are straight
+/// and only their ends can be moved.
+struct Bed<'a> {
+    place: &'a Transform,
+    height: &'a TerrainHeight,
+    /// The ground at whole metres, between which it is drawn in triangles.
+    corners: HashMap<IVec2, f32>,
+    /// Height in the middle and slope of each line, by steps of `LOOK`.
+    lines: HashMap<i32, (f32, f32)>,
+}
+
+impl<'a> Bed<'a> {
+    fn new(place: &'a Transform, height: &'a TerrainHeight) -> Self {
+        Self {
+            place,
+            height,
+            corners: HashMap::new(),
+            lines: HashMap::new(),
+        }
+    }
+
+    fn floor(&mut self, x: f32, z: f32) -> f32 {
+        let along = z / LOOK;
+        let [near, far] = [along.floor(), along.floor() + 1.0].map(|step| {
+            let (middle, slope) = self.line(step as i32);
+            middle + slope * x
+        });
+        near + (far - near) * (along - along.floor())
+    }
+
+    fn line(&mut self, step: i32) -> (f32, f32) {
+        if let Some(line) = self.lines.get(&step) {
+            return *line;
+        }
+        let z = step as f32 * LOOK;
+        let half = TRUCK_WIDTH / 2.0;
+        let count = (TRUCK_WIDTH / LOOK).round() as i32;
+        let across = (0..=count).map(|i| -half + i as f32 * LOOK);
+        let ground: Vec<Vec2> = across.map(|x| Vec2::new(x, self.ground(x, z))).collect();
+        let slope = (ground[ground.len() - 1].y - ground[0].y) / TRUCK_WIDTH;
+        let middle = (ground.iter())
+            .map(|at| at.y - slope * at.x)
+            .fold(f32::MIN, f32::max);
+        self.lines.insert(step, (middle, slope));
+        (middle, slope)
+    }
+
+    /// Height of the drawn ground over the ramp's own level, whichever way
+    /// the square there is halved.
+    fn ground(&mut self, x: f32, z: f32) -> f32 {
+        let level = self.place.transform_point(Vec3::new(x, 0.0, z));
+        let cell = level.xz().floor();
+        let Vec2 { x, y } = level.xz() - cell;
+        let [a, b, c, d] = [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE].map(|step| {
+            let corner = cell.as_ivec2() + step;
+            *(self.corners.entry(corner))
+                .or_insert_with(|| self.height.height(corner.x as f32, corner.y as f32))
+        });
+        let falling = if x > y {
+            a + (b - a) * x + (d - b) * y
+        } else {
+            a + (c - a) * y + (d - c) * x
+        };
+        let rising = if x + y < 1.0 {
+            a + (b - a) * x + (c - a) * y
+        } else {
+            d + (c - d) * (1.0 - x) + (b - d) * (1.0 - y)
+        };
+        falling.max(rising) - level.y
+    }
 }

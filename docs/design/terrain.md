@@ -287,8 +287,9 @@ variant. Chunks and the loading screen wait for the bake.
   ([fixtures.md](fixtures.md)).
 - `assets/worlds/start.glb` comes with the chunk at the origin, on its ground,
   outside races and where nothing else takes up the spot; an Empty with the
-  `CarSpawn` component chooses where a new game's car starts. The
-  ground under the model is trodden to dirt (`camp_ground` in `height/cover.rs`, laid along the model's middle).
+  `CarSpawn` component chooses where a new game's car starts. `camp.rs` cuts
+  its model into things that break by themselves. The ground under it is trodden to
+  dirt (`camp_ground` in `height/cover.rs`, laid along the model's middle).
 
 See [assets/worlds/README.md](../../assets/worlds/README.md) for authoring.
 

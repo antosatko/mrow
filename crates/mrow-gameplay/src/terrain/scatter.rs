@@ -26,6 +26,7 @@ use super::{
     landmarks, plants,
     prop_models::{Part, PropModels},
     rocks, shores, spires,
+    structures::Structure,
     swamp::{self, DEAD},
     treelines,
     vegetation::{self, Species},
@@ -57,6 +58,8 @@ pub enum PropKind {
     Reeds,
     /// A model-only prop (`fixtures.rs`).
     Fixture(Fixture),
+    /// Put up by another module (`structures.rs`), never scattered.
+    Structure(Structure),
 }
 
 impl PropKind {

@@ -1,5 +1,6 @@
 //! Fixtures that break into pieces: stones, shrines, boats, statues and the
-//! like, shot down or driven into hard enough. The pieces are cut from the
+//! like, and structures (`structures.rs`), shot down or driven into hard
+//! enough. The pieces are cut from the
 //! model itself, so they keep its textures.
 
 use std::collections::HashMap;
@@ -35,12 +36,13 @@ const TOLL: f32 = 0.45;
 const MOST_LOST: f32 = 0.45;
 const HURT: f32 = 0.35;
 
-/// Something solid that a car breaks with this much momentum (N·s) into it.
+/// A collider that a car breaks what it belongs to by driving into, with this
+/// much momentum (N·s).
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct Sturdy(pub f32);
 
-/// Something sturdy that a car has just broken, moving like this, and its
-/// mass. It no longer holds the car.
+/// A body that a car has just broken, moving like this, and its mass. None of
+/// its colliders holds the car any longer.
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct Smashed {
     pub velocity: Vec3,
@@ -70,26 +72,46 @@ impl Fixture {
             _ => return None,
         })
     }
+}
 
-    /// Whether it breaks into pieces instead of falling over.
-    pub(super) fn shatters(self) -> bool {
-        self == Self::Cairn || self.sturdiness().is_some()
+impl PropKind {
+    /// For what stands solid but can be broken: the weapon damage and the
+    /// momentum (N·s) that takes.
+    pub(super) fn sturdiness(self) -> Option<(f32, f32)> {
+        match self {
+            Self::Fixture(fixture) => fixture.sturdiness(),
+            Self::Structure(structure) => Some(structure.sturdiness()),
+            _ => None,
+        }
     }
+
+    /// Whether it breaks into pieces of its model instead of falling over.
+    pub(super) fn shatters(self) -> bool {
+        self == Self::Fixture(Fixture::Cairn) || self.sturdiness().is_some()
+    }
+}
+
+/// What lets a car break something of `kind`, if one can.
+pub(crate) fn sturdiness(kind: PropKind) -> Option<Sturdy> {
+    kind.sturdiness().map(|(_, momentum)| Sturdy(momentum))
 }
 
 /// Breaks what the car went through, and takes the toll on the car.
 pub(super) fn smash(
     mut commands: Commands,
-    smashed: Query<(Entity, &Smashed, &Sturdy, &StandingProp, &GlobalTransform)>,
+    smashed: Query<(Entity, &Smashed, &StandingProp, &GlobalTransform)>,
     mut cars: Query<&mut LinearVelocity, With<Car>>,
     mut shake: ResMut<CameraShake>,
     mut hits: MessageWriter<CarHit>,
 ) {
-    for (root, smashed, sturdy, prop, global) in &smashed {
+    for (root, smashed, prop, global) in &smashed {
+        let Some((_, momentum)) = prop.kind.sturdiness() else {
+            continue;
+        };
         let push = smashed.velocity * 0.6 + Vec3::Y * 1.5;
         topple(&mut commands, root, root, global, *prop, push);
         let speed = smashed.velocity.length().max(0.1);
-        let lost = (sturdy.0 * TOLL / smashed.mass.max(1.0)).min(speed * MOST_LOST);
+        let lost = (momentum * TOLL / smashed.mass.max(1.0)).min(speed * MOST_LOST);
         if let Ok(mut velocity) = cars.single_mut() {
             velocity.0 *= 1.0 - lost / speed;
         }
@@ -101,8 +123,8 @@ pub(super) fn smash(
 }
 
 #[derive(Clone, Copy)]
-struct Corner {
-    at: Vec3,
+pub(crate) struct Corner {
+    pub at: Vec3,
     normal: Vec3,
     uv: Vec2,
 }
@@ -117,10 +139,10 @@ impl Corner {
     }
 }
 
-type Triangle = [Corner; 3];
+pub(crate) type Triangle = [Corner; 3];
 
 /// The triangles of `mesh`, moved by `place`.
-fn triangles(mesh: &Mesh, place: &Transform) -> Vec<Triangle> {
+pub(crate) fn triangles(mesh: &Mesh, place: &Transform) -> Vec<Triangle> {
     let (
         Some(VertexAttributeValues::Float32x3(positions)),
         Some(VertexAttributeValues::Float32x3(normals)),
@@ -165,8 +187,26 @@ fn cut_up(mut waiting: Vec<Triangle>, longest: f32) -> Vec<Triangle> {
     done
 }
 
-/// A mesh of `triangles` about `middle`, with the open sides closed toward
-/// it, so that it looks solid.
+/// A mesh of `triangles`, with `middle` as its origin.
+pub(crate) fn mesh_of(triangles: &[Triangle], middle: Vec3) -> Mesh {
+    let corners = || triangles.iter().flatten();
+    let positions: Vec<Vec3> = corners().map(|corner| corner.at - middle).collect();
+    let normals: Vec<Vec3> = corners().map(|corner| corner.normal).collect();
+    let uvs: Vec<Vec2> = corners().map(|corner| corner.uv).collect();
+    let count = positions.len() as u32;
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, crate::graphics::BUILT_MESH)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(Indices::U32((0..count).collect()));
+    if let Err(error) = mesh.generate_tangents() {
+        debug!("A mesh of triangles has no tangents: {error}");
+    }
+    mesh
+}
+
+/// The same with the open sides closed toward `middle`, so that it looks
+/// solid.
 fn lump(triangles: &[Triangle], middle: Vec3) -> Mesh {
     let key = |at: Vec3| (at * 500.0).round().as_ivec3();
     let mut sides: HashMap<(IVec3, IVec3), (Corner, Corner)> = HashMap::new();
@@ -178,31 +218,16 @@ fn lump(triangles: &[Triangle], middle: Vec3) -> Mesh {
             }
         }
     }
-    let (mut positions, mut normals, mut uvs) = (Vec::new(), Vec::new(), Vec::new());
-    let mut add = |corner: Corner| {
-        positions.push(corner.at - middle);
-        normals.push(corner.normal);
-        uvs.push(corner.uv);
-    };
-    triangles.iter().flatten().copied().for_each(&mut add);
+    let mut closed = triangles.to_vec();
     for (a, b) in sides.into_values() {
         let normal = (a.at - b.at).cross(middle - b.at).normalize_or(Vec3::Y);
         // The heart shows a little more of the same surface.
         let uv = a.uv.midpoint(b.uv) + (a.uv - b.uv).perp();
-        for (at, uv) in [(b.at, b.uv), (a.at, a.uv), (middle, uv)] {
-            add(Corner { at, normal, uv });
-        }
+        closed.push(
+            [(b.at, b.uv), (a.at, a.uv), (middle, uv)].map(|(at, uv)| Corner { at, normal, uv }),
+        );
     }
-    let count = positions.len() as u32;
-    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, crate::graphics::BUILT_MESH)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(Indices::U32((0..count).collect()));
-    if let Err(error) = mesh.generate_tangents() {
-        debug!("A broken piece has no tangents: {error}");
-    }
-    mesh
+    mesh_of(&closed, middle)
 }
 
 /// Breaks the standing prop `root`, hit at `velocity`, into pieces of its
@@ -265,7 +290,11 @@ pub(super) fn shatter(world: &mut World, root: Entity, velocity: Vec3) {
                 }
             }
         }
-        let wooden = matches!(kind, PropKind::Fixture(fixture) if fixture.wooden());
+        let wooden = match kind {
+            PropKind::Fixture(fixture) => fixture.wooden(),
+            PropKind::Structure(structure) => structure.wooden(),
+            _ => false,
+        };
         let density = if wooden { 500.0 } else { 1800.0 };
         let foot = low.midpoint(high).with_y(low.y);
         for piece in pieces.into_iter().filter(|piece| !piece.is_empty()) {

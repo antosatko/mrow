@@ -152,7 +152,10 @@ to about 38°, onto a flatbed trailer, ending over the cab
 (`props/semi-truck.glb`, or a box without it). The ramp's trimesh collider
 comes from that curve; `props/ramp-truck.glb` draws ramp and trailer to the
 same measures, and plain shapes stand in without it. Trucks are built with the chunk
-under the ramp's foot, like bridges. `tp ramp` puts the car 120 m short of
+under the ramp's foot, like bridges. The collider's foot is sunk into the
+road so that wheels meet no ledge; what is drawn is raised to lie on the ground
+(`trim_ramps`). Weapons, or a hard crash into the cab or trailer, break the
+truck to pieces; the ramp itself never gives way to a car. `tp ramp` puts the car 120 m short of
 the nearest one, lined up with it.
 
 ## Rest sites (`terrain/roads/rests.rs`)

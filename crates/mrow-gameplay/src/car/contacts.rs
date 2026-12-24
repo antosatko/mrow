@@ -39,7 +39,8 @@ pub struct CarContactHooks<'w, 's> {
         With<Car>,
     >,
     railings: Query<'w, 's, (&'static GlobalTransform, Has<Broken>), With<Railing>>,
-    sturdy: Query<'w, 's, (&'static Sturdy, Has<Smashed>)>,
+    sturdy: Query<'w, 's, &'static Sturdy>,
+    smashed: Query<'w, 's, (), With<Smashed>>,
     broken: Query<'w, 's, (), (With<Railing>, With<Broken>)>,
     bodies: Query<'w, 's, &'static RigidBody>,
     crash: Res<'w, RailCrash>,
@@ -76,10 +77,16 @@ impl CollisionHooks for CarContactHooks<'_, '_> {
             }
             return met;
         }
-        if let Ok((sturdy, smashed)) = self.sturdy.get(other) {
-            if smashed {
-                return false;
-            }
+        let hit = if other == contacts.collider1 {
+            contacts.body1
+        } else {
+            contacts.body2
+        };
+        let root = hit.unwrap_or(other);
+        if self.smashed.contains(root) {
+            return false;
+        }
+        if let Ok(sturdy) = self.sturdy.get(other) {
             let met = |manifold: &&ContactManifold| !manifold.points.is_empty();
             let speed = (contacts.manifolds.iter().filter(met))
                 // Standing on it does not break it.
@@ -87,7 +94,7 @@ impl CollisionHooks for CarContactHooks<'_, '_> {
                 .map(|manifold| manifold.normal.dot(velocity.0).abs())
                 .fold(0.0, f32::max);
             if speed * mass.value() > sturdy.0 {
-                commands.entity(other).insert(Smashed {
+                commands.entity(root).insert(Smashed {
                     velocity: velocity.0,
                     mass: mass.value(),
                 });

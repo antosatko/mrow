@@ -4,6 +4,7 @@ mod assets;
 pub mod audio;
 mod bridges;
 pub mod camera;
+mod camp;
 pub mod car;
 pub mod console;
 pub mod controls;
@@ -167,6 +168,7 @@ impl Plugin for GameplayPlugin {
                     matches!(state.get(), AppState::Loading | AppState::InGame)
                 }),
                 world::finish_loading.run_if(in_state(AppState::Loading)),
+                camp::set_out,
             )
                 .chain(),
         )

@@ -42,6 +42,7 @@ mod shores;
 mod sites;
 mod solids;
 mod spires;
+mod structures;
 mod summits;
 mod survey;
 mod swamp;
@@ -89,6 +90,7 @@ pub(crate) use roads::{HEADWALL, LINING};
 pub(crate) use scatter::SplitMix;
 pub use scatter::{PropKind, PropPlacement, placements};
 pub use sites::{REGION, Site, SiteKind, SiteMap};
+pub use structures::Structure;
 pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
 pub use towns::{Sight, Town, TownKind, TownMap, Trade};
@@ -102,7 +104,7 @@ use mesh::ChunkData;
 use mrow_core::state::AppState;
 pub(crate) use reefs::{Reef, Wreck as ReefWreck};
 pub(crate) use scatter::{PropAssets, body_collider, spawn_prop};
-pub(crate) use shatter::{Smashed, Sturdy};
+pub(crate) use shatter::{Smashed, Sturdy, Triangle, mesh_of, sturdiness, triangles};
 pub(crate) use spires::{
     Crossing as Spires, Part as SpiresPart, Piece as SpiresPiece, Shape as SpiresShape,
 };

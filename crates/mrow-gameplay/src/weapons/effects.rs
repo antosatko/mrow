@@ -124,7 +124,8 @@ impl From<PropKind> for Surface {
             | PropKind::Reeds
             | PropKind::Bush => Self::Ground,
             PropKind::Fixture(fixture) if fixture.wooden() => Self::Wood,
-            PropKind::Fixture(_) => Self::Stone,
+            PropKind::Structure(structure) if structure.wooden() => Self::Wood,
+            PropKind::Fixture(_) | PropKind::Structure(_) => Self::Stone,
         }
     }
 }

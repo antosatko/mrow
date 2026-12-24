@@ -12,6 +12,7 @@ use bevy::{
 use crate::{
     DriveRules, GameMode, GameSetup, GameStartMode,
     assets::asset_exists,
+    camp::Camp,
     car::{CarDamage, CarTelemetry, StartPose},
     persistence::{SaveData, load_game},
     pickups::FoundPickups,
@@ -229,6 +230,7 @@ pub(crate) fn spawn_start_area(
             Transform::from_xyz(-center.x, ground, -center.y),
             ChildOf(chunk),
         ))
+        .insert(Camp)
         .observe(start_area_ready);
 }
 
