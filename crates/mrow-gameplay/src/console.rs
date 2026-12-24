@@ -346,7 +346,7 @@ impl Game<'_, '_> {
                 let Ok((car, _)) = self.car.single() else {
                     return ConsoleOutcome::NoCar;
                 };
-                self.hold.0 = Some(dropped_at(&self.terrain, at, heading(car.rotation)));
+                self.hold.0 = Some(dropped_at(&self.terrain.height, at, heading(car.rotation)));
                 ConsoleOutcome::TeleportedTo {
                     at,
                     distance: car.translation.xz().distance(at),
@@ -548,7 +548,7 @@ fn teleport(
     let Some((at, yaw)) = find(target, &terrain.height, from, yaw, &Pace::free()) else {
         return ConsoleOutcome::NotFound(target);
     };
-    hold.0 = Some(dropped_at(terrain, at, yaw));
+    hold.0 = Some(dropped_at(&terrain.height, at, yaw));
     ConsoleOutcome::Teleported {
         target,
         distance: from.distance(at),
@@ -598,9 +598,9 @@ fn find(
 
 /// The pose of a car dropped at `at`, onto the sea where the ground is under
 /// it, or onto the deck of a viaduct over it.
-fn dropped_at(terrain: &Terrain, at: Vec2, yaw: f32) -> Transform {
-    let ground = terrain.height.height(at.x, at.y).max(WATER_LEVEL);
-    let deck = (terrain.height.biomes.crossing_near(at, 0.0)).and_then(|spires| spires.deck(at));
+fn dropped_at(height: &TerrainHeight, at: Vec2, yaw: f32) -> Transform {
+    let ground = height.height(at.x, at.y).max(WATER_LEVEL);
+    let deck = (height.biomes.crossing_near(at, 0.0)).and_then(|spires| spires.deck(at));
     let ground = deck.unwrap_or(ground);
     Transform::from_xyz(at.x, ground + DROP, at.y).with_rotation(upright(yaw))
 }

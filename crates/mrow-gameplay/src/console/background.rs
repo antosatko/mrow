@@ -32,7 +32,7 @@ struct Search {
     target: TeleportTarget,
     from: Vec2,
     pace: Arc<Shared>,
-    answer: Mutex<mpsc::Receiver<Option<(Vec2, f32)>>>,
+    answer: Mutex<mpsc::Receiver<Option<Transform>>>,
 }
 
 impl BackgroundSearch {
@@ -60,10 +60,14 @@ impl BackgroundSearch {
         let (sender, answer) = mpsc::channel();
         std::thread::spawn(move || {
             let pace = Pace::shared(pace, BUDGET);
-            let _ = sender.send(find(target, &height, from, yaw, &pace));
+            // The first height in a new region lays out its rivers, towns and
+            // roads, which takes seconds.
+            let found = find(target, &height, from, yaw, &pace)
+                .map(|(at, yaw)| dropped_at(&height, at, yaw));
+            let _ = sender.send(found);
         });
         match answer.recv_timeout(BUDGET) {
-            Ok(found) => arrive(target, from, found, terrain, hold),
+            Ok(found) => arrive(target, from, found, hold),
             Err(_) => {
                 self.0 = Some(Search {
                     line: line.to_owned(),
@@ -82,17 +86,16 @@ impl BackgroundSearch {
 fn arrive(
     target: TeleportTarget,
     from: Vec2,
-    found: Option<(Vec2, f32)>,
-    terrain: &Terrain,
+    found: Option<Transform>,
     hold: &mut TeleportHold,
 ) -> ConsoleOutcome {
-    let Some((at, yaw)) = found else {
+    let Some(place) = found else {
         return ConsoleOutcome::NotFound(target);
     };
-    hold.0 = Some(dropped_at(terrain, at, yaw));
+    hold.0 = Some(place);
     ConsoleOutcome::Teleported {
         target,
-        distance: from.distance(at),
+        distance: from.distance(place.translation.xz()),
     }
 }
 
@@ -102,7 +105,6 @@ pub(super) fn run_background_search(
     mut search: ResMut<BackgroundSearch>,
     mut log: ResMut<ConsoleLog>,
     mut hold: ResMut<TeleportHold>,
-    terrain: Res<Terrain>,
 ) {
     let running = search.0.as_ref().map(|search| search.line.clone());
     if log.running != running {
@@ -123,7 +125,7 @@ pub(super) fn run_background_search(
     else {
         return;
     };
-    let outcome = arrive(target, from, found, &terrain, &mut hold);
+    let outcome = arrive(target, from, found, &mut hold);
     log.push(line, outcome);
     log.running = None;
 }
