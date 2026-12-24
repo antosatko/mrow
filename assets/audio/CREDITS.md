@@ -135,7 +135,7 @@ finished sounds and the recordings below, which belong in
   <https://github.com/sgossner/VSCO-2-CE>
 - `vcsl`: Versilian Community Sample Library, CC0:
   <https://github.com/sgossner/VCSL> (mouth organ, strumstick, rope drum,
-  cajon, brake drum, anvil, claps, tambourine, slapstick; `#` in file names
+  cajon, brake drum, anvil, ratchet, claps, tambourine, slapstick; `#` in file names
   saved as `s`)
 - `iowa`: University of Iowa Musical Instrument Samples (Lawrence Fritts),
   free for any use: <https://theremin.music.uiowa.edu/MIS.html>

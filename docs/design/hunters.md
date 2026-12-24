@@ -6,7 +6,8 @@ again; the console's `spawn tank` and `spawn heli` order one, and `enemies
 off` stops them. Each is a kinematic body that places itself every physics
 step (`railways::shove`, so it pushes the car as a train does), carries
 `Plated` (`bosses.rs`) to be shot at, and pays scrap and an upgrade.
-`Hunter::fighting` says whether it is after the player, for the music.
+`Hunter::fighting` says whether it is after the player, for the music, and
+`Hunter::music` which.
 
 `tools/blender_hunters.py` builds `assets/hunters/*.glb`; the game finds the
 moving nodes by name.

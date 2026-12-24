@@ -87,7 +87,7 @@ string says what it was.
 
 ## The score (`audio/score.rs`)
 
-Six loops in one key and time, and three whole pieces that play alone, by one
+Six loops in one key and time, and five whole pieces that play alone, by one
 source so that they cannot drift apart. `Score` holds the `Movement`, which sets their levels:
 
 | Movement | For | Plays |
@@ -97,11 +97,13 @@ source so that they cannot drift apart. `Score` holds the `Movement`, which sets
 | `Fleet` | the fight with the ships | drums and driving strings |
 | `Deep` | what comes after them | huge blows, a horn, a climbing choir |
 | `Wrecks` | the wrecks off the lighthouse | a lament for strings and brass that has to fight once more |
-| `Ambush` | raiders or a hunter after the player | low strings and drums, with a horn call in the middle |
+| `Ambush` | raiders after the player | low strings and drums, with a horn call in the middle |
+| `Tank` | a tank after the player | the ambush in a foundry: steam hammer, cogs, anvil and pumping low brass |
+| `Heli` | a helicopter after the player | the ambush at a gallop, with circling strings and trumpets |
 | `Legion` | the armoured train | a makeshift band of legionaries with what they have at hand |
 
-Layers enter on the next bar and fade out over two seconds; the last four
-strike up from their start the moment they are set, so set it with the bite. Whoever runs a fight sets
+Layers enter on the next bar and fade out over two seconds; `Deep` and the whole
+pieces strike up from their start the moment they are set, so set it with the bite. Whoever runs a fight sets
 `Score` and returns it to `Calm`; every drive starts calm. Ready for the
 fight: `Sfx::ShipHorn`, `Breach`, `Bite`, `Roar`, `Growl` and `Lunge`. The
 water of a `Breach` goes up 1.1 s in, after a rumble.

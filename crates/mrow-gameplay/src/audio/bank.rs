@@ -140,6 +140,8 @@ pub enum Sfx {
     ScoreWrecks,
     ScoreLegion,
     ScoreAmbush,
+    ScoreTank,
+    ScoreHeli,
     TankEngine,
     TankTracks,
     Helicopter,
@@ -147,7 +149,7 @@ pub enum Sfx {
 
 /// Each sound's file stem and number of variations: one file is
 /// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-const FILES: [(Sfx, &str, usize); 100] = [
+const FILES: [(Sfx, &str, usize); 102] = [
     (Sfx::MachineGun, "machine-gun", 5),
     (Sfx::Cannon, "cannon", 3),
     (Sfx::Scattergun, "scattergun", 3),
@@ -243,6 +245,8 @@ const FILES: [(Sfx, &str, usize); 100] = [
     (Sfx::ScoreWrecks, "score-wrecks", 1),
     (Sfx::ScoreLegion, "score-legion", 1),
     (Sfx::ScoreAmbush, "score-ambush", 1),
+    (Sfx::ScoreTank, "score-ambush-tank", 1),
+    (Sfx::ScoreHeli, "score-ambush-heli", 1),
     (Sfx::TankGun, "tank-gun", 3),
     (Sfx::RocketFire, "rocket-fire", 3),
     (Sfx::TankEngine, "tank-engine", 1),

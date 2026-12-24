@@ -3,7 +3,7 @@ train, played on
 recorded notes (listed in assets/audio/CREDITS.md). It runs in Blender, whose
 Python reads and writes sound files:
 
-    blender -b --factory-startup -P tools/fight_music.py -- <wrecks, legion, ambush or won>
+    blender -b --factory-startup -P tools/fight_music.py -- <wrecks, legion, ambush, foundry, rotor or won>
 
 The recordings belong in recordings/fights/<library>/. Notes are counted in
 half tones from D4. `tune` instead of a piece lists how far each recording is
@@ -214,7 +214,7 @@ def wrecks():
         # The bass and the chord, bowed.
         s.sing("cellos", r - 12, t0, 2.5, 0.42 * force + 0.1, -0.3, 0.2, 0.5, 0.3); s.sing("cellos", r - 24, t0, 2.5, 0.3 * force + 0.1, 0.1, 0.25, 0.5)
         for i, k in enumerate(c): s.sing("violas", k, t0, 2.5, 0.2 * force + 0.07, (0.5, 0.1, 0.35)[i], 0.35, 0.6, 0.35)
-        if part: 
+        if part:
             for i, k in enumerate(c): s.note("tremolo", k + 12, t0, 2.45, (0, 0.08, 0.15, 0.17)[part] * (0.4 if broken else 1), (-0.6, 0.5, 0)[i])
         # The tune: one old violin, then all of them, then everyone who is left.
         tune = (GRIEF, GRIEF, FIGHT, LAST + [GRIEF[6], GRIEF[7]])[part][b % 8]; w = t0
@@ -285,6 +285,79 @@ def ambush():
         if turn:
             for i in range(4): s.hit(one(SNARE[i]), at(12 + i), 0.14 + 0.06 * i, 0.15, 0.9, 0.2)
     s.master("score-ambush", 0.2, 1.1, -16, 0.3, 0.5)
+
+
+# ---- a tank: the ambush in a foundry, 104 to the minute, 24 bars, 55.4 s ----
+# A steam hammer for the drum, cogs of brake drums that turn in threes against the four, a ratchet, an
+# anvil on the back beat, and low brass that pumps like a beam engine. The horns' call comes at half its pace.
+PRESS = [0, 0, 1, 0, 0, -2, 1, -5]
+COG = ["vcsl/BrakeDrum1_Hammer_v2_rr1_Mid", "vcsl/BrakeDrum2_Hammer1_v2_rr1_Mid", "vcsl/BrakeDrum2_Hammer3_v2_rr1_Mid"]
+ANVIL = ["vcsl/Anvil_Hit1_v3_rr1_Mid", "vcsl/Anvil_Hit2_v3_rr1_Mid", "vcsl/Anvil_Hit3_v3_rr1_Mid"]
+CRANK = ["vcsl/Ratchet1_Crank_rr1_Mid", "vcsl/Ratchet1_Crank_rr3_Mid"]
+
+
+def foundry():
+    q = 60 / 104 / 4; s = Song(24 * 16 * q, loop=True)
+    for b in range(24):
+        part = b // 8; r = PRESS[b % 8]; t = b * 16 * q; at = lambda step: t + step * q; turn = b % 8 == 7
+        for step, g in ((0, 1), (8, .8)) + (((14, .5),) if part else ()):
+            s.hit(one("vsco/bdrum_fff_1"), at(step), 0.75 * g, 0, 0.82, 1.1); s.hit(one("explosion-%d" % (b % 3)), at(step), 0.24 * g, 0, 0.9, 0.5); s.hit(one(ANVIL[2]), at(step), 0.13 * g, -0.1, 0.5, 0.7)
+        for step in (4, 12): s.hit(one(ANVIL[(b + step // 8) % 2]), at(step), 0.2 + 0.04 * part, 0.3, 0.8, 0.9); s.hit(one(SNARE[b % 4]), at(step), 0.2, 0.1, 0.72, 0.4)
+        # The cogs turn on over the bar lines, three steps to a tooth.
+        for step in range(16):
+            tooth = b * 16 + step
+            if tooth % 3 == 0: s.hit(one(COG[tooth // 3 % 3]), at(step), (0.19, 0.12, 0.15)[tooth // 3 % 3], (-0.5, 0.45, -0.2)[tooth // 3 % 3], 0.9, 0.35)
+            if step % 2 == 0: s.hit(one("rack-%d" % (step // 2 % 3)), at(step), 0.07 if step % 4 else 0.04, 0.55, 0.8, 0.14)
+            if step % 4 != 3: s.note("cello", r - 12, at(step), 0.15, 0.46 if step in (0, 6, 10) else 0.24, -0.25)
+        if b % 2: s.hit(one(CRANK[b // 2 % 2]), at(12), 0.15, -0.5, 0.85, 4 * q)
+        # Up and down goes the beam.
+        for step, k, long in ((0, 0, 3), (6, 0, 2), (8, 1 if part else 0, 3), (14, -2, 2)):
+            s.note("tuba", r + k - 24, at(step), long * q, 0.62, 0.1); s.note("bass bone", r + k - (12 if part else 24), at(step), long * q, 0.36, 0.35)
+        s.sing("cellos", r - 24 if r > -5 else r - 12, t, 16 * q, 0.24, -0.1, 0.2, 0.4)
+        if part == 1:
+            for k, step, long in (((7, 0, 12), (8, 12, 4)), ((7, 0, 16),), ((5, 0, 12), (3, 12, 4)), ((2, 0, 16),))[b % 4]: s.note("horn", k - 12, at(step), long * q, 0.36, -0.35, 2)
+        if part == 2:
+            for step in (0, 3, 6, 8, 11, 14): s.note("bone short", r - 5, at(step), 0.2, 0.24, 0.4); s.note("bone short", r, at(step), 0.2, 0.2, -0.4); s.note("viola", r + (12 if step in (6, 14) else 7), at(step), 0.16, 0.26, 0.3)
+            for k, step, long in (((12, 0, 8), (13, 8, 8)), ((12, 0, 14),), ((10, 0, 8), (8, 8, 8)), ((7, 0, 14),))[b % 4]: s.note("horn", k - 12, at(step), long * q, 0.34, -0.35, 2); s.note("bone", k - 12, at(step), long * q, 0.2, 0.3)
+        if turn:
+            for i in range(8): s.hit(one(COG[i % 3]), at(8 + i), 0.1 + 0.02 * i, 0.2, 1 - 0.02 * i, 0.3)
+        if b % 8 == 0: s.hit(one(CRASH[part]), t, 0.22, -0.3, 0.7, 2.6)
+    s.master("score-ambush-tank", 0.24, 1.5, -16, 0.3, 0.45)
+
+
+# ---- a helicopter: the ambush at a gallop, 152 to the minute in triplets, 32 bars, 50.5 s ----
+# Rotor blades of low drum and bows, strings that circle overhead from ear to ear, and the call on trumpets.
+CIRCLE = [0, 0, -4, -2, 0, 3, 5, -5]
+GALLOP = (0, 2, 3, 5, 6, 8, 9, 11)
+RATTLE = ["RopeSnare_low_ns_Main_vl3_rr1", "RopeSnare_low_sn_Main_vl2_rr1", "RopeSnare_low_sn_Main_vl2_rr2"]
+
+
+def rotor():
+    q = 60 / 152 / 3; s = Song(32 * 12 * q, loop=True)
+    for b in range(32):
+        part = b // 8; r = CIRCLE[b % 8]; t = b * 12 * q; at = lambda step: t + step * q; turn = b % 8 == 7; third = 4 if r in (-4, -2, 3) else 3
+        for step in range(12):
+            beat = step % 3 == 0; lean = 0.55 * np.sin(2 * np.pi * (b * 12 + step) / 48)
+            s.hit(one("vsco/bdrum_fff_1"), at(step), 0.4 if beat else 0.13, 0, 1.45, 0.16)
+            if step in GALLOP: s.note("cello", r - 12, at(step), 0.13, 0.5 if beat else 0.28, -0.2)
+            if part != 2: s.note("violin", r + (12, 12 + third, 19, 24, 19, 12 + third)[step % 6], at(step), 0.12, (0.17 if part else 0.12) * (1.3 if beat else 1), lean)
+            s.hit(one("vcsl/" + RATTLE[step % len(RATTLE)]), at(step), 0.12 if beat else 0.06, -lean, 1.1, 0.12)
+        s.sing("cellos", r - 24 if r > -5 else r - 12, t, 12 * q, 0.24, 0.1, 0.1, 0.3)
+        for step in (3, 9): s.hit(one(SNARE[b % 4]), at(step), 0.24 + 0.03 * part, 0.12, 1.0, 0.22)
+        if part:
+            for step in (0, 5, 6): s.note("viola", r, at(step), 0.14, 0.3, 0.35); s.note("bone short", r - 12, at(step), 0.16, 0.22, 0.3)
+        if part in (1, 3):
+            for k, step, long in (((7, 0, 5), (8, 5, 1), (7, 6, 6)), ((12, 0, 9), (10, 9, 3)), ((8, 0, 5), (7, 5, 1), (5, 6, 6)), ((7, 0, 11),), ((7, 0, 5), (8, 5, 1), (7, 6, 6)), ((15, 0, 9), (12, 9, 3)), ((12, 0, 5), (10, 5, 1), (8, 6, 6)), ((7, 0, 6), (11, 6, 5)))[b % 8]:
+                s.note("horn", k - 12, at(step), long * q, 0.34, -0.35, 2)
+                if part == 3: s.note("trumpet", k, at(step), long * q, 0.24, 0.25)
+        if part == 2:
+            # It hangs still overhead, and looks.
+            s.note("tremolo", r + 12, t, 12 * q, 0.2, 0.4); s.note("tremolo", r + 12 + third, t, 12 * q, 0.16, -0.4)
+            if b % 2: s.note("bass bone", r - 12, at(6), 6 * q, 0.3, 0.3)
+        if turn:
+            for i in range(6): s.hit(one(SNARE[i % 4]), at(6 + i), 0.12 + 0.05 * i, 0.15, 1.05, 0.16)
+        if b % 8 == 0: s.hit(one(CRASH[part % 3]), t, 0.24, 0.3, 1.0, 2.0)
+    s.master("score-ambush-heli", 0.2, 1.1, -16, 0.3, 0.6)
 
 
 # ---- won: five blows and the echo ----

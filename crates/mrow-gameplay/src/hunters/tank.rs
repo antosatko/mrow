@@ -13,7 +13,7 @@ use super::{
     short, tracks,
 };
 use crate::{
-    audio::{Drone, Sfx, SoundCue},
+    audio::{Drone, Movement, Sfx, SoundCue},
     bosses::{Plated, PlatedDamage},
     camera::CameraShake,
     car::Car,
@@ -217,7 +217,12 @@ pub(super) fn arrive(
             Name::new("Tank"),
             tank,
             Plated { health: HEALTH },
-            body(ground, Quat::from_rotation_y(heading), shapes),
+            body(
+                Movement::Tank,
+                ground,
+                Quat::from_rotation_y(heading),
+                shapes,
+            ),
         ))
         .with_children(|tank| {
             tank.spawn(model(&server, "hunters/tank.glb"))

@@ -34,7 +34,8 @@ who always hunt; `enemies off` stops new guards.
 ## Ambush music (`enemies/ambush.rs`)
 
 While a raider within 130 m or a hunter ([hunters.md](hunters.md)) is after
-the player, `Score` plays `Movement::Ambush`; it returns to `Calm` after six
+the player, `Score` plays `Movement::Ambush`, or a hunter's own version of it
+(`Tank`, `Heli`), which also takes over from the raiders'; it returns to `Calm` after six
 quiet seconds. It leaves the music of the big fights alone.
 
 ## Driving (`enemies/drive.rs`, `enemies/route.rs`)

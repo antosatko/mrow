@@ -16,7 +16,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     GameplaySet,
-    audio::{Drone, Sfx, SoundCue},
+    audio::{Drone, Movement, Sfx, SoundCue},
     enemies::EnemyOrders,
     layers::GameLayer,
     mode::with_enemies,
@@ -27,9 +27,11 @@ use crate::{
 
 /// One of them, and whether it is after the player now, which the music
 /// follows (`enemies/ambush.rs`).
-#[derive(Component, Default)]
+#[derive(Component)]
 pub(crate) struct Hunter {
     pub fighting: bool,
+    /// Its own music.
+    pub music: Movement,
 }
 
 /// The model of a hunter, a child of its body.
@@ -94,9 +96,17 @@ fn due(wait: &mut f32, ordered: &mut bool, orders: bool, dt: f32) -> bool {
 
 /// What every hunter's body is made of: weapons find it as they do raiders'
 /// cars, and the player's car runs into it.
-fn body(at: Vec3, rotation: Quat, shapes: Vec<(Vec3, Quat, Collider)>) -> impl Bundle {
+fn body(
+    music: Movement,
+    at: Vec3,
+    rotation: Quat,
+    shapes: Vec<(Vec3, Quat, Collider)>,
+) -> impl Bundle {
     (
-        Hunter::default(),
+        Hunter {
+            fighting: false,
+            music,
+        },
         Transform::from_translation(at).with_rotation(rotation),
         Visibility::default(),
         RigidBody::Kinematic,

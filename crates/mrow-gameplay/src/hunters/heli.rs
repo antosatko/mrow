@@ -11,7 +11,7 @@ use super::{
     short,
 };
 use crate::{
-    audio::{Drone, Sfx, SoundCue},
+    audio::{Drone, Movement, Sfx, SoundCue},
     bosses::{BossFight, Plated, PlatedDamage},
     camera::CameraShake,
     car::Car,
@@ -215,7 +215,12 @@ pub(super) fn arrive(
                 round_due: 0.0,
             },
             Plated { health: HEALTH },
-            body(at, Quat::from_rotation_y(heading(way)), shapes),
+            body(
+                Movement::Heli,
+                at,
+                Quat::from_rotation_y(heading(way)),
+                shapes,
+            ),
         ))
         .with_children(|heli| {
             heli.spawn(model(&server, "hunters/heli.glb")).observe(fit);
