@@ -38,6 +38,9 @@ use crate::{CarbonTheme, drag::pointer_delta_in_ui_units};
 
 /// Draws the dragged item above every Carbon window.
 const LIFTED_Z_INDEX: i32 = 10_000;
+/// How far the pointer moves with an item pressed before it is a drag, in UI
+/// units; less is a click by an unsteady hand.
+const DRAG_THRESHOLD: f32 = 5.0;
 /// A keyboard-held item is raised by this much, in UI units.
 const KEYBOARD_LIFT: f32 = -6.0;
 
@@ -68,6 +71,10 @@ pub struct CarbonItemDrag {
     /// The drop target under the pointer, or holding focus while an item is
     /// held from the keyboard.
     pub over: Option<Entity>,
+    /// What the pointer is on within `over`.
+    over_part: Option<Entity>,
+    /// The item pressed, until the pointer has moved far enough to drag it.
+    pressed: Option<Entity>,
     /// Pointer travel since the drag started, in UI units (logical pixels
     /// divided by `UiScale`, the unit `UiTransform` offsets use).
     offset: Vec2,
@@ -92,6 +99,10 @@ impl CarbonItemDrag {
     fn cancel(&mut self) {
         *self = Self::default();
     }
+
+    fn is_mouse_drag(&self) -> bool {
+        self.is_active() && !self.keyboard
+    }
 }
 
 /// Marks an item drawn above the windows while dragged.
@@ -114,17 +125,15 @@ pub(crate) fn start_item_drag(
     parents: Query<&ChildOf>,
     items: Query<(), With<CarbonDragItem>>,
     mut drag: ResMut<CarbonItemDrag>,
-    mut cursor: ResMut<OverrideCursor>,
 ) {
     if start.button != PointerButton::Primary || start.entity != start.original_event_target() {
         return;
     }
     if let Some(item) = find_up(start.entity, &parents, &items) {
         *drag = CarbonItemDrag {
-            item: Some(item),
+            pressed: Some(item),
             ..default()
         };
-        cursor.0 = Some(EntityCursor::System(SystemCursorIcon::Grabbing));
     }
 }
 
@@ -133,6 +142,7 @@ pub(crate) fn move_item_drag(
     parents: Query<&ChildOf>,
     items: Query<(), With<CarbonDragItem>>,
     mut drag: ResMut<CarbonItemDrag>,
+    mut cursor: ResMut<OverrideCursor>,
     ui_scale: Res<UiScale>,
 ) {
     if moved.button != PointerButton::Primary
@@ -141,8 +151,14 @@ pub(crate) fn move_item_drag(
     {
         return;
     }
-    if drag.item.is_some() && find_up(moved.entity, &parents, &items) == drag.item {
-        drag.offset += pointer_delta_in_ui_units(moved.delta, ui_scale.0);
+    let held = drag.item.or(drag.pressed);
+    if held.is_none() || find_up(moved.entity, &parents, &items) != held {
+        return;
+    }
+    drag.offset += pointer_delta_in_ui_units(moved.delta, ui_scale.0);
+    if !drag.is_active() && drag.offset.length() >= DRAG_THRESHOLD {
+        drag.item = drag.pressed.take();
+        cursor.0 = Some(EntityCursor::System(SystemCursorIcon::Grabbing));
     }
 }
 
@@ -152,25 +168,24 @@ pub(crate) fn enter_drop_target(
     targets: Query<(), With<CarbonDropTarget>>,
     mut drag: ResMut<CarbonItemDrag>,
 ) {
-    if enter.entity != enter.original_event_target() || !drag.is_active() || drag.keyboard {
+    let dragging = drag.is_active() || drag.pressed.is_some();
+    if enter.entity != enter.original_event_target() || !dragging || drag.keyboard {
         return;
     }
     if let Some(target) = find_up(enter.entity, &parents, &targets) {
         drag.over = Some(target);
+        drag.over_part = Some(enter.entity);
     }
 }
 
-pub(crate) fn leave_drop_target(
-    leave: On<PointerDragLeave>,
-    parents: Query<&ChildOf>,
-    targets: Query<(), With<CarbonDropTarget>>,
-    mut drag: ResMut<CarbonItemDrag>,
-) {
+pub(crate) fn leave_drop_target(leave: On<PointerDragLeave>, mut drag: ResMut<CarbonItemDrag>) {
     if leave.entity != leave.original_event_target() || drag.keyboard {
         return;
     }
-    if find_up(leave.entity, &parents, &targets) == drag.over {
+    // Moving on within a target enters its next part before leaving this one.
+    if drag.over_part == Some(leave.entity) {
         drag.over = None;
+        drag.over_part = None;
     }
 }
 
@@ -179,6 +194,7 @@ pub(crate) fn drop_item(
     parents: Query<&ChildOf>,
     targets: Query<(), With<CarbonDropTarget>>,
     items: Query<(), With<CarbonDragItem>>,
+    drag: Res<CarbonItemDrag>,
     mut commands: Commands,
 ) {
     if dropped.button != PointerButton::Primary || dropped.entity != dropped.original_event_target()
@@ -187,7 +203,10 @@ pub(crate) fn drop_item(
     }
     let target = find_up(dropped.entity, &parents, &targets);
     let item = find_up(dropped.dropped, &parents, &items);
-    if let (Some(target), Some(item)) = (target, item) {
+    if let (Some(target), Some(item)) = (target, item)
+        && drag.is_mouse_drag()
+        && drag.item == Some(item)
+    {
         commands.trigger(CarbonItemDropped { target, item });
     }
 }
@@ -199,12 +218,17 @@ pub(crate) fn end_item_drag(
 ) {
     if end.button != PointerButton::Primary
         || end.entity != end.original_event_target()
-        || !drag.is_active()
         || drag.keyboard
     {
         return;
     }
+    if drag.is_mouse_drag() {
+        release_cursor(&mut cursor);
+    }
     drag.cancel();
+}
+
+fn release_cursor(cursor: &mut OverrideCursor) {
     if cursor.0 == Some(EntityCursor::System(SystemCursorIcon::Grabbing)) {
         cursor.0 = None;
     }
@@ -287,7 +311,12 @@ type DragItemParts = (
     &'static mut Pickable,
     &'static InheritedVisibility,
     Has<Lifted>,
+    Has<CarbonDragItem>,
 );
+
+/// Items, and what was one when it was lifted: a drop can leave its tile with
+/// nothing to drag, and it still has to be put back.
+type ItemOrLifted = Or<(With<CarbonDragItem>, With<Lifted>)>;
 
 /// Moves the dragged item with the pointer, lifts it above the windows, and
 /// borders the target it is over. Cancels a drag whose item has gone.
@@ -297,17 +326,21 @@ pub(crate) fn project_item_drag(
     theme: Res<CarbonTheme>,
     parents: Query<&ChildOf>,
     target_markers: Query<(), With<CarbonDropTarget>>,
-    mut items: Query<DragItemParts, With<CarbonDragItem>>,
+    mut items: Query<DragItemParts, ItemOrLifted>,
     layout: Query<(&UiGlobalTransform, &ComputedNode)>,
     mut borders: Query<(Entity, &mut BorderColor), With<CarbonDropTarget>>,
+    mut cursor: ResMut<OverrideCursor>,
     mut commands: Commands,
 ) {
     if drag.finished {
         drag.cancel();
     }
     if let Some(item) = drag.item
-        && !items.get(item).is_ok_and(|parts| parts.3.get())
+        && !items.get(item).is_ok_and(|parts| parts.5 && parts.3.get())
     {
+        if drag.is_mouse_drag() {
+            release_cursor(&mut cursor);
+        }
         drag.cancel();
     }
     if drag.keyboard {
@@ -318,7 +351,7 @@ pub(crate) fn project_item_drag(
             drag.over = over;
         }
     }
-    let mouse_drag = drag.is_active() && !drag.keyboard;
+    let mouse_drag = drag.is_mouse_drag();
     // How far the layout has moved the dragged item's parent since the drag
     // started; the item is shifted back by it to stay under the pointer.
     let mut layout_shift = Vec2::ZERO;
@@ -332,7 +365,7 @@ pub(crate) fn project_item_drag(
         let anchor = *drag.anchor.get_or_insert(position);
         layout_shift = position - anchor;
     }
-    for (entity, mut transform, mut pickable, _, lifted) in &mut items {
+    for (entity, mut transform, mut pickable, _, lifted, _) in &mut items {
         let active = drag.item == Some(entity);
         let translation = match (active, drag.keyboard) {
             (true, false) => {
