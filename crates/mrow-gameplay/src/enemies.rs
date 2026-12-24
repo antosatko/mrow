@@ -63,11 +63,11 @@ const SALVAGE_CHANCE: f32 = 0.1;
 const LUCKY_SALVAGE: f32 = 0.3;
 /// Scrap a wreck pays, and what each upgrade on its gun adds; a lucky cat
 /// multiplies it.
-const BOUNTY: f32 = 10.0;
-const BOUNTY_PER_UPGRADE: f32 = 2.0;
+const BOUNTY: f32 = 6.0;
+const BOUNTY_PER_UPGRADE: f32 = 1.0;
 const LUCKY_BOUNTY: f32 = 1.5;
 /// Scrap for the last raider of a place, on top.
-const CLEARED_BOUNTY: u32 = 40;
+const CLEARED_BOUNTY: u32 = 25;
 /// Seconds a wreck tumbles before it is removed.
 const WRECK_LIFETIME: f32 = 6.0;
 

@@ -31,9 +31,10 @@ use crate::{
 /// How far off (m, straight) the place a job leads to is, at least, and how
 /// much farther that may be.
 const FAR: (f32, f32) = (900.0, 1300.0);
-/// Scrap for any job, and more for each kilometre of road.
-const BASE_PAY: f32 = 25.0;
-const PAY_PER_KM: f32 = 18.0;
+/// Scrap for any job, and more for each kilometre of road: well above what
+/// clearing a place pays in the same time, since the cargo can be lost.
+const BASE_PAY: f32 = 30.0;
+const PAY_PER_KM: f32 = 35.0;
 /// Shares of the way still to go at which raiders strike, and how many come
 /// the first time; each time after brings one more.
 const AMBUSHES: [f32; 2] = [0.65, 0.3];
@@ -73,7 +74,7 @@ impl Cargo {
         match self {
             Self::Glass => 1.0,
             Self::Machinery => 1.2,
-            Self::Fuel => 1.7,
+            Self::Fuel => 2.0,
         }
     }
 
