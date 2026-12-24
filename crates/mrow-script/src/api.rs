@@ -8,6 +8,7 @@ use bevy_remote::{RemoteMethodSystemId, RemoteMethods};
 use mrow_core::state::AppState;
 use mrow_gameplay::{
     GameMode, GameStartMode, SaveSlot,
+    bosses::BossFight,
     camera::{Freecam, GameplayCamera},
     car::{Car, CarDamage, CarTelemetry, heading},
     console::{ConsoleLog, ConsoleOutcome, TeleportHold, run_line},
@@ -18,7 +19,7 @@ use mrow_gameplay::{
 };
 use serde_json::{Value, json};
 
-use crate::{events, memory, pilot, props, wasm};
+use crate::{events, keys, memory, pilot, props, wasm};
 
 pub type Answer = Result<Value, String>;
 
@@ -49,7 +50,7 @@ pub static METHODS: &[Method] = &[
     method("mrow.help", "{} -> every method and its help", help),
     method(
         "mrow.state",
-        "{} -> app state, ready, car, camera, weather, seed",
+        "{} -> app state, ready, car, camera, weather, seed, boss",
         state,
     ),
     method(
@@ -76,6 +77,16 @@ pub static METHODS: &[Method] = &[
         "mrow.drive",
         "{throttle?, brake?, steer?, handbrake?, seconds?} -> hold the controls; {} lets go",
         pilot::drive,
+    ),
+    method(
+        "mrow.press",
+        "{action, seconds?} -> press the key of an action, such as interact, fire-main or switch-gun",
+        keys::press,
+    ),
+    method(
+        "mrow.look",
+        "{by: [x,y]} -> move the mouse by that many pixels",
+        keys::look,
     ),
     method(
         "mrow.hold",
@@ -283,6 +294,9 @@ fn state(world: &mut World, _: &Value) -> Answer {
         "biome": format!("{:?}", terrain.height.biomes.dominant(at.x, at.z)),
         "on_road": terrain.height.on_road(at.xz()),
     });
+    if let Some((boss, left)) = world.resource::<BossFight>().0 {
+        answer["boss"] = json!({"who": boss.key(), "left": short(left)});
+    }
     answer["weather"] = json!({
         "cloud": short(weather.cloud), "rain": short(weather.rain), "haze": short(weather.haze),
     });

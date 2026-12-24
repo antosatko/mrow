@@ -6,6 +6,8 @@
     game.teleport("road")                  # waits until it is loaded
     game.do("hour 12")                     # raises GameError if refused
     game.drive(throttle=1, seconds=3)      # game time; waits for the end
+    game.press("interact")                 # an action's key, as if by hand
+    game.press("fire-main", 5)             # held for 5 seconds; does not wait
     print(game.car()["kmh"])
     box = game.spawn(shape="box", at=[0, 20, 0], body="dynamic")
     game.call("mrow.despawn", {"id": box})

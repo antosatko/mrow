@@ -349,6 +349,10 @@ class Game:
         self.call("mrow.drive", controls | {"seconds": seconds})
         self.until(lambda: self.state()["seconds"] >= end, seconds * 10 + 10, "the drive")
 
+    def press(self, action, seconds=0.12):
+        """The key of `interact`, `fire-main` and so on, down that long."""
+        return self.call("mrow.press", {"action": action, "seconds": seconds})
+
     def spawn(self, **what):
         return self.call("mrow.spawn", what)["id"]
 

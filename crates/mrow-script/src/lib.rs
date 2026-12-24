@@ -5,6 +5,7 @@
 
 mod api;
 mod events;
+mod keys;
 mod memory;
 mod pilot;
 mod props;
@@ -70,6 +71,7 @@ impl Plugin for ScriptPlugin {
             remote,
             RemoteHttpPlugin::default().with_port(port),
             events::plugin,
+            keys::plugin,
             pilot::plugin,
             wasm::plugin,
         ))
