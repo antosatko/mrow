@@ -220,6 +220,11 @@
     },
     "show_hud": "Show the HUD",
     "show_hud_tip": "Speedometer, bars, crosshair and hints while driving.",
+    "aim_toggle": "Press to aim",
+    "aim_toggle_tip": [
+      "{em: On:} press once to aim, and again to stop.",
+      "{em: Off:} aim for as long as you hold the key."
+    ],
     "camera_follow": "Camera follows the car",
     "camera_follow_tip": [
       "{em: On:} the camera swings back behind the car when the mouse rests.",
@@ -352,7 +357,7 @@
     "camera-view": "Change camera",
     "freecam": "Free camera on / off",
     "freecam-down": "Free camera down",
-    "aim": "Aim (zoom in)",
+    "aim": "Aim",
     "fire-main": "Fire gun",
     "switch-gun": "Switch gun",
     "use-front": "Use front or side utility",

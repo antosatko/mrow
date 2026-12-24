@@ -189,6 +189,8 @@ fn settings_contents() -> impl SceneList {
                 @number_setting(NumberSetting::CameraDistance)
                 --
                 @toggle_setting(ToggleSetting::CameraFollow)
+                --
+                @toggle_setting(ToggleSetting::AimToggle)
             })
             --
             @page(SettingsTab::Controls, bsn_list! {

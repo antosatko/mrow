@@ -70,6 +70,8 @@ pub struct WeaponControls {
     pub aim: Option<Vec3>,
     /// Whether the fire action is held.
     pub fire: bool,
+    /// Whether the player aims, which steadies the gun.
+    pub steady: bool,
 }
 
 /// What a turret's HUD gauge shows.
@@ -459,7 +461,7 @@ fn arm_vehicle(
 fn read_weapon_controls(
     input: ActionInput,
     ui: Res<UiStack>,
-    cameras: Query<&GlobalTransform, With<GameplayCamera>>,
+    cameras: Query<(&GlobalTransform, &GameplayCamera)>,
     spatial: SpatialQuery,
     mut controls: ResMut<WeaponControls>,
     // A fire input held since a window was open (the click that closed it)
@@ -474,7 +476,8 @@ fn read_weapon_controls(
     let pressed = input.pressed(InputAction::FireMain);
     *held_over &= pressed;
     let fire = pressed && !*held_over;
-    let aim = cameras.single().ok().map(|camera| {
+    let steady = cameras.single().is_ok_and(|(_, camera)| camera.aiming());
+    let aim = cameras.single().ok().map(|(camera, _)| {
         let origin = camera.translation();
         let direction = camera.forward();
         let filter = SpatialQueryFilter::from_mask([GameLayer::Ground, GameLayer::Prop]);
@@ -483,7 +486,7 @@ fn read_weapon_controls(
             .map_or(AIM_RANGE, |hit| hit.distance);
         origin + direction * distance
     });
-    controls.set_if_neq(WeaponControls { aim, fire });
+    controls.set_if_neq(WeaponControls { aim, fire, steady });
 }
 
 /// Refills the reactor: faster with a battery, slower while the point

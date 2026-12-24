@@ -131,8 +131,9 @@ around where the car is now: smoothing its position in the world would let it
 trail at speed and twist the view. Only its distance, its height over bumps,
 and how far the ground lifts it are smoothed, and none of them turns the view.
 While driving the cursor is captured and the mouse orbits the view (speed set in Settings); the
-wheel zooms. Holding Aim (middle mouse, V) magnifies the view 2.5 times and
-slows the mouse to match. The chase view looks a little above the car, so the crosshair
+wheel zooms. Holding Aim (left Ctrl, V) brings any of the chase views in over
+the car's right shoulder, magnifies 1.6 times, slows the mouse to match,
+closes the crosshair in and tightens the gun's spread (`STEADY`). The chase view looks a little above the car, so the crosshair
 points past it. Looking up lowers the camera only so far (`EYE_LOWEST`);
 beyond that the view tilts upward, so the crosshair can aim well above the
 horizon. By default only the mouse turns the view; with the camera

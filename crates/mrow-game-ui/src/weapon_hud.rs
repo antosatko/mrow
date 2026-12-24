@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use mrow_ui::CarbonTheme;
 
-use mrow_gameplay::weapons::{GaugeKind, GunGauge, WeaponHit};
+use mrow_gameplay::weapons::{GaugeKind, GunGauge, WeaponControls, WeaponHit};
 
 /// Seconds the hit marker shows after a hit, and after a hit that knocked
 /// something over.
@@ -13,6 +13,16 @@ const HIT_TIME: f32 = 0.2;
 const TOPPLE_TIME: f32 = 0.45;
 /// The railgun's charge colour.
 const CHARGE: Color = Color::srgb(0.45, 0.82, 1.0);
+
+/// How wide the crosshair stands (px), at ease and while the player aims, and
+/// how fast it changes, per second.
+pub(crate) const WIDE: f32 = 32.0;
+const CLOSE: f32 = 22.0;
+const CLOSING: f32 = 80.0;
+
+/// What holds the arms of the crosshair apart.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct CrosshairFrame;
 
 /// One of the four ticks of the hit marker.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -41,11 +51,14 @@ pub(crate) struct WeaponHudViewModel {
     /// Hit marker opacity in percent, and whether it marks a topple.
     hit: u8,
     toppled: bool,
+    /// How wide the crosshair stands (px).
+    wide: f32,
 }
 
 pub(crate) fn sync_weapon_hud_view_model(
     time: Res<Time>,
     gauge: Res<GunGauge>,
+    controls: Res<WeaponControls>,
     mut hits: MessageReader<WeaponHit>,
     mut marker: ResMut<HitMarker>,
     mut view_model: ResMut<WeaponHudViewModel>,
@@ -79,6 +92,11 @@ pub(crate) fn sync_weapon_hud_view_model(
             .map(|gauge| (gauge.kind, (gauge.fill.clamp(0.0, 1.0) * 100.0) as u8)),
         hit: (marker.remaining / duration * 100.0) as u8,
         toppled: marker.toppled,
+        wide: {
+            let wanted = if controls.steady { CLOSE } else { WIDE };
+            let step = CLOSING * time.delta_secs();
+            view_model.wide + (wanted - view_model.wide).clamp(-step, step)
+        },
     };
     view_model.set_if_neq(next);
 }
@@ -87,7 +105,23 @@ pub(crate) fn sync_weapon_hud_view_model(
 pub(crate) fn weapon_hud_projection(
     view_model: Res<WeaponHudViewModel>,
     theme: Res<CarbonTheme>,
-    added: Query<(), Or<(Added<HitMarkerTick>, Added<GaugeTrack>, Added<GaugeFill>)>>,
+    added: Query<
+        (),
+        Or<(
+            Added<CrosshairFrame>,
+            Added<HitMarkerTick>,
+            Added<GaugeTrack>,
+            Added<GaugeFill>,
+        )>,
+    >,
+    mut frames: Query<
+        &mut Node,
+        (
+            With<CrosshairFrame>,
+            Without<GaugeTrack>,
+            Without<GaugeFill>,
+        ),
+    >,
     mut ticks: Query<&mut BackgroundColor, (With<HitMarkerTick>, Without<GaugeFill>)>,
     mut tracks: Query<&mut Node, (With<GaugeTrack>, Without<GaugeFill>)>,
     mut fills: Query<(&mut Node, &mut BackgroundColor), (With<GaugeFill>, Without<GaugeTrack>)>,
@@ -104,6 +138,13 @@ pub(crate) fn weapon_hud_projection(
     for mut background in &mut ticks {
         if background.0 != tick {
             background.0 = tick;
+        }
+    }
+    for mut node in &mut frames {
+        let wide = px(view_model.wide);
+        if node.width != wide {
+            node.width = wide;
+            node.height = wide;
         }
     }
     for mut node in &mut tracks {

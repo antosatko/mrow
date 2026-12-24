@@ -183,8 +183,8 @@ impl InputAction {
             Self::ResetCar => [Some(Key(KeyCode::KeyR)), None],
             Self::CameraView => [Some(Key(KeyCode::KeyC)), None],
             Self::Freecam => [Some(Key(KeyCode::KeyH)), None],
-            Self::FreecamDown => [Some(Key(KeyCode::ControlLeft)), None],
-            Self::Aim => [Some(Mouse(MouseButton::Middle)), Some(Key(KeyCode::KeyV))],
+            Self::FreecamDown => [Some(Key(KeyCode::KeyZ)), None],
+            Self::Aim => [Some(Key(KeyCode::ControlLeft)), Some(Key(KeyCode::KeyV))],
             Self::FireMain => [Some(Mouse(MouseButton::Left)), Some(Key(KeyCode::KeyF))],
             Self::SwitchGun => [Some(Key(KeyCode::KeyX)), None],
             Self::UseFront => [Some(Key(KeyCode::ShiftLeft)), Some(Key(KeyCode::KeyQ))],
@@ -285,8 +285,9 @@ pub struct Swap {
     pub replacement: Option<Binding>,
 }
 
-/// Version written to `keybinds.txt`.
-const KEYBINDS_VERSION: u32 = 1;
+/// Version written to `keybinds.txt`. Until version 2 the middle mouse button
+/// aimed and left Ctrl sank the free camera.
+const KEYBINDS_VERSION: u32 = 2;
 
 /// Current bindings: a primary and secondary slot per action, and one input
 /// each on a controller and a wheel.
@@ -378,6 +379,26 @@ impl Keybinds {
         text + &self.pads.to_text()
     }
 
+    /// Gives bindings from before version 2 the new keys for aiming and the
+    /// free camera, where they still were the old defaults.
+    fn move_aim(&mut self) {
+        use Binding::{Key, Mouse};
+        let ctrl = Some(Key(KeyCode::ControlLeft));
+        for (action, old, new) in [
+            (InputAction::FreecamDown, ctrl, Some(Key(KeyCode::KeyZ))),
+            (InputAction::Aim, Some(Mouse(MouseButton::Middle)), ctrl),
+        ] {
+            let taken = (InputAction::ALL.into_iter()).any(|other| {
+                other.context() == action.context() && self.bindings(other).contains(&new)
+            });
+            for slot in &mut self.slots[action.index()] {
+                if *slot == old && !taken {
+                    *slot = new;
+                }
+            }
+        }
+    }
+
     /// Reads saved bindings. Actions missing from the file keep their
     /// defaults, so new actions appear bound after an update, except for
     /// default inputs the file already gives another action in the same
@@ -385,10 +406,14 @@ impl Keybinds {
     fn from_text(text: &str) -> Self {
         let mut keybinds = Self::default();
         let mut loaded = [false; InputAction::ALL.len()];
+        let mut version = 1;
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
+            if key.trim() == "version" {
+                version = value.trim().parse().unwrap_or(1);
+            }
             keybinds.pads.read(key.trim(), value);
             let Some(action) = InputAction::ALL
                 .into_iter()
@@ -402,6 +427,9 @@ impl Keybinds {
             }
             keybinds.slots[action.index()] = slots;
             loaded[action.index()] = true;
+        }
+        if version < 2 {
+            keybinds.move_aim();
         }
         for action in InputAction::ALL {
             if loaded[action.index()] {

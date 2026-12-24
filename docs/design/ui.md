@@ -30,7 +30,7 @@ documents the widget library.
   (language, pronouns, mph, UI scale), Display (window, brightness and colour,
   lens effects), Graphics (presets and what they set, see
   [environment.md](environment.md#graphics-settings)), Audio (master, sounds, music and interface volume), Camera
-  (chase distance, follow, field of view), Controls (camera sensitivity,
+  (chase distance, follow, press or hold to aim, field of view), Controls (camera sensitivity,
   keybinds). Most rows are a `NumberSetting`, `ToggleSetting` or
   `ChoiceSetting` (`screens/setting_controls.rs`); a new setting is one more
   variant there, its row and its strings. Saved to `settings.txt`, one named

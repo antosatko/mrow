@@ -15,7 +15,7 @@ use crate::{
     race_hud::RacePart,
     utility_hud::UtilityPart,
     way_arrow::WayArrowFace,
-    weapon_hud::{GaugeFill, GaugeTrack, HitMarkerTick},
+    weapon_hud::{CrosshairFrame, GaugeFill, GaugeTrack, HitMarkerTick, WIDE},
 };
 use mrow_core::state::AppState;
 use mrow_gameplay::GameMode;
@@ -451,16 +451,36 @@ fn crosshair() -> impl Scene {
         }
         Pickable::IGNORE
         Children [
+            // Its ticks stand wide, and close in while the player aims.
+            Node {
+                position_type: PositionType::Absolute,
+                width: px(WIDE),
+                height: px(WIDE),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+            }
+            CrosshairFrame
+            Children [
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: px(4),
+                    height: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::SpaceBetween,
+                }
+                Children [ @arm(4.0, 7.0) -- @arm(4.0, 7.0) ]
+                --
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: px(4),
+                    justify_content: JustifyContent::SpaceBetween,
+                }
+                Children [ @arm(7.0, 4.0) -- @arm(7.0, 4.0) ]
+            ]
+            --
             Node { width: px(22), height: px(22) }
             Children [
-                @tick(9.0, 0.0, 4.0, 7.0)
-                --
-                @tick(9.0, 15.0, 4.0, 7.0)
-                --
-                @tick(0.0, 9.0, 7.0, 4.0)
-                --
-                @tick(15.0, 9.0, 7.0, 4.0)
-                --
                 @tick(9.0, 9.0, 4.0, 4.0)
                 --
                 @hit_tick(-9.0, -9.0)
@@ -487,6 +507,19 @@ fn crosshair() -> impl Scene {
                 @gauge()
             ]
         ]
+    }
+}
+
+fn arm(width: f32, height: f32) -> impl Scene {
+    bsn! {
+        Node {
+            width: px(width),
+            height: px(height),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(1)),
+        }
+        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.9))
+        BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.55))
     }
 }
 

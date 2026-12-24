@@ -32,6 +32,7 @@ pub(crate) fn to_text(settings: &PlayerSettings) -> String {
         ("camera-distance", settings.camera_distance.to_string()),
         ("mouse-sensitivity", settings.mouse_sensitivity.to_string()),
         ("camera-follow", settings.camera_follow.to_string()),
+        ("aim-toggle", settings.aim_toggle.to_string()),
         ("volume", settings.volume.to_string()),
         ("sounds-volume", settings.sounds_volume.to_string()),
         ("music-volume", settings.music_volume.to_string()),
@@ -101,6 +102,7 @@ fn from_text(text: &str, defaults: PlayerSettings) -> PlayerSettings {
                 set(&mut settings.mouse_sensitivity, sensitivity);
             }
             "camera-follow" => set(&mut settings.camera_follow, flag),
+            "aim-toggle" => set(&mut settings.aim_toggle, flag),
             "volume" => set(&mut settings.volume, number(VOLUME_RANGE)),
             "sounds-volume" => set(&mut settings.sounds_volume, number(VOLUME_RANGE)),
             "music-volume" => set(&mut settings.music_volume, number(VOLUME_RANGE)),

@@ -55,6 +55,8 @@ pub(super) const BEAM_RANGE: f32 = 350.0;
 /// vertical, so shells climb out of sight and drop almost straight down.
 pub(super) const MORTAR_ELEVATION: f32 = 1.4;
 
+/// The share of its spread a gun keeps while the player aims.
+const STEADY: f32 = 0.55;
 /// How far a Splitter spreads a tracking mortar's shells, in metres.
 const SPLITTER_SCATTER: f32 = 8.0;
 
@@ -230,7 +232,8 @@ pub(super) fn fire_turrets(
         let spread = if hostile {
             spec.spread
         } else {
-            spec.spread * tuning.accuracy
+            let steady = if controls.steady { STEADY } else { 1.0 };
+            spec.spread * tuning.accuracy * steady
         };
 
         // What this turret fires this frame, as a share of its full shot.

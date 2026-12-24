@@ -201,16 +201,24 @@ pub(super) fn aim(
     mut guns: Query<(Entity, &mut HarpoonGun)>,
     mut places: Query<&mut Transform>,
     mut shown: Query<&mut Visibility>,
+    // Whether the aim key was down, and whether the gun aims.
+    mut sight: Local<(bool, bool)>,
 ) {
     if !ui.is_empty() {
         return;
     }
+    let held = input.manned(InputAction::Aim);
+    *sight = match (settings.aim_toggle, manning.0) {
+        (_, None) => (held, false),
+        (true, Some(_)) => (held, sight.1 != (held && !sight.0)),
+        (false, Some(_)) => (held, held),
+    };
     let dt = time.delta_secs();
     let ease = |rate: f32| 1.0 - (-rate * dt).exp();
     for (entity, mut gun) in &mut guns {
         gun.loading = (gun.loading - dt).max(0.0);
         let manned = manning.0 == Some(entity);
-        let zoomed = manned && input.manned(InputAction::Aim);
+        let zoomed = manned && sight.1;
         gun.zoom += (f32::from(u8::from(zoomed)) - gun.zoom) * ease(12.0);
         if manned {
             let turn =

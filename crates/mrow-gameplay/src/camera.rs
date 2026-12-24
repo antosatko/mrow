@@ -2,8 +2,8 @@
 //! mouse looks around (the cursor is captured while driving) and the wheel
 //! zooms. The view's direction comes from the mouse alone, whatever the car
 //! and the ground do, and the camera's place follows from it. The chase view
-//! looks above the car, so the crosshair points past it, and holding the aim
-//! action magnifies it. With the camera-follow setting on, the view also turns with the car
+//! looks above the car, so the crosshair points past it. Holding the aim action
+//! brings any view in over the car's shoulder. With the camera-follow setting on, the view also turns with the car
 //! and swings back behind it once the mouse rests. Speed
 //! widens the field of view, acceleration pulls the camera back, and
 //! `CameraShake` shakes it on hard landings and impacts.
@@ -58,13 +58,14 @@ const ABOVE_WATER: f32 = 0.5;
 /// Degrees the field of view widens by from rest to `FOV_FULL_SPEED` m/s.
 const FOV_WIDENING: f32 = 18.0;
 const FOV_FULL_SPEED: f32 = 45.0;
-/// How many times aiming magnifies the view, how fast it does, per second,
-/// and the share of the chase distance and the extra height it moves to, so
-/// the car does not fill the view.
-const AIM_ZOOM: f32 = 2.5;
+/// Aiming: how many times it magnifies the view, how fast the camera gets
+/// there, per second, the share of the chase distance it comes in to, and how
+/// far over the car and to its right it looks past it (m).
+const AIM_ZOOM: f32 = 1.6;
 const AIM_RATE: f32 = 12.0;
-const AIM_DISTANCE: f32 = 0.75;
-const AIM_HEIGHT: f32 = 0.6;
+const AIM_DISTANCE: f32 = 0.6;
+const AIM_HEIGHT: f32 = 0.9;
+const AIM_ASIDE: f32 = 1.5;
 /// Metres the camera drops back per m/s of speed, and the most it does.
 const TRAIL: f32 = 0.05;
 const LONGEST_TRAIL: f32 = 4.0;
@@ -97,7 +98,7 @@ pub struct GameplayCamera {
     pub orbit_pitch: f32,
     /// Multiplier on the chase distance, from the mouse wheel.
     pub zoom: f32,
-    /// How far the view is zoomed in to aim, from 0 to 1.
+    /// How far the view has come in to aim, from 0 to 1.
     aim: f32,
     aiming: bool,
     /// Seconds since the mouse last moved the view or the player shot or
@@ -115,6 +116,13 @@ pub struct GameplayCamera {
     distance: f32,
     height: f32,
     lift: f32,
+}
+
+impl GameplayCamera {
+    /// Whether the player aims.
+    pub fn aiming(&self) -> bool {
+        self.aiming
+    }
 }
 
 impl Default for GameplayCamera {
@@ -239,14 +247,18 @@ fn camera_input(
         return;
     };
     // The cursor is free while a window is open; the view stays put.
-    camera.aiming = ui.is_empty() && input.pressed(InputAction::Aim);
+    camera.aiming = ui.is_empty()
+        && if settings.aim_toggle {
+            camera.aiming != input.just_pressed(InputAction::Aim)
+        } else {
+            input.pressed(InputAction::Aim)
+        };
     if !ui.is_empty() {
         return;
     }
     if input.just_pressed(InputAction::CameraView) {
         camera.view = camera.view.next();
     }
-    // Holding the wheel down to aim easily turns it too.
     if scroll.delta.y != 0.0 && !camera.aiming {
         camera.zoom =
             (camera.zoom * (1.0 - scroll.delta.y * 0.1)).clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
@@ -386,7 +398,9 @@ pub fn follow_car(
     } * camera.zoom
         * surge;
     let trail = (velocity.0.length() * TRAIL).min(LONGEST_TRAIL);
-    let distance = distance.lerp(distance * AIM_DISTANCE, camera.aim) + trail;
+    // Aiming comes in just as near from every view, and speed counts less.
+    let near = settings.camera_distance * AIM_DISTANCE + trail * 0.3;
+    let distance = (distance + trail).lerp(near, camera.aim);
     if camera.distance == 0.0 {
         camera.distance = distance;
         camera.height = car.translation.y;
@@ -405,7 +419,8 @@ pub fn follow_car(
     let offset = yaw * Vec3::new(0.0, above.sin(), above.cos()) * camera.distance;
     let pivot = car
         .translation
-        .with_y(camera.height + 1.2 + AIM_HEIGHT * camera.aim);
+        .with_y(camera.height + 1.2 + AIM_HEIGHT * camera.aim)
+        + yaw * Vec3::X * AIM_ASIDE * camera.aim;
     let mut eye = pivot + offset;
 
     // The ground lifts the camera without turning it: quickly, and gently

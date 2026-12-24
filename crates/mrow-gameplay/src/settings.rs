@@ -80,6 +80,8 @@ pub struct PlayerSettings {
     /// The chase camera turns with the car and swings back behind it when
     /// the mouse rests. Off: only the mouse turns it.
     pub camera_follow: bool,
+    /// Aiming starts and ends with a press each. Off: it lasts while held.
+    pub aim_toggle: bool,
     pub graphics: GraphicsSettings,
     /// Master volume of every sound, in percent.
     pub volume: f32,
@@ -102,6 +104,7 @@ impl Default for PlayerSettings {
             camera_distance: 7.0,
             mouse_sensitivity: 1.0,
             camera_follow: false,
+            aim_toggle: false,
             graphics: GraphicsSettings::default(),
             volume: 80.0,
             sounds_volume: 100.0,

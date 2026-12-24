@@ -51,7 +51,8 @@ SETTINGS = {
     "sharpening": "0", "motion-blur": "0", "render-scale": "50",
     "field-of-view": "62", "fullscreen": "false", "vsync": "false",
     "brightness": "100", "gamma": "100", "contrast": "100", "saturation": "100",
-    "camera-follow": "true", "speed-unit": "kmh", "pronouns": "they",
+    "camera-follow": "true", "aim-toggle": "false",
+    "speed-unit": "kmh", "pronouns": "they",
 }
 # The file of the save that `mrow.play` continues.
 AUTOSAVE = "quicksave.txt"
