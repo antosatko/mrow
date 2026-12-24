@@ -28,9 +28,10 @@ const SPEED_SHARE: f32 = 0.92;
 const SPEED_TIME: f32 = 1.0;
 /// Metres between distance milestones.
 const MILESTONE: f32 = 5_000.0;
-/// Props knocked within `PLOUGH_WINDOW` seconds for a plough praise.
+/// Props knocked within `PLOUGH_WINDOW` seconds and `PLOUGH_NEAR` metres for a plough praise.
 const PLOUGH_COUNT: usize = 4;
 const PLOUGH_WINDOW: f32 = 8.0;
+const PLOUGH_NEAR: f32 = 12.0;
 
 pub(crate) struct PraisePlugin;
 
@@ -83,7 +84,7 @@ fn watch_feats(
     terrain: Res<Terrain>,
     cars: Query<(&Position, &Rotation), With<Car>>,
     wheels: Query<&Wheel, Without<AiWheel>>,
-    knocked: Query<(), (Added<Debris>, Without<Fragment>)>,
+    knocked: Query<&GlobalTransform, (Added<Debris>, Without<Fragment>)>,
     mut state: ResMut<PraiseState>,
     mut notices: MessageWriter<GameNotice>,
 ) {
@@ -142,8 +143,10 @@ fn watch_feats(
         }
     }
 
-    // Plough: several props knocked in quick succession.
-    for _ in &knocked {
+    // Plough: several props knocked in quick succession, by the car: what a
+    // tank runs down farther off is not the player's doing.
+    let near = |place: &&GlobalTransform| place.translation().distance(position.0) < PLOUGH_NEAR;
+    for _ in knocked.iter().filter(near) {
         state.knocks.push(now);
     }
     state.knocks.retain(|at| now - at <= PLOUGH_WINDOW);
