@@ -73,6 +73,15 @@ pub enum Sfx {
     /// A wreck coming up off the bottom, and going back down.
     WreckWake,
     WreckSink,
+    /// The bells of the captain, of the loyal and of the reckless gunboat.
+    BellDeep,
+    BellHigh,
+    BellCracked,
+    /// The slats of a signal lamp, a ship's horn for its dead, and a star
+    /// shell opening.
+    LampShutter,
+    ShipLament,
+    Flare,
     ChestOpen,
     TrainWhistle,
     TrainBrake,
@@ -144,6 +153,7 @@ pub enum Sfx {
     ScoreAmbush,
     ScoreTank,
     ScoreHeli,
+    ScoreRest,
     TankEngine,
     TankTracks,
     Helicopter,
@@ -151,7 +161,7 @@ pub enum Sfx {
 
 /// Each sound's file stem and number of variations: one file is
 /// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-const FILES: [(Sfx, &str, usize); 103] = [
+const FILES: [(Sfx, &str, usize); 110] = [
     (Sfx::MachineGun, "machine-gun", 5),
     (Sfx::Cannon, "cannon", 3),
     (Sfx::Scattergun, "scattergun", 3),
@@ -236,6 +246,13 @@ const FILES: [(Sfx, &str, usize); 103] = [
     (Sfx::WreckWake, "wreck-wake", 2),
     (Sfx::WreckSink, "wreck-sink", 1),
     (Sfx::ChestOpen, "chest-open", 1),
+    (Sfx::BellDeep, "bell-deep", 1),
+    (Sfx::BellHigh, "bell-high", 1),
+    (Sfx::BellCracked, "bell-cracked", 1),
+    (Sfx::LampShutter, "lamp-shutter", 2),
+    (Sfx::ShipLament, "ship-lament", 1),
+    (Sfx::Flare, "flare", 2),
+    (Sfx::ScoreRest, "score-rest", 1),
     (Sfx::TrainWhistle, "train-whistle", 2),
     (Sfx::TrainBrake, "train-brake", 1),
     (Sfx::TrainBlown, "train-blown", 2),
@@ -285,6 +302,10 @@ impl Sfx {
             Self::NavalGun
             | Self::TrainWhistle
             | Self::WreckSink
+            | Self::ShipLament
+            | Self::BellDeep
+            | Self::BellHigh
+            | Self::BellCracked
             | Self::Roar
             | Self::Bite
             | Self::ShipHorn => 140.0,
@@ -292,7 +313,8 @@ impl Sfx {
             Self::Breach | Self::FarBoom | Self::TrainBlown => 95.0,
             Self::TankGun => 75.0,
             Self::FarGun | Self::Horn | Self::PumpBlast | Self::TrainBrake => 65.0,
-            Self::Swell => 60.0,
+            Self::Swell | Self::Flare => 60.0,
+            Self::LampShutter => 90.0,
             Self::Breaker => 48.0,
             Self::Explosion | Self::Growl | Self::Lunge | Self::ClockBreak | Self::RocketFire => {
                 42.0
@@ -328,6 +350,10 @@ impl Sfx {
             | Self::Purchase
             | Self::Horn
             | Self::ClockTick
+            | Self::BellDeep
+            | Self::BellHigh
+            | Self::BellCracked
+            | Self::ShipLament
             | Self::TrainWhistle
             | Self::ScoreWon
             | Self::ShipHorn => 0.0,

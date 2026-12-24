@@ -40,6 +40,10 @@ pub enum Movement {
     /// The fight with the wrecks off the lighthouse. Like the next, a whole
     /// piece that plays alone, from its start.
     Wrecks,
+    /// The same from far off, while they have lost the player or mourn.
+    WrecksFar,
+    /// The wrecks on their way home.
+    Rest,
     /// The armoured train.
     Legion,
     /// Raiders after the player, and the same music for a tank and for a
@@ -50,12 +54,14 @@ pub enum Movement {
 }
 
 impl Movement {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Calm,
         Self::Watch,
         Self::Fleet,
         Self::Deep,
         Self::Wrecks,
+        Self::WrecksFar,
+        Self::Rest,
         Self::Legion,
         Self::Ambush,
         Self::Tank,
@@ -69,6 +75,8 @@ impl Movement {
             Self::Fleet => "fleet",
             Self::Deep => "deep",
             Self::Wrecks => "wrecks",
+            Self::WrecksFar => "wrecks-far",
+            Self::Rest => "rest",
             Self::Legion => "legion",
             Self::Ambush => "ambush",
             Self::Tank => "ambush-tank",
@@ -79,23 +87,34 @@ impl Movement {
     /// How loud each of `LAYERS` is.
     const fn levels(self) -> [f32; LAYERS.len()] {
         match self {
-            Self::Calm => [1.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Watch => [1.6, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Fleet => [0.7, 0.8, 1.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Deep => [0.7, 0.0, 0.9, 0.9, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Wrecks => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0, 0.0, 0.0],
-            Self::Legion => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.85, 0.0, 0.0, 0.0],
-            Self::Ambush => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0],
-            Self::Tank => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.75, 0.0],
-            Self::Heli => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7],
+            Self::Calm => [1.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::Watch => [1.6, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::Fleet => [0.7, 0.8, 1.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::Deep => [0.7, 0.0, 0.9, 0.9, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::Wrecks => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::WrecksFar => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.22, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::Rest => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9],
+            Self::Legion => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.85, 0.0, 0.0, 0.0, 0.0],
+            Self::Ambush => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0],
+            Self::Tank => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.75, 0.0, 0.0],
+            Self::Heli => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0],
         }
     }
 
-    /// Whether it starts from the beginning, at once.
-    const fn strikes_up(self) -> bool {
+    /// Whether it starts from the beginning, at once, after `before`.
+    const fn strikes_up(self, before: Self) -> bool {
+        if matches!((before, self), (Self::WrecksFar, Self::Wrecks)) {
+            return false;
+        }
         matches!(
             self,
-            Self::Deep | Self::Wrecks | Self::Legion | Self::Ambush | Self::Tank | Self::Heli
+            Self::Deep
+                | Self::Wrecks
+                | Self::Rest
+                | Self::Legion
+                | Self::Ambush
+                | Self::Tank
+                | Self::Heli
         )
     }
 }
@@ -107,7 +126,7 @@ pub struct Score(pub Movement);
 
 /// The loops, each a whole number of bars long but for the whole pieces,
 /// from the wrecks' on, which have their own time.
-const LAYERS: [Sfx; 11] = [
+const LAYERS: [Sfx; 12] = [
     Sfx::ScoreBed,
     Sfx::ScorePulse,
     Sfx::ScoreDrums,
@@ -119,6 +138,7 @@ const LAYERS: [Sfx; 11] = [
     Sfx::ScoreAmbush,
     Sfx::ScoreTank,
     Sfx::ScoreHeli,
+    Sfx::ScoreRest,
 ];
 /// Seconds in a bar: four beats at 96 a minute, as in `tools/sounds/score.py`.
 const BAR: f64 = 2.5;
@@ -323,8 +343,8 @@ pub(super) fn conduct(
         let volume = (LEVEL * mix.music()).to_bits();
         playing.desk.volume.store(volume, Ordering::Relaxed);
         if playing.movement != score.0 {
-            playing.movement = score.0;
-            if score.0.strikes_up() {
+            let before = std::mem::replace(&mut playing.movement, score.0);
+            if score.0.strikes_up(before) {
                 playing.desk.strikes.fetch_add(1, Ordering::Relaxed);
             }
         }

@@ -3,7 +3,7 @@ train, played on
 recorded notes (listed in assets/audio/CREDITS.md). It runs in Blender, whose
 Python reads and writes sound files:
 
-    blender -b --factory-startup -P tools/fight_music.py -- <wrecks, legion, ambush, foundry, rotor or won>
+    blender -b --factory-startup -P tools/fight_music.py -- <wrecks, rest, legion, ambush, foundry, rotor or won>
 
 The recordings belong in recordings/fights/<library>/. Notes are counted in
 half tones from D4. `tune` instead of a piece lists how far each recording is
@@ -258,6 +258,29 @@ def wrecks():
     for b in (16, 24, 30): s.hit(one("vsco/gong_hit_ff"), b * 2.5, 0.35, 0, 0.8, 6)
     s.dry *= np.interp(np.arange(len(s.dry)) / R, (0, 1, 18, 38, 40, 74, 80), (.72, .72, .8, 1.3, 1, 1, .72))[:, None].astype(np.float32)
     s.master("score-wrecks", 0.34, 2.8, -16, 0.18, 0.55)
+
+
+# ---- the way home: the wrecks' lament turned to D major, for when their light is lit; 24 bars, 60 s, then it loops ----
+HOME = [(0, (0, 4, 7)), (-1, (-1, 2, 7)), (-3, (0, 4, 9)), (-7, (0, 5, 9)), (0, (0, 4, 7)), (-5, (-1, 2, 7)), (-7, (0, 5, 9)), (0, (0, 4, 7))]
+CALM = [((7, 2.5), (9, .5), (7, 1)), ((7, 1), (2, 3)), ((4, 1.5), (5, .5), (9, 2)), ((9, 2.5), (7, .5), (5, 1)), ((12, 1), (11, .5), (9, .5), (7, 2)), ((7, 2), (11, 1), (14, 1)), ((12, 2), (9, 1), (5, 1)), ((7, 1), (4, 3))]
+
+
+def rest():
+    s = Song(60, loop=True); beat = 0.625
+    for b in range(24):
+        part = b // 8; r, c = HOME[b % 8]; t0 = b * 2.5; force = (0.4, 0.75, 0.5)[part]; w = t0
+        s.sing("cellos", r - 12, t0, 2.5, 0.4 * force + 0.12, -0.3, 0.3, 0.7, 0.3); s.sing("cellos", r - 24, t0, 2.5, 0.25 * force + 0.08, 0.1, 0.35, 0.7)
+        for i, k in enumerate(c): s.sing("violas", k, t0, 2.5, 0.2 * force + 0.08, (0.5, 0.1, 0.35)[i], 0.45, 0.8, 0.35)
+        if part:
+            for i, k in enumerate(c): s.sing("violins", k + 12, t0, 2.5, 0.13 * force, (-0.6, 0.5, 0)[i], 0.6, 0.8, 0.3)
+        for k, n in CALM[b % 8]:
+            d = n * beat; sw = 0.4 if n >= 2 else 0.1
+            if part == 1: s.sing("violins", k, w, d, 0.45, -0.35, 0.16, 0.5, sw); s.sing("cellos", k - 12, w, d, 0.35, 0.2, 0.16, 0.5, sw); s.note("horn", k - 12, w, d * 0.98, 0.26, -0.3, 2)
+            else: s.sing("solo", k, w, d, 0.6, -0.1, 0.1, 0.5, sw)
+            w += d
+    for n in range(8): toll(s, 47.5 + (n // 2) * 2.5 + (n % 2) * 0.625, 0.3)
+    toll(s, 0, 0.35); s.hit(one("ship-horn"), 20, 0.25, -0.3, 0.945)
+    s.master("score-rest", 0.4, 3.0, -18, 0.15, 0.5)
 
 
 # ---- an ambush: 126 to the minute, 24 bars, 45.7 s ----

@@ -97,6 +97,8 @@ source so that they cannot drift apart. `Score` holds the `Movement`, which sets
 | `Fleet` | the fight with the ships | drums and driving strings |
 | `Deep` | what comes after them | huge blows, a horn, a climbing choir |
 | `Wrecks` | the wrecks off the lighthouse | a lament for strings and brass that has to fight once more |
+| `WrecksFar` | the same while they have lost the player or mourn | the lament from far off, going on where it was |
+| `Rest` | the wrecks on their way home | the lament in a major key |
 | `Ambush` | raiders after the player | low strings and drums, with a horn call in the middle |
 | `Tank` | a tank after the player | the ambush in a foundry: steam hammer, cogs, anvil and pumping low brass |
 | `Heli` | a helicopter after the player | the ambush at a gallop, with circling strings and trumpets |

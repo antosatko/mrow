@@ -191,6 +191,33 @@ def helicopter():
     return air / np.abs(air).max() * (0.62 + 0.38 * chop) + 0.75 * low / np.abs(low).max()
 
 
+def bell(rate, long, crack=0.0):
+    """A ship's bell from under water, on its own note; a crack makes it rattle."""
+    x = game("sse:bells", rate, 120, 7000, 4.93, 3.2 * rate, 1.6)
+    if crack: x = x + crack * np.sin(2 * np.pi * 61 * np.arange(len(x)) / R) * x
+    return space(mix(long, (x, 0, 0.9), (game("groan-1", 0.5, 40, 500), 0.05, 0.12)), 3.4, 0.4, 3200)
+
+
+def bell_deep(i): return bell(0.62, 6.5)
+def bell_high(i): return bell(1.12, 5.5)
+def bell_cracked(i): return bell(0.93, 5.0, 0.8)
+
+
+def shutter(i):
+    """The slats of a signal lamp."""
+    return mix(0.2, (game("hit-metal-%d" % (i + 1), 1.9, 900, 9000, 0, 0.12, 0.08), 0, 0.8), (game("shift-%d" % i, 1.5, 300, 7000, 0, 0.12, 0.08), 0.02, 0.5))
+
+
+def lament(i):
+    """A dead ship's horn for one of its own: it sinks, and the hull with it."""
+    return space(mix(8.5, (swept("ship-horn", 0.74, 0.55, 4.6, 1.2, 0.0, 50, 2200), 0, 0.95), (game("groan-2", 0.6, 40, 2500), 1.6, 0.6), (game("groan-0", 0.5, 40, 1800), 3.6, 0.5)), 3.6, 0.35, 3000)
+
+
+def flare(i):
+    """A star shell opening, and its hiss."""
+    return mix(3.6, (game("rocket-fire-%d" % i, 1.3, 200, 9000), 0, 0.5), (game("cannon-0", 1.7, 200, 5000), 0, 0.5), (game("steam-0", 1.2, 1500, 11000), 0.15, 0.35))
+
+
 def bed_of(name, rate, start, long, low, high):
     """`long` seconds of a recording as an even, seamless loop."""
     return seamless(kit.even(game(name, rate, low, high, start, (long + 0.6) * rate, 0.005)), 0.6)[: int(long * R)]
@@ -198,6 +225,8 @@ def bed_of(name, rate, start, long, low, high):
 
 EFFECTS = {"wreck-wake": (2, -17, wake), "naval-gun": (3, -10, naval), "incoming": (2, -17, incoming), "wreck-sink": (1, -11, sink), "chest-open": (1, -17, chest),
            "clock-break": (2, -15, clock_break), "clock-tick": (1, -18, clock_tick), "train-whistle": (2, -14, train_whistle), "train-brake": (1, -16, train_brake), "train-blown": (2, -10, car_blown), "pump-blast": (3, -10, pump_blast),
+           "bell-deep": (1, -15, bell_deep), "bell-high": (1, -16, bell_high), "bell-cracked": (1, -16, bell_cracked), "lamp-shutter": (2, -20, shutter), "ship-lament": (1, -13, lament),
+           "flare": (2, -16, flare),
            "tank-gun": (3, -10, tank_gun), "rocket-fire": (3, -15, rocket_fire)}
 LOOPS = {"winch": (-21, winch), "engine-steam": (-18, steam_loop),
          "tank-engine": (-16, tank_engine), "tank-tracks": (-18, tank_tracks), "helicopter": (-15, helicopter)}
