@@ -228,6 +228,15 @@ pub(super) fn spawn(b: &mut Builder, utility: Utility, fit: Fit) {
                 on(0.03, 0.33, 0.03),
             );
         }
+        Utility::DrownedLamp => {
+            let base = at(0.0, hood.y + 0.22, hood.z);
+            b.part(Cylinder::new(0.2, 0.4), metal(0.4), base);
+            b.part(
+                Sphere::new(0.13),
+                glow(0.3, 1.0, 0.6),
+                at(0.0, hood.y + 0.22, hood.z - 0.14),
+            );
+        }
         Utility::Propeller => {
             let hub = tail.with_z(half.z + 0.25).with_y(-0.15);
             b.part(

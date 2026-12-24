@@ -19,6 +19,7 @@ use crate::{
     notifications::GameNotice,
     shops::Scrap,
     terrain::{Site, SiteKind, SplitMix, Terrain, TerrainChunks},
+    utilities::UtilitySlots,
     vehicle::VehicleModel,
     visits::Visits,
     weather::Weather,
@@ -272,6 +273,7 @@ fn clear(spatial: &SpatialQuery, model: VehicleModel, at: Vec3, yaw: f32) -> boo
 pub(super) fn rouse(
     posts: Res<Posts>,
     weather: Res<Weather>,
+    slots: Res<UtilitySlots>,
     cars: Query<&Transform, With<Car>>,
     mut guards: Query<(&mut Enemy, &Transform), Without<Car>>,
 ) {
@@ -280,7 +282,7 @@ pub(super) fn rouse(
     };
     let player = car.translation;
     let look = weather.look();
-    let (sees, hears) = (SEES * look.sight(), HEARS * look.hearing());
+    let (sees, hears) = (SEES * look.sight() * slots.shown(), HEARS * look.hearing());
     let mut calls = Vec::new();
     for (mut enemy, place) in &mut guards {
         let Some(home) = enemy.home else {

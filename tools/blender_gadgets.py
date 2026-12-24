@@ -39,6 +39,7 @@ PALETTE = {
     "scorched": Surface("scratched", (0.42, 0.35, 0.33), 0.2, 0.9, 1.1, grime=1.0, across=True),
     "brass": Surface("scratched", (0.83, 0.64, 0.3), 0.15, 1.0, 0.8, grime=0.6, across=True),
     "copper": Surface("scratched", (0.76, 0.42, 0.25), 0.1, 1.0, 0.9, grime=0.6, across=True),
+    "verdigris": painted((0.2, 0.42, 0.35), chips=0.6, wear=0.9, bare=(0.6, 0.34, 0.2), grime=1.0),
     "black": Surface("rubber", (0.09, 0.09, 0.095), 0.15, 0.0, 0.9, wear=0.4, bare=(0.3, 0.3, 0.3), bare_metal=0.0, grime=0.3),
     "dark": Surface("rubber", (0.02, 0.02, 0.02), 0.2, grime=0.0),
     "orange": Surface("leather", (0.82, 0.27, 0.06), 0.35, 0.0, 0.8, contrast=0.5, bump=0.5, grime=0.5),
@@ -364,6 +365,28 @@ def transmitter():
     return [case, lamp]
 
 
+def drowned_lamp():
+    """The signal lamp of the river monitor that found home: a drum on a fork,
+    green with the sea, slats before the glass. It looks ahead."""
+    case, lens = parts("case", "lens")
+    ahead = (0, 1, 0)
+    case.lathe("gunmetal", (0, 0, 0), Z, [(0, 0.15), (0.03, 0.15), (0.045, 0.06), (0.08, 0.05), (0.08, 0)], 28, 0.003)
+    for s in (-1, 1):
+        case.box("brass", (s * 0.215, 0, 0.2), (0.022, 0.05, 0.28), 0.005)
+        case.lathe("verdigris", (s * 0.19, 0, 0.29), (s, 0, 0), [(0, 0.03), (0.05, 0.03), (0.055, 0)], 16, 0.002)
+    case.box("brass", (0, 0, 0.075), (0.45, 0.05, 0.022), 0.005)
+    case.lathe("verdigris", (0, -0.17, 0.29), ahead, [(0, 0), (0.0, 0.09), (0.05, 0.16), (0.1, 0.175), (0.3, 0.175), (0.3, 0.155), (0.24, 0.15)], 36, 0.003)
+    for y in (-0.06, 0.12):
+        case.ring("brass", (0, y, 0.29), ahead, 0.176, 0.009, 36, 6)
+    for i in range(5):
+        z = -0.1 + i * 0.05
+        case.box("gunmetal", (0, 0.118, 0.29 + z), (2 * math.sqrt(0.15 ** 2 - z * z), 0.03, 0.006), 0.001, (0.5, 0, 0))
+    case.lathe("verdigris", (0, -0.03, 0.46), Z, [(0, 0.05), (0.05, 0.045), (0.055, 0.065), (0.075, 0.05), (0.08, 0)], 18, 0.002)
+    case.cable("rope", [(-0.2, -0.05, 0.32), (-0.24, -0.12, 0.16), (-0.15, -0.17, 0.03), (0.02, -0.15, 0.015)], 0.012, 8, 6)
+    lens.lathe("china", (0, 0.05, 0.29), ahead, [(0, 0.15), (0.02, 0.14), (0.045, 0.09), (0.052, 0)], 32, smooth=80)
+    return case, lens
+
+
 def propeller():
     """An outboard drive; the blades turn 0.36 behind the tail face."""
     drive, blades = parts("drive", "blades")
@@ -489,6 +512,7 @@ GADGETS = {
     "pulse": pulse,
     "lucky-cat": lucky_cat,
     "transmitter": transmitter,
+    "drowned-lamp": drowned_lamp,
     "propeller": propeller,
     "rocket-boost": lambda: rocket(1.1, 0.19, "white"),
     "rocket-burst": lambda: rocket(0.6, 0.105, "red"),

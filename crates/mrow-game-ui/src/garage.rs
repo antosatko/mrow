@@ -190,6 +190,7 @@ pub(crate) const fn utility_label(utility: Utility) -> &'static str {
         Utility::Pulse => "utility.pulse.name",
         Utility::LuckyCat => "utility.lucky-cat.name",
         Utility::Transmitter => "utility.transmitter.name",
+        Utility::DrownedLamp => "utility.drowned-lamp.name",
         Utility::Propeller => "utility.propeller.name",
         Utility::RocketBoost => "utility.rocket-boost.name",
         Utility::RocketBurst => "utility.rocket-burst.name",

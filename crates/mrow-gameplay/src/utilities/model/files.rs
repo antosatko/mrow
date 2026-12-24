@@ -114,6 +114,10 @@ fn parts(utility: Utility, fit: Fit) -> Vec<Part> {
             let place = [hood(0.0, 0.0)];
             vec![part(Baked, place), part(Glow(1.0, 0.25, 0.1), place)]
         }
+        Utility::DrownedLamp => {
+            let place = [hood(0.0, 0.0)];
+            vec![part(Baked, place), part(Glow(0.3, 1.0, 0.6), place)]
+        }
         Utility::Propeller => vec![
             part(Baked, [at(0.0, -0.15, half.z)]),
             moving(Baked, Motion::Propeller, at(0.0, -0.15, half.z + 0.36)),

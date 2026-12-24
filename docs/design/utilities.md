@@ -54,6 +54,12 @@ seconds whether fitted or not. `Transmitter` is saved as a `mast <x> <z>` line
 per piece and, once the boss is beaten, `ally <seconds to wait>`; before that
 the wait is not saved, so a fight lost can be tried again at once.
 
+## The drowned lamp
+
+The wrecks leave it when the player guides them home ([reefs.md](reefs.md)); no
+shop sells it. While it burns, raiders see the car from `HIDDEN` of the usual
+distance only (`UtilitySlots::shown`).
+
 ## Places and shops (`gameplay/shops.rs`)
 
 Wrecked enemies pay `Scrap`. `find_place` keeps the place the car is in

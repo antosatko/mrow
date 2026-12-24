@@ -94,6 +94,8 @@ pub enum Utility {
     LuckyCat,
     /// Calls a helicopter (`transmitter.rs`).
     Transmitter,
+    /// Raiders lose sight of the car (`ships/wake/home.rs` gives it).
+    DrownedLamp,
     // Back.
     /// The car floats and drives on water.
     Propeller,
@@ -108,7 +110,7 @@ pub enum Utility {
 }
 
 impl Utility {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::FloatRing,
         Self::Suction,
         Self::Shield,
@@ -120,6 +122,7 @@ impl Utility {
         Self::Pulse,
         Self::LuckyCat,
         Self::Transmitter,
+        Self::DrownedLamp,
         Self::Propeller,
         Self::RocketBoost,
         Self::RocketBurst,
@@ -129,7 +132,8 @@ impl Utility {
 
     /// Those shops sell and a new drive can start with.
     pub fn sold() -> impl Iterator<Item = Self> {
-        (Self::ALL.into_iter()).filter(|utility| *utility != Self::Transmitter)
+        (Self::ALL.into_iter())
+            .filter(|utility| !matches!(utility, Self::Transmitter | Self::DrownedLamp))
     }
 
     /// Stable id for strings, save files and the console.
@@ -146,6 +150,7 @@ impl Utility {
             Self::Pulse => "pulse",
             Self::LuckyCat => "lucky-cat",
             Self::Transmitter => "transmitter",
+            Self::DrownedLamp => "drowned-lamp",
             Self::Propeller => "propeller",
             Self::RocketBoost => "rocket-boost",
             Self::RocketBurst => "rocket-burst",
@@ -170,6 +175,7 @@ impl Utility {
                 | Self::Pulse
                 | Self::LuckyCat
                 | Self::Transmitter
+                | Self::DrownedLamp
                 | Self::Mines
         )
     }
@@ -198,6 +204,10 @@ impl Utility {
             Self::Shield => Activation::Timed {
                 lasts: 5.0,
                 refill: 18.0,
+            },
+            Self::DrownedLamp => Activation::Timed {
+                lasts: 8.0,
+                refill: 26.0,
             },
             Self::Springs => Activation::Press {
                 uses: 1,
@@ -233,6 +243,9 @@ pub struct Utilities {
     owned: BTreeSet<Utility>,
     fitted: [Option<Utility>; 2],
 }
+
+/// How far raiders see with the drowned lamp burning, as a share.
+const HIDDEN: f32 = 0.2;
 
 impl Utilities {
     /// A new run's: just the one picked in the garage.
@@ -401,6 +414,15 @@ impl SlotState {
 pub struct UtilitySlots(pub [SlotState; 2]);
 
 impl UtilitySlots {
+    /// How far raiders see the car, as a share of what the weather lets them.
+    pub(crate) fn shown(&self) -> f32 {
+        if self.working(Utility::DrownedLamp) {
+            HIDDEN
+        } else {
+            1.0
+        }
+    }
+
     /// Whether `utility` is fitted and working right now.
     pub fn working(&self, utility: Utility) -> bool {
         let slot = &self.0[utility.slot().index()];
@@ -577,6 +599,7 @@ fn utility_sounds(
         Utility::Shield,
         Utility::Suction,
         Utility::Glider,
+        Utility::DrownedLamp,
     ] {
         if slots.working(utility) && !before.working(utility) {
             commands.write_message(SoundCue::at(Sfx::PowerUp, at).gain(0.9));

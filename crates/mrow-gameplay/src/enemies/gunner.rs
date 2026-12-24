@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use super::{Enemy, Mood};
 use crate::{
     car::Car,
+    utilities::UtilitySlots,
     weapons::{EnemyGunner, TurretKind},
     weather::Weather,
 };
@@ -35,6 +36,7 @@ fn reach(kind: TurretKind) -> f32 {
 pub(super) fn aim_enemies(
     time: Res<Time>,
     weather: Res<Weather>,
+    slots: Res<UtilitySlots>,
     players: Query<(&Transform, &LinearVelocity), With<Car>>,
     mut enemies: Query<(&mut Enemy, &Transform, &mut EnemyGunner), Without<Car>>,
 ) {
@@ -42,7 +44,7 @@ pub(super) fn aim_enemies(
         return;
     };
     let dt = time.delta_secs();
-    let clear = MAKES_OUT * weather.look().sight();
+    let clear = MAKES_OUT * weather.look().sight() * slots.shown();
     for (mut enemy, transform, mut gunner) in &mut enemies {
         if enemy.mood != Mood::Hunting {
             if gunner.fire || gunner.aim.is_some() {
