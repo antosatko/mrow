@@ -12,7 +12,11 @@ windowed, on the cheapest graphics and in Zen, where no raiders come.
     tools/mrow.py games
     tools/mrow.py stop
 
-- **One session, one game.** Commands go to the newest game your session
+- **One game at a time.** The machine has room for one, so `start` waits until
+  no other runs, whoever started it, the user's own included (`--wait SECONDS`,
+  300 by default). Never start the game around this, with cargo or by hand.
+  [Queue](queue.md) your test in the running one instead.
+- **Your session's game.** Commands go to the newest game your session
   started. `--game NAME` before the command picks another of yours. In games of
   other sessions you can only [queue tests](queue.md).
 - A game nobody has asked anything for 15 minutes closes itself

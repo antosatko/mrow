@@ -66,7 +66,7 @@ def stale(binary):
 def start(args):
     settings = dict(pair.split("=", 1) for pair in args.set)
     game = mrow.start(args.name, args.seed, args.mode, args.binary, settings,
-                      args.save, args.wait, args.idle * 60, not args.menu, args.private)
+                      args.save, args.idle * 60, not args.menu, args.private, wait=args.wait)
     if stale(game.record["binary"]):
         print("note: the sources are newer than this build (tools/mrow.py build)")
     print(f"{game.name} is running; log: {game.folder / 'log.txt'}")
@@ -281,8 +281,8 @@ def find_game(args):
             return record
         if not args.start:
             raise GameError("no game takes tests now; add --start to start one")
-        print("starting a game", flush=True)
-        return mrow.start().record
+        print("starting a game, once no other runs", flush=True)
+        return mrow.start(wait=1800).record
 
 
 def unload(args):
@@ -423,7 +423,7 @@ def parser():
     made.add_argument("--save", help="a save file to continue instead")
     made.add_argument("--binary", help="another build than target/quick/mrow")
     made.add_argument("--menu", action="store_true", help="stay in the main menu")
-    made.add_argument("--wait", type=float, default=300, help="seconds to wait for memory")
+    made.add_argument("--wait", type=float, default=300, help="seconds to wait for another game to end")
     made.add_argument("--idle", type=int, default=15,
                       help="minutes unasked after which it closes itself; 0 for never")
     made.add_argument("--private", action="store_true", help="no queued tests of other sessions")

@@ -167,9 +167,11 @@ graphics on the lowest settings unless the test is about one of them
     tools/mrow.py dev FILE             # reload on save, stream events
     tools/mrow.py stop
 
-Prefer `queue` to starting a second game when the running build has what you
-test. Work by hand only in games your own session started. When a new feature is hard to test
-this way, add a method to `crates/mrow-script/src/api.rs`.
+Only one game may run on this machine at a time: two exhaust its memory. Never
+launch the binary directly for tests; `start` waits for its turn, and `queue`
+uses the game that runs. Work by hand only in games your own session started,
+and `stop` them when done. When a new feature is hard to test this way, add a
+method to `crates/mrow-script/src/api.rs`.
 
 ## Verification
 
@@ -183,7 +185,7 @@ Report commands that could not be run and distinguish verified results from
 reasoned expectations.
 
 After implementing a feature the user can see or play, start the game
-(`cargo quick`, in the background so the session stays responsive) once the
+(`cargo quick`, only while no other game runs, in the background so the session stays responsive) once the
 checks above pass, and tell the user it is running and what to try, so they
 can test the feature themselves. Say how to reach it, for example which key
 opens the screen or what to drive to. Do not report a feature as

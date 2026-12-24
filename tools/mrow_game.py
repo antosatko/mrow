@@ -34,9 +34,10 @@ BINARY = ROOT / "target" / "quick" / "mrow"
 OWNER = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 # Megabytes that must be free before a game starts, and the most it may use.
 NEEDED, LIMIT = 5000, 10000
-# A game younger than this many seconds has yet to take its memory; one that
-# leaves less than so many megabytes while it loads is given up.
-LOADING, SPARE = 60, 400
+# A game that leaves less than so many megabytes while it loads is given up.
+SPARE = 400
+# Held while a game starts, by every checkout on this machine.
+ONE_GAME = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"mrow-start-{os.getuid()}"
 
 # The lowest graphics, every feature off, silent and windowed. Reflections
 # cannot be off: the game would ignore that and take its default.
@@ -93,10 +94,10 @@ def no_room():
     if free is not None and free < NEEDED:
         return (f"only {free} MB of memory free, {NEEDED} needed: "
                 "other programs are using it")
-    ages = subprocess.run(["ps", "-C", "mrow", "-o", "etimes="],
-                          capture_output=True, text=True).stdout.split()
-    if any(int(age) < LOADING for age in ages):
-        return "another game is still loading"
+    states = subprocess.run(["ps", "-C", "mrow", "-o", "stat="],
+                            capture_output=True, text=True).stdout.split()
+    if any(not state.startswith("Z") for state in states):
+        return "a game is running already, and this machine has room for one"
     return None
 
 
@@ -146,22 +147,35 @@ def connect(name=None, force=False):
     return Game(game)
 
 
-def start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
-          save=None, wait=300, idle=900, play=True, private=False):
-    """Starts a game with scratch data and waits until it can be played.
-    `wait` is how long to wait for free memory."""
+def start(*arguments, wait=300, **named):
+    """Starts a game as `_start` does, once no other runs on this machine and
+    there is memory for it; `wait` is how many seconds to wait for that."""
+    until = time.time() + wait
+    with open(ONE_GAME, "w") as lock:
+        while True:
+            problem = "another game is starting"
+            with contextlib.suppress(BlockingIOError):
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                problem = no_room()
+                if not problem:
+                    # Held until the game is up and seen by everybody.
+                    return _start(*arguments, **named)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            if time.time() > until:
+                raise GameError(f"{problem}; queue the test in it (tools/mrow.py "
+                                "queue FILE) or try again later")
+            time.sleep(2)
+
+
+def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
+          save=None, idle=900, play=True, private=False):
+    """Starts a game with scratch data and waits until it can be played."""
     binary = pathlib.Path(binary or BINARY).resolve()
     if not binary.exists():
         raise GameError(f"{binary} is not built: tools/mrow.py build")
     unknown = set(settings or {}) - set(SETTINGS)
     if unknown:
         raise GameError(f"no setting {', '.join(unknown)}; there are {', '.join(SETTINGS)}")
-    until = time.time() + wait
-    while problem := no_room():
-        if time.time() > until:
-            raise GameError(f"{problem}; try again later")
-        time.sleep(2)
-
     name = name or f"game-{os.getpid()}"
     if not re.fullmatch(r"[\w-]+", name) or name in ("wasm", "sdk"):
         raise GameError("a name may only have letters, digits, - and _")
