@@ -63,20 +63,9 @@ pub(crate) fn takes(gun: &MountedTurret, path: &[u8], upgrade: Upgrade) -> bool 
     })
 }
 
-/// The gun with `upgrade` in the socket at `path` instead of what is there.
-pub(crate) fn with_fitted(
-    gun: &MountedTurret,
-    path: &[u8],
-    upgrade: Upgrade,
-) -> Option<MountedTurret> {
-    let mut trial = gun.clone();
-    trial.build.remove(path);
-    trial.build.fit(gun.kind, path, upgrade).then_some(trial)
-}
-
 /// What hangs at `from` and beyond, as paths from there, each after what it
 /// hangs on.
-pub(crate) fn branch(nodes: &[TreeNode], from: &[u8]) -> Vec<(SocketPath, Upgrade)> {
+fn branch(nodes: &[TreeNode], from: &[u8]) -> Vec<(SocketPath, Upgrade)> {
     nodes
         .iter()
         .filter_map(|node| match (&node.place, node.fitted) {
@@ -88,20 +77,85 @@ pub(crate) fn branch(nodes: &[TreeNode], from: &[u8]) -> Vec<(SocketPath, Upgrad
         .collect()
 }
 
-/// The gun with what hangs at `from` moved to `to`, in place of what is there.
-pub(crate) fn with_moved(
+/// A gun as a change would leave it, and what to fit where to get there once
+/// the places concerned are cleared.
+pub(crate) struct Refit {
+    pub gun: MountedTurret,
+    pub fitted: Vec<(SocketPath, Upgrade)>,
+}
+
+impl Refit {
+    /// Clears those places and fits what it can of `wanted`, in order.
+    fn of(gun: &MountedTurret, clear: [&[u8]; 2], wanted: Vec<(SocketPath, Upgrade)>) -> Self {
+        let mut gun = gun.clone();
+        for path in clear {
+            gun.build.remove(path);
+        }
+        let mut left_out: Vec<SocketPath> = Vec::new();
+        let mut fitted = Vec::new();
+        for (path, upgrade) in wanted {
+            // What hung on a part left out has nothing to hang on.
+            if !left_out.iter().any(|out| path.starts_with(out))
+                && gun.build.fit(gun.kind, &path, upgrade)
+            {
+                fitted.push((path, upgrade));
+            } else {
+                left_out.push(path);
+            }
+        }
+        Self { gun, fitted }
+    }
+}
+
+/// The gun with `upgrade` at `to`, coming from the socket `from` or loose.
+/// Two fitted parts change places if they can. Either way what hangs on them
+/// stays on the gun wherever a socket still takes it.
+pub(crate) fn refit(
     gun: &MountedTurret,
     nodes: &[TreeNode],
-    from: &[u8],
+    upgrade: Upgrade,
+    from: Option<&[u8]>,
     to: &[u8],
-) -> MountedTurret {
-    let mut trial = gun.clone();
-    trial.build.remove(from);
-    trial.build.remove(to);
-    for (path, upgrade) in branch(nodes, from) {
-        trial.build.fit(gun.kind, &[to, &path].concat(), upgrade);
+) -> Refit {
+    let there = branch(nodes, to);
+    let on = |base: &[u8], parts: Vec<(SocketPath, Upgrade)>| {
+        parts
+            .into_iter()
+            .map(|(path, upgrade)| ([base, &path].concat(), upgrade))
+            .collect::<Vec<_>>()
+    };
+    let mut moved = match from {
+        Some(from) => on(to, branch(nodes, from)),
+        None => vec![(to.to_vec(), upgrade)],
+    };
+    let clear = [from.unwrap_or(to), to];
+    let swapped = from
+        .zip(there.first().map(|(_, upgrade)| *upgrade))
+        .map(|(from, other)| {
+            let wanted = if from.starts_with(to) {
+                // One hangs on the other: only the two change places.
+                on(to, there.clone())
+                    .into_iter()
+                    .map(|(path, part)| match path {
+                        path if path == to => (path, upgrade),
+                        path if path == from => (path, other),
+                        path => (path, part),
+                    })
+                    .collect()
+            } else {
+                [moved.clone(), on(from, there.clone())].concat()
+            };
+            Refit::of(gun, clear, wanted)
+        });
+    let left_behind = on(to, there)
+        .into_iter()
+        .filter(|(path, _)| path != to && from.is_none_or(|from| !path.starts_with(from)));
+    moved.extend(left_behind);
+    let replaced = Refit::of(gun, clear, moved);
+    match swapped {
+        Some(swapped) if swapped.fitted.len() >= replaced.fitted.len() => swapped,
+        _ => replaced,
     }
-    trial
 }
 
 /// The car's nodes, each after its parent. `gun` is none in modes without.

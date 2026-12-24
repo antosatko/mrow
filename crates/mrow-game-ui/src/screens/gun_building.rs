@@ -19,8 +19,8 @@ use mrow_ui::{
 };
 
 use crate::gun_building::{
-    BuildButton, BuildLine, BuildPart, BuildText, CAR, CARD, NODES, TRAY, activate_build_button,
-    drop_part,
+    BuildButton, BuildLine, BuildPart, BuildText, CAR, CARD, FILTERS, NODES, TRAY,
+    activate_build_button, drop_part,
 };
 use mrow_gameplay::ui_stack::UiLayer;
 
@@ -287,8 +287,23 @@ fn card_text(text: BuildText, size: f32) -> impl Scene {
     }
 }
 
-/// Loose parts: all of them, or those for the selected place.
+/// Lists the parts for one kind of place.
+fn tab(index: usize) -> impl Scene {
+    bsn! {
+        @card_face(BuildPart::Tab(index), BuildButton::Tab(index))
+        Node {
+            width: Val::Auto,
+            height: px(28),
+            flex_shrink: 0.0,
+            padding: UiRect::horizontal(px(10)),
+        }
+        Children [ @card_text(BuildText::Tab(index), 13.0) ]
+    }
+}
+
+/// Loose parts: all of them, or those under one tab.
 fn tray() -> impl Scene {
+    let tabs: Vec<_> = (0..FILTERS.len()).map(tab).collect();
     let cards: Vec<_> = (0..TRAY).map(tray_card).collect();
     bsn! {
         Node {
@@ -307,19 +322,12 @@ fn tray() -> impl Scene {
         Children [
             Node {
                 width: percent(100),
-                min_height: px(28),
                 flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(6),
+                row_gap: px(6),
             }
-            Children [
-                @card_text(BuildText::TrayTitle, 15.0)
-                --
-                @action_button("gun_building.show_all", CarbonButtonTone::Ghost)
-                BuildButton::ShowAll
-                BuildPart::ShowAll
-                on(activate_build_button)
-            ]
+            Children [ {tabs} ]
             --
             @rich_label("gun_building.tray_empty", 24, 13.0, CarbonTextTone::Muted)
             BuildPart::TrayEmpty

@@ -164,7 +164,6 @@ Arguments by key:
 | `garage.effect.<stat>` | `{value}`; also `{unit}` (`top-speed`) and `{recharge}` (`energy`) |
 | `gun_building.energy`, `…energy_over` | `{energy}`, `{budget}` |
 | `gun_building.change`, `…change_over` | `{before}`, `{after}`, `{budget}` |
-| `gun_building.parts_for` | `{place}` |
 | `gun_building.about.<socket>` | `{socket}` (its name, in its colour) |
 | `shop.scrap` | `{scrap}` |
 | `keybinds.waiting`, `keybinds.waiting_pad`, `keybinds.cleared` | `{action}` |

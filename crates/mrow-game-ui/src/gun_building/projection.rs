@@ -8,7 +8,8 @@ use mrow_ui::{
 };
 
 use super::{
-    BuildButton, BuildLine, BuildPart, BuildText, GunBuildingViewModel, Subject, fits_line,
+    BuildButton, BuildLine, BuildPart, BuildText, FILTERS, Filter, GunBuildingViewModel, Subject,
+    fits_line,
     tree::{Canvas, Part, Place, TreeNode},
     upgrade_name, utility_name,
 };
@@ -282,7 +283,19 @@ fn lay_out(
             }
         }
         BuildPart::TrayEmpty => Look::shown(vm.tray.is_empty()),
-        BuildPart::ShowAll => Look::shown(vm.selected.is_some()),
+        BuildPart::Tab(index) => {
+            let chosen = vm.filter == FILTERS[index];
+            let hovered = vm.hovered == Some(BuildButton::Tab(index));
+            Look {
+                shown: vm.tabs[index].is_some(),
+                fill: Some(if chosen || hovered {
+                    theme.panel_raised
+                } else {
+                    theme.panel_alt
+                }),
+                line: Some(if chosen { theme.accent } else { theme.line }),
+            }
+        }
         BuildPart::Remove => Look::shown(vm.removable),
         BuildPart::EnergyFill => {
             node.width = percent(share(vm.energy, vm.budget));
@@ -351,23 +364,23 @@ fn write(
             };
             (title, color)
         }
-        BuildText::TrayTitle => {
-            let place = vm
-                .selected
-                .and_then(|index| vm.nodes.get(index))
-                .and_then(|node| match (&node.place, node.socket) {
-                    (_, Some(socket)) => Some(socket_name(strings, socket)),
-                    (Place::Slot(slot), _) => Some(strings.text(slot_label(*slot))),
-                    _ => None,
-                });
-            let title = match place {
-                Some(place) => strings.plain(
-                    "gun_building.parts_for",
-                    &[("place", CarbonInline::text(place))],
+        BuildText::Tab(index) => {
+            let count = vm.tabs[index].unwrap_or(0);
+            let (name, color) = match FILTERS[index] {
+                Filter::All => (strings.text("gun_building.all"), theme.ink),
+                Filter::Gun => (strings.text("gun_building.guns"), theme.ink),
+                Filter::Socket(socket) => (
+                    socket_name(strings, socket),
+                    theme.highlight(socket_highlight(socket)),
                 ),
-                None => strings.text("gun_building.parts"),
+                Filter::Slot(slot) => (strings.text(slot_label(slot)), theme.ink),
             };
-            (title, theme.ink)
+            let color = if count == 0 {
+                color.with_alpha(0.45)
+            } else {
+                color
+            };
+            (format!("{name} {count}"), color)
         }
         BuildText::NodeTag(index) => vm.nodes.get(index).map_or(nothing, |node| {
             let tag = match (&node.place, node.socket) {

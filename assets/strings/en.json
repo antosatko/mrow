@@ -705,7 +705,7 @@
     "title": "Build",
     "help": [
       "Your gun grows from left to right. Fit upgrades into its [sockets](socket); some open sockets of their own.",
-      "Pick a part, then a lit socket, or drag it there.",
+      "Pick a part, then a lit socket, or drag it there. Drag one fitted part onto another to swap them.",
       "Pick another of your guns to put it on the car. Each keeps its own upgrades.",
       "The drive is paused."
     ],
@@ -726,9 +726,8 @@
     "energy": "A shot costs {energy} of {budget} [energy]",
     "energy_over": "A shot costs {energy} of {budget} [energy]. {bad: Fires once per full recharge.}",
     "how": "How it works",
-    "parts": "Your parts",
-    "parts_for": "Parts for {place}",
-    "show_all": "Show all",
+    "all": "All parts",
+    "guns": "Guns",
     "tray_empty": "Nothing fits here yet. [Shops](shops) sell more.",
     "remove": "Remove",
     "gun": "Gun",

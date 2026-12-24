@@ -5,12 +5,12 @@ use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Activate};
 use mrow_ui::CarbonItemDropped;
 
 use super::{
-    BuildButton, BuildPart, GunBuildingSelection, GunBuildingViewModel,
-    tree::{Part, Place, TreeNode, branch},
+    BuildButton, BuildPart, FILTERS, Filter, GunBuildingSelection, GunBuildingViewModel,
+    tree::{Part, Place, TreeNode, refit},
 };
 use mrow_gameplay::{
     utilities::{SlotRequest, SlotRequests},
-    weapons::{BuildRequest, BuildRequests},
+    weapons::{BuildRequest, BuildRequests, Loadout},
 };
 
 pub(crate) fn track_hovered_part(
@@ -26,17 +26,28 @@ pub(crate) fn track_hovered_part(
     }
 }
 
-/// Asks for `part` at `node`, first taking out what is there.
-fn fit(node: &TreeNode, part: Part, builds: &mut BuildRequests, slots: &mut SlotRequests) {
+/// Asks for `part` at `node`, coming from the socket `from` or loose.
+fn fit(
+    vm: &GunBuildingViewModel,
+    loadout: &Loadout,
+    node: &TreeNode,
+    part: Part,
+    from: Option<&[u8]>,
+    builds: &mut BuildRequests,
+    slots: &mut SlotRequests,
+) {
     match (part, &node.place) {
-        (Part::Upgrade(upgrade), Place::Socket(path)) => {
-            if node.fitted.is_some() {
-                builds.0.push(BuildRequest::Remove { path: path.clone() });
+        (Part::Upgrade(upgrade), Place::Socket(to)) => {
+            for path in [from.unwrap_or(to), to] {
+                builds.0.push(BuildRequest::Remove {
+                    path: path.to_vec(),
+                });
             }
-            builds.0.push(BuildRequest::Fit {
-                path: path.clone(),
-                upgrade,
-            });
+            let after = refit(&loadout.gun, &vm.nodes, upgrade, from, to);
+            builds.0.extend(
+                (after.fitted.into_iter())
+                    .map(|(path, upgrade)| BuildRequest::Fit { path, upgrade }),
+            );
         }
         (Part::Utility(wanted), Place::Slot(_)) => slots.0.push(SlotRequest::Fit(wanted)),
         (Part::Gun(kind), Place::Gun) => builds.0.push(BuildRequest::Mount(kind)),
@@ -71,6 +82,7 @@ pub(crate) fn activate_build_button(
     activate: On<Activate>,
     buttons: Query<&BuildButton>,
     view_model: Res<GunBuildingViewModel>,
+    loadout: Res<Loadout>,
     mut selection: ResMut<GunBuildingSelection>,
     mut builds: ResMut<BuildRequests>,
     mut slots: ResMut<SlotRequests>,
@@ -86,12 +98,13 @@ pub(crate) fn activate_build_button(
             };
             let held = selection.held.take();
             if let Some(part) = held.filter(|_| node.accepts) {
-                fit(node, part, &mut builds, &mut slots);
-                selection.selected = Some(node.place.clone());
+                fit(vm, &loadout, node, part, None, &mut builds, &mut slots);
+                selection.selected = None;
             } else {
                 // A second pick lets go of it.
                 let again = selection.selected.as_ref() == Some(&node.place);
                 selection.selected = (!again).then(|| node.place.clone());
+                selection.filter = if again { Filter::All } else { Filter::of(node) };
             }
         }
         BuildButton::Tray(index) => {
@@ -107,7 +120,7 @@ pub(crate) fn activate_build_button(
                 .filter(|node| has_place(vm, node, card.part))
                 .or(only)
             {
-                fit(node, card.part, &mut builds, &mut slots);
+                fit(vm, &loadout, node, card.part, None, &mut builds, &mut slots);
                 selection.held = None;
             } else {
                 let again = selection.held == Some(card.part);
@@ -119,7 +132,8 @@ pub(crate) fn activate_build_button(
                 take_out(place, &mut builds, &mut slots);
             }
         }
-        BuildButton::ShowAll => {
+        BuildButton::Tab(index) => {
+            selection.filter = FILTERS[index];
             selection.selected = None;
             selection.held = None;
         }
@@ -132,6 +146,7 @@ pub(crate) fn drop_part(
     buttons: Query<&BuildButton>,
     parts: Query<&BuildPart>,
     view_model: Res<GunBuildingViewModel>,
+    loadout: Res<Loadout>,
     mut selection: ResMut<GunBuildingSelection>,
     mut builds: ResMut<BuildRequests>,
     mut slots: ResMut<SlotRequests>,
@@ -160,31 +175,18 @@ pub(crate) fn drop_part(
             let Some(node) = vm.nodes.get(index).filter(|node| has_place(vm, node, part)) else {
                 return;
             };
-            match (taken, &node.place) {
-                (Some(Place::Socket(from)), Place::Socket(to)) => {
-                    // A part cannot hang on itself.
-                    if !to.starts_with(from) {
-                        move_branch(vm, from, to, &mut builds);
-                    }
-                }
-                _ => fit(node, part, &mut builds, &mut slots),
+            let from = match taken {
+                Some(Place::Socket(from)) => Some(from.as_slice()),
+                _ => None,
+            };
+            // A part cannot hang on itself.
+            if let (Some(from), Place::Socket(to)) = (from, &node.place)
+                && to.starts_with(from)
+            {
+                return;
             }
+            fit(vm, &loadout, node, part, from, &mut builds, &mut slots);
         }
         _ => {}
-    }
-}
-
-/// Asks for the part at `from`, and all that hangs on it, to go to `to`.
-/// What finds no socket there stays in the stash.
-fn move_branch(vm: &GunBuildingViewModel, from: &[u8], to: &[u8], builds: &mut BuildRequests) {
-    builds.0.push(BuildRequest::Remove {
-        path: from.to_vec(),
-    });
-    builds.0.push(BuildRequest::Remove { path: to.to_vec() });
-    for (path, upgrade) in branch(&vm.nodes, from) {
-        builds.0.push(BuildRequest::Fit {
-            path: [to, &path].concat(),
-            upgrade,
-        });
     }
 }

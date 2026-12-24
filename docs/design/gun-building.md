@@ -127,10 +127,13 @@ Below the tree is the tray of loose parts, and beside it the details of the
 part or place pointed at, else the one held or selected. A place and a part
 can be picked in either order, or the part dragged onto its place:
 
-- Selecting a place lists only the parts that fit it.
+- The tray's tabs (`FILTERS`), with a count each, list the parts for one kind
+  of place. Selecting a place opens its tab.
 - Holding or dragging a part lights the places that take it and dims the rest.
 - A part dragged from one socket to another takes all that hangs on it along.
-  Dropping leaves the selection, so the tray keeps its parts for the next drag.
+  Onto a fitted part, the two change places. Whatever else hung there stays on
+  the gun where a socket still takes it (`refit` in `gun_building/tree.rs`).
+- Dropping leaves the tab as it is, for the next drag.
 - Remove, or dragging a part to the tray, returns it and everything on it to
   the stash. A utility comes off its slot the same way.
 - The player's other guns lie in the tray too; picking one puts it on the car.

@@ -23,16 +23,64 @@ use mrow_gameplay::{
     vehicle::WeaponTuning,
     weapons::{Armory, Loadout, Socket, TurretKind, Upgrade},
 };
-use tree::{Part, Place, TreeNode, takes, with_fitted, with_moved};
+use tree::{Part, Place, TreeNode, refit, takes};
 
 /// Cards authored in the tray: every upgrade, every utility and every gun.
 pub(crate) const TRAY: usize = Upgrade::ALL.len() + Utility::ALL.len() + TurretKind::ALL.len();
 
+/// What the tray lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Filter {
+    #[default]
+    All,
+    /// Other guns.
+    Gun,
+    Socket(Socket),
+    Slot(UtilitySlot),
+}
+
+/// The tray's tabs.
+pub(crate) const FILTERS: [Filter; 9] = [
+    Filter::All,
+    Filter::Gun,
+    Filter::Socket(Socket::Barrel),
+    Filter::Socket(Socket::Round),
+    Filter::Socket(Socket::Trail),
+    Filter::Socket(Socket::Hit),
+    Filter::Socket(Socket::Blast),
+    Filter::Slot(UtilitySlot::Front),
+    Filter::Slot(UtilitySlot::Back),
+];
+
+impl Filter {
+    /// The parts for `node`.
+    fn of(node: &TreeNode) -> Self {
+        match (&node.place, node.socket) {
+            (Place::Slot(slot), _) => Self::Slot(*slot),
+            (_, Some(socket)) => Self::Socket(socket),
+            _ => Self::Gun,
+        }
+    }
+
+    fn lists(self, part: Part, gun: Option<TurretKind>) -> bool {
+        match (self, part) {
+            (Self::All, _) | (Self::Gun, Part::Gun(_)) => true,
+            (Self::Socket(socket), Part::Upgrade(upgrade)) => {
+                gun.is_some_and(|gun| upgrade.fits_on(socket, gun))
+            }
+            (Self::Slot(slot), Part::Utility(utility)) => utility.slot() == slot,
+            _ => false,
+        }
+    }
+}
+
 /// UI state only: the build itself lives in `Loadout` and `Utilities`.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct GunBuildingSelection {
-    /// The node whose parts the tray lists.
+    /// The node a part picked in the tray goes to.
     selected: Option<Place>,
+    /// Follows the node picked, until a tab is.
+    filter: Filter,
     /// A part picked up in the tray, waiting for a place.
     held: Option<Part>,
     /// The button under the pointer.
@@ -70,6 +118,10 @@ pub(crate) struct GunBuildingViewModel {
     carried: Option<Part>,
     /// The node a part is being dragged off.
     lifted: Option<usize>,
+    filter: Filter,
+    /// Usable parts under each of `FILTERS`; none where the car has no use
+    /// for the tab.
+    tabs: [Option<usize>; FILTERS.len()],
     tray: Vec<TrayCard>,
     subject: Subject,
     /// The selected node holds something that can be taken out.
@@ -89,8 +141,8 @@ pub(crate) enum BuildButton {
     Tray(usize),
     /// Takes the selected node's upgrade out.
     Remove,
-    /// Lists every part again.
-    ShowAll,
+    /// One of `FILTERS`.
+    Tab(usize),
 }
 
 impl Default for BuildButton {
@@ -121,7 +173,7 @@ pub(crate) enum BuildPart {
     TrayEdge(usize, usize),
     /// Nothing in the stash for what is selected.
     TrayEmpty,
-    ShowAll,
+    Tab(usize),
     Remove,
     EnergyFill,
     /// The energy the part under consideration would add.
@@ -133,7 +185,7 @@ pub(crate) enum BuildPart {
 pub(crate) enum BuildText {
     #[default]
     Title,
-    TrayTitle,
+    Tab(usize),
     NodeTag(usize),
     NodeName(usize),
     TrayTag(usize),
@@ -263,19 +315,28 @@ pub(crate) fn sync_gun_building_view_model(
         (Some(gun), Some(Part::Upgrade(upgrade)), Some(Place::Socket(path)))
             if takes(gun, path, upgrade) =>
         {
-            match &from {
-                Some(from) if path.starts_with(from) => None,
-                Some(from) => Some(with_moved(gun, &nodes, from, path)),
-                None => with_fitted(gun, path, upgrade),
-            }
-            .map(|gun| gun.energy_per_shot().ceil() as u32)
+            let from = from.as_deref();
+            (!from.is_some_and(|from| path.starts_with(from))).then(|| {
+                let after = refit(gun, &nodes, upgrade, from, path);
+                after.gun.energy_per_shot().ceil() as u32
+            })
         }
         _ => None,
     };
+    let kind = gun.map(|gun| gun.kind);
+    let mut tray = tray(&loadout, kind, &armory, &utilities);
+    let tabs = FILTERS.map(|filter| {
+        let listed = |card: &&TrayCard| card.usable && filter.lists(card.part, kind);
+        (kind.is_some() || matches!(filter, Filter::All | Filter::Slot(_)))
+            .then(|| tray.iter().filter(listed).count())
+    });
+    tray.retain(|card| selection.filter.lists(card.part, kind));
     let next = GunBuildingViewModel {
-        gun: gun.map(|gun| gun.kind),
+        gun: kind,
         removable: node.is_some_and(|node| node.fitted.is_some()),
-        tray: tray(&loadout, gun.map(|gun| gun.kind), &armory, &utilities, node),
+        filter: selection.filter,
+        tabs,
+        tray,
         selected,
         hovered,
         carried,
@@ -298,36 +359,23 @@ fn describe(node: &TreeNode) -> Subject {
     }
 }
 
-/// The parts for `node`, or with none selected (or the gun) every part the
-/// player has: those the car can take first.
+/// Every loose part the player has: those the car can take first.
 fn tray(
     loadout: &Loadout,
     gun: Option<TurretKind>,
     armory: &Armory,
     utilities: &Utilities,
-    node: Option<&TreeNode>,
 ) -> Vec<TrayCard> {
-    let place = node.map(|node| &node.place);
     let mut cards: Vec<TrayCard> = Vec::new();
-    if gun.is_some() && matches!(place, None | Some(Place::Gun)) {
+    if let Some(gun) = gun {
         cards.extend(loadout.owned().skip(1).map(|gun| TrayCard {
             part: Part::Gun(gun.kind),
             count: 1,
             usable: true,
         }));
-    }
-    if let Some(gun) = gun {
-        let socket = node.and_then(|node| node.socket);
         cards.extend(
             Upgrade::ALL
                 .into_iter()
-                .filter(|upgrade| match place {
-                    Some(Place::Slot(_)) => false,
-                    Some(Place::Socket(_)) => {
-                        socket.is_some_and(|socket| upgrade.fits_on(socket, gun))
-                    }
-                    Some(Place::Gun) | None => true,
-                })
                 .map(|upgrade| TrayCard {
                     part: Part::Upgrade(upgrade),
                     count: armory.count(upgrade),
@@ -336,20 +384,11 @@ fn tray(
                 .filter(|card| card.count > 0),
         );
     }
-    cards.extend(
-        utilities
-            .owned()
-            .filter(|utility| match place {
-                Some(Place::Slot(slot)) => utility.slot() == *slot,
-                Some(Place::Gun | Place::Socket(_)) => false,
-                None => true,
-            })
-            .map(|utility| TrayCard {
-                part: Part::Utility(utility),
-                count: 1,
-                usable: !utilities.has_fitted(utility),
-            }),
-    );
+    cards.extend(utilities.owned().map(|utility| TrayCard {
+        part: Part::Utility(utility),
+        count: 1,
+        usable: !utilities.has_fitted(utility),
+    }));
     // Stable, so each group keeps the catalogue's order.
     cards.sort_by_key(|card| !card.usable);
     cards
@@ -361,7 +400,7 @@ impl GunBuildingViewModel {
         match button {
             BuildButton::Node(index) => self.nodes.get(index)?.fitted,
             BuildButton::Tray(index) => self.tray.get(index).map(|card| card.part),
-            BuildButton::Remove | BuildButton::ShowAll => None,
+            BuildButton::Remove | BuildButton::Tab(_) => None,
         }
     }
 
@@ -371,7 +410,7 @@ impl GunBuildingViewModel {
         match button {
             BuildButton::Node(_) => self.part(button).is_some(),
             BuildButton::Tray(index) => self.tray.get(index).is_some_and(|card| card.usable),
-            BuildButton::Remove | BuildButton::ShowAll => false,
+            BuildButton::Remove | BuildButton::Tab(_) => false,
         }
     }
 }
