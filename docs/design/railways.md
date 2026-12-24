@@ -93,7 +93,9 @@ raid is over and they have gone.
 Each wagon is `Plated` (`bosses.rs`) and falls silent once broken, for scrap.
 Without its engine the train stands still; the engine is weakest while its
 vents stand open. Broken whole, it pays scrap and two upgrades. It is over too
-when the train or the player gets away.
+when the train or the player gets away. Until then a save keeps where it is
+and what is left of it (`armoured/saved.rs`), so loading brings it back; the
+other trains have then already gone.
 
 ## Cost
 

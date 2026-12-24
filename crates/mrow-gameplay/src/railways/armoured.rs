@@ -3,15 +3,19 @@
 //! railway, or back the way it came where the railway ends. Left alone it only
 //! drives by; once shot at, every gun is on the player (`armoured/guns.rs`).
 //! Its wagons are broken one by one; without its engine it stands still. The
-//! other trains flee it (`trains::Cleared`).
+//! other trains flee it (`trains::Cleared`). A save keeps it on its way
+//! (`armoured/saved.rs`).
 
 mod guns;
+mod saved;
 
 use std::f32::consts::PI;
 
 use avian3d::prelude::*;
 use bevy::{gltf::GltfAssetLabel, prelude::*, world_serialization::WorldAssetRoot};
 use mrow_core::state::AppState;
+
+pub(crate) use saved::{RaidSnapshot, Returning, SavedRaid};
 
 use super::{
     route::Route,
@@ -123,11 +127,26 @@ struct Wagon {
     smoke: f32,
 }
 
+impl Wagon {
+    /// The wagon at `index` of the train, with that much health left.
+    fn new(index: usize, health: f32) -> Self {
+        let (kind, ahead, turned) = MAKE_UP[index];
+        Self {
+            kind,
+            index,
+            ahead,
+            turned,
+            broken: health <= 0.0,
+            smoke: 0.0,
+        }
+    }
+}
+
 #[derive(Resource, Default)]
-struct Raid(Option<Run>);
+pub(crate) struct Raid(Option<Run>);
 
 /// A train on its way.
-struct Run {
+pub(crate) struct Run {
     stop: RailStop,
     route: Route,
     side: f32,
@@ -183,9 +202,8 @@ impl Run {
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Raid>()
-        .add_systems(OnEnter(AppState::InGame), |mut raid: ResMut<Raid>| {
-            raid.0 = None;
-        })
+        .init_resource::<Returning>()
+        .add_systems(OnEnter(AppState::InGame), saved::resume)
         .add_systems(
             Update,
             (
@@ -290,16 +308,15 @@ fn conduct(
             if !over && !cleared.blocked() && run.clock > WARNING {
                 run.stage = Stage::Running;
                 run.clock = 0.0;
-                for (index, (kind, ahead, turned)) in MAKE_UP.into_iter().enumerate() {
-                    let wagon = Wagon {
-                        kind,
-                        index,
-                        ahead,
-                        turned,
-                        broken: false,
-                        smoke: 0.0,
-                    };
-                    spawn(&mut commands, &server, run, wagon);
+                for (index, (kind, ..)) in MAKE_UP.into_iter().enumerate() {
+                    let health = kind.health();
+                    spawn(
+                        &mut commands,
+                        &server,
+                        run,
+                        Wagon::new(index, health),
+                        health,
+                    );
                 }
                 cues.write(SoundCue::at(Sfx::TrainWhistle, run.middle()));
             }
@@ -355,17 +372,14 @@ fn conduct(
     }
 }
 
-fn spawn(commands: &mut Commands, server: &AssetServer, run: &Run, wagon: Wagon) {
-    let kind = wagon.kind;
+fn spawn(commands: &mut Commands, server: &AssetServer, run: &Run, wagon: Wagon, health: f32) {
+    let (kind, broken) = (wagon.kind, wagon.broken);
     let (at, rotation) = run.pose(&wagon);
     let size = kind.size();
     let scene = GltfAssetLabel::Scene(0).from_asset(kind.model());
     let mut root = commands.spawn((
         Name::new("Armoured wagon"),
         wagon,
-        Plated {
-            health: kind.health(),
-        },
         Transform::from_translation(at).with_rotation(rotation),
         Visibility::default(),
         RigidBody::Kinematic,
@@ -377,7 +391,10 @@ fn spawn(commands: &mut Commands, server: &AssetServer, run: &Run, wagon: Wagon)
         TransformInterpolation,
         DespawnOnExit::<AppState>(AppState::InGame),
     ));
-    if kind == Kind::Engine {
+    if !broken {
+        root.insert(Plated { health });
+    }
+    if kind == Kind::Engine && !broken {
         root.insert(Drone {
             sfx: Sfx::EngineSteam,
             reach: 45.0,

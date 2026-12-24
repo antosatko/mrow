@@ -28,7 +28,7 @@ use crate::{
     visits::Visits,
     weather::Weather,
 };
-pub(crate) use clock::{ClockBroken, StationClock};
+pub(crate) use clock::{ClockBroken, StationClock, key as clock_key};
 use layout::{layout, rail_station, rest_site};
 use pieces::{Building, Paint, Piece, Shape};
 

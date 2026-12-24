@@ -42,6 +42,15 @@ fn sample() -> SaveData {
             laid: [((0, -2), 4)].into_iter().collect(),
             stopped: [((-812, 95), 3)].into_iter().collect(),
         },
+        raid: Some(SavedRaid {
+            station: IVec2::new(-812, 95),
+            side: -1.0,
+            facing: 1.0,
+            way: -1.0,
+            x: -212.5,
+            roused: true,
+            wagons: Some([320.0, 0.0, 612.5, 700.0, 880.0, 1.5]),
+        }),
         weather: WeatherClock {
             now: 754.25,
             heard: 1200.5,

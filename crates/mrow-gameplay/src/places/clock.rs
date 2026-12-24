@@ -53,7 +53,7 @@ pub(super) struct Hand(f32, bool);
 pub(crate) struct ClockBroken(pub RailStop);
 
 /// What a station is remembered by.
-fn key(stop: &RailStop) -> IVec2 {
+pub(crate) fn key(stop: &RailStop) -> IVec2 {
     stop.middle.xz().round().as_ivec2()
 }
 

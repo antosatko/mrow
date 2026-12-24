@@ -13,6 +13,7 @@ use crate::{
     car::{Car, CarDamage, CarTelemetry, heading},
     day::HOUR,
     pickups::FoundPickups,
+    railways::{RaidSnapshot, SavedRaid},
     shops::{Scrap, SoldWares},
     terrain::Terrain,
     utilities::{Utilities, Utility, UtilitySlot},
@@ -44,8 +45,10 @@ pub use slots::{
 /// its beginning. Version 8 added the drive's rules; older saves have the
 /// default ones. Version 9 made the day longer and added what forecast
 /// stations change of the sky, dry gas stations, and guns left aside; older
-/// saves keep their hour and have one gun.
-const SAVE_VERSION: u32 = 9;
+/// saves keep their hour and have one gun. Version 10 added the armoured
+/// train on its way; in older saves the clocks that called one are whole
+/// again.
+const SAVE_VERSION: u32 = 10;
 /// Seconds of driving an hour took before version 9.
 const OLD_HOUR: f32 = 120.0;
 /// A car farther out than this (m) or a clock beyond this many seconds is
@@ -69,6 +72,8 @@ pub(crate) struct SaveData {
     pub(crate) scrap: Scrap,
     pub(crate) sold: SoldWares,
     pub(crate) visits: Visits,
+    /// The armoured train, if one is on its way.
+    pub(crate) raid: Option<SavedRaid>,
     pub(crate) weather: WeatherClock,
     pub(crate) mode: GameMode,
     pub(crate) rules: DriveRules,
@@ -109,6 +114,7 @@ pub(crate) struct GameSnapshot<'w, 's> {
     scrap: Res<'w, Scrap>,
     sold: Res<'w, SoldWares>,
     visits: Res<'w, Visits>,
+    raid: RaidSnapshot<'w, 's>,
     weather: Res<'w, Weather>,
     mode: Res<'w, GameMode>,
     rules: Res<'w, DriveRules>,
@@ -167,6 +173,7 @@ impl GameSnapshot<'_, '_> {
             scrap: *self.scrap,
             sold: self.sold.clone(),
             visits: self.visits.clone(),
+            raid: self.raid.saved(),
             weather: self.weather.clock,
             mode: *self.mode,
             rules: *self.rules,
@@ -295,6 +302,9 @@ fn serialize_save(save: &SaveData) -> String {
     let blown: String = (save.visits.blown.iter())
         .map(|((x, z), day)| format!("blown {x} {z} {day}\n"))
         .collect();
+    let raid = (save.raid)
+        .map(|raid| format!("raid {}\n", raid.text()))
+        .unwrap_or_default();
     let chosen = (save.weather.chosen)
         .map(|(kind, end)| format!("chosen {} {end}\n", kind.key()))
         .unwrap_or_default();
@@ -318,7 +328,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{raid}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -348,6 +358,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
     let mut scrap = Scrap::default();
     let mut sold = SoldWares::default();
     let mut visits = Visits::default();
+    let mut raid = None;
     let mut weather = WeatherClock::default();
     let mut armory = Armory::default();
     let mut found = FoundPickups::default();
@@ -391,7 +402,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
                             None => break,
                         }
                     }
-                    build = VehicleBuild { model, levels }.sanitized();
+                    build = VehicleBuild { model, levels };
                 }
                 "durability" => durability = parse_finite(parts.next()?)?.clamp(0.0, 1.0),
                 "turret" => {
@@ -474,6 +485,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
                     let z = parts.next()?.parse().ok()?;
                     visits.stopped.insert((x, z), parts.next()?.parse().ok()?);
                 }
+                "raid" => raid = Some(SavedRaid::parse(&mut parts)?),
                 "blown" => {
                     let x = parts.next()?.parse().ok()?;
                     let z = parts.next()?.parse().ok()?;
@@ -507,6 +519,10 @@ fn parse_save(content: &str) -> Option<SaveData> {
     if version > SAVE_VERSION {
         return None;
     }
+    if version < 10 {
+        visits.stopped.clear();
+    }
+    build = build.sanitized();
     // Races are not saved; one here would start without its course.
     if !mode.saves() {
         mode = GameMode::default();
@@ -537,6 +553,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
         scrap,
         sold,
         visits,
+        raid,
         weather,
         mode,
         rules,
