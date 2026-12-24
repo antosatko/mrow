@@ -61,6 +61,9 @@ pub fn run() {
     // Visits `MROW_SHOTS` targets and saves screenshots, then quits.
     #[cfg(feature = "tools")]
     app.add_plugins(mrow_gameplay::screenshots::ScreenshotTourPlugin);
+    // Records each drive, or plays the one `MROW_REPLAY` names.
+    #[cfg(feature = "tools")]
+    app.add_plugins(mrow_gameplay::replay::ReplayPlugin);
     #[cfg(all(windows, not(feature = "tools")))]
     app.add_systems(PostStartup, player_build::set_window_icon);
     app.run();

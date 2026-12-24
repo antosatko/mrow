@@ -58,3 +58,18 @@ the background may be capped at 60 frames per second, which hides costs.
 
 Every full-screen effect in `Core3d` needs a set order against every other:
 each hands on the picture as it runs, so two without one lose what came before.
+
+## Recorded drives
+
+With `tools`, every drive that can be saved is recorded (`gameplay/replay.rs`)
+to `replays/<unix time>/` in the data folder: the save it starts from, the
+settings, and `track.txt`, which gets the driver's controls whenever they
+change and a snapshot of the car and the camera every 200 ms. Each line is
+written at once, so the recording reaches up to a crash; one that ends with
+`end` did not crash. The newest ten are kept.
+
+`MROW_REPLAY=<folder>` plays one, windowed and silent, and logs every frame
+with what appeared in it. `MROW_REPLAY_TIMES=5` plays it that often in one
+run. The run keeps its own files in `run/` inside the recording. Playback
+repeats the route, the view and the driving, not the exact timing of loading,
+nor enemies, windows and trades.

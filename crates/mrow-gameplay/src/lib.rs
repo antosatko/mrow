@@ -29,6 +29,7 @@ mod railways;
 mod ramp_trucks;
 pub mod reefs;
 mod render_scale;
+pub mod replay;
 pub mod screenshots;
 pub mod settings;
 mod sheet;

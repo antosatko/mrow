@@ -108,6 +108,18 @@ impl GameSnapshot<'_, '_> {
     }
 
     pub(crate) fn save(&self, slot: SaveSlot) -> io::Result<()> {
+        // Saving over a named slot keeps its name.
+        let name = load_game(&self.storage, slot).and_then(|old| old.name);
+        self.storage.write(slot.file(), &self.text(name)?)?;
+        info!(
+            "Saved the game ({slot:?}) to {}",
+            self.storage.path(slot.file()).display()
+        );
+        Ok(())
+    }
+
+    /// The text of a save called `name`.
+    pub(crate) fn text(&self, name: Option<String>) -> io::Result<String> {
         let Ok(car) = self.car.single() else {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
@@ -127,7 +139,6 @@ impl GameSnapshot<'_, '_> {
                 "the car is wrecked",
             ));
         }
-        let previous = load_game(&self.storage, slot);
         let save = SaveData {
             seed: self.terrain.seed,
             position: car.translation,
@@ -144,8 +155,7 @@ impl GameSnapshot<'_, '_> {
             weather: self.weather.clock,
             mode: *self.mode,
             rules: *self.rules,
-            // Saving over a named slot keeps its name.
-            name: previous.and_then(|old| old.name),
+            name,
         };
         if !save.position.is_finite() || !save.yaw.is_finite() || !save.odometer.is_finite() {
             return Err(io::Error::new(
@@ -153,12 +163,7 @@ impl GameSnapshot<'_, '_> {
                 "save contains non-finite car state",
             ));
         }
-        self.storage.write(slot.file(), &serialize_save(&save))?;
-        info!(
-            "Saved the game ({slot:?}) to {}",
-            self.storage.path(slot.file()).display()
-        );
-        Ok(())
+        Ok(serialize_save(&save))
     }
 }
 

@@ -5,7 +5,8 @@
 //! so the game works however it is launched:
 //!
 //! 1. `MROW_DATA` (an environment variable) names one folder for
-//!    everything, for development and tests.
+//!    everything, for development and tests. With `MROW_REPLAY` it is `run/`
+//!    in the recorded drive that names.
 //! 2. Portable mode: a file named `portable` next to the executable keeps
 //!    everything in `user-data/` beside it, for a copy on a USB stick.
 //! 3. Otherwise the per-user folders of the platform (`directories`): on
@@ -26,6 +27,8 @@ use std::{
 use bevy::prelude::*;
 use directories::ProjectDirs;
 
+/// Environment variable naming the recorded drive to play.
+const REPLAY_VARIABLE: &str = "MROW_REPLAY";
 /// Environment variable that overrides the data folder.
 const DATA_DIR_VARIABLE: &str = "MROW_DATA";
 /// A file with this name next to the executable turns on portable mode.
@@ -87,6 +90,9 @@ impl Storage {
 
     /// Chooses the folders as described in the module documentation.
     pub fn resolve() -> Self {
+        if let Some(folder) = Self::replayed() {
+            return Self::in_folder(folder.join("run"));
+        }
         if let Some(folder) = env::var_os(DATA_DIR_VARIABLE).filter(|value| !value.is_empty()) {
             return Self::in_folder(folder);
         }
@@ -110,6 +116,18 @@ impl Storage {
                 ..Self::in_folder(".")
             },
         }
+    }
+
+    /// The recorded drive to play, from `MROW_REPLAY`. Such a run keeps its
+    /// files in the recording, away from the player's own.
+    pub fn replayed() -> Option<PathBuf> {
+        let folder = env::var_os(REPLAY_VARIABLE).filter(|value| !value.is_empty())?;
+        Some(folder.into())
+    }
+
+    /// Folder recorded drives are kept in (`replay.rs`).
+    pub fn replays_folder(&self) -> PathBuf {
+        self.data.join("replays")
     }
 
     pub fn mode(&self) -> StorageMode {

@@ -24,7 +24,7 @@ use crate::{
 
 const VERSION: u32 = 1;
 
-fn to_text(settings: &PlayerSettings) -> String {
+pub(crate) fn to_text(settings: &PlayerSettings) -> String {
     let graphics = &settings.graphics;
     let lines = [
         ("version", VERSION.to_string()),

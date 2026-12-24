@@ -209,6 +209,11 @@ impl TeleportHold {
     pub fn waiting(&self) -> bool {
         self.0.is_some()
     }
+
+    /// Holds the car at `place` until the land there has loaded.
+    pub fn hold_at(&mut self, place: Transform) {
+        self.0 = Some(place);
+    }
 }
 
 fn reset_console(
