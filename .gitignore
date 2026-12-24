@@ -5,3 +5,5 @@
 __pycache__/
 /recordings
 /assets/audio/*.ogg
+# Agents' throwaway scripts (`tools/mrow.py new`).
+/scripts/scratch/
