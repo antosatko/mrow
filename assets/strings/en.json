@@ -1026,9 +1026,9 @@
     "seconds": "{count} s",
     "clear": { "name": "Clear sky", "advice": "Dry ground and a long view." },
     "cloudy": { "name": "Clouds", "advice": "Grey but dry." },
-    "fog": { "name": "Fog", "advice": "You will not see far." },
-    "rain": { "name": "Rain", "advice": "Less grip. Snow in the mountains." },
-    "storm": { "name": "Thunderstorm", "advice": "Slippery, with lightning." }
+    "fog": { "name": "Fog", "advice": "You will not see far. Neither will raiders." },
+    "rain": { "name": "Rain", "advice": "Less grip. Snow in the mountains. Raiders see and hear less." },
+    "storm": { "name": "Thunderstorm", "advice": "Slippery, with lightning. Raiders barely hear you." }
   },
   "console": {
     "title": "Developer console",

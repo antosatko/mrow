@@ -116,6 +116,17 @@ pub struct Look {
 }
 
 impl Look {
+    /// How far raiders see, as a share of a clear day's: fog and rain hide
+    /// the player.
+    pub(crate) fn sight(&self) -> f32 {
+        1.0 - 0.55 * self.haze - 0.15 * self.rain
+    }
+
+    /// The same for how far they hear, over the noise of the rain.
+    pub(crate) fn hearing(&self) -> f32 {
+        1.0 - 0.45 * self.rain
+    }
+
     fn approach(&mut self, target: Self, step: f32) {
         for (now, then) in [
             (&mut self.cloud, target.cloud),

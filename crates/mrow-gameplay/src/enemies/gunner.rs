@@ -10,6 +10,7 @@ use super::{Enemy, Mood};
 use crate::{
     car::Car,
     weapons::{EnemyGunner, TurretKind},
+    weather::Weather,
 };
 
 /// Seconds the trigger is held, then let go, in each turret's pattern.
@@ -23,6 +24,9 @@ fn pattern(kind: TurretKind) -> (f32, f32) {
     }
 }
 
+/// How far (m) a gunner makes out the player on a clear day.
+const MAKES_OUT: f32 = 150.0;
+
 /// How close the player must be for an enemy to shoot, in metres.
 fn reach(kind: TurretKind) -> f32 {
     (kind.range() * 0.5).clamp(30.0, 110.0)
@@ -30,6 +34,7 @@ fn reach(kind: TurretKind) -> f32 {
 
 pub(super) fn aim_enemies(
     time: Res<Time>,
+    weather: Res<Weather>,
     players: Query<(&Transform, &LinearVelocity), With<Car>>,
     mut enemies: Query<(&mut Enemy, &Transform, &mut EnemyGunner), Without<Car>>,
 ) {
@@ -37,6 +42,7 @@ pub(super) fn aim_enemies(
         return;
     };
     let dt = time.delta_secs();
+    let clear = MAKES_OUT * weather.look().sight();
     for (mut enemy, transform, mut gunner) in &mut enemies {
         if enemy.mood != Mood::Hunting {
             if gunner.fire || gunner.aim.is_some() {
@@ -61,7 +67,7 @@ pub(super) fn aim_enemies(
         let next = EnemyGunner {
             aim: Some(player.translation + lead),
             // Only a mortar shoots over what hides the player.
-            fire: distance < reach(kind)
+            fire: distance < reach(kind).min(clear)
                 && enemy.trigger < hold
                 && (enemy.sees || kind == TurretKind::Mortar),
         };

@@ -22,7 +22,9 @@ number by `SiteKind`; one more for every four threat levels, up to three).
 Its guards appear one at a time, 85 to 300 m from the player, on a clear spot
 of the yard or beside the middle of a street. They stand (`Mood::Watching`)
 until they see the player within 95 m, hear them within 28 m, or are shot at
-(`rouse`); one that wakes calls the others within 90 m. They hunt until the
+(`rouse`). Fog and rain shorten what they see and rain what they hear
+(`Look::sight`, `Look::hearing` in `weather.rs`), and gunners hold their fire
+at what the weather hides. One that wakes calls the others within 90 m. They hunt until the
 player is 190 m past the edge of their place, then drive home. Guards too far
 off, or whose chunk streams out, are taken away and come back with the place.
 

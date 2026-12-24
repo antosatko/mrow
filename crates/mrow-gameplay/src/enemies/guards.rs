@@ -36,7 +36,8 @@ const FORGOTTEN: f32 = 900.0;
 /// One more guard at every place for this many threat levels, up to so many.
 const LEVELS_PER_GUARD: usize = 4;
 const MOST_EXTRA: usize = 3;
-/// How near the player wakes a guard that sees them, and one that does not.
+/// How near the player wakes a guard that sees them, and one that does not, on
+/// a clear day; weather shortens both (`Look::sight`, `Look::hearing`).
 const SEES: f32 = 95.0;
 const HEARS: f32 = 28.0;
 /// How far a waking guard is heard by the others.
@@ -228,6 +229,7 @@ fn clear(spatial: &SpatialQuery, model: VehicleModel, at: Vec3, yaw: f32) -> boo
 /// home when the player has got away.
 pub(super) fn rouse(
     posts: Res<Posts>,
+    weather: Res<Weather>,
     cars: Query<&Transform, With<Car>>,
     mut guards: Query<(&mut Enemy, &Transform), Without<Car>>,
 ) {
@@ -235,6 +237,8 @@ pub(super) fn rouse(
         return;
     };
     let player = car.translation;
+    let look = weather.look();
+    let (sees, hears) = (SEES * look.sight(), HEARS * look.hearing());
     let mut calls = Vec::new();
     for (mut enemy, place) in &mut guards {
         let Some(home) = enemy.home else {
@@ -244,7 +248,7 @@ pub(super) fn rouse(
             .reach(home.post)
             .is_some_and(|(center, reach)| center.distance(player.xz()) < reach);
         let off = place.translation.distance(player);
-        let noticed = off < HEARS || enemy.hurt || (enemy.sees && off < SEES);
+        let noticed = off < hears || enemy.hurt || (enemy.sees && off < sees);
         enemy.hurt = false;
         if enemy.mood == Mood::Hunting {
             if !near {
