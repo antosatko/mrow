@@ -219,6 +219,8 @@ pub struct TerrainChunks {
     /// chunk has been asked
     /// for, so there is nothing to look for until one of them changes.
     complete: Option<ChunkKey>,
+    /// Chunks out of range, for `drop_chunks`.
+    dropped: Vec<Entity>,
 }
 
 impl TerrainChunks {
@@ -300,6 +302,7 @@ impl Plugin for TerrainPlugin {
                 },
             ),
         )
+        .add_systems(Last, drop_chunks)
         .add_systems(
             Update,
             survey::run_survey
@@ -324,6 +327,19 @@ fn reset_chunks(
     chunks.complete = None;
 }
 
+/// Despawns the chunks unloaded this frame. Not until `Last`, since others
+/// give a chunk bridges, rails and railings in `Update`, the frame after it
+/// is spawned, and Avian panics if that chunk is gone by then.
+fn drop_chunks(mut chunks: ResMut<TerrainChunks>, mut commands: Commands) {
+    // Not marked as changed when there is nothing to do.
+    if chunks.dropped.is_empty() {
+        return;
+    }
+    for entity in chunks.dropped.drain(..) {
+        commands.entity(entity).try_despawn();
+    }
+}
+
 /// The chunks to keep for a focus chunk and view radius, nearest first.
 pub fn wanted_chunks(center: ChunkCoord, radius: i32) -> Vec<ChunkCoord> {
     let mut wanted: Vec<ChunkCoord> = (-radius..=radius)
@@ -343,7 +359,6 @@ fn request_chunks(
     settings: Res<PlayerSettings>,
     town_kit: Res<TownKit>,
     mut chunks: ResMut<TerrainChunks>,
-    mut commands: Commands,
     mut last: Local<Option<ChunkKey>>,
 ) {
     // Town buildings are put together from it.
@@ -377,10 +392,11 @@ fn request_chunks(
                 (coord.0 - around.0).length_squared() <= (ANCHOR_RADIUS + 1).pow(2)
             })
     };
+    let dropped = &mut chunks.dropped;
     chunks.loaded.retain(|coord, entity| {
         let inside = kept(coord);
         if !inside {
-            commands.entity(*entity).try_despawn();
+            dropped.push(*entity);
         }
         inside
     });
