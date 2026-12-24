@@ -23,6 +23,8 @@ struct ForecastRow {
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct ForecastViewModel {
     rows: [ForecastRow; FORECAST],
+    /// The time of day, to a few minutes.
+    clock: String,
 }
 
 /// Text the projection writes, each for one spell of the forecast.
@@ -31,12 +33,7 @@ pub(crate) enum ForecastText {
     Name(usize),
     When(usize),
     Advice(usize),
-}
-
-impl Default for ForecastText {
-    fn default() -> Self {
-        Self::Name(0)
-    }
+    Clock,
 }
 
 pub(crate) fn weather_name(strings: &CarbonStrings, kind: WeatherKind) -> String {
@@ -84,7 +81,14 @@ pub(crate) fn sync_forecast_view_model(
             advice: strings.text(&format!("weather.{}.advice", spell.kind.key())),
         };
     }
-    view_model.set_if_neq(ForecastViewModel { rows });
+    // Steps of five minutes, the resolution a glance needs.
+    let steps = (weather.hour() * 12.0) as u32;
+    let time = format!("{}:{:02}", steps / 12 % 24, steps % 12 * 5);
+    let clock = strings.plain(
+        "weather.clock",
+        &[("time", mrow_ui::CarbonInline::text(time))],
+    );
+    view_model.set_if_neq(ForecastViewModel { rows, clock });
 }
 
 pub(crate) fn forecast_projection(
@@ -100,6 +104,7 @@ pub(crate) fn forecast_projection(
             ForecastText::Name(row) => &view_model.rows[row].name,
             ForecastText::When(row) => &view_model.rows[row].when,
             ForecastText::Advice(row) => &view_model.rows[row].advice,
+            ForecastText::Clock => &view_model.clock,
         };
         if text.0 != *next {
             text.0.clone_from(next);

@@ -11,11 +11,13 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 use crate::{
     DriveRules, GameMode, Threat,
     car::{Car, CarDamage, CarTelemetry, heading},
+    day::HOUR,
     pickups::FoundPickups,
     shops::{Scrap, SoldWares},
     terrain::Terrain,
     utilities::{Utilities, Utility, UtilitySlot},
     vehicle::{Stat, VehicleBuild, VehicleModel},
+    visits::Visits,
     weapons::{Armory, Loadout, MountedTurret, TurretKind, Upgrade},
     weather::{Weather, WeatherClock, WeatherKind},
 };
@@ -38,8 +40,12 @@ pub use slots::{
 /// the second turret's upgrades in older saves go to the stash, and the rest
 /// starts empty. Version 7 added the weather's clock; older saves start at
 /// its beginning. Version 8 added the drive's rules; older saves have the
-/// default ones.
-const SAVE_VERSION: u32 = 8;
+/// default ones. Version 9 made the day longer and added what forecast
+/// stations change of the sky, and dry gas stations; older saves keep their
+/// hour.
+const SAVE_VERSION: u32 = 9;
+/// Seconds of driving an hour took before version 9.
+const OLD_HOUR: f32 = 120.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SaveData {
@@ -56,6 +62,7 @@ pub(crate) struct SaveData {
     pub(crate) utilities: Utilities,
     pub(crate) scrap: Scrap,
     pub(crate) sold: SoldWares,
+    pub(crate) visits: Visits,
     pub(crate) weather: WeatherClock,
     pub(crate) mode: GameMode,
     pub(crate) rules: DriveRules,
@@ -95,6 +102,7 @@ pub(crate) struct GameSnapshot<'w, 's> {
     utilities: Res<'w, Utilities>,
     scrap: Res<'w, Scrap>,
     sold: Res<'w, SoldWares>,
+    visits: Res<'w, Visits>,
     weather: Res<'w, Weather>,
     mode: Res<'w, GameMode>,
     rules: Res<'w, DriveRules>,
@@ -152,6 +160,7 @@ impl GameSnapshot<'_, '_> {
             utilities: self.utilities.clone(),
             scrap: *self.scrap,
             sold: self.sold.clone(),
+            visits: self.visits.clone(),
             weather: self.weather.clock,
             mode: *self.mode,
             rules: *self.rules,
@@ -292,6 +301,12 @@ fn serialize_save(save: &SaveData) -> String {
         .iter()
         .map(|(x, z, ware)| format!("sold {x} {z} {ware}\n"))
         .collect();
+    let mended: String = (save.visits.mended.iter())
+        .map(|((x, z, shop), day)| format!("mended {x} {z} {shop} {day}\n"))
+        .collect();
+    let chosen = (save.weather.chosen)
+        .map(|(kind, end)| format!("chosen {} {end}\n", kind.key()))
+        .unwrap_or_default();
     let stash: String = save
         .armory
         .stash
@@ -312,7 +327,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {}\n{sold}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -324,6 +339,7 @@ fn serialize_save(save: &SaveData) -> String {
         save.scrap.0,
         save.weather.now,
         save.weather.heard,
+        save.weather.skipped,
     )
 }
 
@@ -340,6 +356,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
     let mut utilities = Utilities::default();
     let mut scrap = Scrap::default();
     let mut sold = SoldWares::default();
+    let mut visits = Visits::default();
     let mut weather = WeatherClock::default();
     let mut armory = Armory::default();
     let mut found = FoundPickups::default();
@@ -434,6 +451,24 @@ fn parse_save(content: &str) -> Option<SaveData> {
             "weather" => {
                 weather.now = parse_finite(parts.next()?)?.max(0.0);
                 weather.heard = parse_finite(parts.next()?)?;
+                weather.skipped = match parts.next() {
+                    Some(skipped) => parse_finite(skipped)?.max(0.0),
+                    // The hour then went by the old, shorter day.
+                    None => weather.now / OLD_HOUR - weather.now / HOUR,
+                };
+            }
+            "chosen" => {
+                let kind = WeatherKind::from_key(parts.next()?);
+                let end = parse_finite(parts.next()?)?;
+                weather.chosen = kind.map(|kind| (kind, end));
+            }
+            "mended" => {
+                let x = parts.next()?.parse().ok()?;
+                let z = parts.next()?.parse().ok()?;
+                let shop = parts.next()?.parse().ok()?;
+                visits
+                    .mended
+                    .insert((x, z, shop), parts.next()?.parse().ok()?);
             }
             "sold" => {
                 let x = parts.next()?.parse().ok()?;
@@ -460,6 +495,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
         utilities,
         scrap,
         sold,
+        visits,
         weather,
         mode,
         rules,

@@ -18,6 +18,7 @@ use mrow_gameplay::{
     terrain::{SiteKind, Terrain, Trade},
     ui_stack::UiStack,
     utilities::{Activation, Utilities, UtilitySlot, UtilitySlots},
+    visits::Visits,
     weather::Weather,
 };
 
@@ -99,7 +100,7 @@ pub(crate) fn sync_utility_hud_view_model(
     slots: Res<UtilitySlots>,
     scrap: Res<Scrap>,
     (nearby, reefs): (Res<NearbyPlace>, Res<ReefPrompt>),
-    damage: Res<CarDamage>,
+    (damage, visits): (Res<CarDamage>, Res<Visits>),
     mode: Res<GameMode>,
     ui: Res<UiStack>,
     navigation: Res<Navigation>,
@@ -144,6 +145,7 @@ pub(crate) fn sync_utility_hud_view_model(
     let open = ui.is_empty();
     let prompt = nearby.0.as_ref().filter(|_| open).map(|place| {
         let key = match place.kind {
+            _ if place.dry(&visits, weather.today()) => "hud.prompt.gas_dry",
             _ if place.repairs() && damage.current < damage.max => "hud.prompt.gas",
             _ if place.repairs() => "hud.prompt.gas_full",
             _ if place.trade == Some(Trade::Gunsmith) => "hud.prompt.gunsmith",

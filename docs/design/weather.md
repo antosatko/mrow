@@ -9,9 +9,12 @@ A drive runs through spells of `Clear`, `Cloudy`, `Fog`, `Rain`, and `Storm`,
 1.3 to 3.5 minutes each and clear ones twice as long, always starting clear;
 about half of a drive is sunny. `spells(seed)` lists them from
 the world's start, and `WeatherKind::next` holds what may follow what. The
-clock is the time driven (it stops with the physics), so the same world always
-has the same weather and a forecast is never wrong. Saves keep `WeatherClock`:
-the time, and how far the player has heard the forecast.
+clock is the time driven (it stops with the physics), so the same world has the same weather until the
+player changes it, and a forecast is never wrong. Saves keep `WeatherClock`:
+the time, how far the player has heard the forecast, and what forecast
+stations changed. The same clock turns the day (`day.rs`): 24 hours take two
+real ones. `Weather::today` counts the days, by which gas stations fill up and
+raiders come back (`visits.rs`).
 
 `Look` (cloud, gloom, haze, rain, storm, each 0 to 1) eases from one kind to
 the next; everything visible reads it rather than the kind. Rain soaks the
@@ -51,5 +54,9 @@ the guide can lead there; `SiteMap` does not know stations, so
 
 Interact opens `UiLayer::Forecast` (`ui/forecast.rs`,
 `ui/screens/forecast.rs`) with the next `FORECAST` spells, also in zen drives.
+Its buttons send `SkyRequest`s. An hour moves the time on, never back, and the
+sky sweeps after it behind the open window. A weather lasts `CHOSEN` seconds,
+ahead of the schedule, the drive's rules and the console, and is part of the
+forecast; the schedule then goes on where it would have been.
 After that the HUD shows the next change for as long as the forecast reaches.
 `tp station` goes to the nearest one.

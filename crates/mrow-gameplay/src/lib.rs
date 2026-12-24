@@ -45,6 +45,7 @@ mod tunnels;
 pub mod ui_stack;
 pub mod utilities;
 pub mod vehicle;
+pub mod visits;
 mod warmup;
 pub mod weapons;
 pub mod weather;

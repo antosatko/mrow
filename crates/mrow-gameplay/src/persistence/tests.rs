@@ -32,9 +32,14 @@ fn sample() -> SaveData {
         },
         scrap: Scrap(75),
         sold: SoldWares([(-2, 5, 3), (0, 1, 0)].into_iter().collect()),
+        visits: Visits {
+            mended: [((-2, 5, 1), 3)].into_iter().collect(),
+        },
         weather: WeatherClock {
             now: 754.25,
             heard: 1200.5,
+            skipped: 7.25,
+            chosen: Some((WeatherKind::Storm, 900.0)),
         },
         mode: GameMode::Zen,
         rules: DriveRules {

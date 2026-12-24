@@ -1,0 +1,26 @@
+//! What the places of interest remember of the player, and until when: which
+//! pumps are dry and which guards are dead. Both last until the day after,
+//! and are saved with the game.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Visits {
+    /// The day a gas station or a garage last mended the car, by its region
+    /// and its number there.
+    pub(crate) mended: BTreeMap<(i32, i32, u8), u32>,
+}
+
+impl Visits {
+    pub(crate) fn mend(&mut self, region: IVec2, shop: u8, today: u32) {
+        self.mended.retain(|_, day| *day >= today);
+        self.mended.insert((region.x, region.y, shop), today);
+    }
+
+    /// Whether a station has nothing left to give today.
+    pub(crate) fn dry(&self, region: IVec2, shop: u8, today: u32) -> bool {
+        self.mended.get(&(region.x, region.y, shop)) == Some(&today)
+    }
+}

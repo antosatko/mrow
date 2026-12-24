@@ -22,7 +22,9 @@ use crate::{
     terrain::{SiteKind, SiteMap, SummitMap, Terrain},
     ui_stack::UiStack,
     utilities::Utilities,
+    visits::Visits,
     weapons::Loadout,
+    weather::Weather,
 };
 
 /// Seconds after the last key press before searching, so cycling through
@@ -222,7 +224,7 @@ fn choose_target(
 }
 
 /// Starts a wanted search and takes the way it finds. Places with nothing
-/// left to sell, and the one the car is in, are passed over.
+/// left to sell, dry gas stations, and the one the car is in, are passed over.
 #[allow(clippy::too_many_arguments)]
 fn search_way(
     time: Res<Time>,
@@ -231,6 +233,8 @@ fn search_way(
     sold: Res<SoldWares>,
     utilities: Res<Utilities>,
     loadout: Res<Loadout>,
+    visits: Res<Visits>,
+    weather: Res<Weather>,
     cars: Query<&Transform, With<Car>>,
     mut navigation: ResMut<Navigation>,
     mut guide: ResMut<Guide>,
@@ -268,6 +272,7 @@ fn search_way(
     let seed = terrain.seed;
     let height = terrain.height.clone();
     let trade = mode.has_trade();
+    let (visits, today) = (visits.clone(), weather.today());
     let (sold, utilities, loadout) = (sold.clone(), utilities.clone(), loadout.clone());
     guide.search = Some(AsyncComputeTaskPool::get().spawn(async move {
         let here = height
@@ -283,6 +288,7 @@ fn search_way(
             |region, site| {
                 site.kind.trades_as() == kind
                     && here != Some(region)
+                    && !(kind == SiteKind::GasStation && visits.dry(region, 0, today))
                     && !(trade && shops::sold_out(seed, region, kind, &sold, &utilities, &loadout))
             },
             &height,

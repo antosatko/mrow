@@ -176,7 +176,7 @@
     "tip_2": "Railings hold a scraping car, but snap when hit head on.",
     "tip_3": "Wrecked enemies drop scrap to spend at farms, warehouses and towns.",
     "tip_4": "Enemies chase without looking at the map. Cliffs are on your side.",
-    "tip_5": "Gas stations repair your car for free.",
+    "tip_5": "Each gas station repairs your car for free once a day.",
     "tip_6": "With a float ring, a fast car skips across the sea.",
     "tip_7": "Some upgrades open sockets for more upgrades.",
     "tip_8": "The longer you drive, the better the enemies' guns."
@@ -533,6 +533,7 @@
       "warehouse": "{key-interact}   Warehouse: guns and upgrades",
       "gas": "{key-interact}   Repair your car",
       "gas_full": "Your car needs no repairs",
+      "gas_dry": "Nothing left here until tomorrow",
       "station": "{key-interact}   Weather forecast",
       "lighthouse_on": "{key-interact}   Light the lighthouse",
       "lighthouse_off": "{key-interact}   Put out the lighthouse",
@@ -991,8 +992,14 @@
     "title": "Weather forecast",
     "help": [
       "Stations stand on some big mountains, marked by a red lamp. {key-navigate} can lead you there.",
-      "The forecast always comes true, and the next change then shows at the top of the screen."
+      "The forecast always comes true, and the next change then shows at the top of the screen.",
+      "The station can also move the time on, and choose the weather for the next {em: two hours} of the day.",
+      "A day lasts {em: two hours} of driving. A new one refills gas stations and brings raiders back to the places you cleared."
     ],
+    "clock": "It is {time}",
+    "set_time": "Move the time on to",
+    "set_weather": "Change the weather to",
+    "hour": { "dawn": "Dawn", "noon": "Noon", "dusk": "Dusk", "midnight": "Midnight" },
     "intro": "What is on its way:",
     "now": "Now, for {time} more",
     "later": "In {time}",
@@ -1164,7 +1171,7 @@
     "durability": {
       "title": "Durability",
       "category": "Car",
-      "body": "What the car can take before it is wrecked. Gas stations restore it for free."
+      "body": "What the car can take before it is wrecked. Gas stations restore it for free, each once a day."
     },
     "power": {
       "title": "Power",

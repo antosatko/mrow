@@ -435,11 +435,11 @@ impl Game<'_, '_> {
                 ConsoleOutcome::Spawning(count)
             }
             Command::Weather(kind) => {
-                self.weather.forced = kind;
+                self.weather.force(kind);
                 ConsoleOutcome::Weather(kind)
             }
             Command::Hour(hour) => {
-                self.weather.hour = hour;
+                self.weather.fixed_hour = hour;
                 ConsoleOutcome::Hour(hour)
             }
             Command::Hear(heard) => {

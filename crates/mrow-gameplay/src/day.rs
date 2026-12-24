@@ -8,9 +8,10 @@ use bevy::prelude::*;
 
 use crate::{terrain::smoothstep, tuning::tune};
 
-/// Seconds of driving an hour takes, and the hour a drive starts at.
-const HOUR: f32 = 120.0;
-const START: f32 = 15.0;
+/// Seconds of driving an hour takes, so a day takes two real hours, and the
+/// hour a drive starts at.
+pub(crate) const HOUR: f32 = 300.0;
+pub(crate) const START: f32 = 15.0;
 /// When the sun rises and sets; the moon has the rest.
 const SUNRISE: f32 = 5.5;
 const SUNSET: f32 = 20.5;
@@ -42,11 +43,6 @@ pub(crate) struct Day {
     pub night: f32,
     /// What is left of the colour of unlit things, like mist and clouds.
     pub tint: Vec3,
-}
-
-/// The hour, 0 to 24, after so many seconds of driving.
-pub(crate) fn hour(driven: f32) -> f32 {
-    (START + driven / HOUR).rem_euclid(24.0)
 }
 
 impl Day {

@@ -1,6 +1,6 @@
 //! Places of interest as stops: farms sell utilities, warehouses and
 //! towns' markets sell gun upgrades and sometimes a gun, gas stations repair the
-//! car for free, and forecast stations tell the weather (`weather.rs`). A town
+//! car for free once a day (`visits.rs`), and forecast stations tell the weather (`weather.rs`). A town
 //! also has gunsmiths, outfitters (utilities) and garages (repairs) of its
 //! own along its streets (`terrain/towns/trades.rs`).
 //! Each place's stock comes from the world's seed; `SoldWares` remembers
@@ -22,7 +22,9 @@ use crate::{
     terrain::{Site, SiteKind, SiteMap, SummitMap, Terrain, Trade},
     ui_stack::UiStack,
     utilities::{Utilities, Utility, UtilitySlot},
+    visits::Visits,
     weapons::{Armory, Loadout, TurretKind, Upgrade},
+    weather::Weather,
 };
 
 /// How far outside a place's pad the car still counts as there, in metres.
@@ -93,10 +95,10 @@ pub struct Place {
     pub kind: SiteKind,
     /// In one of a town's own shops, what it deals in.
     pub trade: Option<Trade>,
-    region: IVec2,
+    pub(crate) region: IVec2,
     /// Which of the region's shops it is: a place's own first, then a
     /// town's others.
-    shop: u8,
+    pub(crate) shop: u8,
     /// What it sells. Positions stay the same as things are sold.
     pub stock: Vec<Ware>,
 }
@@ -105,6 +107,11 @@ impl Place {
     /// Whether the car is mended here, for free.
     pub fn repairs(&self) -> bool {
         self.kind == SiteKind::GasStation || self.trade == Some(Trade::Garage)
+    }
+
+    /// Whether it has mended the car today and can do no more.
+    pub fn dry(&self, visits: &Visits, today: u32) -> bool {
+        self.repairs() && visits.dry(self.region, self.shop, today)
     }
 
     pub fn sold(&self, sold: &SoldWares, ware: usize) -> bool {
@@ -132,6 +139,7 @@ impl Plugin for ShopsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Scrap>()
             .init_resource::<SoldWares>()
+            .init_resource::<Visits>()
             .init_resource::<NearbyPlace>()
             .init_resource::<BuyRequests>()
             .add_systems(
@@ -308,10 +316,16 @@ fn repair(
     input: ActionInput,
     ui: Res<UiStack>,
     nearby: Res<NearbyPlace>,
+    weather: Res<Weather>,
+    mut visits: ResMut<Visits>,
     mut damage: ResMut<CarDamage>,
     mut notices: MessageWriter<GameNotice>,
 ) {
-    if !nearby.0.as_ref().is_some_and(Place::repairs)
+    let today = weather.today();
+    let Some(place) = (nearby.0.as_ref()).filter(|place| place.repairs()) else {
+        return;
+    };
+    if place.dry(&visits, today)
         || !ui.is_empty()
         || !input.just_pressed(InputAction::Interact)
         || damage.wrecked()
@@ -320,6 +334,7 @@ fn repair(
         return;
     }
     damage.current = damage.max;
+    visits.mend(place.region, place.shop, today);
     notices.write(GameNotice::Repaired);
 }
 

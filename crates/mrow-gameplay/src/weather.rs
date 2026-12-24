@@ -1,6 +1,7 @@
 //! The weather: spells of clear sky, cloud, fog, rain and storms that follow
 //! each other over a drive. The order and lengths come from the world seed
-//! and the time driven, so a forecast is always right. `Look` is how the
+//! and the time driven, so a forecast is always right. A forecast station can
+//! also move the time on and choose the weather for a while. `Look` is how the
 //! weather is right now, eased between spells; `environment/` draws it.
 
 use avian3d::prelude::{Physics, PhysicsTime};
@@ -24,6 +25,12 @@ const CHANGE: f32 = 22.0;
 /// Seconds rain takes to wet the ground, and the ground to dry.
 const SOAK: f32 = 15.0;
 const DRY: f32 = 60.0;
+/// Seconds that weather chosen at a forecast station stays.
+const CHOSEN: f32 = 2.0 * day::HOUR;
+/// Hours the sky catches up by in a second when the time is moved on, and how
+/// much faster than in play the weather changes meanwhile.
+const SWEEP: f32 = 7.0;
+const RUSH: f32 = 12.0;
 /// Spells a forecast covers, the current one included.
 pub const FORECAST: usize = 6;
 
@@ -171,15 +178,40 @@ pub struct WeatherClock {
     pub now: f32,
     /// The player has heard the forecast up to this time.
     pub heard: f32,
+    /// Hours the time was moved on at forecast stations.
+    pub skipped: f32,
+    /// Weather chosen at one, and when it ends.
+    pub chosen: Option<(WeatherKind, f32)>,
 }
+
+impl WeatherClock {
+    /// Hours since the midnight before the world's start.
+    fn hours(&self) -> f32 {
+        day::START + self.now / day::HOUR + self.skipped
+    }
+}
+
+/// What the player asks of a forecast station.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SkyRequest {
+    /// Moves the time on to this hour.
+    Hour(f32),
+    Weather(WeatherKind),
+}
+
+/// Requests of the forecast window.
+#[derive(Resource, Debug, Default)]
+pub struct SkyRequests(pub Vec<SkyRequest>);
 
 #[derive(Resource, Debug, Default)]
 pub struct Weather {
     pub clock: WeatherClock,
     /// Set by the drive's rules or the console in place of the spell due now.
-    pub(crate) forced: Option<WeatherKind>,
+    forced: Option<WeatherKind>,
     /// An hour set by the console, at which the day stands still.
-    pub(crate) hour: Option<f32>,
+    pub(crate) fixed_hour: Option<f32>,
+    /// Hours the sky is still behind the clock.
+    lag: f32,
     look: Look,
     /// How wet the ground is, from 0 to 1.
     wet: f32,
@@ -210,7 +242,45 @@ impl Weather {
 
     /// The light of the hour. The day goes by with the clock.
     pub(crate) fn day(&self) -> Day {
-        Day::at(self.hour.unwrap_or_else(|| day::hour(self.clock.now)))
+        Day::at(self.hour())
+    }
+
+    /// The hour the sky shows, 0 to 24.
+    pub fn hour(&self) -> f32 {
+        self.fixed_hour
+            .unwrap_or_else(|| (self.clock.hours() - self.lag).rem_euclid(24.0))
+    }
+
+    /// Days since the world's start.
+    pub fn today(&self) -> u32 {
+        (self.clock.hours() / 24.0) as u32
+    }
+
+    /// Keeps one kind of weather, or lets it change again.
+    pub(crate) fn force(&mut self, kind: Option<WeatherKind>) {
+        self.forced = kind;
+        self.clock.chosen = None;
+    }
+
+    fn grant(&mut self, request: SkyRequest) {
+        match request {
+            SkyRequest::Hour(hour) => {
+                let on = (hour - self.clock.hours()).rem_euclid(24.0);
+                self.fixed_hour = None;
+                self.clock.skipped += on;
+                self.lag += on;
+            }
+            SkyRequest::Weather(kind) => {
+                self.clock.chosen = Some((kind, self.clock.now + CHOSEN));
+            }
+        }
+    }
+
+    /// The weather chosen at a station, while it lasts.
+    fn chosen(&self) -> Option<Spell> {
+        let (kind, end) = self.clock.chosen?;
+        let start = self.clock.now;
+        (end > start).then_some(Spell { kind, start, end })
     }
 
     pub fn wet(&self) -> f32 {
@@ -219,10 +289,15 @@ impl Weather {
 
     /// The current spell and those after it.
     pub fn forecast(&self, seed: u32) -> impl Iterator<Item = Spell> {
-        let now = self.clock.now;
-        spells(seed)
-            .skip_while(move |spell| spell.end <= now)
-            .take(FORECAST)
+        let chosen = self.chosen();
+        let from = chosen.map_or(self.clock.now, |spell| spell.end);
+        let due = spells(seed)
+            .skip_while(move |spell| spell.end <= from)
+            .map(move |spell| Spell {
+                start: spell.start.max(from),
+                ..spell
+            });
+        chosen.into_iter().chain(due).take(FORECAST)
     }
 
     /// The next change, if the player has heard the forecast for it.
@@ -232,7 +307,9 @@ impl Weather {
     }
 
     fn kind(&self, seed: u32) -> WeatherKind {
-        self.forced
+        self.chosen()
+            .map(|spell| spell.kind)
+            .or(self.forced)
             .or_else(|| self.forecast(seed).next().map(|spell| spell.kind))
             .unwrap_or_default()
     }
@@ -247,32 +324,64 @@ pub struct WeatherPlugin;
 
 impl Plugin for WeatherPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Weather>().add_systems(
-            Update,
-            (
-                hear_forecast.in_set(GameplaySet::Input),
-                change_weather.in_set(GameplaySet::Simulation),
-            )
-                .run_if(in_state(AppState::InGame)),
-        );
+        app.init_resource::<Weather>()
+            .init_resource::<SkyRequests>()
+            .add_systems(
+                Update,
+                (
+                    (run_station, hear_forecast)
+                        .chain()
+                        .in_set(GameplaySet::Input),
+                    change_weather.in_set(GameplaySet::Simulation),
+                )
+                    .run_if(in_state(AppState::InGame)),
+            );
     }
 }
 
 fn change_weather(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
+    ui: Res<UiStack>,
     terrain: Res<Terrain>,
     mut weather: ResMut<Weather>,
 ) {
-    if physics.is_paused() {
+    let mut dt = time.delta_secs();
+    if weather.lag > 0.0 {
+        weather.lag = (weather.lag - SWEEP * dt).max(0.0);
+    }
+    if !physics.is_paused() {
+        weather.clock.now += dt;
+    } else if ui.contains(UiLayer::Forecast) {
+        // The sky follows what is chosen, behind the window.
+        dt *= RUSH;
+    } else {
         return;
     }
-    let dt = time.delta_secs();
-    weather.clock.now += dt;
     let target = weather.kind(terrain.seed).look();
     weather.look.approach(target, dt / CHANGE);
     let soaking = weather.soaking();
     weather.wet += (soaking - weather.wet).clamp(-dt / DRY, dt / SOAK);
+}
+
+fn at_station(nearby: &NearbyPlace) -> bool {
+    (nearby.0.as_ref()).is_some_and(|place| place.kind == SiteKind::Station)
+}
+
+/// Carries out what the forecast window asks for.
+fn run_station(
+    nearby: Res<NearbyPlace>,
+    mut requests: ResMut<SkyRequests>,
+    mut weather: ResMut<Weather>,
+) {
+    if requests.0.is_empty() {
+        return;
+    }
+    for request in std::mem::take(&mut requests.0) {
+        if at_station(&nearby) {
+            weather.grant(request);
+        }
+    }
 }
 
 /// Reading a station's forecast makes it known until it runs out.
@@ -282,13 +391,7 @@ fn hear_forecast(
     terrain: Res<Terrain>,
     mut weather: ResMut<Weather>,
 ) {
-    let at_station = || {
-        nearby
-            .0
-            .as_ref()
-            .is_some_and(|place| place.kind == SiteKind::Station)
-    };
-    if !ui.contains(UiLayer::Forecast) || !at_station() {
+    if !ui.contains(UiLayer::Forecast) || !at_station(&nearby) {
         return;
     }
     let last = weather.forecast(terrain.seed).last();

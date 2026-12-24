@@ -21,6 +21,7 @@ use crate::{
     terrain::{ChunkCoord, READY_RADIUS, Terrain, TerrainChunk, TerrainChunks, TerrainFocus},
     utilities::{StarterUtility, Utilities},
     vehicle::VehicleBuild,
+    visits::Visits,
     weapons::Armory,
     weather::Weather,
 };
@@ -57,6 +58,7 @@ pub(crate) struct Belongings<'w> {
     utilities: ResMut<'w, Utilities>,
     scrap: ResMut<'w, Scrap>,
     sold: ResMut<'w, SoldWares>,
+    visits: ResMut<'w, Visits>,
     weather: ResMut<'w, Weather>,
 }
 
@@ -102,6 +104,7 @@ impl Belongings<'_> {
         *self.found = saved.map(|save| save.found.clone()).unwrap_or_default();
         *self.scrap = saved.map(|save| save.scrap).unwrap_or_default();
         *self.sold = saved.map(|save| save.sold.clone()).unwrap_or_default();
+        *self.visits = saved.map(|save| save.visits.clone()).unwrap_or_default();
         let clock = saved.map(|save| save.weather).unwrap_or_default();
         *self.weather = Weather::start(clock, seed, game.rules.weather);
     }

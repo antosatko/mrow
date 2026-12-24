@@ -51,7 +51,9 @@ in `NearbyPlace`, with its stock drawn from the seed and the place's region:
   time a gun. A bought gun replaces
   the car's (`Loadout::swap_gun`): upgrades that fit move over, the rest go
   to the stash.
-- **Gas station**: no stock. The interact key repairs the car for free.
+- **Gas station**: no stock. The interact key repairs the car for free, once a
+  day (`visits.rs`, saved as `mended` lines); a town's garage too. Dry gas
+  stations are passed over by the guide.
 - **A town's own shops** ([towns.md](towns.md#shops-that-serve-the-player)),
   each at its bay: a gunsmith has four upgrades and a gun, an outfitter three
   utilities, a garage repairs. `SoldWares` numbers each shop's wares from
