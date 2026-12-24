@@ -12,7 +12,6 @@ use bevy::{
 /// Has graphics memory reserved in small blocks: with Bevy's usual ones a
 /// third of what is reserved stays empty.
 pub(super) fn render_plugin() -> RenderPlugin {
-    #[cfg_attr(windows, expect(unused_mut, reason = "changed on other systems"))]
     let mut settings = WgpuSettings {
         memory_hints: MemoryHints::MemoryUsage,
         ..default()
@@ -23,6 +22,8 @@ pub(super) fn render_plugin() -> RenderPlugin {
     settings
         .instance_flags
         .remove(bevy::render::settings::InstanceFlags::VALIDATION_INDIRECT_CALL);
+    #[cfg(windows)]
+    super::wine::choose_backend(&mut settings);
     RenderPlugin {
         render_creation: RenderCreation::Automatic(Box::new(settings)),
         ..default()

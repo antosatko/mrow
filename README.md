@@ -72,10 +72,9 @@ The first build downloads Microsoft's C runtime and Windows SDK (over 1 GB);
 using them means accepting
 [their licence](https://go.microsoft.com/fwlink/?LinkId=2086102).
 
-**To do:** `cargo dist-windows` has only been tried on one small crate, not the
-whole game. Finish a full build, pack it with `tools/package.py`, check that
-the zip has the sounds and `Mrow.exe` its icon and no need for
-`vcruntime140.dll`, and play it on Windows. Then remove this note.
+The build also runs under Steam's Proton, which is a quick way to try it:
+`src/app/wine.rs` holds what it does differently there. That is no substitute
+for playing it on Windows, where it draws with DirectX 12 rather than Vulkan.
 
 ## Source layout
 

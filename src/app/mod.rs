@@ -3,6 +3,8 @@
 mod memory;
 #[cfg(not(feature = "tools"))]
 mod player_build;
+#[cfg(windows)]
+mod wine;
 
 use bevy::{
     feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
@@ -79,6 +81,8 @@ pub fn run() {
         .init_state::<AppState>()
         .insert_resource(UiTheme(create_dark_theme()))
         .add_plugins((FeathersPlugins, CarbonPlugin, UiPlugin, GameplayPlugin));
+    #[cfg(windows)]
+    app.add_systems(PreStartup, wine::silence_accessibility);
     // Writes `benchmark.txt` in the data folder when the game closes.
     #[cfg(feature = "tools")]
     app.add_plugins(BenchmarkPlugin);
