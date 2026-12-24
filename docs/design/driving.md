@@ -18,9 +18,14 @@ step, `car/physics.rs` casts a ray down from each wheel mount:
   about 96% of top speed on the flat), brakes (a braking wheel grips up to 40% harder along its way, of which
   the brake leaves some, like ABS, so the car still steers under hard braking) and rolling resistance (never
   more than stops the wheel in one step), and a lateral force that removes a share of sideways slip
-  (`front_grip`, `rear_grip`, `handbrake_grip`). The sum is limited to the
+  (`front_grip`, `rear_grip`). The sum is limited to the
   friction circle `load * friction`, scaled down on slopes past about 30°
   to `slope_grip` (`slope_traction`).
+- **Handbrake**: locks the rear wheels and takes the engine off all four. A
+  locked wheel stops turning and slides: it drags against the way it moves
+  with `handbrake_grip` of its friction, so it slows the car and lets the tail
+  swing out, but keeps `LOCKED_GUIDE` of it sideways, so it stops straight
+  unless steered. A standing car stays put, throttle or not.
 - **Standing still**: below 0.4 m/s without throttle, each wheel remembers
   where it stands (`Wheel::hold`), takes up its share of gravity and pulls
   back to that spot, all within its grip. So a stopped car stays put on

@@ -38,6 +38,8 @@ use crate::{
 /// brake may take `BRAKE_SHARE` of the plain grip (the rest still steers).
 const BRAKE_GRIP: f32 = 1.4;
 const BRAKE_SHARE: f32 = 1.2;
+/// Share of its friction a locked wheel holds sideways at the least.
+const LOCKED_GUIDE: f32 = 0.35;
 /// Below this speed (m/s), with no throttle, the wheels hold the car where
 /// it stands.
 const HOLD_BELOW: f32 = 0.4;
@@ -95,6 +97,8 @@ pub struct TireInput {
     pub drive: f32,
     /// Brake in `[0, 1]`.
     pub brake: f32,
+    /// Locked by the handbrake: it slides, whichever way it goes.
+    pub locked: bool,
     pub grip: f32,
     /// Multiplier on the friction limit, from the surface: its slope
     /// (`slope_traction`) and what it is made of (`Footing`).
@@ -119,6 +123,18 @@ pub struct TireForces {
 /// Tire model: drive and brake along the wheel, grip against sideways slip,
 /// both limited to the friction circle of the wheel's load.
 pub fn tire_forces(tuning: &CarTuning, input: TireInput) -> TireForces {
+    let limit = input.load * tuning.friction * input.traction;
+    if input.locked && input.hold.is_none() {
+        // A sliding tire drags against the way it slides. It keeps a little
+        // hold sideways, enough to stop straight but not to corner.
+        let slip = Vec2::new(input.forward_speed, input.side_speed) * input.slip_stiffness;
+        let drag = -slip.clamp_length_max(limit * tuning.handbrake_grip);
+        let guided = slip.y.abs().min(limit * LOCKED_GUIDE);
+        return TireForces {
+            forward: drag.x,
+            side: -slip.y.signum() * drag.y.abs().max(guided),
+        };
+    }
     let mut forward = 0.0;
     if input.drive > 0.0 {
         // The engine keeps pulling until close to top speed, where air drag
@@ -134,7 +150,6 @@ pub fn tire_forces(tuning: &CarTuning, input: TireInput) -> TireForces {
     }
     // Brakes and rolling resistance never do more than stop the wheel this
     // step, so they cannot push the car backwards.
-    let limit = input.load * tuning.friction * input.traction;
     let stop = (input.forward_speed * input.slip_stiffness).abs();
     // Like ABS, the brakes leave some of the grip to steer with.
     let braking = (tuning.brake_force * 0.25 * input.brake).min(limit * BRAKE_SHARE);
@@ -319,22 +334,23 @@ pub(super) fn drive(
             let forward = (wheel_forward - normal * wheel_forward.dot(normal)).normalize_or_zero();
             let right = forward.cross(normal).normalize_or_zero();
             let forward_speed = point_velocity.dot(forward);
-            let grip = match (wheel.front, controls.handbrake) {
-                (true, _) => tuning.front_grip,
-                (false, false) => tuning.rear_grip,
-                (false, true) => tuning.handbrake_grip,
-            };
-            let brake = if wheel.front {
-                controls.brake
+            let grip = if wheel.front {
+                tuning.front_grip
             } else {
-                controls
-                    .brake
-                    .max(if controls.handbrake { 1.0 } else { 0.0 })
+                tuning.rear_grip
+            };
+            // The handbrake locks the rear wheels and takes the engine off all
+            // four.
+            let locked = controls.handbrake && !wheel.front;
+            let throttle = if controls.handbrake {
+                0.0
+            } else {
+                controls.throttle
             };
             // Standing without throttle, the wheel keeps its spot, on a slope
             // or pushed by a current. On a train it only keeps still.
             let slow = point_velocity.length() < HOLD_BELOW;
-            wheel.hold = (slow && controls.throttle.abs() < 0.02).then(|| {
+            wheel.hold = (slow && throttle.abs() < 0.02).then(|| {
                 let kept = wheel
                     .hold
                     .filter(|spot| carried == Vec3::ZERO && spot.distance(contact) < HOLD_REACH);
@@ -353,8 +369,9 @@ pub(super) fn drive(
                     side_speed: point_velocity.dot(right),
                     load,
                     // All-wheel drive, so the car climbs hills.
-                    drive: controls.throttle * engine,
-                    brake,
+                    drive: throttle * engine,
+                    brake: controls.brake,
+                    locked,
                     grip,
                     traction: slope_traction(normal, tuning.slope_grip) * footing.grip(wet),
                     drag: footing.drag,
@@ -367,11 +384,13 @@ pub(super) fn drive(
             wheel.footing = footing;
             wheel.normal = normal;
             wheel.in_water = contact.y < water.height + 0.2;
-            let locked = brake >= 1.0;
+            let locked = locked || controls.brake >= 1.0;
             let side_slip = point_velocity.dot(right).abs();
             let forward_slip = if locked { forward_speed.abs() } else { 0.0 };
             wheel.slip = side_slip + forward_slip * 0.6;
-            wheel.spin += forward_speed / tuning.wheel_radius * dt;
+            if !(controls.handbrake && !wheel.front) {
+                wheel.spin += forward_speed / tuning.wheel_radius * dt;
+            }
         }
 
         let airborne = grounded_wheels == 0;

@@ -56,6 +56,8 @@ pub struct CarTuning {
     /// Fraction of sideways slip removed per step, front and rear.
     pub front_grip: f32,
     pub rear_grip: f32,
+    /// Share of their friction the rear wheels slide with, locked by the
+    /// handbrake.
     pub handbrake_grip: f32,
     /// Peak tire force as a multiple of the wheel's load.
     pub friction: f32,
@@ -124,7 +126,7 @@ const BASE_TUNING: CarTuning = CarTuning {
     reverse_top_speed: 11.0,
     front_grip: 1.0,
     rear_grip: 0.95,
-    handbrake_grip: 0.18,
+    handbrake_grip: 0.7,
     friction: 1.6,
     rolling_resistance: 0.015,
     air_drag: 0.32,
