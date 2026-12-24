@@ -213,6 +213,21 @@ pub(super) fn spawn(b: &mut Builder, utility: Utility, fit: Fit) {
                 Transform::from_xyz(0.0, 0.16, 0.0),
             );
         }
+        Utility::Transmitter => {
+            let on =
+                |x: f32, y: f32, z: f32| Transform::from_translation(hood + Vec3::new(x, y, z));
+            b.part(
+                Cuboid::new(0.4, 0.3, 0.24),
+                plain(0.33, 0.35, 0.22),
+                on(0.0, 0.15, 0.0),
+            );
+            b.part(Cylinder::new(0.008, 1.0), metal(0.3), on(0.13, 0.8, 0.0));
+            b.part(
+                Sphere::new(0.03),
+                glow(1.0, 0.25, 0.1),
+                on(0.03, 0.33, 0.03),
+            );
+        }
         Utility::Propeller => {
             let hub = tail.with_z(half.z + 0.25).with_y(-0.15);
             b.part(

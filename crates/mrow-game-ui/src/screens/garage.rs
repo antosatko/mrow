@@ -247,8 +247,7 @@ fn utilities(mode: GameMode) -> impl SceneList {
 }
 
 fn utility_slot(mode: GameMode, slot: UtilitySlot) -> impl Scene {
-    let tabs: Vec<_> = Utility::ALL
-        .into_iter()
+    let tabs: Vec<_> = Utility::sold()
         .filter(|utility| utility.slot() == slot)
         .filter(|utility| mode.has_weapons() || !utility.fights())
         .map(utility_tab)

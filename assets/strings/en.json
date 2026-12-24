@@ -504,7 +504,8 @@
   },
   "boss": {
     "wrecks": "The drowned flotilla",
-    "legion": "The Legion's armoured train"
+    "legion": "The Legion's armoured train",
+    "helicopter": "The Legion's gunship"
   },
   "hud": {
     "kmh": "km/h",
@@ -555,6 +556,8 @@
       "station": "{key-interact}   Weather forecast",
       "lighthouse_on": "{key-interact}   Light the lighthouse",
       "lighthouse_off": "{key-interact}   Put out the lighthouse",
+      "mast": "{key-interact}   Take a transmitter part",
+      "mast_bare": "This mast has no more parts",
       "harpoon": "{key-interact}   Man the harpoon",
       "harpoon_manned": "{key-fire-main} fire   {key-aim} aim   {key-interact} leave"
     }
@@ -679,6 +682,11 @@
     "salvaged": "+{scrap} scrap.",
     "alarm": "The clock was wired. An armoured train is coming through. It leaves you alone if you leave it alone.",
     "dark": "The light is out. Something stirs in the water off the pier.",
+    "piece": "Transmitter part {found} of {of}. Each radio mast has one, up on the hills. Raiders heard you: they are on their way.",
+    "transmitter": "The transmitter is complete. Fit it to your car and call someone. Raiders heard you: they are on their way.",
+    "answered": "A gunship heard your call, and it is not friendly.",
+    "sky_won": "Gunship down. From now on the transmitter calls one that fights for you.",
+    "friend_called": "Your gunship is on its way.",
     "praise": {
       "who": {
         "he": "boy",
@@ -858,6 +866,10 @@
     "lucky-cat": {
       "name": "Lucky cat",
       "description": "Wrecks pay {good: 50% more} [scrap] and leave upgrades {good: three times as often}."
+    },
+    "transmitter": {
+      "name": "Transmitter",
+      "description": "Calls a gunship. {bad: The first one hunts you.} Shoot it down, and those after it {good: fight for you}. Recharges in {em: 5 min}."
     },
     "propeller": {
       "name": "Propeller",

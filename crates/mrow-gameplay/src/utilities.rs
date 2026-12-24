@@ -22,6 +22,7 @@ use crate::{
     car::{Car, CarTelemetry, DrivePhysics},
     controls::{ActionInput, InputAction},
     race::Race,
+    transmitter::{self, Transmitter},
     ui_stack::UiStack,
 };
 
@@ -91,6 +92,8 @@ pub enum Utility {
     Pulse,
     /// Wrecks pay more and leave upgrades more often.
     LuckyCat,
+    /// Calls a helicopter (`transmitter.rs`).
+    Transmitter,
     // Back.
     /// The car floats and drives on water.
     Propeller,
@@ -105,7 +108,7 @@ pub enum Utility {
 }
 
 impl Utility {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::FloatRing,
         Self::Suction,
         Self::Shield,
@@ -116,12 +119,18 @@ impl Utility {
         Self::RamPlate,
         Self::Pulse,
         Self::LuckyCat,
+        Self::Transmitter,
         Self::Propeller,
         Self::RocketBoost,
         Self::RocketBurst,
         Self::Mines,
         Self::Glider,
     ];
+
+    /// Those shops sell and a new drive can start with.
+    pub fn sold() -> impl Iterator<Item = Self> {
+        (Self::ALL.into_iter()).filter(|utility| *utility != Self::Transmitter)
+    }
 
     /// Stable id for strings, save files and the console.
     pub const fn key(self) -> &'static str {
@@ -136,6 +145,7 @@ impl Utility {
             Self::RamPlate => "ram-plate",
             Self::Pulse => "pulse",
             Self::LuckyCat => "lucky-cat",
+            Self::Transmitter => "transmitter",
             Self::Propeller => "propeller",
             Self::RocketBoost => "rocket-boost",
             Self::RocketBurst => "rocket-burst",
@@ -159,6 +169,7 @@ impl Utility {
                 | Self::RamPlate
                 | Self::Pulse
                 | Self::LuckyCat
+                | Self::Transmitter
                 | Self::Mines
         )
     }
@@ -195,6 +206,10 @@ impl Utility {
             Self::Pulse => Activation::Press {
                 uses: 1,
                 refill: 9.0,
+            },
+            Self::Transmitter => Activation::Press {
+                uses: 1,
+                refill: transmitter::RECHARGE,
             },
             Self::RocketBoost => Activation::Burn {
                 lasts: 3.0,
@@ -483,6 +498,7 @@ fn run_slots(
     physics: Res<Time<Physics>>,
     utilities: Res<Utilities>,
     telemetry: Res<CarTelemetry>,
+    transmitter: Res<Transmitter>,
     mut controls: ResMut<UtilityControls>,
     mut slots: ResMut<UtilitySlots>,
     mut used: MessageWriter<UtilityUsed>,
@@ -499,8 +515,20 @@ fn run_slots(
             next.0[index].on = false;
             continue;
         };
-        // Springs need something to push against.
-        let ready = utility != Utility::Springs || telemetry.grounded_wheels >= 2;
+        let ready = match utility {
+            // They need something to push against.
+            Utility::Springs => telemetry.grounded_wheels >= 2,
+            // It charges on its own time, fitted or not.
+            Utility::Transmitter => {
+                next.0[index] = SlotState {
+                    utility: Some(utility),
+                    charge: transmitter.charge(),
+                    ..default()
+                };
+                transmitter.clear
+            }
+            _ => true,
+        };
         let pressed = pressed[index] && ready;
         if next.0[index].run(utility, controls.held[index], pressed, time.delta_secs()) {
             used.write(UtilityUsed(utility));
@@ -539,6 +567,7 @@ fn utility_sounds(
             Utility::Springs => (Sfx::Springs, 0.9),
             Utility::Mines => (Sfx::Deploy, 0.9),
             Utility::Pulse => (Sfx::Pulse, 1.0),
+            Utility::Transmitter => (Sfx::Breaker, 1.0),
             _ => (Sfx::Pulse, 0.6),
         };
         commands.write_message(SoundCue::at(sfx, at).gain(gain));

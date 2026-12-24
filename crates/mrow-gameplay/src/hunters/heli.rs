@@ -1,41 +1,44 @@
-//! The helicopter: it comes over the trees, circles the player with the gun
-//! under its belly firing in bursts, and now and then flies straight at them
-//! to let off a string of rockets, whose marks show where to drive clear. By
-//! night its lamp follows the player. After a while it runs low on fuel.
+//! The helicopter, which comes only when it is called over the transmitter: as
+//! a boss that stays until it is shot down, then as a friend. The boss
+//! circles the player with the gun under its belly firing in bursts, and now
+//! and then flies straight at them to let off a string of rockets, whose
+//! marks show where to drive clear. By night its lamp follows them. The
+//! friend does the same to whoever is after the player, for a while.
+
+mod arrive;
+mod fire;
+
+pub(super) use arrive::arrive;
+pub(super) use fire::shoot;
 
 use avian3d::prelude::*;
 use bevy::{prelude::*, world_serialization::WorldInstanceReady};
 
-use super::{
-    Aim, Hunter, Look, Prowl, Spoils, body, clang, drone, due, heading, in_sight, model, roused,
-    short,
-};
+use super::{Aim, Caller, Hunter, Look, Spoils, clang, heading, in_sight, short};
 use crate::{
-    audio::{Drone, Movement, Sfx, SoundCue},
-    bosses::{BossFight, Plated, PlatedDamage},
+    audio::{Drone, Sfx, SoundCue},
+    bosses::{Boss, BossFight, Plated, PlatedDamage},
     camera::CameraShake,
     car::Car,
-    enemies::{Danger, EnemyOrders},
+    enemies::Enemy,
     environment::MistBeam,
+    notifications::GameNotice,
     particles::{self, Burst as _, Particles},
+    places::StationClock,
     railways::shove,
     terrain::{Terrain, WATER_LEVEL},
-    weapons::{Bombard, Caliber, ShotRng, WeaponAssets, explosion, shoot as shoot_round},
+    transmitter::Transmitter,
+    weapons::{Caliber, ShotRng, WeaponAssets, explosion},
     weather::Weather,
 };
 
-/// Seconds of driving until the first one, and until the next once one has
-/// left or was shot down; and the threat level before which none comes.
-pub(super) const FIRST: f32 = 200.0;
-const AGAIN: f32 = 280.0;
-const THREAT: usize = 3;
 /// How far off it comes from and leaves to (m), and how high it comes.
 const AFAR: f32 = 430.0;
 const HIGH: f32 = 70.0;
-const HEALTH: f32 = 420.0;
-const SCRAP: u32 = 100;
-/// Seconds it stays.
-const STAYS: f32 = 85.0;
+const HEALTH: f32 = 1_800.0;
+const SCRAP: u32 = 300;
+/// Seconds a friend stays; the boss stays until the end.
+const STAYS: f32 = 75.0;
 
 /// Its speeds (m/s): cruising, circling and on a run; and how hard it can
 /// pull (m/s²) and turn (radians/s).
@@ -51,6 +54,11 @@ const OVER: (f32, f32) = (21.0, 25.0);
 /// far apart in time, and from how far.
 const RUNS: f32 = 13.0;
 const ROCKETS: u8 = 8;
+/// The same of a boss, and seconds between its runs once it is half broken.
+const BOSS_RUNS: (f32, f32) = (10.0, 6.5);
+const BOSS_ROCKETS: u8 = 12;
+/// How far from the player a friend looks for foes, and lets them get (m).
+const GUARDED: (f32, f32) = (170.0, 230.0);
 const APART: f32 = 0.17;
 const REACH: (f32, f32) = (45.0, 125.0);
 const ROCKET: Caliber = Caliber {
@@ -97,6 +105,12 @@ enum Task {
 
 #[derive(Component)]
 pub(super) struct Heli {
+    caller: Caller,
+    /// Who it is after: where they are and how they move. A friend without
+    /// a quarry keeps to the player.
+    mark: Vec3,
+    drive: Vec3,
+    quarry: Option<Entity>,
     task: Task,
     at: Vec3,
     velocity: Vec3,
@@ -114,6 +128,20 @@ pub(super) struct Heli {
     off: f32,
     trigger: f32,
     round_due: f32,
+}
+
+impl Heli {
+    fn friend(&self) -> bool {
+        self.caller == Caller::Friend
+    }
+
+    fn boss(&self) -> bool {
+        self.caller == Caller::Boss
+    }
+
+    fn rockets(&self) -> u8 {
+        if self.boss() { BOSS_ROCKETS } else { ROCKETS }
+    }
 }
 
 /// What turns on it.
@@ -155,96 +183,59 @@ fn fit(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn arrive(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut prowl: ResMut<Prowl>,
-    mut orders: ResMut<EnemyOrders>,
-    danger: Res<Danger>,
-    boss: Res<BossFight>,
-    server: Res<AssetServer>,
-    terrain: Res<Terrain>,
-    mut rng: ResMut<ShotRng>,
-    cars: Query<&Transform, With<Car>>,
-    helis: Query<(), With<Heli>>,
+/// Picks who each is after: the player, or for a friend whoever is after
+/// the player and nearest, and the boss of a fight that is on.
+#[allow(clippy::type_complexity)]
+pub(super) fn mark(
+    fight: Res<BossFight>,
+    cars: Query<(&Transform, &LinearVelocity), With<Car>>,
+    raiders: Query<(Entity, &Transform, &LinearVelocity), (With<Enemy>, Without<Car>)>,
+    plated: Query<
+        (
+            Entity,
+            &GlobalTransform,
+            Option<&LinearVelocity>,
+            Has<Hunter>,
+        ),
+        (With<Plated>, Without<StationClock>),
+    >,
+    mut helis: Query<&mut Heli>,
 ) {
-    let (Ok(car), true) = (cars.single(), helis.is_empty()) else {
+    let Ok((car, drive)) = cars.single() else {
         return;
     };
-    let roused = roused(&orders) && danger.threat() >= THREAT && boss.0.is_none();
-    if !due(&mut prowl.heli, &mut orders.heli, roused, time.delta_secs()) {
-        return;
+    for mut heli in &mut helis {
+        (heli.mark, heli.drive) = (car.translation, drive.0);
+        if !heli.friend() {
+            continue;
+        }
+        let raiders = raiders
+            .iter()
+            .map(|(entity, place, drive)| (entity, place.translation, drive.0));
+        let plated = plated
+            .iter()
+            .filter(|(.., hunter)| *hunter || fight.0.is_some())
+            .map(|(entity, place, drive, _)| {
+                let drive = drive.map_or(Vec3::ZERO, |drive| drive.0);
+                (entity, place.translation(), drive)
+            });
+        let off = |at: Vec3| at.distance(car.translation);
+        let foes: Vec<_> = raiders
+            .chain(plated)
+            .filter(|(_, at, _)| off(*at) < GUARDED.1)
+            .collect();
+        let kept = (foes.iter()).find(|(entity, ..)| Some(*entity) == heli.quarry);
+        let nearest = || {
+            (foes.iter())
+                .filter(|(_, at, _)| off(*at) < GUARDED.0)
+                .min_by(|a, b| off(a.1).total_cmp(&off(b.1)))
+        };
+        let foe = kept.or_else(nearest).copied();
+        heli.quarry = foe.map(|(entity, ..)| entity);
+        if let Some((_, at, drive)) = foe {
+            (heli.mark, heli.drive) = (at, drive);
+        }
     }
-    prowl.heli = AGAIN;
-    let way = Quat::from_rotation_y(rng.next() * std::f32::consts::TAU) * Vec3::NEG_Z;
-    let from = car.translation - way * AFAR;
-    let ground = terrain.height.height(from.x, from.z).max(WATER_LEVEL);
-    let at = from.with_y(ground.max(car.translation.y) + HIGH);
-    let shapes = vec![
-        (
-            Vec3::new(0.0, 0.1, -0.7),
-            Quat::IDENTITY,
-            Collider::cuboid(2.1, 2.7, 7.0),
-        ),
-        (
-            Vec3::new(0.0, 0.7, 5.4),
-            Quat::IDENTITY,
-            Collider::cuboid(0.8, 0.9, 6.0),
-        ),
-    ];
-    info!("A helicopter comes from {from}");
-    commands
-        .spawn((
-            Name::new("Helicopter"),
-            Heli {
-                task: Task::Circling,
-                at,
-                velocity: way * CRUISE,
-                pull: Vec3::ZERO,
-                heading: heading(way),
-                spin: 0.0,
-                round: if rng.next() < 0.5 { 1.0 } else { -1.0 },
-                clock: 0.0,
-                next_run: RUNS * 0.7,
-                sees: false,
-                look: 0.0,
-                aim: default(),
-                off: 1.0,
-                trigger: 0.0,
-                round_due: 0.0,
-            },
-            Plated { health: HEALTH },
-            body(
-                Movement::Heli,
-                at,
-                Quat::from_rotation_y(heading(way)),
-                shapes,
-            ),
-        ))
-        .with_children(|heli| {
-            heli.spawn(model(&server, "hunters/heli.glb")).observe(fit);
-            heli.spawn((
-                drone(Sfx::Helicopter, 60.0),
-                Transform::from_xyz(0.0, 2.0, 0.0),
-            ));
-            heli.spawn((
-                SpotLight {
-                    color: Color::srgb(1.0, 0.96, 0.86),
-                    intensity: 0.0,
-                    range: 170.0,
-                    inner_angle: SPREAD * 0.5,
-                    outer_angle: SPREAD,
-                    ..default()
-                },
-                MistBeam {
-                    tint: LinearRgba::BLACK,
-                    spread: SPREAD,
-                    length: 120.0,
-                },
-                Transform::from_translation(LAMP),
-            ));
-        });
 }
 
 /// What it does next, and how it sounds from here.
@@ -255,7 +246,8 @@ pub(super) fn think(
     spatial: SpatialQuery,
     cars: Query<&Transform, With<Car>>,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
-    mut helis: Query<(Entity, &mut Heli, &mut Hunter), Without<Car>>,
+    mut helis: Query<(Entity, &mut Heli, &mut Hunter, Option<&Plated>), Without<Car>>,
+    mut fight: ResMut<BossFight>,
     mut drones: Query<(&mut Drone, &ChildOf)>,
 ) {
     let Ok(car) = cars.single() else {
@@ -263,8 +255,9 @@ pub(super) fn think(
     };
     let dt = time.delta_secs();
     let ear = ears.iter().next().map(GlobalTransform::translation);
-    for (entity, mut heli, mut hunter) in &mut helis {
+    for (entity, mut heli, mut hunter, hull) in &mut helis {
         heli.clock += dt;
+        let left = hull.map_or(0.0, |hull| hull.health / HEALTH);
         let away = heli.at.xz().distance(car.translation.xz());
         let gone = match heli.task {
             Task::Leaving => away > AFAR,
@@ -273,8 +266,14 @@ pub(super) fn think(
             _ => away > 2.5 * AFAR,
         };
         if gone {
+            if heli.boss() && left > 0.0 {
+                fight.0 = None;
+            }
             commands.entity(entity).despawn();
             continue;
+        }
+        if heli.boss() && left > 0.0 {
+            fight.0 = Some((Boss::Helicopter, left));
         }
         if let Some(ear) = ear {
             // Higher as it comes, lower as it goes.
@@ -288,21 +287,26 @@ pub(super) fn think(
         heli.look -= dt;
         if heli.look <= 0.0 {
             heli.look = 0.25;
-            heli.sees = in_sight(
-                &spatial,
-                heli.at + MOUNT.y * Vec3::Y,
-                car.translation + Vec3::Y,
-            );
+            heli.sees = in_sight(&spatial, heli.at + MOUNT.y * Vec3::Y, heli.mark + Vec3::Y);
         }
-        hunter.fighting = away < 170.0 && matches!(heli.task, Task::Circling | Task::Running(..));
+        hunter.fighting = !heli.friend()
+            && away < 170.0
+            && matches!(heli.task, Task::Circling | Task::Running(..));
+        let (stays, runs) = match heli.caller {
+            Caller::Boss if left < 0.5 => (f32::INFINITY, BOSS_RUNS.1),
+            Caller::Boss => (f32::INFINITY, BOSS_RUNS.0),
+            Caller::Friend => (STAYS, RUNS),
+        };
+        let prey = !heli.friend() || heli.quarry.is_some();
+        let away = heli.at.xz().distance(heli.mark.xz());
         match heli.task {
             Task::Circling => {
                 heli.next_run -= dt;
-                if heli.clock > STAYS {
+                if heli.clock > stays {
                     heli.task = Task::Leaving;
-                } else if heli.next_run <= 0.0 && heli.sees && away < REACH.1 {
-                    heli.next_run = RUNS;
-                    heli.task = Task::Running(ROCKETS, 1.2);
+                } else if heli.next_run <= 0.0 && prey && heli.sees && away < REACH.1 {
+                    heli.next_run = runs;
+                    heli.task = Task::Running(heli.rockets(), 1.2);
                 }
             }
             // It flies on over the player before it circles again.
@@ -338,7 +342,13 @@ pub(super) fn fly(
     }
     let ground = |at: Vec3| terrain.height.height(at.x, at.z).max(WATER_LEVEL);
     for (mut heli, mut position, mut rotation, mut velocity, mut spin) in &mut helis {
-        let to = (car.0 - heli.at).with_y(0.0);
+        // The steps between two frames are too fine for a friend to mind.
+        let (mark, drive) = if heli.friend() {
+            (heli.mark, heli.drive)
+        } else {
+            (car.0, drive.0)
+        };
+        let to = (mark - heli.at).with_y(0.0);
         let away = to.length();
         let toward = to.normalize_or(Vec3::NEG_Z);
         let ahead = Quat::from_rotation_y(heli.heading) * Vec3::NEG_Z;
@@ -393,18 +403,18 @@ pub(super) fn fly(
                 facing * RUN
             }
             Task::Running(..) => toward * RUN,
-            Task::Circling if away > RING * 2.2 => toward * CRUISE + drive.0.with_y(0.0) * 0.5,
+            Task::Circling if away > RING * 2.2 => toward * CRUISE + drive.with_y(0.0) * 0.5,
             Task::Circling => {
                 let side = Vec3::Y.cross(toward) * heli.round;
                 let gap = ((away - RING) / 20.0).clamp(-1.0, 1.0);
-                side * CIRCLE + toward * gap * CIRCLE + drive.0.with_y(0.0) * 0.85
+                side * CIRCLE + toward * gap * CIRCLE + drive.with_y(0.0) * 0.85
             }
         };
         let soon = heli.at + heli.velocity.with_y(0.0) * 1.6;
         let far = heli.at + heli.velocity.with_y(0.0) * 3.2;
         let over = ground(heli.at).max(ground(soon)).max(ground(far)) + OVER.0;
         let sway = (heli.clock * 0.6).sin() * 2.5;
-        let height = over.max(car.0.y + OVER.1) + sway;
+        let height = over.max(mark.y + OVER.1) + sway;
         let climb = ((height - heli.at.y) * 0.7).clamp(-7.0, 12.0);
         let pull = ((wanted.with_y(climb) - heli.velocity) * 1.1).clamp_length_max(PULL);
         heli.velocity += pull * dt;
@@ -437,14 +447,10 @@ pub(super) fn fly(
 pub(super) fn turn(
     time: Res<Time>,
     weather: Res<Weather>,
-    cars: Query<&Transform, (With<Car>, Without<Spinner>, Without<SpotLight>)>,
     mut helis: Query<(&mut Heli, &GlobalTransform)>,
     mut spinners: Query<(&Spinner, &mut Transform), Without<SpotLight>>,
     mut lamps: Query<(&mut SpotLight, &mut MistBeam, &mut Transform, &ChildOf)>,
 ) {
-    let Ok(car) = cars.single() else {
-        return;
-    };
     let dt = time.delta_secs();
     for (spinner, mut place) in &mut spinners {
         let Ok((mut heli, global)) = helis.get_mut(spinner.heli()) else {
@@ -460,7 +466,7 @@ pub(super) fn turn(
             Spinner::Tail(_) => place.rotate_x(TAIL * power * dt),
             Spinner::Mount(_) => {
                 let from = global.transform_point(MOUNT);
-                let way = global.rotation().inverse() * (car.translation + Vec3::Y * 0.4 - from);
+                let way = global.rotation().inverse() * (heli.mark + Vec3::Y * 0.4 - from);
                 heli.off = heli.aim.follow(way, TILT, TRAVERSE * power * dt);
                 place.rotation = Quat::from_rotation_y(heli.aim.turn);
             }
@@ -476,85 +482,8 @@ pub(super) fn turn(
         let lit = if works { night } else { 0.0 };
         lamp.intensity = LAMPLIGHT * lit;
         beam.tint = lamp.color.to_linear() * lit;
-        let way = global.rotation().inverse() * (car.translation - global.transform_point(LAMP));
+        let way = global.rotation().inverse() * (heli.mark - global.transform_point(LAMP));
         place.look_to(way.normalize_or(Vec3::NEG_Z), Vec3::Y);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn shoot(
-    mut commands: Commands,
-    time: Res<Time>,
-    assets: Res<WeaponAssets>,
-    mut rng: ResMut<ShotRng>,
-    cars: Query<(&Transform, &LinearVelocity), With<Car>>,
-    mut helis: Query<(&mut Heli, &GlobalTransform)>,
-    guns: Query<(&Spinner, &GlobalTransform)>,
-    mut bombard: MessageWriter<Bombard>,
-    mut cues: MessageWriter<SoundCue>,
-) {
-    let Ok((car, drive)) = cars.single() else {
-        return;
-    };
-    let dt = time.delta_secs();
-    for (spinner, gun) in &guns {
-        let Spinner::Gun(entity) = spinner else {
-            continue;
-        };
-        let Ok((mut heli, _)) = helis.get_mut(*entity) else {
-            continue;
-        };
-        heli.round_due -= dt;
-        heli.trigger = (heli.trigger + dt) % (BURST.0 + BURST.1);
-        let away = heli.at.distance(car.translation);
-        if heli.task != Task::Circling
-            || !heli.sees
-            || away > FAR
-            || heli.off > TRUE
-            || heli.trigger > BURST.0
-            || heli.round_due > 0.0
-        {
-            continue;
-        }
-        let from = gun.transform_point(MUZZLE);
-        // A third of the lead it would take, so that driving on helps.
-        let lead = drive.0 * away / 300.0 * 0.35;
-        let way = (car.translation + lead - from).normalize_or(Vec3::NEG_Y);
-        heli.round_due = shoot_round(&mut commands, &assets, &mut rng, from, way);
-    }
-    for (mut heli, place) in &mut helis {
-        let Task::Running(left, wait) = heli.task else {
-            continue;
-        };
-        let wait = wait - dt;
-        heli.task = Task::Running(left, wait);
-        let away = (car.translation - heli.at).with_y(0.0);
-        let nose = (place.forward().as_vec3())
-            .with_y(0.0)
-            .normalize_or(Vec3::NEG_Z);
-        let ready = (REACH.0..REACH.1).contains(&away.length())
-            && nose.dot(away.normalize_or(Vec3::NEG_Z)) > 0.95;
-        if left == 0 || wait > 0.0 || !(ready || left < ROCKETS) {
-            continue;
-        }
-        heli.task = Task::Running(left - 1, APART);
-        let side = if left % 2 == 0 { 1.0 } else { -1.0 };
-        let from = place.transform_point(POD * Vec3::new(side, 1.0, 1.0));
-        // They walk up to the player and past them.
-        let part = f32::from(ROCKETS - left) / f32::from(ROCKETS - 1) - 0.55;
-        let ahead = drive.0.with_y(0.0) * ROCKET.flight * 0.6;
-        let across = nose.cross(Vec3::Y) * (rng.next() * 2.0 - 1.0) * STRING.0;
-        let to = car.translation + ahead + nose * part * STRING.1 + across;
-        bombard.write(Bombard {
-            from,
-            to,
-            caliber: ROCKET,
-        });
-        cues.write(SoundCue::at(Sfx::RocketFire, from));
-        commands.burst(move |p| {
-            particles::muzzle_flash(p, from, nose, 1.3);
-            particles::gun_smoke(p, from, -nose, 1.2);
-        });
     }
 }
 
@@ -569,6 +498,8 @@ pub(super) fn hurt(
     mut rng: ResMut<ShotRng>,
     mut particles: ResMut<Particles>,
     mut spoils: Spoils,
+    mut transmitter: ResMut<Transmitter>,
+    mut fight: ResMut<BossFight>,
     mut shake: ResMut<CameraShake>,
     mut cues: MessageWriter<SoundCue>,
 ) {
@@ -585,7 +516,13 @@ pub(super) fn hurt(
             continue;
         }
         heli.task = Task::Falling(None);
+        fight.0 = None;
+        transmitter.won = true;
+        transmitter.wait = 0.0;
         spoils.pay(SCRAP, &mut rng, &mut cues);
+        spoils.find(&mut rng);
+        cues.write(SoundCue::flat(Sfx::ScoreWon));
+        spoils.notices.write(GameNotice::SkyWon);
         shake.add(0.35);
         explosion(&mut commands, &assets, &mut rng, heli.at, Vec3::Y, 4.0);
         commands.entity(entity).remove::<Plated>();
@@ -597,6 +534,9 @@ pub(super) fn hurt(
     }
     let dt = time.delta_secs();
     for (_, heli, hull, place) in &helis {
+        if heli.friend() {
+            continue;
+        }
         let health = hull.map_or(0.0, |hull| hull.health / HEALTH);
         let down = matches!(heli.task, Task::Falling(Some(_)));
         if health > 0.5 && !down {

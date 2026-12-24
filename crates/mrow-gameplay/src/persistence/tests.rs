@@ -60,6 +60,12 @@ fn sample() -> SaveData {
             deliveries.parse_haul(&mut haul).expect("a haul loads");
             deliveries
         },
+        transmitter: Transmitter {
+            masts: [(-640, 1210), (77, 3)].into_iter().collect(),
+            won: true,
+            wait: 121.5,
+            clear: false,
+        },
         weather: WeatherClock {
             now: 754.25,
             heard: 1200.5,

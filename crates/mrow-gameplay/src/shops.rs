@@ -214,7 +214,7 @@ fn stock(seed: u32, region: IVec2, kind: SiteKind) -> Vec<Ware> {
 
 /// Different utilities, always one for either slot.
 fn utilities(seed: u32, region: IVec2, first_salt: u32) -> Vec<Ware> {
-    let mut left = Utility::ALL.to_vec();
+    let mut left: Vec<Utility> = Utility::sold().collect();
     let mut draw = |salt: u32, slot: Option<UtilitySlot>| {
         let fitting: Vec<Utility> = left
             .iter()

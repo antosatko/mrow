@@ -25,6 +25,7 @@ use crate::{
     bosses::{Plated, PlatedDamage},
     camera::CameraShake,
     car::{AiCar, Car, CarMake, spawn_ai_car},
+    hunters::Caller,
     layers::GameLayer,
     mode::with_enemies,
     notifications::GameNotice,
@@ -44,6 +45,8 @@ use mrow_core::state::AppState;
 const THREAT_STEP: f32 = 60.0;
 /// Most upgrades one enemy's gun carries.
 const MAX_UPGRADES: usize = 8;
+/// The most a scout's carries.
+const SCOUT_THREAT: usize = 1;
 /// How far from the player the console's enemies arrive, and past which any
 /// enemy is taken away.
 const SPAWN_DISTANCE: f32 = 90.0;
@@ -123,8 +126,8 @@ pub(crate) struct EnemyDamage {
     pub push: Vec3,
 }
 
-/// What the developer console asks of the enemies, carried out once the
-/// drive runs again.
+/// What the developer console and the transmitter ask of the enemies, carried
+/// out once the drive runs again.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct EnemyOrders {
     /// Enemies to send now, that hunt the player anywhere.
@@ -133,9 +136,12 @@ pub(crate) struct EnemyOrders {
     pub kill: bool,
     /// Attack the town the player is in.
     pub siege: bool,
-    /// Send a tank or a helicopter (`hunters.rs`).
+    /// The same, but light and poorly armed.
+    pub scouts: usize,
+    /// Send a helicopter, as this.
+    pub called: Option<Caller>,
+    /// Send a tank (`hunters.rs`).
     pub tank: bool,
-    pub heli: bool,
     /// No place gets any more guards, and no hunter comes by itself.
     pub stay_away: bool,
 }
@@ -146,8 +152,7 @@ pub(crate) struct EnemyWreck {
     remaining: f32,
 }
 
-/// How long the drive has lasted, which decides how well enemies are armed
-/// and when a helicopter comes.
+/// How long the drive has lasted, which decides how well enemies are armed.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct Danger {
     elapsed: f32,
@@ -352,7 +357,7 @@ fn spawn_raider(commands: &mut Commands, rng: &mut EnemyRng, threat: usize, raid
     ));
 }
 
-/// Sends the enemies the console asks for, one a frame, from round the
+/// Sends the enemies asked for, one a frame, from round the
 /// player.
 fn send_ordered_enemies(
     mut commands: Commands,
@@ -366,10 +371,15 @@ fn send_ordered_enemies(
     let Ok(car) = cars.single() else {
         return;
     };
-    if orders.spawn == 0 {
+    let light = orders.scouts > 0;
+    if orders.spawn == 0 && !light {
         return;
     }
-    let model = rng.pick(&VehicleModel::ALL);
+    let (model, threat) = if light {
+        (VehicleModel::Hatchback, danger.threat().min(SCOUT_THREAT))
+    } else {
+        (rng.pick(&VehicleModel::ALL), danger.threat())
+    };
     // With no good spot, it tries again next frame.
     let start = (0..12).find_map(|_| {
         let angle = rng.next() * std::f32::consts::TAU;
@@ -379,7 +389,11 @@ fn send_ordered_enemies(
     let Some(at) = start else {
         return;
     };
-    orders.spawn -= 1;
+    if light {
+        orders.scouts -= 1;
+    } else {
+        orders.spawn -= 1;
+    }
     let to_car = car.translation - at;
     let raider = Raider {
         model,
@@ -387,7 +401,7 @@ fn send_ordered_enemies(
         yaw: (-to_car.x).atan2(-to_car.z),
         home: None,
     };
-    spawn_raider(&mut commands, &mut rng, danger.threat(), raider);
+    spawn_raider(&mut commands, &mut rng, threat, raider);
 }
 
 /// Wrecks every enemy, a boss too, when the console asks for it.
