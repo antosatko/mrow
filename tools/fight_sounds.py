@@ -1,5 +1,5 @@
-"""Cuts the sounds of the fights with the wrecks and the armoured train, and
-of fuel pumps going up, from the game's finished sounds and free recordings
+"""Cuts the sounds of the fights with the wrecks and the armoured train, of
+the tank and the helicopter, and of fuel pumps going up, from the game's finished sounds and free recordings
 (both listed in assets/audio/CREDITS.md). It runs in Blender, whose Python
 reads and writes sound files:
 
@@ -152,9 +152,50 @@ def pump_blast(i):
     """A fuel pump: the pop of the can, then a ball of burning vapour."""
     s = (1, 0.93, 1.08)[i]; fire = game("rocket", 0.45 * s, 40, 5000, 0.5 + 0.4 * i, 0.85, 0.7); t = np.arange(len(fire)) / R
     return space(mix(3.6, (game("hit-metal-%d" % i, 0.7), 0, 0.6), (game("explosion-%d" % (i + 1), 0.95 * s), 0.02, 1), (fire * attack(t, 0.1) * np.exp(-t / 0.5), 0.08, 0.9), (game("crash-%d" % (i + 1), 0.9 * s, 200), 0.5, 0.4)), 1.1, 0.09, 4500)
+def tank_gun(i):
+    """An 85 mm gun near by: a hard crack, the blast, then the woods ringing."""
+    s = (1, 0.94, 1.06)[i]
+    return space(mix(3.2, (game("cannon-%d" % i, 0.86 * s), 0, 1), (game("explosion-%d" % (i + 1), 1.05 * s, 60, 9000, 0, 0.9, 0.7), 0.004, 0.7), (game("explosion-%d" % i, 0.5, 25, 180, 0, 1.6, 1), 0, 0.7), (game("hit-metal-%d" % i, 0.8, 300, 9000), 0.02, 0.3), (game("rack-%d" % i, 0.7, 150, 8000), 1.25, 0.22)), 1.5, 0.12, 3600)
+
+
+def rocket_fire(i):
+    """A rocket leaving its pod: a pop, and a jet that falls away."""
+    long = 1.3; x = swept("rocket", 1.9 - 0.15 * i, 1.0, long, 0.8, 0.3 + 0.7 * i, 150, 10000); t = np.arange(len(x)) / R
+    return space(mix(1.9, (game("hit-metal-%d" % i, 1.3, 300), 0, 0.35), (game("cannon-%d" % i, 1.5, 120, 9000, 0, 0.4, 0.3), 0, 0.4), (x * attack(t, 0.02) * np.exp(-t / 0.42), 0.01, 1)), 0.9, 0.08, 5200)
+
+
+def tank_engine():
+    """A big diesel pulling: a bulldozer's, slowed, under a tank's own."""
+    long = 6.0
+    low = bed_of("sse:bulldozer", 0.72, 24, long, 30, 900); own = bed_of("sse:tank-short", 0.8, 3.0, 1.9, 60, 3500)
+    return mix(long, (low, 0, 1), (np.resize(own, len(low)), 0, 0.6))
+
+
+def tank_tracks():
+    """Links slapping on the road wheels, and their squeal."""
+    long = 6.0; rng = np.random.default_rng(3); n = 42
+    slaps = [(game("hit-metal-%d" % (k % 5), 0.75 + 0.12 * rng.random(), 200, 7000, 0, 0.16, 0.1), k * long / n + 0.008 * rng.random(), 0.16 + 0.1 * rng.random()) for k in range(n)]
+    return ring_mix(long, *slaps, (bed_of("sse:tank-drive", 0.9, 18, long, 140, 9000), 0, 1))
+
+
+def helicopter():
+    """Blades beating the air over a turbine's whine; whole beats, so it loops."""
+    rate = 0.85; beat = 13.3 * rate; long = 60 / beat; u = np.arange(int(long * R)) / R
+    air = bed_of("sse:heli-hover", rate, 39, long, 45, 7000)[: len(u)]
+    chop = np.exp(-(u * beat % 1) / 0.22); low = band(np.random.default_rng(5).standard_normal(len(u)), 45, 260) * chop ** 1.5
+    return air / np.abs(air).max() * (0.62 + 0.38 * chop) + 0.75 * low / np.abs(low).max()
+
+
+def bed_of(name, rate, start, long, low, high):
+    """`long` seconds of a recording as an even, seamless loop."""
+    return seamless(kit.even(game(name, rate, low, high, start, (long + 0.6) * rate, 0.005)), 0.6)[: int(long * R)]
+
+
 EFFECTS = {"wreck-wake": (2, -17, wake), "naval-gun": (3, -10, naval), "incoming": (2, -17, incoming), "wreck-sink": (1, -11, sink), "chest-open": (1, -17, chest),
-           "clock-break": (2, -15, clock_break), "train-whistle": (2, -14, train_whistle), "train-brake": (1, -16, train_brake), "train-blown": (2, -10, car_blown), "pump-blast": (3, -10, pump_blast)}
-LOOPS = {"winch": (-21, winch), "engine-steam": (-18, steam_loop)}
+           "clock-break": (2, -15, clock_break), "train-whistle": (2, -14, train_whistle), "train-brake": (1, -16, train_brake), "train-blown": (2, -10, car_blown), "pump-blast": (3, -10, pump_blast),
+           "tank-gun": (3, -10, tank_gun), "rocket-fire": (3, -15, rocket_fire)}
+LOOPS = {"winch": (-21, winch), "engine-steam": (-18, steam_loop),
+         "tank-engine": (-16, tank_engine), "tank-tracks": (-18, tank_tracks), "helicopter": (-15, helicopter)}
 
 
 if __name__ == "__main__":

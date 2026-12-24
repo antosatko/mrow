@@ -84,6 +84,9 @@ pub enum Sfx {
     PumpBlast,
     /// The end of either fight.
     ScoreWon,
+    // The hunters: a tank and a helicopter.
+    TankGun,
+    RocketFire,
     // Interface and rewards.
     UiClick,
     /// A round found an enemy, and an enemy wrecked.
@@ -136,11 +139,15 @@ pub enum Sfx {
     EngineSteam,
     ScoreWrecks,
     ScoreLegion,
+    ScoreAmbush,
+    TankEngine,
+    TankTracks,
+    Helicopter,
 }
 
 /// Each sound's file stem and number of variations: one file is
 /// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-const FILES: [(Sfx, &str, usize); 94] = [
+const FILES: [(Sfx, &str, usize); 100] = [
     (Sfx::MachineGun, "machine-gun", 5),
     (Sfx::Cannon, "cannon", 3),
     (Sfx::Scattergun, "scattergun", 3),
@@ -235,6 +242,12 @@ const FILES: [(Sfx, &str, usize); 94] = [
     (Sfx::EngineSteam, "engine-steam", 1),
     (Sfx::ScoreWrecks, "score-wrecks", 1),
     (Sfx::ScoreLegion, "score-legion", 1),
+    (Sfx::ScoreAmbush, "score-ambush", 1),
+    (Sfx::TankGun, "tank-gun", 3),
+    (Sfx::RocketFire, "rocket-fire", 3),
+    (Sfx::TankEngine, "tank-engine", 1),
+    (Sfx::TankTracks, "tank-tracks", 1),
+    (Sfx::Helicopter, "helicopter", 1),
 ];
 
 impl Sfx {
@@ -270,10 +283,13 @@ impl Sfx {
             | Self::ShipHorn => 140.0,
             Self::Groan => 130.0,
             Self::Breach | Self::FarBoom | Self::TrainBlown => 95.0,
+            Self::TankGun => 75.0,
             Self::FarGun | Self::Horn | Self::PumpBlast | Self::TrainBrake => 65.0,
             Self::Swell => 60.0,
             Self::Breaker => 48.0,
-            Self::Explosion | Self::Growl | Self::Lunge | Self::ClockBreak => 42.0,
+            Self::Explosion | Self::Growl | Self::Lunge | Self::ClockBreak | Self::RocketFire => {
+                42.0
+            }
             Self::Cannon | Self::RailFire | Self::Mortar | Self::Scattergun => 30.0,
             Self::MachineGun | Self::TreeFall => 24.0,
             _ => 18.0,
@@ -283,7 +299,9 @@ impl Sfx {
     /// What it sounds like from far off, where the air has taken its edge.
     pub(super) const fn far(self) -> Option<Self> {
         match self {
-            Self::Explosion | Self::Cannon | Self::RailFire | Self::Mortar => Some(Self::FarBoom),
+            Self::Explosion | Self::Cannon | Self::RailFire | Self::Mortar | Self::TankGun => {
+                Some(Self::FarBoom)
+            }
             Self::MachineGun | Self::Scattergun => Some(Self::FarGun),
             _ => None,
         }
@@ -350,6 +368,7 @@ impl Sfx {
                 | Self::Breach
                 | Self::Bite
                 | Self::NavalGun
+                | Self::TankGun
                 | Self::TrainBlown
                 | Self::PumpBlast
         )

@@ -125,7 +125,7 @@ Public domain (CC0). Each name starts with the folder it came from.
 - SKS U_14P.wav
 - Tikka W_29P.wav
 
-## The fights with the wrecks and the armoured train
+## The fights, the ambush, the tank and the helicopter
 
 `tools/fight_sounds.py` and `tools/fight_music.py` cut these from the game's
 finished sounds and the recordings below, which belong in
@@ -140,5 +140,5 @@ finished sounds and the recordings below, which belong in
 - `iowa`: University of Iowa Musical Instrument Samples (Lawrence Fritts),
   free for any use: <https://theremin.music.uiowa.edu/MIS.html>
 - `sse`: Sunset Editorial / USC Optical Sound Effects Library, CC0:
-  <https://archive.org/details/SSE_Library_TRAINS>, `_GLASS`, `_BELLS` and
-  `_BOATS`
+  <https://archive.org/details/SSE_Library_TRAINS>, `_GLASS`, `_BELLS`,
+  `_BOATS`, `_AIRCRAFT` and `_VEHICLES`

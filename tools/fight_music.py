@@ -1,8 +1,9 @@
-"""The music of the fights with the wrecks and the armoured train, played on
+"""The music of ambushes and of the fights with the wrecks and the armoured
+train, played on
 recorded notes (listed in assets/audio/CREDITS.md). It runs in Blender, whose
 Python reads and writes sound files:
 
-    blender -b --factory-startup -P tools/fight_music.py -- <wrecks, legion or won>
+    blender -b --factory-startup -P tools/fight_music.py -- <wrecks, legion, ambush or won>
 
 The recordings belong in recordings/fights/<library>/. Notes are counted in
 half tones from D4. `tune` instead of a piece lists how far each recording is
@@ -257,6 +258,33 @@ def wrecks():
     for b in (16, 24, 30): s.hit(one("vsco/gong_hit_ff"), b * 2.5, 0.35, 0, 0.8, 6)
     s.dry *= np.interp(np.arange(len(s.dry)) / R, (0, 1, 18, 38, 40, 74, 80), (.72, .72, .8, 1.3, 1, 1, .72))[:, None].astype(np.float32)
     s.master("score-wrecks", 0.34, 2.8, -16, 0.18, 0.55)
+
+
+# ---- an ambush: 126 to the minute, 24 bars, 45.7 s ----
+# Low strings and drums only, with a horn call in the middle: it sits under engines and gunfire.
+DRIVE = [0, 0, -4, -2, 0, 0, 5, -5]
+STEPS = (0, 3, 6, 8, 11, 14)
+
+
+def ambush():
+    q = 60 / 126 / 4; s = Song(24 * 16 * q, loop=True)
+    for b in range(24):
+        part = b // 8; r = DRIVE[b % 8]; t = b * 16 * q; at = lambda step: t + step * q; turn = b % 8 == 7
+        for step in range(16):
+            acc = step in STEPS; k = r - 12 + (3 if step == 14 and r == 0 else 0)
+            s.note("cello", k, at(step), 0.17, 0.5 if acc else 0.24, -0.25)
+            if part and acc: s.note("viola", r + (7 if step in (6, 14) else 0), at(step), 0.16, 0.3, 0.35)
+            if part == 2 and step % 2 == 0: s.note("violin", r + 12 + (0, 0, 3, 0, 2, 0, 3, 7)[step // 2], at(step), 0.15, 0.2, -0.45)
+            s.hit(one(SOFT[step % 3]), at(step), 0.13 if step % 4 == 2 else 0.06, 0.25, 0.85, 0.2)
+        s.sing("cellos", r - 24 if r > -5 else r - 12, t, 16 * q, 0.26, 0.1, 0.2, 0.4)
+        for step, g in ((0, 1), (6, .6), (10, .75)): s.hit(one("vsco/bdrum_fff_1"), at(step), 0.62 * g, 0, 1.0, 0.8); kettle(s, r - 12, at(step), 0.34 * g)
+        for step in (4, 12): s.hit(one(SNARE[b % 4]), at(step), 0.2 + 0.05 * part, 0.15, 0.85, 0.35)
+        if part == 1:
+            for k, step, long in (((7, 0, 6), (8, 6, 2), (7, 8, 8)), ((5, 0, 6), (3, 6, 2), (2, 8, 8)))[b % 2]: s.note("horn", k + (r if r in (-4, -2) else 0) - 12, at(step), long * q, 0.32, -0.35, 2)
+        if part == 2 and b % 2 == 0: s.note("bass bone", r - 12, t, 1.2, 0.3, 0.3)
+        if turn:
+            for i in range(4): s.hit(one(SNARE[i]), at(12 + i), 0.14 + 0.06 * i, 0.15, 0.9, 0.2)
+    s.master("score-ambush", 0.2, 1.1, -16, 0.3, 0.5)
 
 
 # ---- won: five blows and the echo ----
