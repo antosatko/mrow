@@ -34,6 +34,34 @@ second above. Without the feature both stay empty.
 
 Measure in release: `cargo run --release --features profile`.
 
+## Memory
+
+One minute into a scratch world at the lowest settings the game takes about
+1.5 GB of main memory (`RssAnon` + `VmSwap` in `/proc/PID/status`) and
+2 GB on an integrated graphics card (`drm-total-system0` in
+`/proc/PID/fdinfo/*`). `tools/mrow.py call mrow.memory` breaks both down: images
+and meshes by file, and the card's allocations by name.
+
+Every prop model is loaded at the start, so textures are what counts: about
+1700, 2.6 GB as plain RGBA. What keeps them small:
+
+- `gameplay/textures/pack.rs` takes the textures of every `.glb` as it loads
+  and compresses them on the task pool (`crates/mrow-texture`): BC5 for what a
+  `StandardMaterial` uses as its normal map, BC7 for the rest, a quarter of the
+  size. Tiled surfaces (`Unfinished::surface`) go the same way. A material
+  shows once its textures are in; loading waits for all of them. Cards without
+  these formats get plain textures.
+- Packed textures live on the card alone (`RENDER_WORLD`): `Image::data` of a
+  model's texture is empty in the main world. Code that needs the texels has
+  to read them before, or keep its own copy.
+- The ground's arrays and the water stay uncompressed, since their channels
+  hold unrelated values, which BC7 in one mode blurs together.
+- Only models named in `pack.rs` (`smooth`) get mipmaps, which add a third.
+- `src/app/memory.rs` has glibc return large freed blocks at once. Left to
+  itself it kept some 3 GB of decoded pictures after loading. The same file
+  has the card's memory reserved in small blocks, and turns off wgpu's checks
+  of indirect draws where DirectX is not used (400 MB).
+
 ## Screenshot tour
 
 For pictures of a game that stays open, use `tools/mrow.py shot`

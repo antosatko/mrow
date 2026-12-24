@@ -18,6 +18,7 @@ and the crates above it. Each crate depends only on those listed above it:
 | Area | Location | Responsibility |
 | --- | --- | --- |
 | Core | `crates/mrow-core/` | Top-level `AppState`, `Storage` (data folders), and `UiSet` ordering |
+| Textures | `crates/mrow-texture/` | Compressing textures into the formats graphics cards read |
 | UI library | `crates/mrow-ui/` | Reusable Carbon theme, BSN widgets, and presentation-only behaviours |
 | Gameplay | `crates/mrow-gameplay/` (`gameplay/`) | Terrain, car physics, weapons and upgrades, utilities, shops, camera, world setup, persistence, controls, and `UiStack` |
 | UI | `crates/mrow-game-ui/` (`ui/`) | Overlay navigation, BSN scenes, input, and presentation projection |
@@ -71,7 +72,7 @@ This file holds the rules every change follows. Feature designs live in
 | [dev-console.md](docs/design/dev-console.md) | Command-oriented developer console shell, native scripting, safety, and script library |
 | [scripting.md](docs/design/scripting.md) | How scripts reach the running game, the WebAssembly host, what mods would need (using it: [docs/scripting.md](docs/scripting.md)) |
 | [audio.md](docs/design/audio.md) | Sounds: cues, loops, volume, sound files |
-| [performance.md](docs/design/performance.md) | The benchmark report written on exit, the screenshot tour |
+| [performance.md](docs/design/performance.md) | The benchmark report written on exit, memory and how textures are packed, the screenshot tour |
 
 ## System ordering
 
