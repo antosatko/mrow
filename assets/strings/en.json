@@ -836,7 +836,7 @@
   "upgrade": {
     "rapid-cycle": {
       "name": "Rapid cycle",
-      "description": "Fires {good: 30% faster}. {bad: Wider spread.}"
+      "description": "Fires {good: 30% faster}. {bad: Wider spread}, and shots cost {bad: 20% more} [energy]."
     },
     "choke": {
       "name": "Choke",
@@ -844,15 +844,15 @@
     },
     "splitter": {
       "name": "Splitter",
-      "description": "Every round becomes {good: three}, each with {bad: 45% damage} and a wider spread. Stacks."
+      "description": "Every round becomes {good: three}, each with {bad: 40% damage} and a wider spread. Shots cost {bad: 20% more} [energy]. Stacks."
     },
     "overclock": {
       "name": "Overclock",
-      "description": "Fires {good: 40% faster}. Shots cost {bad: 70% more} [energy]."
+      "description": "Fires {good: 40% faster}. Shots cost {bad: twice} the [energy]."
     },
     "efficient-coils": {
       "name": "Efficient coils",
-      "description": "Shots cost {good: 45% less} [energy]."
+      "description": "Shots cost {good: 35% less} [energy]."
     },
     "stabilizer": {
       "name": "Stabilizer",
@@ -860,7 +860,7 @@
     },
     "heavy-rounds": {
       "name": "Heavy rounds",
-      "description": "{good: 40% more damage} and more knockback. {bad: A little slower.}"
+      "description": "{good: 25% more damage} and more knockback. {bad: A little slower}, and shots cost {bad: 15% more} [energy]."
     },
     "hot-load": {
       "name": "Hot load",
@@ -868,7 +868,7 @@
     },
     "giant-rounds": {
       "name": "Giant rounds",
-      "description": "{good: 60% more damage, twice the knockback.} {bad: 30% slower.}"
+      "description": "{good: 35% more damage, twice the knockback.} {bad: 30% slower}, and shots cost {bad: 30% more} [energy]."
     },
     "piercing": {
       "name": "Piercing",
@@ -884,7 +884,7 @@
     },
     "packed-charge": {
       "name": "Packed charge",
-      "description": "Every blast is {good: 50% wider}."
+      "description": "Every blast is {good: 35% wider}. Shots cost {bad: 20% more} [energy]."
     },
     "bomblets": {
       "name": "Bomblets",
@@ -956,11 +956,11 @@
     },
     "capacitor": {
       "name": "Capacitor",
-      "description": "Charges {good: 40% faster}."
+      "description": "Charges {good: 40% faster}. A full charge costs {bad: 25% more} [energy]."
     },
     "overcharge": {
       "name": "Overcharge",
-      "description": "Charges past full, up to {good: 160% power}."
+      "description": "Charges past full, up to {good: 145% power}."
     },
     "prism": {
       "name": "Prism",

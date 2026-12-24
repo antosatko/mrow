@@ -295,25 +295,28 @@ impl Folder {
         match upgrade {
             Upgrade::RapidCycle => {
                 spec.interval *= 0.7;
+                spec.energy *= 1.2;
                 spec.spread *= 1.4;
             }
             Upgrade::Choke => spec.spread *= 0.4,
             Upgrade::Splitter => {
                 spec.pellets = spec.pellets.saturating_mul(3).min(MAX_ROUNDS);
-                spec.damage *= 0.45;
+                spec.damage *= 0.4;
+                spec.energy *= 1.2;
                 spec.spread = spec.spread * 1.3 + 2.5;
             }
             Upgrade::Overclock => {
                 spec.interval *= 0.6;
-                spec.energy *= 1.7;
+                spec.energy *= 2.0;
             }
-            Upgrade::EfficientCoils => spec.energy *= 0.55,
+            Upgrade::EfficientCoils => spec.energy *= 0.65,
             Upgrade::Stabilizer => {
                 spec.recoil *= 0.3;
                 spec.spread *= 0.7;
             }
             Upgrade::HeavyRounds => {
-                spec.damage *= 1.4;
+                spec.damage *= 1.25;
+                spec.energy *= 1.15;
                 spec.knockback *= 1.5;
                 spec.muzzle_speed *= 0.85;
             }
@@ -322,7 +325,8 @@ impl Folder {
                 spec.muzzle_speed *= 1.35;
             }
             Upgrade::GiantRounds => {
-                spec.damage *= 1.6;
+                spec.damage *= 1.35;
+                spec.energy *= 1.3;
                 spec.knockback *= 2.0;
                 spec.muzzle_speed *= 0.7;
                 effects.size *= 2.2;
@@ -334,14 +338,15 @@ impl Folder {
             Upgrade::Ricochet => effects.bounces = effects.bounces.saturating_add(2),
             Upgrade::Guided => effects.guided = true,
             Upgrade::PackedCharge => {
-                spec.blast *= 1.5;
-                self.blast_scale *= 1.5;
+                spec.blast *= 1.35;
+                spec.energy *= 1.2;
+                self.blast_scale *= 1.35;
             }
             Upgrade::Airburst => effects.airburst = true,
             Upgrade::BeltFeed => self.extras.heat *= 0.5,
             Upgrade::SpinUp => self.extras.spin_up = true,
             Upgrade::Slug => {
-                spec.damage *= f32::from(spec.pellets) * 0.85;
+                spec.damage *= f32::from(spec.pellets) * 0.75;
                 spec.pellets = 1;
                 spec.spread *= 0.15;
                 spec.knockback *= 2.0;
@@ -357,7 +362,7 @@ impl Folder {
             }
             Upgrade::CanisterShot => {
                 spec.pellets = spec.pellets.saturating_mul(14).min(MAX_ROUNDS);
-                spec.damage *= 0.14;
+                spec.damage *= 0.11;
                 spec.spread = spec.spread.max(1.0) * 7.0;
                 spec.blast = 0.0;
                 spec.lifetime = 0.5;
@@ -391,8 +396,11 @@ impl Folder {
             Upgrade::RollingThunder => effects.thunder = true,
             Upgrade::QuakeShell => effects.quake = true,
             // The railgun's interval is its charge time.
-            Upgrade::Capacitor => spec.interval *= 0.6,
-            Upgrade::Overcharge => self.extras.max_charge += 0.6,
+            Upgrade::Capacitor => {
+                spec.interval *= 0.6;
+                spec.energy *= 1.25;
+            }
+            Upgrade::Overcharge => self.extras.max_charge += 0.45,
             Upgrade::Coax
             | Upgrade::Bomblets
             | Upgrade::StaticField
