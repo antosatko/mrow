@@ -35,10 +35,12 @@ const COMES_IN: f32 = 70.0;
 const AT_MARKET: f32 = 40.0;
 /// What one of them there takes off the town's hold in a second.
 const WEAR: f32 = 0.007;
-/// With the player this far from the market, the town is left to its fate.
+/// Beyond this far from the market (m) the player is too far off for raiders
+/// to be there, and this far the town is left to its fate.
+const OUT_OF_REACH: f32 = 280.0;
 const DESERTED: f32 = 650.0;
 /// Scrap for a town saved.
-const REWARD: u32 = 150;
+const REWARD: u32 = 100;
 
 /// The siege going on, if any. Not saved: a game loaded that day has it start
 /// over.
@@ -158,16 +160,24 @@ pub(super) fn lay_siege(
     let market = assault.site.shop;
     let region = SiteMap::region_of(assault.site.center);
 
-    let mut alive = 0;
+    let (mut alive, mut at_market) = (0, 0);
     for (enemy, place) in &enemies {
         if !enemy.home.is_some_and(|home| home.siege) {
             continue;
         }
         alive += 1;
         if enemy.mood != Mood::Hunting && place.translation.xz().distance(market) < AT_MARKET {
-            assault.hold -= WEAR * dt;
+            at_market += 1;
         }
     }
+    // Raiders are only there where the land is, round the player. With the
+    // market out of reach, those of the wave not in sight count as being at it.
+    let away =
+        here.distance(market) > OUT_OF_REACH || !chunks.ready_around(market.extend(0.0).xzy(), 0);
+    if away {
+        at_market += assault.left.saturating_sub(alive);
+    }
+    assault.hold -= WEAR * at_market as f32 * dt;
     if assault.hold <= 0.0 || here.distance(market) > DESERTED {
         // Those left stay on as the town's guards.
         for (mut enemy, _) in &mut enemies {
@@ -205,7 +215,7 @@ pub(super) fn lay_siege(
     // One at a time, so they never appear inside each other. Any that got lost
     // on the way are sent again.
     assault.look -= dt;
-    if alive >= assault.left || assault.look > 0.0 {
+    if away || alive >= assault.left || assault.look > 0.0 {
         return;
     }
     assault.look = LOOK;

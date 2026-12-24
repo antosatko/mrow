@@ -40,7 +40,8 @@ instead of guards. `lay_siege` starts it as the player drives in: three waves
 come in along the streets, each raider with a `Home` by the market marked
 `siege`, so they drive there as guards drive home and hunt the player once
 they notice them. Those at the market who are not hunting wear down the
-town's hold.
+town's hold. While the market is too far from the player for raiders to be
+there, the wave's raiders count as being at it.
 
 - Every wave beaten: scrap, and the town's shops charge a quarter less for
   good (`Visits::rescued`, `Place::price`).
