@@ -29,8 +29,9 @@ embers that sometimes start fires near the flight path. Sockets nest to
 `MAX_DEPTH`; an upgrade at that depth opens nothing.
 
 The Coaxial gun fires a short burst of machine gun rounds after each shell and
-opens a Hit socket for them alone. It is `exclusive`: neither sold nor carried
-by raiders, only won from the wrecks ([reefs.md](reefs.md)).
+opens a Round and a Hit socket for them alone, which take the upgrades every
+gun does. It is `exclusive`: neither sold nor carried by raiders, only won
+from the wrecks ([reefs.md](reefs.md)).
 
 | Socket | Upgrades |
 | --- | --- |

@@ -944,7 +944,7 @@
     },
     "coax": {
       "name": "Coaxial machine gun",
-      "description": "{good: Six machine gun rounds} follow each shell, with an On hit socket of their own. Raised from the deep: nobody sells one."
+      "description": "{good: Six machine gun rounds} follow each shell, with Round and On hit sockets of their own. Raised from the deep: nobody sells one."
     },
     "canister-shot": {
       "name": "Canister shot",

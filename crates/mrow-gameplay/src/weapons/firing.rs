@@ -142,9 +142,10 @@ fn fire_coax(
     rng: &mut ShotRng,
     turret: &mut Turret,
     gun: &GlobalTransform,
+    aim: Option<Vec3>,
     dt: f32,
 ) {
-    let Some(carried) = turret.coax.clone().filter(|_| turret.coax_left > 0) else {
+    let Some(coax) = turret.coax.clone().filter(|_| turret.coax_left > 0) else {
         return;
     };
     turret.coax_timer -= dt;
@@ -153,11 +154,12 @@ fn fire_coax(
     }
     turret.coax_timer += COAX_GAP;
     turret.coax_left -= 1;
-    let spec = TurretKind::MachineGun.spec();
+    let spec = coax.spec;
     let from = gun.transform_point(COAX_MUZZLE);
     let way = rng.spread(gun.forward().as_vec3(), spec.spread * 0.6);
     let round = Round::from_spec(spec, way)
-        .carrying(&carried)
+        .carrying(&coax.effects)
+        .aimed_at(aim)
         .looking(RoundLook::Tracer { bright: true });
     projectile::launch(
         commands,
@@ -340,7 +342,15 @@ pub(super) fn fire_turrets(
         if !hostile {
             next_gauge.0 = Some(gauge(&turret));
         }
-        fire_coax(&mut commands, &assets, &mut rng, &mut turret, muzzle, dt);
+        fire_coax(
+            &mut commands,
+            &assets,
+            &mut rng,
+            &mut turret,
+            muzzle,
+            aim,
+            dt,
+        );
         let Some(power) = shot else {
             continue;
         };

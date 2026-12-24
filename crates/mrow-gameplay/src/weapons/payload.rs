@@ -183,8 +183,15 @@ pub(super) struct Fitting {
     pub spec: TurretSpec,
     pub extras: TurretExtras,
     pub effects: Arc<RoundEffects>,
-    /// What the rounds of a coaxial machine gun carry, if it has one.
-    pub coax: Option<Arc<RoundEffects>>,
+    /// The coaxial machine gun, if it has one.
+    pub coax: Option<Coax>,
+}
+
+/// The machine gun beside a cannon's barrel: what its rounds are and carry.
+#[derive(Clone, Debug)]
+pub(super) struct Coax {
+    pub spec: TurretSpec,
+    pub effects: Arc<RoundEffects>,
 }
 
 /// Folds a build into a `Fitting`.
@@ -196,29 +203,40 @@ struct Folder {
     blast_scale: f32,
     /// A Cluster warhead is fitted.
     split: bool,
-    coax: Option<Arc<RoundEffects>>,
+    coax: Option<Coax>,
+}
+
+impl Coax {
+    /// With what is fitted into its own sockets.
+    fn of(sockets: &[SocketNode]) -> Self {
+        let mut folder = Folder::new(TurretKind::MachineGun.spec());
+        for node in sockets {
+            match (&node.fitted, node.socket) {
+                (Some(fitted), Socket::Round) => folder.modify(fitted.upgrade),
+                (Some(_), Socket::Hit) => {
+                    let step = folder.step(node);
+                    folder.effects.hit.0.extend(step);
+                }
+                _ => {}
+            }
+        }
+        Self {
+            spec: folder.spec,
+            effects: Arc::new(folder.effects),
+        }
+    }
 }
 
 impl Fitting {
     pub fn of(kind: TurretKind, build: &GunBuild) -> Self {
-        let mut folder = Folder {
-            spec: kind.spec(),
-            extras: TurretExtras::default(),
-            effects: RoundEffects::default(),
-            blast_scale: 1.0,
-            split: false,
-            coax: None,
-        };
+        let mut folder = Folder::new(kind.spec());
         for node in &build.sockets {
             let Some(fitted) = &node.fitted else {
                 continue;
             };
             match node.socket {
                 Socket::Barrel if fitted.upgrade == Upgrade::Coax => {
-                    folder.coax = Some(Arc::new(RoundEffects {
-                        hit: folder.steps(&fitted.sockets),
-                        ..RoundEffects::default()
-                    }));
+                    folder.coax = Some(Coax::of(&fitted.sockets));
                 }
                 Socket::Barrel | Socket::Round => folder.modify(fitted.upgrade),
                 Socket::Trail => folder.trail(node),
@@ -247,7 +265,7 @@ impl Fitting {
         // can feed it.
         folder.spec.energy += load::surcharge(kind, &folder.spec, &folder.extras, &effects);
         if let Some(coax) = &folder.coax {
-            folder.spec.energy += load::burst(super::firing::COAX_ROUNDS, coax);
+            folder.spec.energy += load::burst(super::firing::COAX_ROUNDS, &coax.effects);
         }
         Self {
             spec: folder.spec,
@@ -259,6 +277,17 @@ impl Fitting {
 }
 
 impl Folder {
+    fn new(spec: TurretSpec) -> Self {
+        Self {
+            spec,
+            extras: TurretExtras::default(),
+            effects: RoundEffects::default(),
+            blast_scale: 1.0,
+            split: false,
+            coax: None,
+        }
+    }
+
     /// Applies a Barrel or Round upgrade.
     fn modify(&mut self, upgrade: Upgrade) {
         let spec = &mut self.spec;

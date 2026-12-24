@@ -289,9 +289,9 @@ impl Upgrade {
             | Self::Cluster
             | Self::Bomblets
             | Self::ChainArc
-            | Self::DelayedCharge
-            // What its own rounds do where they land.
-            | Self::Coax => &[Socket::Hit],
+            | Self::DelayedCharge => &[Socket::Hit],
+            // What its own rounds are, and do where they land.
+            Self::Coax => &[Socket::Round, Socket::Hit],
             _ => &[],
         }
     }
@@ -447,7 +447,12 @@ impl GunBuild {
 
     /// Whether `upgrade` can go in the empty socket at `path`.
     pub fn accepts(&self, kind: TurretKind, path: &[u8], upgrade: Upgrade) -> bool {
+        // The coaxial gun's rounds are no shells, for what is made for those.
+        let above = (path.split_last())
+            .and_then(|(_, above)| self.node(above)?.fitted.as_ref())
+            .map(|fitted| fitted.upgrade);
         path.len() <= MAX_DEPTH + 1
+            && !(above == Some(Upgrade::Coax) && upgrade.only().is_some())
             && self
                 .node(path)
                 .is_some_and(|node| node.fitted.is_none() && upgrade.fits_on(node.socket, kind))

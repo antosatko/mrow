@@ -210,9 +210,9 @@ pub struct Turret {
     extras: payload::TurretExtras,
     /// What its rounds carry.
     effects: Arc<payload::RoundEffects>,
-    /// What the rounds of its coaxial machine gun carry, if it has one, how
+    /// Its coaxial machine gun, if it has one, how
     /// many of its burst are left, and seconds until the next.
-    coax: Option<Arc<payload::RoundEffects>>,
+    coax: Option<payload::Coax>,
     coax_left: u8,
     coax_timer: f32,
     yaw: f32,
