@@ -18,6 +18,8 @@ pub enum GameNotice {
     Cleared { scrap: u32 },
     /// What a fight's loot held in scrap.
     Salvaged { scrap: u32 },
+    /// A station's clock is broken, and an armoured train on its way.
+    Alarm,
     /// The light was put out by night, with the wrecks still out there.
     Dark,
     /// A gas station repaired the car.

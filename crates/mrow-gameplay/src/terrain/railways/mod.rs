@@ -147,10 +147,12 @@ impl RailwayMap {
             .collect()
     }
 
-    /// The station nearest `from` that has a line, looked for while `go_on`.
+    /// The station nearest `from` that has a line, or with `through` one on to
+    /// both sides, looked for while `go_on`.
     pub fn nearest_stop(
         &self,
         from: Vec2,
+        through: bool,
         height: &TerrainHeight,
         go_on: impl Fn() -> bool,
     ) -> Option<Stop> {
@@ -170,11 +172,19 @@ impl RailwayMap {
                         continue;
                     };
                     let away = |stop: &Stop| stop.middle.xz().distance(from);
-                    if best.as_ref().is_none_or(|best| away(&stop) < away(best))
-                        && (self.line(cell, height).is_some()
-                            || (self.joined(cell, height)[0])
-                                .is_some_and(|before| self.line(before, height).is_some()))
-                    {
+                    if best.as_ref().is_none_or(|best| away(&stop) < away(best)) {
+                        let on = self.line(cell, height).is_some();
+                        let before = || {
+                            (self.joined(cell, height)[0])
+                                .is_some_and(|before| self.line(before, height).is_some())
+                        };
+                        if !(if through {
+                            on && before()
+                        } else {
+                            on || before()
+                        }) {
+                            continue;
+                        }
                         best = Some(stop);
                     }
                 }

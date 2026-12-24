@@ -5,7 +5,8 @@
 use bevy::prelude::*;
 
 /// Something big with health of its own: a ship's hull or a wagon. It is
-/// the body its colliders belong to, and is only there during its fight.
+/// the body its colliders belong to, and is only there during its fight. The
+/// clock that calls the train is one too (`places/clock.rs`).
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct Plated {
     pub health: f32,

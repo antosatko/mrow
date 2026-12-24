@@ -70,9 +70,23 @@ view distance. They are kinematic bodies given the speed that takes them to
 their place, so they shove the car aside, and a car on a train's roof
 drives relative to it.
 
+## The station clock and the armoured train
+
+A clock hangs in each station's gable, shows the hour and breaks when shot
+(`gameplay/places/clock.rs`); `Visits::stopped` keeps it broken until the next
+day. In Survival, breaking one at a station with a line on to both sides calls
+the Legion's armoured train (`railways/armoured.rs`). It comes in off one
+line, creeps past the platforms and leaves by the other, turrets, mortar and
+machine guns on the player (`armoured/guns.rs`). `trains::Cleared` keeps the
+other trains off its track: those out of sight are taken away, and it waits
+for one in sight to go. Each wagon is `Plated` (`bosses.rs`) and falls silent
+once broken, for scrap. Without its engine the train stands still; the
+engine is weakest while its vents stand open. Broken whole, it pays scrap and
+two upgrades. It is over too when the train or the player gets away.
+
 ## Cost
 
 Everything is found on demand and kept. The survey on the loading screen
 (`terrain/survey.rs`) lays out the towns lines may ask about side by side,
 as those take far longer than the searches. `tp railway` goes to the nearest
-station, and map exports draw lines as black and white dashes.
+station, `tp junction` to one with lines both ways, and map exports draw lines as black and white dashes.

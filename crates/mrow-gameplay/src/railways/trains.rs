@@ -57,6 +57,46 @@ pub(crate) struct Carriage {
     pub(crate) engine: bool,
 }
 
+impl Carriage {
+    /// Whether it runs on this track of one of `lines`.
+    pub(super) fn runs_on(&self, lines: &[Arc<Line>; 2], side: f32) -> bool {
+        self.side == side && lines.iter().any(|line| Arc::ptr_eq(line, &self.line))
+    }
+}
+
+/// The track kept free for the armoured train: trains out of
+/// sight are taken off it, and none comes on until the player cannot see it do so.
+#[derive(Resource, Default)]
+pub(super) struct Cleared(Option<Block>);
+
+struct Block {
+    lines: [Arc<Line>; 2],
+    side: f32,
+    lifted: bool,
+}
+
+impl Cleared {
+    pub(super) fn track(lines: [Arc<Line>; 2], side: f32) -> Self {
+        Self(Some(Block {
+            lines,
+            side,
+            lifted: false,
+        }))
+    }
+
+    pub(super) fn lift(&mut self) {
+        if let Some(block) = &mut self.0 {
+            block.lifted = true;
+        }
+    }
+
+    fn covers(&self, line: &Arc<Line>, side: f32) -> Option<&Block> {
+        (self.0.as_ref())
+            .filter(|block| block.side == side)
+            .filter(|block| block.lines.iter().any(|other| Arc::ptr_eq(other, line)))
+    }
+}
+
 #[derive(Resource)]
 pub(super) struct TrainAssets {
     /// The coach's model and the engine's.
@@ -132,7 +172,7 @@ fn along(line: &Line, side: f32, clock: f64) -> f32 {
 
 /// Where a carriage stands with its middle `along` metres down the line, on
 /// its two bogies.
-fn pose(line: &Line, side: f32, along: f32) -> (Vec3, Quat) {
+pub(super) fn pose(line: &Line, side: f32, along: f32) -> (Vec3, Quat) {
     let on_rails = |along: f32| {
         let way = line.at(along + 2.0) - line.at(along - 2.0);
         let right = way.cross(Vec3::Y).normalize_or_zero();
@@ -167,16 +207,35 @@ pub(super) fn run(
     for (carriage, mut position, mut rotation, mut velocity, mut spin) in &mut carriages {
         let middle = along(&carriage.line, carriage.side, clock.0);
         let (at, turned) = pose(&carriage.line, carriage.side, middle + carriage.offset);
-        if position.distance(at) > ASTRAY {
-            position.0 = at;
-            rotation.0 = turned;
-        }
-        velocity.0 = (at - position.0) / dt;
-        let turn = turned * rotation.0.inverse();
-        // The short way round.
-        let turn = if turn.w < 0.0 { -turn } else { turn };
-        spin.0 = turn.to_scaled_axis() / dt;
+        shove(
+            (at, turned),
+            dt,
+            &mut position,
+            &mut rotation,
+            &mut velocity,
+            &mut spin,
+        );
     }
+}
+
+/// Gives a wagon the speeds that take it to its place within `dt` seconds.
+pub(super) fn shove(
+    (at, turned): (Vec3, Quat),
+    dt: f32,
+    position: &mut Position,
+    rotation: &mut Rotation,
+    velocity: &mut LinearVelocity,
+    spin: &mut AngularVelocity,
+) {
+    if position.distance(at) > ASTRAY {
+        position.0 = at;
+        rotation.0 = turned;
+    }
+    velocity.0 = (at - position.0) / dt;
+    let turn = turned * rotation.0.inverse();
+    // The short way round.
+    let turn = if turn.w < 0.0 { -turn } else { turn };
+    spin.0 = turn.to_scaled_axis() / dt;
 }
 
 /// Brings on the trains of the lines around as they come near, and takes
@@ -185,6 +244,7 @@ pub(super) fn stream(
     time: Res<Time<Real>>,
     mut wait: Local<f32>,
     clock: Res<Clock>,
+    mut cleared: ResMut<Cleared>,
     settings: Res<PlayerSettings>,
     mut assets: ResMut<TrainAssets>,
     (gltfs, gltf_meshes, server): (Res<Assets<Gltf>>, Res<Assets<GltfMesh>>, Res<AssetServer>),
@@ -219,15 +279,30 @@ pub(super) fn stream(
     for (entity, carriage) in &carriages {
         let far = running
             .entry(key(&carriage.line, carriage.side))
-            .or_insert_with(|| away(&carriage.line, carriage.side) > seen + GONE);
+            .or_insert_with(|| {
+                let (line, side) = (&carriage.line, carriage.side);
+                let off = away(line, side);
+                let banned = cleared
+                    .covers(line, side)
+                    .is_some_and(|block| !block.lifted && off > seen);
+                banned || off > seen + GONE
+            });
         if *far {
             commands.entity(entity).despawn();
         }
     }
+    let mut held = false;
     for Track(line) in &tracks {
         for side in [-1.0, 1.0] {
             let key = key(line, side);
-            if running.contains_key(&key) || away(line, side) > seen + NEAR {
+            let off = away(line, side);
+            if running.contains_key(&key) || off > seen + NEAR {
+                continue;
+            }
+            if let Some(block) = cleared.covers(line, side)
+                && (!block.lifted || off < seen)
+            {
+                held = true;
                 continue;
             }
             running.insert(key, false);
@@ -241,6 +316,9 @@ pub(super) fn stream(
                 spawn(&mut commands, &assets, carriage, clock.0);
             }
         }
+    }
+    if !held && cleared.0.as_ref().is_some_and(|block| block.lifted) {
+        cleared.0 = None;
     }
 }
 

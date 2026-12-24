@@ -19,6 +19,9 @@ pub struct Visits {
     /// The night the wrecks off a coast of the Reefs were sent back down
     /// (`ships/wake.rs`), by its cell.
     pub(crate) laid: BTreeMap<(i32, i32), u32>,
+    /// The day a railway station's clock was broken (`places/clock.rs`), by
+    /// the middle of its track in whole metres.
+    pub(crate) stopped: BTreeMap<(i32, i32), u32>,
 }
 
 impl Visits {
@@ -53,6 +56,15 @@ impl Visits {
 
     pub(crate) fn laid(&self, coast: IVec2, tonight: u32) -> bool {
         self.laid.get(&(coast.x, coast.y)) == Some(&tonight)
+    }
+
+    pub(crate) fn stop(&mut self, station: IVec2, today: u32) {
+        self.stopped.retain(|_, day| *day >= today);
+        self.stopped.insert((station.x, station.y), today);
+    }
+
+    pub(crate) fn stopped(&self, station: IVec2, today: u32) -> bool {
+        self.stopped.get(&(station.x, station.y)) == Some(&today)
     }
 
     /// Whether a station has nothing left to give today.

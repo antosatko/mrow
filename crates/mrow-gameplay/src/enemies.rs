@@ -26,6 +26,7 @@ use crate::{
     mode::with_enemies,
     notifications::GameNotice,
     particles::{self, Burst as _, Particles},
+    places::StationClock,
     terrain::{Terrain, TerrainChunks, WATER_LEVEL},
     utilities::{Utility, UtilitySlots},
     vehicle::VehicleModel,
@@ -371,7 +372,7 @@ fn send_ordered_enemies(
 fn wreck_ordered_enemies(
     mut orders: ResMut<EnemyOrders>,
     enemies: Query<(Entity, &Enemy)>,
-    plated: Query<(Entity, &Plated)>,
+    plated: Query<(Entity, &Plated), Without<StationClock>>,
     mut damage: MessageWriter<EnemyDamage>,
     mut plated_damage: MessageWriter<PlatedDamage>,
 ) {

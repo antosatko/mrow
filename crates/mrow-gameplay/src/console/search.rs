@@ -268,9 +268,14 @@ pub(super) fn station(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option
 }
 
 /// In the yard of the nearest railway station with a line, facing its
-/// building.
-pub(super) fn rail_station(height: &TerrainHeight, from: Vec2, pace: &Pace) -> Option<(Vec2, f32)> {
-    let stop = (height.railways).nearest_stop(from, height, || pace.go_on())?;
+/// building. With `through`, one with a line on to both sides.
+pub(super) fn rail_station(
+    height: &TerrainHeight,
+    from: Vec2,
+    through: bool,
+    pace: &Pace,
+) -> Option<(Vec2, f32)> {
+    let stop = (height.railways).nearest_stop(from, through, height, || pace.go_on())?;
     let at = stop.middle.xz() + stop.town * (RailStop::YARD.1 - 3.0);
     Some((at, stop.town.x.atan2(stop.town.y)))
 }

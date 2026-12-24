@@ -1,10 +1,12 @@
 //! What stands on the railways the terrain lays (`terrain/railways/`): track
 //! on ballast, built chunk by chunk (`railways/track.rs`), and the trains
-//! that run along it (`railways/trains.rs`), and the panels and paint of
+//! that run along it (`railways/trains.rs`), the armoured train that comes
+//! when it is called (`railways/armoured.rs`), and the panels and paint of
 //! level crossings (`railways/crossing.rs`). Bridges and tunnels come from
 //! `bridges.rs` and `tunnels.rs`, stations from `places.rs`, and signs and
 //! posts at crossings from the terrain's fixtures.
 
+mod armoured;
 mod crossing;
 mod track;
 mod trains;
@@ -29,7 +31,9 @@ impl Plugin for RailwaysPlugin {
         let playing = |state: Res<State<AppState>>| {
             matches!(state.get(), AppState::Loading | AppState::InGame)
         };
-        app.init_resource::<trains::Clock>()
+        app.add_plugins(armoured::plugin)
+            .init_resource::<trains::Cleared>()
+            .init_resource::<trains::Clock>()
             .add_systems(Startup, (setup_track_assets, trains::load))
             .add_systems(
                 Update,

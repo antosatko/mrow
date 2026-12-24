@@ -5,6 +5,7 @@
 //! building models (`places/layout.rs`) when the chunk under its centre loads, as a child
 //! of that chunk, so it streams out with it.
 
+mod clock;
 mod layout;
 mod pieces;
 mod pumps;
@@ -25,6 +26,7 @@ use crate::{
     visits::Visits,
     weather::Weather,
 };
+pub(crate) use clock::{ClockBroken, StationClock};
 use layout::{layout, rail_station, rest_site};
 use pieces::{Building, Paint, Piece, Shape};
 
@@ -32,14 +34,24 @@ pub struct PlacesPlugin;
 
 impl Plugin for PlacesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup_place_assets).add_systems(
-            Update,
-            (spawn_places, draw_buildings, pumps::draw, pumps::note_blown)
-                .chain()
-                .run_if(|state: Res<State<AppState>>| {
-                    matches!(state.get(), AppState::Loading | AppState::InGame)
-                }),
-        );
+        app.add_message::<ClockBroken>()
+            .add_systems(Startup, setup_place_assets)
+            .add_systems(
+                Update,
+                (
+                    spawn_places,
+                    draw_buildings,
+                    pumps::draw,
+                    pumps::note_blown,
+                    clock::draw,
+                    clock::tell,
+                    clock::smash,
+                )
+                    .chain()
+                    .run_if(|state: Res<State<AppState>>| {
+                        matches!(state.get(), AppState::Loading | AppState::InGame)
+                    }),
+            );
     }
 }
 
@@ -212,6 +224,7 @@ fn spawn_places(
                 .with_rotation(Quat::from_rotation_y((-along.y).atan2(along.x)));
             let name = "Railway station".into();
             build(&mut commands, &assets, entity, name, root, rail_station());
+            clock::hang(&mut commands, entity, root, *stop, (&visits, &weather));
         }
         // A chunk is far smaller than a region, so it overlaps at most the
         // regions of its four corners.

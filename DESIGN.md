@@ -56,7 +56,7 @@ This file holds the rules every change follows. Feature designs live in
 | [environment.md](docs/design/environment.md) | Sky, sun, haze, sea, clouds, graphics settings and presets |
 | [weather.md](docs/design/weather.md) | Weather schedule, rain, fog, lightning, forecast stations |
 | [roads.md](docs/design/roads.md) | Road network, routing, trunks and forks, bridges, tunnels, railings, ramp trucks |
-| [railways.md](docs/design/railways.md) | Railways between towns: which are joined, stations, routing, level crossings, track, trains |
+| [railways.md](docs/design/railways.md) | Railways between towns: which are joined, stations, routing, level crossings, track, trains, the fight with the armoured train |
 | [fixtures.md](docs/design/fixtures.md) | Model-only props: electricity poles and wires, barriers, farm machines and clutter |
 | [farmland.md](docs/design/farmland.md) | Farmland biome: fields, hills, crops, canals, tree lines, dirt tracks |
 | [swamps.md](docs/design/swamps.md) | Swamp biome: where swamps are, marsh pools, their mud, how roads cross them |
