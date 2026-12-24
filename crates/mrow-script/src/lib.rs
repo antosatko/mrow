@@ -5,6 +5,7 @@
 
 mod api;
 mod events;
+mod memory;
 mod pilot;
 mod props;
 mod wasm;

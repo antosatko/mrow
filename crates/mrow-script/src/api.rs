@@ -18,7 +18,7 @@ use mrow_gameplay::{
 };
 use serde_json::{Value, json};
 
-use crate::{events, pilot, props, wasm};
+use crate::{events, memory, pilot, props, wasm};
 
 pub type Answer = Result<Value, String>;
 
@@ -106,6 +106,11 @@ pub static METHODS: &[Method] = &[
         "mrow.frames",
         "{reset?} -> frame times in ms since the last reset",
         pilot::frames,
+    ),
+    method(
+        "mrow.memory",
+        "{limit?} -> images and meshes in main memory by file, and what is on the graphics card by name, in MB",
+        memory::memory,
     ),
     method(
         "mrow.near",
