@@ -10,6 +10,7 @@ use super::{
     projectile::{ShotRng, Targets},
 };
 use crate::{
+    audio::{Sfx, SoundCue},
     camera::CameraShake,
     car::{Car, CarHit},
     terrain::{Collapsed, Structure},
@@ -73,6 +74,7 @@ pub(super) fn blow_up_fuel(
         let at = place.translation;
         targets.blast(&mut commands, at, RADIUS, DAMAGE, KNOCKBACK);
         effects::explosion(&mut commands, &assets, &mut rng, at, Vec3::Y, RADIUS * 0.75);
+        commands.write_message(SoundCue::at(Sfx::PumpBlast, at));
         for index in 0..FIRES {
             let angle = std::f32::consts::TAU * (index as f32 + rng.next()) / FIRES as f32;
             let off = Vec2::from_angle(angle) * SPILL * rng.next().sqrt();

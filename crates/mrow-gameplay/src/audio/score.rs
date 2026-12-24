@@ -1,6 +1,7 @@
-//! The score of the Spires: loops of drums, strings and voices, all in one
-//! key and time, that are brought in and out by what is going on. One source
-//! plays them all, so they never drift apart.
+//! The score: loops of drums, strings and voices for the Spires, all in one
+//! key and time, that are brought in and out by what is going on, and a
+//! theme of its own for each of the other fights. One source plays them all,
+//! so they never drift apart.
 
 use std::{
     sync::{
@@ -36,10 +37,22 @@ pub enum Movement {
     /// The fight with what comes after them. It strikes up at once, not at
     /// the next bar.
     Deep,
+    /// The fight with the wrecks off the lighthouse. Like the next, a whole
+    /// piece that plays alone, from its start.
+    Wrecks,
+    /// The armoured train.
+    Legion,
 }
 
 impl Movement {
-    pub const ALL: [Self; 4] = [Self::Calm, Self::Watch, Self::Fleet, Self::Deep];
+    pub const ALL: [Self; 6] = [
+        Self::Calm,
+        Self::Watch,
+        Self::Fleet,
+        Self::Deep,
+        Self::Wrecks,
+        Self::Legion,
+    ];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -47,17 +60,26 @@ impl Movement {
             Self::Watch => "watch",
             Self::Fleet => "fleet",
             Self::Deep => "deep",
+            Self::Wrecks => "wrecks",
+            Self::Legion => "legion",
         }
     }
 
     /// How loud each of `LAYERS` is.
     const fn levels(self) -> [f32; LAYERS.len()] {
         match self {
-            Self::Calm => [1.6, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Watch => [1.6, 1.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Fleet => [0.7, 0.8, 1.0, 0.9, 0.0, 0.0],
-            Self::Deep => [0.7, 0.0, 0.9, 0.9, 1.0, 1.0],
+            Self::Calm => [1.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::Watch => [1.6, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            Self::Fleet => [0.7, 0.8, 1.0, 0.9, 0.0, 0.0, 0.0, 0.0],
+            Self::Deep => [0.7, 0.0, 0.9, 0.9, 1.0, 1.0, 0.0, 0.0],
+            Self::Wrecks => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0],
+            Self::Legion => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.85],
         }
+    }
+
+    /// Whether it starts from the beginning, at once.
+    const fn strikes_up(self) -> bool {
+        matches!(self, Self::Deep | Self::Wrecks | Self::Legion)
     }
 }
 
@@ -66,14 +88,17 @@ impl Movement {
 #[derive(Resource, Default)]
 pub struct Score(pub Movement);
 
-/// The loops, each a whole number of bars long.
-const LAYERS: [Sfx; 6] = [
+/// The loops, each a whole number of bars long but for the last, which has
+/// its own time.
+const LAYERS: [Sfx; 8] = [
     Sfx::ScoreBed,
     Sfx::ScorePulse,
     Sfx::ScoreDrums,
     Sfx::ScoreStrings,
     Sfx::ScoreVoices,
     Sfx::ScoreDeep,
+    Sfx::ScoreWrecks,
+    Sfx::ScoreLegion,
 ];
 /// Seconds in a bar: four beats at 96 a minute, as in `tools/sounds/score.py`.
 const BAR: f64 = 2.5;
@@ -279,7 +304,7 @@ pub(super) fn conduct(
         playing.desk.volume.store(volume, Ordering::Relaxed);
         if playing.movement != score.0 {
             playing.movement = score.0;
-            if score.0 == Movement::Deep {
+            if score.0.strikes_up() {
                 playing.desk.strikes.fetch_add(1, Ordering::Relaxed);
             }
         }

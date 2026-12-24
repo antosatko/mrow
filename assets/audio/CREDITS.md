@@ -124,3 +124,21 @@ Public domain (CC0). Each name starts with the folder it came from.
 - Nova O_17P.wav
 - SKS U_14P.wav
 - Tikka W_29P.wav
+
+## The fights with the wrecks and the armoured train
+
+`tools/fight_sounds.py` and `tools/fight_music.py` cut these from the game's
+finished sounds and the recordings below, which belong in
+`recordings/fights/` under the folder named first.
+
+- `vsco`, `strings`, `sus`: VSCO 2 Community Edition (Versilian Studios), CC0:
+  <https://github.com/sgossner/VSCO-2-CE>
+- `vcsl`: Versilian Community Sample Library, CC0:
+  <https://github.com/sgossner/VCSL> (mouth organ, strumstick, rope drum,
+  cajon, brake drum, anvil, claps, tambourine, slapstick; `#` in file names
+  saved as `s`)
+- `iowa`: University of Iowa Musical Instrument Samples (Lawrence Fritts),
+  free for any use: <https://theremin.music.uiowa.edu/MIS.html>
+- `sse`: Sunset Editorial / USC Optical Sound Effects Library, CC0:
+  <https://archive.org/details/SSE_Library_TRAINS>, `_GLASS`, `_BELLS` and
+  `_BOATS`

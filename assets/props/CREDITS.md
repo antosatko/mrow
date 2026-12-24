@@ -25,6 +25,7 @@ the sources are:
 | `worlds/start.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_start.py` |
 | `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_landmarks.py` |
 | `props/lighthouse.glb`, `oil-store.glb`, `fog-horn.glb`, `signal-mast.glb`, `old-buoy.glb`, `sea-wall.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_lighthouse.py` |
+| `weapons/coax.glb`, `props/station-clock*.glb`, `props/sea-chest.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_fights.py` |
 | `props/harpoon.glb` | Modelled for this game after old whaling harpoon guns, textures below | CC0 textures | `tools/blender_harpoon.py` |
 | `ships/river-monitor-wreck.glb`, `omd-wreck.glb` | Made from the monitor and gunboat above, with their textures repainted | CC0 textures | `tools/wreck_ships.py` |
 | `props/tree-10.glb`, `tree-11.glb` | Generated for this game (willows); bark texture from ambientCG | CC0 (bark) | `tools/make_willows.py` |

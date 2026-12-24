@@ -87,8 +87,8 @@ string says what it was.
 
 ## The score (`audio/score.rs`)
 
-Six loops in one key and time, played by one source so that they cannot drift
-apart. `Score` holds the `Movement`, which sets their levels:
+Six loops in one key and time, and two whole pieces that play alone, by one
+source so that they cannot drift apart. `Score` holds the `Movement`, which sets their levels:
 
 | Movement | For | Plays |
 | --- | --- | --- |
@@ -96,9 +96,11 @@ apart. `Score` holds the `Movement`, which sets their levels:
 | `Watch` | ships in sight | a heartbeat |
 | `Fleet` | the fight with the ships | drums and driving strings |
 | `Deep` | what comes after them | huge blows, a horn, a climbing choir |
+| `Wrecks` | the wrecks off the lighthouse | a lament for strings and brass that has to fight once more |
+| `Legion` | the armoured train | a makeshift band of legionaries with what they have at hand |
 
-Layers enter on the next bar and fade out over two seconds; `Deep` strikes up from its
-start the moment it is set, so set it with the bite. Whoever runs a fight sets
+Layers enter on the next bar and fade out over two seconds; the last three
+strike up from their start the moment they are set, so set it with the bite. Whoever runs a fight sets
 `Score` and returns it to `Calm`; every drive starts calm. Ready for the
 fight: `Sfx::ShipHorn`, `Breach`, `Bite`, `Roar`, `Growl` and `Lunge`. The
 water of a `Breach` goes up 1.1 s in, after a rumble.
@@ -111,7 +113,7 @@ movement (`hear fleet`).
 `PlayerSettings::volume` (0–100 %, Settings → Audio) scales everything on a
 squared curve. Under it the world, the music (`Score`) and the interface with
 its rewards (`Sfx::interface`) each have a volume of their own. One-shots take
-theirs when they start; loops every frame.
+theirs when they start; loops every frame. `Sfx::ScoreWon` closes a won fight.
 
 ## Sound files
 
@@ -119,5 +121,6 @@ theirs when they start; loops every frame.
 are kept out of git, because their licence does not allow publishing them as
 sound files: see `assets/audio/CREDITS.md`. They ship inside the packaged
 game. `tools/make_sounds.py` builds them from `tools/sounds/effects.py`,
-`engines.py`, `spires.py` and `score.py`, and levels each by perceived loudness. To add a sound, add it
-there, add an `Sfx`, and its row in `FILES`.
+`engines.py`, `spires.py` and `score.py`, and levels each by perceived loudness. The sounds and music
+of the two fights come from `tools/fight_sounds.py` and `tools/fight_music.py`.
+To add a sound, add it there, add an `Sfx`, and its row in `FILES`.

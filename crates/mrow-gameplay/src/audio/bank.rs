@@ -66,6 +66,24 @@ pub enum Sfx {
     Bite,
     Lunge,
     ShipHorn,
+    // The fights with the wrecks and the armoured train.
+    /// A gun of either, and its shell on the way.
+    NavalGun,
+    Incoming,
+    /// A wreck coming up off the bottom, and going back down.
+    WreckWake,
+    WreckSink,
+    ChestOpen,
+    TrainWhistle,
+    TrainBrake,
+    /// A carriage blowing up.
+    TrainBlown,
+    /// A station's clock shot to pieces.
+    ClockBreak,
+    /// A fuel pump going up.
+    PumpBlast,
+    /// The end of either fight.
+    ScoreWon,
     // Interface and rewards.
     UiClick,
     /// A round found an enemy, and an enemy wrecked.
@@ -113,11 +131,16 @@ pub enum Sfx {
     ScoreStrings,
     ScoreVoices,
     ScoreDeep,
+    /// The harpoon's winch, and a steam engine at work.
+    Winch,
+    EngineSteam,
+    ScoreWrecks,
+    ScoreLegion,
 }
 
 /// Each sound's file stem and number of variations: one file is
 /// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-const FILES: [(Sfx, &str, usize); 79] = [
+const FILES: [(Sfx, &str, usize); 94] = [
     (Sfx::MachineGun, "machine-gun", 5),
     (Sfx::Cannon, "cannon", 3),
     (Sfx::Scattergun, "scattergun", 3),
@@ -197,6 +220,21 @@ const FILES: [(Sfx, &str, usize); 79] = [
     (Sfx::ScoreStrings, "score-strings", 1),
     (Sfx::ScoreVoices, "score-voices", 1),
     (Sfx::ScoreDeep, "score-deep", 1),
+    (Sfx::NavalGun, "naval-gun", 3),
+    (Sfx::Incoming, "incoming", 2),
+    (Sfx::WreckWake, "wreck-wake", 2),
+    (Sfx::WreckSink, "wreck-sink", 1),
+    (Sfx::ChestOpen, "chest-open", 1),
+    (Sfx::TrainWhistle, "train-whistle", 2),
+    (Sfx::TrainBrake, "train-brake", 1),
+    (Sfx::TrainBlown, "train-blown", 2),
+    (Sfx::ClockBreak, "clock-break", 2),
+    (Sfx::PumpBlast, "pump-blast", 3),
+    (Sfx::ScoreWon, "score-won", 1),
+    (Sfx::Winch, "winch", 1),
+    (Sfx::EngineSteam, "engine-steam", 1),
+    (Sfx::ScoreWrecks, "score-wrecks", 1),
+    (Sfx::ScoreLegion, "score-legion", 1),
 ];
 
 impl Sfx {
@@ -214,7 +252,7 @@ impl Sfx {
             Self::MachineGun => 10,
             Self::HitWood | Self::HitRock | Self::HitMetal | Self::HitDirt => 7,
             Self::Explosion | Self::FarBoom | Self::FarGun => 5,
-            Self::Horn | Self::ShipHorn | Self::Bite | Self::Call => 1,
+            Self::Horn | Self::ShipHorn | Self::Bite | Self::Call | Self::ScoreWon => 1,
             _ => 3,
         }
     }
@@ -223,14 +261,14 @@ impl Sfx {
     /// falls off with the square of the distance.
     pub(super) const fn reach(self) -> f32 {
         match self {
-            Self::Call => 220.0,
-            Self::Roar | Self::Bite | Self::ShipHorn => 140.0,
+            Self::Call | Self::WreckWake => 220.0,
+            Self::NavalGun | Self::TrainWhistle | Self::WreckSink | Self::Roar | Self::Bite | Self::ShipHorn => 140.0,
             Self::Groan => 130.0,
-            Self::Breach | Self::FarBoom => 95.0,
-            Self::FarGun | Self::Horn => 65.0,
+            Self::Breach | Self::FarBoom | Self::TrainBlown => 95.0,
+            Self::FarGun | Self::Horn | Self::PumpBlast | Self::TrainBrake => 65.0,
             Self::Swell => 60.0,
             Self::Breaker => 48.0,
-            Self::Explosion | Self::Growl | Self::Lunge => 42.0,
+            Self::Explosion | Self::Growl | Self::Lunge | Self::ClockBreak => 42.0,
             Self::Cannon | Self::RailFire | Self::Mortar | Self::Scattergun => 30.0,
             Self::MachineGun | Self::TreeFall => 24.0,
             _ => 18.0,
@@ -259,6 +297,8 @@ impl Sfx {
             | Self::Repair
             | Self::Purchase
             | Self::Horn
+            | Self::TrainWhistle
+            | Self::ScoreWon
             | Self::ShipHorn => 0.0,
             Self::UiClick | Self::HitMarker | Self::MachineGun => 0.04,
             _ => 0.08,
@@ -286,6 +326,7 @@ impl Sfx {
                 | Self::Praise
                 | Self::Repair
                 | Self::Purchase
+                | Self::ScoreWon
         )
     }
 
@@ -303,6 +344,9 @@ impl Sfx {
                 | Self::Roar
                 | Self::Breach
                 | Self::Bite
+                | Self::NavalGun
+                | Self::TrainBlown
+                | Self::PumpBlast
         )
     }
 }
