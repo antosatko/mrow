@@ -24,6 +24,7 @@ mod naval;
 mod payload;
 mod projectile;
 mod rail;
+pub(crate) mod support;
 mod thunder;
 mod turret;
 mod upgrade;

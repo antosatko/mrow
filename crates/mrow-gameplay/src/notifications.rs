@@ -22,6 +22,16 @@ pub enum GameNotice {
     Alarm,
     /// The light was put out by night, with the wrecks still out there.
     Dark,
+    /// A radio mast gave up a piece of the transmitter, the `found`th.
+    Piece { found: u32, of: u32 },
+    /// The last piece: the transmitter is whole.
+    Transmitter,
+    /// Someone unfriendly heard the transmitter.
+    Answered,
+    /// They are shot down, so the next to hear it is a friend.
+    SkyWon,
+    /// The friend is on the way.
+    FriendCalled,
     /// A gas station repaired the car.
     Repaired,
     /// A fitted upgrade made a turret's shot cost more than the reactor

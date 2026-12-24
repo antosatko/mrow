@@ -51,6 +51,12 @@ fn sample() -> SaveData {
             roused: true,
             wagons: Some([320.0, 0.0, 612.5, 700.0, 880.0, 1.5]),
         }),
+        transmitter: Transmitter {
+            masts: [(-640, 1210), (77, 3)].into_iter().collect(),
+            won: true,
+            wait: 121.5,
+            clear: false,
+        },
         weather: WeatherClock {
             now: 754.25,
             heard: 1200.5,

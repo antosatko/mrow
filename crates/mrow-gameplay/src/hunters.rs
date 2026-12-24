@@ -1,8 +1,8 @@
 //! What hunts the player away from the places raiders hold: a tank that keeps
-//! to the woods (`hunters/tank.rs`, with its driving below it and its tracks in
-//! `hunters/tracks.rs`) and a
-//! helicopter (`hunters/heli.rs`). This file owns when each comes, how its
-//! gun is laid, and what both pay. Models: `tools/blender_hunters.py`.
+//! to the woods (`hunters/tank.rs`, with its driving below it and its tracks
+//! in `hunters/tracks.rs`), and a helicopter that the transmitter calls
+//! (`hunters/heli.rs`). This file owns when the tank comes, how a gun is laid,
+//! and what both pay. Models: `tools/blender_hunters.py`.
 
 mod heli;
 mod tank;
@@ -30,27 +30,39 @@ use crate::{
 #[derive(Component)]
 pub(crate) struct Hunter {
     pub fighting: bool,
+    /// It is on the player's side.
+    pub friend: bool,
     /// Its own music.
     pub music: Movement,
+}
+
+impl Hunter {
+    /// Whether it is a helicopter.
+    pub(crate) fn flies(&self) -> bool {
+        self.music == Movement::Heli
+    }
+}
+
+/// What a helicopter called over the transmitter comes as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Caller {
+    Boss,
+    Friend,
 }
 
 /// The model of a hunter, a child of its body.
 #[derive(Component)]
 struct Look;
 
-/// Seconds until either may come again; it is not counted while one is here.
+/// Seconds until the tank may come again; not counted while one is here.
 #[derive(Resource)]
 struct Prowl {
     tank: f32,
-    heli: f32,
 }
 
 impl Default for Prowl {
     fn default() -> Self {
-        Self {
-            tank: tank::FIRST,
-            heli: heli::FIRST,
-        }
+        Self { tank: tank::FIRST }
     }
 }
 
@@ -67,7 +79,8 @@ impl Plugin for HuntersPlugin {
                 (
                     (tank::arrive, tank::think, tank::shoot, tank::hurt),
                     (tank::burn, tracks::lay),
-                    (heli::arrive, heli::think, heli::shoot, heli::hurt),
+                    (heli::arrive, heli::mark, heli::think),
+                    (heli::shoot, heli::hurt),
                     heli::turn,
                 )
                     .chain()
@@ -105,6 +118,7 @@ fn body(
     (
         Hunter {
             fighting: false,
+            friend: false,
             music,
         },
         Transform::from_translation(at).with_rotation(rotation),
@@ -192,14 +206,18 @@ impl Spoils<'_> {
     fn pay(&mut self, scrap: u32, rng: &mut ShotRng, cues: &mut MessageWriter<SoundCue>) {
         self.scrap.0 += scrap;
         self.notices.write(GameNotice::Salvaged { scrap });
+        self.find(rng);
+        cues.write(SoundCue::flat(Sfx::Kill));
+    }
+
+    fn find(&mut self, rng: &mut ShotRng) {
         let found = Upgrade::drawn((rng.next() * 1.0e6) as u32);
         self.armory.stash.push(found);
         self.notices.write(GameNotice::Found(found));
-        cues.write(SoundCue::flat(Sfx::Kill));
     }
 }
 
-/// Whether hunters come by themselves.
+/// Whether the tank comes by itself.
 fn roused(orders: &EnemyOrders) -> bool {
     !orders.stay_away
 }
@@ -223,6 +241,7 @@ mod tests {
         check(tank::burn);
         check(tracks::lay);
         check(heli::arrive);
+        check(heli::mark);
         check(heli::think);
         check(heli::fly);
         check(heli::turn);

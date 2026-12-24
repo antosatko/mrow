@@ -16,6 +16,7 @@ use mrow_gameplay::{
     reefs::ReefPrompt,
     shops::{NearbyPlace, Scrap},
     terrain::{SiteKind, Terrain, Trade},
+    transmitter::MastPrompt,
     ui_stack::UiStack,
     utilities::{Activation, Utilities, UtilitySlot, UtilitySlots},
     visits::Visits,
@@ -99,7 +100,7 @@ pub(crate) fn sync_utility_hud_view_model(
     utilities: Res<Utilities>,
     slots: Res<UtilitySlots>,
     scrap: Res<Scrap>,
-    (nearby, reefs): (Res<NearbyPlace>, Res<ReefPrompt>),
+    (nearby, reefs, mast): (Res<NearbyPlace>, Res<ReefPrompt>, Res<MastPrompt>),
     (damage, visits): (Res<CarDamage>, Res<Visits>),
     mode: Res<GameMode>,
     ui: Res<UiStack>,
@@ -166,6 +167,15 @@ pub(crate) fn sync_utility_hud_view_model(
             ReefPrompt::Light => "hud.prompt.lighthouse_on",
             ReefPrompt::Man => "hud.prompt.harpoon",
             ReefPrompt::Manned => "hud.prompt.harpoon_manned",
+        };
+        Some(strings.plain(key, &[]))
+    });
+    let prompt = prompt.or_else(|| {
+        let key = match *mast {
+            _ if !open => return None,
+            MastPrompt::None => return None,
+            MastPrompt::Take => "hud.prompt.mast",
+            MastPrompt::Bare => "hud.prompt.mast_bare",
         };
         Some(strings.plain(key, &[]))
     });

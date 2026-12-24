@@ -1,6 +1,7 @@
 //! What the big fights share: hulls that weapons can hurt part by part
 //! (`Plated`), and how the fight going on stands, for the HUD. The fights
-//! themselves are `ships/wake.rs` and `railways/armoured.rs`.
+//! themselves are `ships/wake.rs`, `railways/armoured.rs` and
+//! `hunters/heli.rs`.
 
 use bevy::prelude::*;
 
@@ -26,6 +27,8 @@ pub enum Boss {
     Wrecks,
     /// The Legion's armoured train.
     Legion,
+    /// The helicopter the transmitter calls the first time.
+    Helicopter,
 }
 
 impl Boss {
@@ -34,6 +37,7 @@ impl Boss {
         match self {
             Self::Wrecks => "wrecks",
             Self::Legion => "legion",
+            Self::Helicopter => "helicopter",
         }
     }
 }

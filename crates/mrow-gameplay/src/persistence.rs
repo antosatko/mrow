@@ -16,6 +16,7 @@ use crate::{
     railways::{RaidSnapshot, SavedRaid},
     shops::{Scrap, SoldWares},
     terrain::Terrain,
+    transmitter::Transmitter,
     utilities::{Utilities, Utility, UtilitySlot},
     vehicle::{Stat, VehicleBuild, VehicleModel},
     visits::Visits,
@@ -46,7 +47,7 @@ pub use slots::{
 /// default ones. Version 9 made the day longer and added what forecast
 /// stations change of the sky, dry gas stations, and guns left aside; older
 /// saves keep their hour and have one gun. Version 10 added the armoured
-/// train on its way; in older saves the clocks that called one are whole
+/// train on its way and the pieces of the transmitter; in older saves the clocks that called one are whole
 /// again. It also raised every level of the hatchback by one.
 const SAVE_VERSION: u32 = 10;
 /// Seconds of driving an hour took before version 9.
@@ -74,6 +75,7 @@ pub(crate) struct SaveData {
     pub(crate) visits: Visits,
     /// The armoured train, if one is on its way.
     pub(crate) raid: Option<SavedRaid>,
+    pub(crate) transmitter: Transmitter,
     pub(crate) weather: WeatherClock,
     pub(crate) mode: GameMode,
     pub(crate) rules: DriveRules,
@@ -115,6 +117,7 @@ pub(crate) struct GameSnapshot<'w, 's> {
     sold: Res<'w, SoldWares>,
     visits: Res<'w, Visits>,
     raid: RaidSnapshot<'w, 's>,
+    transmitter: Res<'w, Transmitter>,
     weather: Res<'w, Weather>,
     mode: Res<'w, GameMode>,
     rules: Res<'w, DriveRules>,
@@ -174,6 +177,7 @@ impl GameSnapshot<'_, '_> {
             sold: self.sold.clone(),
             visits: self.visits.clone(),
             raid: self.raid.saved(),
+            transmitter: self.transmitter.clone(),
             weather: self.weather.clock,
             mode: *self.mode,
             rules: *self.rules,
@@ -328,7 +332,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{raid}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{raid}{}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -341,6 +345,7 @@ fn serialize_save(save: &SaveData) -> String {
         save.weather.now,
         save.weather.heard,
         save.weather.skipped,
+        save.transmitter.text(),
     )
 }
 
@@ -359,6 +364,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
     let mut sold = SoldWares::default();
     let mut visits = Visits::default();
     let mut raid = None;
+    let mut transmitter = Transmitter::default();
     let mut weather = WeatherClock::default();
     let mut armory = Armory::default();
     let mut found = FoundPickups::default();
@@ -485,6 +491,8 @@ fn parse_save(content: &str) -> Option<SaveData> {
                     let z = parts.next()?.parse().ok()?;
                     visits.stopped.insert((x, z), parts.next()?.parse().ok()?);
                 }
+                "mast" => transmitter.parse_mast(&mut parts)?,
+                "ally" => transmitter.parse_ally(&mut parts)?,
                 "raid" => raid = Some(SavedRaid::parse(&mut parts)?),
                 "blown" => {
                     let x = parts.next()?.parse().ok()?;
@@ -557,6 +565,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
         sold,
         visits,
         raid,
+        transmitter,
         weather,
         mode,
         rules,

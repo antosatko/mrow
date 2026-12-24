@@ -42,6 +42,7 @@ mod spires;
 mod systems;
 pub mod terrain;
 mod textures;
+pub mod transmitter;
 mod tuning;
 mod tunnels;
 pub mod ui_stack;
@@ -104,7 +105,7 @@ impl Plugin for GameplayPlugin {
                 utilities::UtilitiesPlugin,
                 weather::WeatherPlugin,
             ),
-            places::PlacesPlugin,
+            (places::PlacesPlugin, transmitter::plugin),
             (
                 (graphics::plugin, render_scale::plugin, lamps::plugin),
                 bridges::BridgesPlugin,

@@ -1,9 +1,10 @@
 # Hunters: the tank and the helicopter (`gameplay/hunters.rs`)
 
 Two enemies hunt the player away from the places raiders hold, in Survival
-only and one of each at a time. `Prowl` counts the driving until each comes
-again; the console's `spawn tank` and `spawn heli` order one, and `enemies
-off` stops them. Each is a kinematic body that places itself every physics
+only and one of each at a time. `Prowl` counts the driving until the tank
+comes again, and `enemies off` stops it; the helicopter comes only when the
+transmitter calls it. The console's `spawn tank` and `spawn heli` order one.
+Each is a kinematic body that places itself every physics
 step (`railways::shove`, so it pushes the car as a train does), carries
 `Plated` (`bosses.rs`) to be shot at, and pays scrap and an upgrade.
 `Hunter::fighting` says whether it is after the player, for the music, and
@@ -39,9 +40,20 @@ transforms, and only near the camera.
 
 ## The helicopter (`hunters/heli.rs`)
 
-It comes from threat level 3 on, stays for `STAYS` seconds, then flies off.
-It circles the player with the belly gun firing in bursts, and between that
-flies straight at the player on a run of eight rockets, which fall in a
-string along the way. It holds its height over the ground ahead, leans the
-way it pulls, and lights the player with a lamp at night. Shot down, it spins
-to the ground and blows up.
+The transmitter ([utilities.md](utilities.md)) calls it, as a `Caller`: a
+boss until it has been shot down, then a friend. How it comes is in
+`heli/arrive.rs`, what it fires in `heli/fire.rs`.
+
+It circles its mark with the belly gun firing in bursts, and between that
+flies straight at it on a run of rockets, which fall in a string along the
+way. It holds its height over the ground ahead, leans the way it pulls, and
+has a lamp at night. Shot down, it spins to the ground and blows up.
+
+The boss is after the player and stays until one of them is beaten or the
+player gets far away. Below half health it runs in more often. It shows in
+`BossFight`.
+
+The friend stays `STAYS` seconds. It has no `Plated` and no collisions, so
+nothing hits it. `heli::mark` picks whom it is after: the raider or tank
+nearest the player, or any part of a boss whose fight is on, never a train
+left alone. Its rounds are the player's own kind (`weapons/support.rs`).

@@ -110,6 +110,10 @@ fn parts(utility: Utility, fit: Fit) -> Vec<Part> {
             part(Baked, [hood(0.0, 0.0)]),
             moving(Baked, Motion::Wave, hood(0.175, 0.33)),
         ],
+        Utility::Transmitter => {
+            let place = [hood(0.0, 0.0)];
+            vec![part(Baked, place), part(Glow(1.0, 0.25, 0.1), place)]
+        }
         Utility::Propeller => vec![
             part(Baked, [at(0.0, -0.15, half.z)]),
             moving(Baked, Motion::Propeller, at(0.0, -0.15, half.z + 0.36)),

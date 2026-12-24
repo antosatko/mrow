@@ -42,6 +42,18 @@ The point defense runs before `fly_hostile_rounds` and shoots only rounds
 with a blast that are coming closer. The propeller pushes the body up at its
 four corners, on the sea and on rivers and lakes (`TerrainHeight::water`).
 
+## The transmitter (`gameplay/transmitter.rs`)
+
+In Survival each radio mast ([landmarks.md](landmarks.md)) has one piece of it, taken with
+`Interact` by a car standing there. Every piece brings light raiders
+(`EnemyOrders::scouts`), one more each time. `PIECES` of them make the
+`Transmitter` utility, which no shop sells and no drive starts with
+(`Utility::sold`). A press calls a helicopter ([hunters.md](hunters.md)): a
+boss until one has been shot down, then a friend. It charges for `RECHARGE`
+seconds whether fitted or not. `Transmitter` is saved as a `mast <x> <z>` line
+per piece and, once the boss is beaten, `ally <seconds to wait>`; before that
+the wait is not saved, so a fight lost can be tried again at once.
+
 ## Places and shops (`gameplay/shops.rs`)
 
 Wrecked enemies pay `Scrap`. `find_place` keeps the place the car is in
