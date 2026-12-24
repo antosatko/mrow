@@ -4,7 +4,8 @@
   cannon's own frame (`gun_frame` in gameplay/weapons/model.rs).
 - props/station-clock.glb: a clock for a station's gable, its back on the wall
   at the origin. Nodes "hour" and "minute" stand at twelve and turn about Y.
-  props/station-clock-broken.glb is what is left of it.
+  props/station-clock-broken.glb is what is left of it, and
+  props/station-clock-fuse.glb, in the same frame, the box it is wired to.
 - props/sea-chest.glb: the wrecks' loot, afloat with the water at height 0.
 
 Front is +Y, up is +Z.
@@ -168,6 +169,30 @@ def clock_broken():
     return [p]
 
 
+def clock_fuse():
+    """What gives the clock away: a red box on the wall beside the station's
+    door with its lamp, and wires up to the clock. In the clock's frame, where
+    the gable stands at y -0.23 down to z -1.22 and the wall behind at -0.35."""
+    p, lamp = Part("fuse", PALETTE), Part("lamp", PALETTE)
+    x, wall, z = 2.04, -0.35, -3.9
+    p.box("gunmetal", (x, wall + 0.02, z), (0.48, 0.04, 0.62), 0.008)
+    p.box("red", (x, wall + 0.12, z), (0.4, 0.2, 0.52), 0.015)
+    p.box("red", (x, wall + 0.23, z - 0.03), (0.34, 0.03, 0.4), 0.01)
+    p.bolts("worn", (x, wall + 0.245, z - 0.03), Y, 0.145, 4, 0.014)
+    p.box("black", (x, wall + 0.247, z - 0.05), (0.2, 0.012, 0.08), 0.003)
+    p.lathe("black", (x, wall + 0.13, z + 0.25), Z, [(0, 0.1), (0.05, 0.1), (0.06, 0.08), (0.06, 0)], 20, 0.003)
+    lamp.lathe("red", (x, wall + 0.13, z + 0.31), Z, [(0, 0.08), (0.08, 0.078), (0.13, 0.05), (0.15, 0)], 20, 0.0, 60)
+    # Three wires, slack between their clips: over the gable, off its lower
+    # edge to the wall, and down.
+    for k, surface in enumerate(("black", "red", "black")):
+        o = (k - 1) * 0.055
+        gable, low = -0.2, wall + 0.03
+        p.cable(surface, [(0.5 + o, 0.06, -0.62), (0.66 + o, -0.1, -0.86), (0.95 + o, gable, -1.0 - o), (1.35 + o, gable, -1.02 - o), (1.72 + o, gable, -1.1 - o), (1.86 + o, gable + 0.01, -1.24), (1.9 + o, low + 0.02, -1.45), (x - 0.06 * k + 0.02 + o, low, -2.1), (x + 0.03 + o, low, -2.8), (x + o * 0.8, low + 0.02, -3.4), (x - 0.14 + o * 0.4, low + 0.07, -3.6), (x - 0.14 + o * 0.4, wall + 0.12, -3.66)], 0.019, 7, 6)
+    for at, size in (((1.35, -0.185, -1.02), (0.05, 0.06, 0.2)), ((1.97, wall + 0.035, -2.1), (0.24, 0.07, 0.05)), ((2.06, wall + 0.035, -2.8), (0.24, 0.07, 0.05))):
+        p.box("worn", at, size, 0.004)
+    return [p, lamp]
+
+
 def sea_chest():
     """Loot afloat: an iron-bound chest lashed between two drums, with an
     eye for the harpoon and a flag to find it by. Waterline at height 0."""
@@ -215,7 +240,7 @@ def sea_chest():
     return [p]
 
 
-BUILDS = {"coax": (coax, 1024), "station-clock": (clock, 1024), "station-clock-broken": (clock_broken, 1024), "sea-chest": (sea_chest, 1024)}
+BUILDS = {"coax": (coax, 1024), "station-clock": (clock, 1024), "station-clock-broken": (clock_broken, 1024), "station-clock-fuse": (clock_fuse, 512), "sea-chest": (sea_chest, 1024)}
 
 FOLDERS = {"coax": "weapons"}
 
