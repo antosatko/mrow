@@ -11,6 +11,8 @@
 //! Where the camera has a copy of the picture without water
 //! (`ScreenSpaceTransmission`), reflections of the world are looked up in it
 //! (`mirrored_picture`); the sky's come from the environment map.
+//! The lighting is `water_light`, not Bevy's `apply_pbr_lighting`: with that,
+//! Intel Xe graphics hang where rivers are drawn over the sea.
 //! Vertex red marks inland water, which has no swells but follows its
 //! current (the UVs, in metres per second) and is a little brown; blue is how
 //! much of it is white water. Green is murk: marsh pools absorb fast in
@@ -25,6 +27,15 @@ import bevy_pbr::render::{
     mesh_view_bindings::{view, globals},
     view_transformations::{depth_ndc_to_view_z, position_world_to_ndc},
 };
+@if(!CONTACT_SHADOWS)
+import bevy_pbr::render::{
+    clustered_forward as clustering, mesh_view_types, pbr_ambient, pbr_lighting as lighting, shadows,
+    mesh_view_bindings::{clustered_lights, lights},
+    mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
+    pbr_types::PbrInput,
+};
+@if(!CONTACT_SHADOWS && ENVIRONMENT_MAP)
+import bevy_pbr::light_probe::environment_map;
 @if(DEPTH_PREPASS)
 import bevy_pbr::prepass::utils::prepass_depth;
 @if(VIEW_TRANSMISSION_TEXTURE)
@@ -148,6 +159,76 @@ fn mirrored_picture(start: vec3<f32>, direction: vec3<f32>, pixel: vec2<f32>) ->
     return vec4(color, edge.x * edge.y);
 }
 
+// What `apply_pbr_lighting` does for a surface like water: lamps, sun and
+// moon with their shadows, the sky, and ambient light.
+@if(!CONTACT_SHADOWS)
+fn water_light(in: PbrInput) -> vec4<f32> {
+    let base = in.material.base_color;
+    let roughness = in.material.perceptual_roughness;
+    let n_dot_v = max(dot(in.N, in.V), 0.0001);
+    let f0 = 0.16 * in.material.reflectance * in.material.reflectance;
+    let shadowed = (in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u;
+
+    var surface: lighting::LightingInput;
+    surface.layers[0].NdotV = n_dot_v;
+    surface.layers[0].N = in.N;
+    surface.layers[0].R = reflect(-in.V, in.N);
+    surface.layers[0].perceptual_roughness = roughness;
+    surface.layers[0].roughness = lighting::perceptualRoughnessToRoughness(roughness);
+    surface.P = in.world_position.xyz;
+    surface.V = in.V;
+    surface.diffuse_color = base.rgb;
+    surface.metallic = 0.0;
+    surface.F0_dielectric = f0;
+    surface.F0_metallic = base.rgb;
+    surface.F_ab = lighting::F_AB(roughness, n_dot_v);
+
+    let view_z = dot(vec4(
+        view.view_from_world[0].z,
+        view.view_from_world[1].z,
+        view.view_from_world[2].z,
+        view.view_from_world[3].z,
+    ), in.world_position);
+    var near = clustering::unpack_clusterable_object_index_ranges(
+        clustering::view_fragment_cluster_index(in.frag_coord.xy, view_z, in.is_orthographic)
+    );
+
+    var light = pbr_ambient::ambient_light(
+        in.world_position, in.N, in.V, n_dot_v, base.rgb, f0, roughness, in.diffuse_occlusion,
+    );
+    for (var i = near.first_point_light_index_offset; i < near.first_spot_light_index_offset; i += 1u) {
+        let id = clustering::get_clusterable_object_id(i);
+        var shadow = 1.0;
+        if shadowed && (clustered_lights.data[id].flags & mesh_view_types::POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
+            shadow = shadows::fetch_point_shadow(id, in.world_position, in.world_normal, in.frag_coord.xy);
+        }
+        light += lighting::point_light(id, &surface, true, true) * shadow;
+    }
+    for (var i = near.first_spot_light_index_offset; i < near.first_rect_light_index_offset; i += 1u) {
+        let id = clustering::get_clusterable_object_id(i);
+        var shadow = 1.0;
+        if shadowed && (clustered_lights.data[id].flags & mesh_view_types::POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
+            shadow = shadows::fetch_spot_shadow(
+                id, in.world_position, in.world_normal, clustered_lights.data[id].shadow_map_near_z, in.frag_coord.xy,
+            );
+        }
+        light += lighting::spot_light(id, &surface, true) * shadow;
+    }
+    for (var i = 0u; i < lights.n_directional_lights; i += 1u) {
+        var shadow = 1.0;
+        if shadowed && (lights.directional_lights[i].flags & mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
+            shadow = shadows::fetch_directional_shadow(i, in.world_position, in.world_normal, view_z, in.frag_coord.xy)
+                * in.directional_shadow_factor;
+        }
+        light += lighting::directional_light(i, &surface, true) * shadow;
+    }
+@if(ENVIRONMENT_MAP) {
+    let sky = environment_map::environment_map_light(&surface, &near, false);
+    light += sky.diffuse * in.diffuse_occlusion + sky.specular * in.specular_occlusion;
+}
+    return vec4(light * view.exposure, base.a);
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
@@ -230,7 +311,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     mirrored_light = seen.rgb * sure * fresnel;
     pbr_input.specular_occlusion = 1.0 - sure;
 }
-    var lit = apply_pbr_lighting(pbr_input);
+    var lit = vec4(0.0);
+@if(CONTACT_SHADOWS)
+    lit = apply_pbr_lighting(pbr_input);
+@if(!CONTACT_SHADOWS)
+    lit = water_light(pbr_input);
     lit = vec4(lit.rgb + mirrored_light, lit.a);
 
     // What shows through: light the water passes and the surface does not
