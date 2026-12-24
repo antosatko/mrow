@@ -14,7 +14,6 @@ use bevy::{
 };
 
 use super::{
-    Smoothing,
     hitboxes::{self, End, Shape, ShipPart},
     mounts::{MachineGun, Turntable},
 };
@@ -191,17 +190,9 @@ fn fit_out(
     ready: On<WorldInstanceReady>,
     children: Query<&Children>,
     names: Query<&Name>,
-    looks: Query<&MeshMaterial3d<StandardMaterial>>,
-    materials: Res<Assets<StandardMaterial>>,
-    mut smoothing: ResMut<Smoothing>,
     mut commands: Commands,
 ) {
     for part in children.iter_descendants(ready.entity) {
-        if let Ok(look) = looks.get(part)
-            && let Some(material) = materials.get(&look.0)
-        {
-            smoothing.want(look.0.id(), material);
-        }
         match names.get(part).map(Name::as_str) {
             Ok("raft-mg") => {
                 let table = Turntable::new(ready.entity, 0.0);

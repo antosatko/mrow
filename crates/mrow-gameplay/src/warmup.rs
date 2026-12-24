@@ -24,6 +24,7 @@ use crate::{
     environment::CloudsReady,
     particles::ParticlesReady,
     terrain::{Imposters, PropAssets, TerrainMaterial},
+    textures::Packing,
 };
 
 /// Frames in a row everything must be ready before play begins: pipelines
@@ -115,6 +116,7 @@ fn track_warmth(
     particles: ParticlesReady,
     props: Res<PropAssets>,
     imposters: Res<Imposters>,
+    packing: Res<Packing>,
     mut warmth: ResMut<Warmth>,
 ) {
     if idle.0
@@ -123,6 +125,7 @@ fn track_warmth(
         && particles.ready()
         && props.ready()
         && imposters.ready()
+        && packing.idle()
     {
         warmth.0 += 1;
     } else {

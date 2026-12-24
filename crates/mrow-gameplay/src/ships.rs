@@ -9,7 +9,6 @@ mod hitboxes;
 mod lights;
 mod mounts;
 mod raft;
-mod smoothing;
 
 use std::{
     collections::HashMap,
@@ -29,7 +28,6 @@ pub(crate) use hitboxes::ShipPart;
 use lights::Lights;
 use mounts::{MachineGun, Turntable};
 pub(crate) use raft::{Fitting, Raft, RaftOrder, RaftTask};
-pub(crate) use smoothing::Smoothing;
 
 use crate::{
     GameplaySet,
@@ -59,7 +57,6 @@ pub(crate) struct ShipsPlugin;
 impl Plugin for ShipsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Flotillas>()
-            .init_resource::<Smoothing>()
             .add_message::<RaftOrder>()
             .add_systems(Startup, lights::setup)
             .add_systems(OnEnter(AppState::Loading), forget)
@@ -68,7 +65,6 @@ impl Plugin for ShipsPlugin {
                 Update,
                 (
                     station,
-                    smoothing::smooth_textures,
                     (sway, raft::order, raft::sail).chain(),
                     (mounts::train, mounts::turn, mounts::shoot).chain(),
                     hitboxes::show,
@@ -169,9 +165,8 @@ struct Flotillas {
     reefs: HashMap<IVec2, Vec<Station>>,
 }
 
-fn forget(mut flotillas: ResMut<Flotillas>, mut smoothing: ResMut<Smoothing>) {
+fn forget(mut flotillas: ResMut<Flotillas>) {
     *flotillas = default();
-    smoothing.clear();
 }
 
 /// A frame on the water at `at` whose -Z runs `way`.
@@ -488,9 +483,6 @@ fn fit_out(
     ships: Query<(&Ship, Option<&Trained>, Has<Wrecked>)>,
     children: Query<&Children>,
     mut parts: Query<(&Name, &mut Transform)>,
-    looks: Query<&MeshMaterial3d<StandardMaterial>>,
-    materials: Res<Assets<StandardMaterial>>,
-    mut smoothing: ResMut<Smoothing>,
     lights: Res<Lights>,
     mut commands: Commands,
 ) {
@@ -501,11 +493,6 @@ fn fit_out(
         lights::hang(&mut commands, &lights, ready.entity, *ship);
     }
     for part in children.iter_descendants(ready.entity) {
-        if let Ok(look) = looks.get(part)
-            && let Some(material) = materials.get(&look.0)
-        {
-            smoothing.want(look.0.id(), material);
-        }
         let Ok((name, mut place)) = parts.get_mut(part) else {
             continue;
         };

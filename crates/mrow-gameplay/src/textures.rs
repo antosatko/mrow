@@ -1,47 +1,75 @@
 //! Repeating textures from image files, which carry no mipmaps: loads them
-//! and makes the mipmaps, without which tiled surfaces shimmer.
+//! and has the mipmaps made, without which tiled surfaces shimmer.
+
+mod pack;
 
 use bevy::{
+    asset::{AssetEventSystems, RenderAssetUsages},
     image::{
-        ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
-        ImageSamplerDescriptor,
+        CompressedImageFormatSupport, ImageAddressMode, ImageFilterMode, ImageLoaderSettings,
+        ImageSampler, ImageSamplerDescriptor,
     },
     prelude::*,
     render::render_resource::TextureDataOrder,
 };
 
+use mrow_texture::Codec;
+
 use crate::assets::asset_exists;
+use pack::Packed;
+pub(crate) use pack::{Packing, on_card};
 
 /// Depth of the deepest hollows of a relief, in metres.
 const RELIEF: f32 = 0.08;
+/// Steps from black to white that `mip_chain` tells apart.
+const TONES: usize = 1 << 14;
 
 pub(crate) struct TexturesPlugin;
 
 impl Plugin for TexturesPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Unfinished>().add_systems(
-            Update,
-            finish_textures.run_if(|unfinished: Res<Unfinished>| !unfinished.0.is_empty()),
-        );
+        app.init_resource::<Unfinished>()
+            .init_resource::<Packing>()
+            .add_systems(
+                Update,
+                (
+                    finish_textures.run_if(|unfinished: Res<Unfinished>| !unfinished.0.is_empty()),
+                    pack::put_back,
+                ),
+            )
+            .add_systems(
+                PostUpdate,
+                pack::take_model_textures.after(AssetEventSystems),
+            );
     }
 }
 
-/// Textures loading that get their mipmaps as soon as they are in, before
-/// they are first drawn.
+/// Textures loading that get their mipmaps, and are compressed as said, as
+/// soon as they are in, before they are first drawn.
 #[derive(Resource, Default)]
-pub(crate) struct Unfinished(Vec<Handle<Image>>);
+pub(crate) struct Unfinished(Vec<(Handle<Image>, Option<Codec>)>);
 
 impl Unfinished {
-    /// Loads a repeating texture.
+    /// Loads a repeating texture that keeps its texels as they are.
     pub(crate) fn load(
         &mut self,
         assets: &AssetServer,
         path: &'static str,
         srgb: bool,
     ) -> Handle<Image> {
+        self.load_as(assets, path, srgb, None)
+    }
+
+    fn load_as(
+        &mut self,
+        assets: &AssetServer,
+        path: &'static str,
+        srgb: bool,
+        codec: Option<Codec>,
+    ) -> Handle<Image> {
         let image = load_tiled(assets, path, srgb);
-        if !self.0.contains(&image) {
-            self.0.push(image.clone());
+        if self.0.iter().all(|(known, _)| *known != image) {
+            self.0.push((image.clone(), codec));
         }
         image
     }
@@ -62,10 +90,11 @@ impl Unfinished {
             };
         }
         let [color, normal, surface] = paths;
+        let (texels, normals) = (Some(Codec::Bc7), Some(Codec::Bc5));
         StandardMaterial {
-            base_color_texture: Some(self.load(assets, color, true)),
-            normal_map_texture: Some(self.load(assets, normal, false)),
-            metallic_roughness_texture: Some(self.load(assets, surface, false)),
+            base_color_texture: Some(self.load_as(assets, color, true, texels)),
+            normal_map_texture: Some(self.load_as(assets, normal, false, normals)),
+            metallic_roughness_texture: Some(self.load_as(assets, surface, false, texels)),
             perceptual_roughness: 1.0,
             reflectance: 0.3,
             ..default()
@@ -87,7 +116,7 @@ impl Unfinished {
             return surface;
         }
         StandardMaterial {
-            depth_map: Some(self.load(assets, depth, false)),
+            depth_map: Some(self.load_as(assets, depth, false, Some(Codec::Bc7))),
             parallax_depth_scale: RELIEF / tile,
             max_parallax_layer_count: 12.0,
             ..surface
@@ -98,11 +127,21 @@ impl Unfinished {
 fn finish_textures(
     mut unfinished: ResMut<Unfinished>,
     assets: Res<AssetServer>,
+    support: Option<Res<CompressedImageFormatSupport>>,
     mut images: ResMut<Assets<Image>>,
+    mut packing: ResMut<Packing>,
 ) {
-    unfinished.0.retain(|handle| {
-        if let Some(mut image) = images.get_mut(handle) {
-            add_mips(&mut image, 1);
+    let compresses = pack::compresses(support.as_deref());
+    unfinished.0.retain(|(handle, codec)| {
+        // One used twice may be packed already.
+        if let Some(image) = images.get_mut_untracked(handle) {
+            if image.data.is_some() && image.texture_descriptor.mip_level_count == 1 {
+                let packed = Packed {
+                    codec: codec.filter(|_| compresses),
+                    smooth: true,
+                };
+                packing.start(handle.id(), image, packed);
+            }
             return false;
         }
         !assets.load_state(handle).is_failed()
@@ -128,7 +167,8 @@ pub(crate) fn load_tiled(assets: &AssetServer, path: &'static str, srgb: bool) -
         .load(path)
 }
 
-/// Gives an RGBA8 image of `layers` layers its mipmaps.
+/// Gives an RGBA8 image of `layers` layers its mipmaps, and leaves it to
+/// the graphics card alone.
 pub(crate) fn add_mips(image: &mut Image, layers: u32) {
     let srgb = image.texture_descriptor.format.is_srgb();
     if let Some(data) = image.data.take() {
@@ -137,6 +177,7 @@ pub(crate) fn add_mips(image: &mut Image, layers: u32) {
         image.data = Some(mipped);
         image.texture_descriptor.mip_level_count = levels;
         image.data_order = TextureDataOrder::LayerMajor;
+        image.asset_usage = RenderAssetUsages::RENDER_WORLD;
     }
 }
 
@@ -159,18 +200,22 @@ fn mip_chain(data: &[u8], width: u32, height: u32, layers: u32, srgb: bool) -> (
             }
         })
         .collect();
-    let to_byte = |c: f32| {
-        let c = if srgb {
-            if c <= 0.003_130_8 {
+    // Worked out ahead, finely enough to be right to half a level: ships
+    // have a hundred million texels.
+    let bytes: Vec<u8> = (0..=TONES)
+        .map(|tone| {
+            let c = tone as f32 / TONES as f32;
+            let c = if !srgb {
+                c
+            } else if c <= 0.003_130_8 {
                 c * 12.92
             } else {
                 1.055 * c.powf(1.0 / 2.4) - 0.055
-            }
-        } else {
-            c
-        };
-        (c.clamp(0.0, 1.0) * 255.0).round() as u8
-    };
+            };
+            (c * 255.0).round() as u8
+        })
+        .collect();
+    let to_byte = |c: f32| bytes[(c.clamp(0.0, 1.0) * TONES as f32 + 0.5) as usize];
     let layer_bytes = (width * height * 4) as usize;
     let mut out = Vec::with_capacity(data.len() * 4 / 3 + 64);
     for layer in data.chunks_exact(layer_bytes).take(layers as usize) {

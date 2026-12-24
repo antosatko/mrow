@@ -18,7 +18,7 @@ use crate::{
     layers::GameLayer,
     particles::{self, Burst, Surface},
     settings::PlayerSettings,
-    ships::{ShipPart, Smoothing, hanging_line},
+    ships::{ShipPart, hanging_line},
     terrain::WATER_LEVEL,
     ui_stack::UiStack,
 };
@@ -150,22 +150,12 @@ fn fit_out(
     parents: Query<&ChildOf>,
     children: Query<&Children>,
     names: Query<&Name>,
-    looks: Query<&MeshMaterial3d<StandardMaterial>>,
-    materials: Res<Assets<StandardMaterial>>,
-    mut smoothing: ResMut<Smoothing>,
     mut guns: Query<&mut HarpoonGun>,
 ) {
     let Ok(mut gun) = (parents.get(ready.entity)).and_then(|root| guns.get_mut(root.parent()))
     else {
         return;
     };
-    for part in children.iter_descendants(ready.entity) {
-        if let Ok(look) = looks.get(part)
-            && let Some(material) = materials.get(&look.0)
-        {
-            smoothing.want(look.0.id(), material);
-        }
-    }
     let named = |wanted: &str| {
         (children.iter_descendants(ready.entity))
             .find(|part| names.get(*part).is_ok_and(|name| name.as_str() == wanted))

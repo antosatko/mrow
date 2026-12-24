@@ -4288,6 +4288,7 @@ dependencies = [
  "bevy",
  "bevy_grass",
  "mrow-core",
+ "mrow-texture",
  "noise",
  "serde",
  "wgpu-types",
@@ -4305,6 +4306,10 @@ dependencies = [
  "serde_json",
  "wasmi",
 ]
+
+[[package]]
+name = "mrow-texture"
+version = "0.1.0"
 
 [[package]]
 name = "mrow-ui"

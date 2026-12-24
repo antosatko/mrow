@@ -4,6 +4,7 @@ members = [
     "crates/mrow-game-ui",
     "crates/mrow-gameplay",
     "crates/mrow-script",
+    "crates/mrow-texture",
     "crates/mrow-ui",
 ]
 resolver = "3"
@@ -41,12 +42,13 @@ winresource = { version = "0.1", default-features = false }
 # features as Bevy's own diagnostics, so it is already built.
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 # Game crates, split by layer so an edit rebuilds only its crate and those
-# above it: core <- gameplay <- game-ui <- mrow (binary).
+# above it: core, texture <- gameplay <- game-ui <- mrow (binary).
 mrow-core = { path = "crates/mrow-core" }
 mrow-gameplay = { path = "crates/mrow-gameplay" }
 mrow-game-ui = { path = "crates/mrow-game-ui" }
 mrow-ui = { path = "crates/mrow-ui" }
 mrow-script = { path = "crates/mrow-script" }
+mrow-texture = { path = "crates/mrow-texture" }
 
 [package]
 name = "mrow"
@@ -93,6 +95,10 @@ opt-level = 1
 
 # Enable a large amount of optimization in the dev profile for dependencies.
 [profile.dev.package."*"]
+opt-level = 3
+
+# Compressing textures while loading is all arithmetic.
+[profile.dev.package.mrow-texture]
 opt-level = 3
 
 # Playing builds (`cargo play`): full optimisation with thin link-time

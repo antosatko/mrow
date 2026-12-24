@@ -10,6 +10,7 @@ bevy = { workspace = true }
 bevy_grass = { workspace = true }
 wgpu-types = { workspace = true }
 mrow-core = { workspace = true }
+mrow-texture = { workspace = true }
 noise = { workspace = true }
 serde = { workspace = true }
 

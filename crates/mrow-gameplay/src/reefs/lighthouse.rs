@@ -14,7 +14,7 @@ use bevy::{
 };
 use mrow_core::state::AppState;
 
-use crate::{lamps::LampLevel, ships::Smoothing};
+use crate::lamps::LampLevel;
 
 const MODEL: &str = "props/lighthouse.glb";
 /// Seconds the reflector takes to turn once, how fast it gets up to speed
@@ -144,20 +144,12 @@ fn fit_out(
     looks: Query<&MeshMaterial3d<StandardMaterial>>,
     mut lighthouses: Query<&mut Lighthouse>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut smoothing: ResMut<Smoothing>,
     beam: Res<BeamMesh>,
     mut commands: Commands,
 ) {
     let Ok(root) = parents.get(ready.entity).map(ChildOf::parent) else {
         return;
     };
-    for part in children.iter_descendants(ready.entity) {
-        if let Ok(look) = looks.get(part)
-            && let Some(material) = materials.get(&look.0)
-        {
-            smoothing.want(look.0.id(), material);
-        }
-    }
     let reflector = (children.iter_descendants(ready.entity)).find(|part| {
         names
             .get(*part)

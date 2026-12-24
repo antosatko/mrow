@@ -35,6 +35,7 @@ use super::{
 };
 use crate::{
     terrain::{PropAssets, PropKind, prop_models::Part},
+    textures::on_card,
     warmup::PipelinesIdle,
 };
 
@@ -216,11 +217,13 @@ fn start_bake(
                 .map(|(variant, parts)| (spec.kind, spec.cell, variant, parts))
         })
         .collect();
-    if looks
-        .iter()
-        .flat_map(|(.., parts)| parts.iter())
-        .any(|(mesh, ..)| !meshes.contains(mesh))
-    {
+    let waits = |(mesh, look, _): &Part| {
+        let texture = (sources.get(look)).and_then(|look| look.base_color_texture.as_ref());
+        !meshes.contains(mesh)
+            || (texture.and_then(|texture| images.get(texture)))
+                .is_some_and(|texture| !on_card(texture))
+    };
+    if looks.iter().flat_map(|(.., parts)| parts.iter()).any(waits) {
         return;
     }
     let mut sheets = Vec::new();
