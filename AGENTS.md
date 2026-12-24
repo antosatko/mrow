@@ -170,8 +170,9 @@ graphics on the lowest settings unless the test is about one of them
 Only one game may run on this machine at a time: two exhaust its memory. Never
 launch the binary directly for tests; `start` waits for its turn, and `queue`
 uses the game that runs. Work by hand only in games your own session started,
-and `stop` them when done. When a new feature is hard to test this way, add a
-method to `crates/mrow-script/src/api.rs`.
+and `stop` them when done. The tool is still in development: when something is
+missing, awkward or wrong, improve it rather than work around it
+([how](docs/scripting.md#changing-the-tool)).
 
 ## Verification
 

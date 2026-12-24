@@ -56,3 +56,15 @@ nearest one rather than from nothing.
 
 Put a script worth keeping in `scripts/starters/`, with a first line that says
 what it is for: `new` shows that line.
+
+## Changing the tool
+
+The tool is still in development and open to changes any session needs. Small
+ones, such as a new method, option, starter or a clearer error, you make
+yourself, in a commit of their own: methods the game answers are in
+`crates/mrow-script/src/api.rs`, commands in `tools/mrow.py`, starting games
+and taking turns in `tools/mrow_game.py` and `tools/mrow_queue.py`. Update the
+topic file above in the same commit. Keep existing commands and methods
+working, since other sessions use them. Ask the user first about changes to
+what everyone relies on: one game at a time, how turns are taken, or the
+default settings.
