@@ -37,10 +37,16 @@ recharge.
 | Ram plate's easier props | `terrain/debris.rs` |
 | Battery, point defense's draw | `weapons.rs` (`recharge`) |
 | Lucky cat | `enemies.rs` |
+| Repair kit | `utilities/repair.rs` |
 
 The point defense runs before `fly_hostile_rounds` and shoots only rounds
 with a blast that are coming closer. The propeller pushes the body up at its
 four corners, on the sea and on rivers and lakes (`TerrainHeight::water`).
+
+The repair kit mends the car slowly while nothing plays or counts as a fight
+(`Movement::fight`, `BossFight`) and no enemy has hit it for a few seconds. No
+shop sells it: it comes from the armoured train
+([railways.md](railways.md#the-station-clock-and-the-armoured-train)).
 
 ## The transmitter (`gameplay/transmitter.rs`)
 

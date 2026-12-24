@@ -271,6 +271,25 @@ pub(super) fn spawn(b: &mut Builder, utility: Utility, fit: Fit) {
                 b.flame(nozzle + Vec3::Z * 0.1, radius);
             }
         }
+        Utility::RepairKit => {
+            let on =
+                |x: f32, y: f32, z: f32| Transform::from_translation(tail + Vec3::new(x, y, z));
+            b.part(
+                Cuboid::new(0.52, 0.28, 0.28),
+                plain(0.33, 0.35, 0.22),
+                on(0.0, 0.08, 0.18),
+            );
+            b.part(
+                Cylinder::new(0.062, 0.4),
+                plain(0.1, 0.22, 0.36),
+                on(-0.33, 0.1, 0.17),
+            );
+            b.part(
+                Sphere::new(0.03),
+                glow(0.45, 0.75, 1.0),
+                on(0.15, 0.26, 0.2),
+            );
+        }
         Utility::Mines => {
             b.part(
                 Cuboid::new(half.x * 1.2, 0.3, 0.5),

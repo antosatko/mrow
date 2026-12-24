@@ -3,10 +3,12 @@
 //! owns and has fitted (`Utilities`, saved with the game), and each slot's
 //! charge and whether it is working (`UtilitySlots`). Their pushes on the
 //! car live in `utilities/physics.rs`, their looks in `utilities/model.rs`,
+//! the repair kit in `utilities/repair.rs`,
 //! and the ones that fight in `weapons/gadgets.rs`.
 
 mod model;
 mod physics;
+mod repair;
 
 pub(crate) use model::spawn_look;
 
@@ -105,10 +107,12 @@ pub enum Utility {
     Mines,
     /// Wings that hold the car up in the air.
     Glider,
+    /// Mends the car while nobody is after it. The armoured train's.
+    RepairKit,
 }
 
 impl Utility {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::FloatRing,
         Self::Suction,
         Self::Shield,
@@ -125,11 +129,13 @@ impl Utility {
         Self::RocketBurst,
         Self::Mines,
         Self::Glider,
+        Self::RepairKit,
     ];
 
     /// Those shops sell and a new drive can start with.
     pub fn sold() -> impl Iterator<Item = Self> {
-        (Self::ALL.into_iter()).filter(|utility| *utility != Self::Transmitter)
+        (Self::ALL.into_iter())
+            .filter(|utility| !matches!(utility, Self::Transmitter | Self::RepairKit))
     }
 
     /// Stable id for strings, save files and the console.
@@ -151,6 +157,7 @@ impl Utility {
             Self::RocketBurst => "rocket-burst",
             Self::Mines => "mines",
             Self::Glider => "glider",
+            Self::RepairKit => "repair-kit",
         }
     }
 
@@ -171,6 +178,7 @@ impl Utility {
                 | Self::LuckyCat
                 | Self::Transmitter
                 | Self::Mines
+                | Self::RepairKit
         )
     }
 
@@ -180,7 +188,8 @@ impl Utility {
             | Self::RocketBoost
             | Self::RocketBurst
             | Self::Mines
-            | Self::Glider => UtilitySlot::Back,
+            | Self::Glider
+            | Self::RepairKit => UtilitySlot::Back,
             _ => UtilitySlot::Front,
         }
     }
@@ -192,7 +201,8 @@ impl Utility {
             | Self::Gyro
             | Self::RamPlate
             | Self::LuckyCat
-            | Self::Propeller => Activation::Passive,
+            | Self::Propeller
+            | Self::RepairKit => Activation::Passive,
             Self::Suction | Self::Glider => Activation::Hold,
             Self::PointDefense => Activation::Toggle,
             Self::Shield => Activation::Timed {
@@ -457,6 +467,7 @@ impl Plugin for UtilitiesPlugin {
                     model::build_models,
                     model::animate_models,
                     model::burn_rockets,
+                    repair::repair,
                     utility_sounds,
                 )
                     .chain()

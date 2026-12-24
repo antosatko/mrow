@@ -12,9 +12,15 @@ use crate::{
     places::clock_key,
     railways::{route::Route, trains::Cleared},
     terrain::Terrain,
+    utilities::{Utilities, Utility},
 };
 
-/// A train on its way. One that is beaten or has got away is not kept.
+/// Whether no wagon that can fight has any of that health left.
+fn disarmed(wagons: &[f32; MAKE_UP.len()]) -> bool {
+    (wagons.iter().zip(MAKE_UP)).all(|(health, (kind, ..))| *health <= 0.0 || !kind.armed())
+}
+
+/// A train on its way, or beaten with the engineers' repair kit still on it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct SavedRaid {
     /// The station it was called to, as `Visits` knows it.
@@ -84,12 +90,13 @@ pub(crate) struct Returning(pub(crate) Option<SavedRaid>);
 pub(crate) struct RaidSnapshot<'w, 's> {
     raid: Res<'w, Raid>,
     wagons: Query<'w, 's, (&'static Wagon, Option<&'static Plated>)>,
+    utilities: Res<'w, Utilities>,
 }
 
 impl RaidSnapshot<'_, '_> {
     pub(crate) fn saved(&self) -> Option<SavedRaid> {
         let run = self.raid.0.as_ref()?;
-        if run.stage == Stage::Won {
+        if run.stage == Stage::Won && self.utilities.owns(Utility::RepairKit) {
             return None;
         }
         let mut wagons = None;
@@ -144,6 +151,7 @@ pub(super) fn resume(
         facing: saved.facing,
         way: saved.way,
         stage: match saved.wagons {
+            Some(wagons) if disarmed(&wagons) => Stage::Won,
             Some(_) => Stage::Running,
             None => Stage::Called,
         },

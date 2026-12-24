@@ -29,7 +29,7 @@ mod praise;
 mod preferences;
 pub mod race;
 mod railings;
-mod railways;
+pub mod railways;
 mod ramp_trucks;
 pub mod reefs;
 mod render_scale;
