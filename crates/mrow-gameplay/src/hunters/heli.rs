@@ -14,7 +14,7 @@ pub(super) use fire::shoot;
 use avian3d::prelude::*;
 use bevy::{prelude::*, world_serialization::WorldInstanceReady};
 
-use super::{Aim, Caller, Hunter, Look, Spoils, clang, heading, in_sight, short};
+use super::{Aim, Caller, Hunter, Look, Spoils, clang, heading, sees, short};
 use crate::{
     audio::{Drone, Sfx, SoundCue},
     bosses::{Boss, BossFight, Plated, PlatedDamage},
@@ -59,6 +59,10 @@ const BOSS_RUNS: (f32, f32) = (10.0, 6.5);
 const BOSS_ROCKETS: u8 = 12;
 /// How far from the player a friend looks for foes, and lets them get (m).
 const GUARDED: (f32, f32) = (170.0, 230.0);
+/// The same of a big fight's hulls, whose guns reach farther, and how far
+/// over the foot of one it aims.
+const BESET: (f32, f32) = (340.0, 400.0);
+const AMIDSHIPS: f32 = 1.5;
 const APART: f32 = 0.17;
 const REACH: (f32, f32) = (45.0, 125.0);
 const ROCKET: Caliber = Caliber {
@@ -211,28 +215,33 @@ pub(super) fn mark(
         }
         let raiders = raiders
             .iter()
-            .map(|(entity, place, drive)| (entity, place.translation, drive.0));
+            .map(|(entity, place, drive)| (entity, place.translation, drive.0, GUARDED));
         let plated = plated
             .iter()
             .filter(|(.., hunter)| *hunter || fight.0.is_some())
-            .map(|(entity, place, drive, _)| {
+            .map(|(entity, place, drive, hunter)| {
                 let drive = drive.map_or(Vec3::ZERO, |drive| drive.0);
-                (entity, place.translation(), drive)
+                let (up, reach) = if hunter {
+                    (0.0, GUARDED)
+                } else {
+                    (AMIDSHIPS, BESET)
+                };
+                (entity, place.translation() + Vec3::Y * up, drive, reach)
             });
         let off = |at: Vec3| at.distance(car.translation);
         let foes: Vec<_> = raiders
             .chain(plated)
-            .filter(|(_, at, _)| off(*at) < GUARDED.1)
+            .filter(|(_, at, _, reach)| off(*at) < reach.1)
             .collect();
         let kept = (foes.iter()).find(|(entity, ..)| Some(*entity) == heli.quarry);
         let nearest = || {
             (foes.iter())
-                .filter(|(_, at, _)| off(*at) < GUARDED.0)
+                .filter(|(_, at, _, reach)| off(*at) < reach.0)
                 .min_by(|a, b| off(a.1).total_cmp(&off(b.1)))
         };
         let foe = kept.or_else(nearest).copied();
         heli.quarry = foe.map(|(entity, ..)| entity);
-        if let Some((_, at, drive)) = foe {
+        if let Some((_, at, drive, _)) = foe {
             (heli.mark, heli.drive) = (at, drive);
         }
     }
@@ -244,6 +253,7 @@ pub(super) fn think(
     mut commands: Commands,
     time: Res<Time>,
     spatial: SpatialQuery,
+    bodies: Query<&ColliderOf>,
     cars: Query<&Transform, With<Car>>,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
     mut helis: Query<(Entity, &mut Heli, &mut Hunter, Option<&Plated>), Without<Car>>,
@@ -287,7 +297,8 @@ pub(super) fn think(
         heli.look -= dt;
         if heli.look <= 0.0 {
             heli.look = 0.25;
-            heli.sees = in_sight(&spatial, heli.at + MOUNT.y * Vec3::Y, heli.mark + Vec3::Y);
+            let line = (heli.at + MOUNT.y * Vec3::Y, heli.mark + Vec3::Y);
+            heli.sees = sees(&spatial, &bodies, line, heli.quarry);
         }
         hunter.fighting = !heli.friend()
             && away < 170.0
