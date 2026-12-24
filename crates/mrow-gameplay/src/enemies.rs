@@ -7,6 +7,7 @@
 //! leaves one of them to the `Armory`. Player weapons hit enemies through
 //! `weapons::Targets`, which sends `EnemyDamage`.
 
+mod ambush;
 mod drive;
 pub(crate) use drive::knock_props;
 mod guards;
@@ -217,6 +218,7 @@ impl Plugin for EnemiesPlugin {
                     wreck_ordered_enemies,
                     damage_enemies,
                     expire_wrecks,
+                    ambush::play_music,
                 )
                     .chain()
                     .in_set(GameplaySet::Simulation)

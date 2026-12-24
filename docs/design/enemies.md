@@ -31,6 +31,12 @@ and notes the place in `Visits::cleared` (saved), which keeps it empty until
 the next in-game day. The console's `spawn` sends raiders without a place,
 who always hunt; `enemies off` stops new guards.
 
+## Ambush music (`enemies/ambush.rs`)
+
+While a raider within 130 m or a hunter ([hunters.md](hunters.md)) is after
+the player, `Score` plays `Movement::Ambush`; it returns to `Calm` after six
+quiet seconds. It leaves the music of the big fights alone.
+
 ## Driving (`enemies/drive.rs`, `enemies/route.rs`)
 
 In a town an enemy follows the streets (`Town::way`, looked up again about
