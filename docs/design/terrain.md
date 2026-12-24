@@ -293,3 +293,14 @@ See [assets/worlds/README.md](../../assets/worlds/README.md) for authoring.
 
 A save stores the seed, the car position and heading, and the distance
 driven (`gameplay/persistence.rs`). Loading regenerates the same terrain.
+
+## Texture scale
+
+Ground, bridge and tunnel textures cover about twice the ground they were
+photographed on, because at life size they blur into one colour from a moving
+car. The stone and cobbles of bridges and viaducts also have a depth map
+(`Unfinished::relief` in `textures.rs`), which sinks their joints by parallax.
+So that tiles do not show as repeats, `tools/quilt.py` lays cobbles and bridge
+stone out anew over a tile twice as wide and evens out broad light and dark
+areas, the planks are shuffled board by board, and rock is cross-faded between
+offsets in the shader on every side (`sample_untiled`).

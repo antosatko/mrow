@@ -38,7 +38,8 @@ pub(super) const LAYER_COLORS: [[f32; 3]; LAYERS as usize] = [
     [0.627, 0.609, 0.556],
 ];
 /// Metres of ground one texture tile covers: flat kinds, then cliff kinds.
-const TILE: Vec2 = Vec2::new(3.5, 6.0);
+/// Twice life size, to read from a moving car. `spires/rock.wesl` repeats it.
+const TILE: Vec2 = Vec2::new(7.0, 12.0);
 
 pub type GroundMaterial = ExtendedMaterial<StandardMaterial, GroundExtension>;
 

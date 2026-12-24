@@ -1,5 +1,5 @@
 //! What a bridge looks like: boxes of planks, stone, and cobbles whose
-//! textures keep their real size, however long the bridge is.
+//! textures keep their size, however long the bridge is.
 
 use bevy::{
     mesh::{Indices, PrimitiveTopology},
@@ -8,12 +8,13 @@ use bevy::{
 
 use super::{DECK, RAIL};
 
-/// Metres one tile of each texture covers.
-const PLANKS_TILE: f32 = 2.1;
-const STONES_TILE: f32 = 2.2;
-const COBBLES_TILE: f32 = 2.0;
+/// Metres one tile of each texture covers: twice life size, to read from a
+/// moving car.
+const PLANKS_TILE: f32 = 8.4;
+pub(crate) const STONES_TILE: f32 = 8.8;
+pub(crate) const COBBLES_TILE: f32 = 8.0;
 /// Boards side by side on a tile of planks, which run along V.
-const BOARDS: usize = 9;
+const BOARDS: usize = 18;
 /// Distance between the posts of a timber rail.
 const POSTS: f32 = 2.4;
 

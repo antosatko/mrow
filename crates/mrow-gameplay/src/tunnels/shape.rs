@@ -8,10 +8,11 @@ use crate::{
     terrain::{HEADWALL, LINING, TUNNEL_CROWN, TUNNEL_HALF_WIDTH, TUNNEL_SPRING, Tunnel, vault},
 };
 
-/// Metres one tile of each texture covers.
-const CONCRETE_TILE: f32 = 3.4;
-const ASPHALT_TILE: f32 = 4.0;
-const STONES_TILE: f32 = 3.6;
+/// Metres one tile of each texture covers: larger than life, to read from a
+/// moving car. The asphalt matches the road outside.
+const CONCRETE_TILE: f32 = 6.8;
+const ASPHALT_TILE: f32 = 7.0;
+const STONES_TILE: f32 = 14.4;
 /// Distance between rings of the lining, and rings to a piece: each piece
 /// fades with distance by itself, so a long tunnel's portals show in time.
 const RING: f32 = 2.0;

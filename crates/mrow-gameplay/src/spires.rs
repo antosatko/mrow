@@ -19,7 +19,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     GameplaySet,
-    bridges::BridgeAssets,
+    bridges::{BridgeAssets, COBBLES_TILE, STONES_TILE},
     particles::{self, Particles},
     settings::PlayerSettings,
     terrain::{
@@ -331,8 +331,8 @@ fn make(crossing: &Spires, piece: &SpiresPiece, fine: bool) -> Built {
             let viaduct = crossing.viaduct(first, last);
             Built::Viaduct {
                 collider: solid(&[&viaduct.deck, &viaduct.stone], middle),
-                deck: tangents(mesh(viaduct.deck, middle, 1.0 / 2.0)),
-                stone: tangents(mesh(viaduct.stone, middle, 1.0 / 2.2)),
+                deck: tangents(mesh(viaduct.deck, middle, 1.0 / COBBLES_TILE)),
+                stone: tangents(mesh(viaduct.stone, middle, 1.0 / STONES_TILE)),
             }
         }
     }

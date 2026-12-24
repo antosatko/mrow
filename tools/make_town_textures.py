@@ -72,9 +72,9 @@ def grey(level, tint=(1, 1, 1)):
 
 
 def plaster(rng):
-    broad, trowel, grain = noise(rng, 1.8, 1, 24), noise(rng, 1.2, 8, 90), noise(rng, 0.3, 90, 500)
-    stains = smooth(0.55, 0.95, noise(rng, 1.9, 1, 120, (1, 1.4)))
-    level = 0.9 + 0.12 * (broad - 0.5) + 0.07 * (trowel - 0.5) + 0.06 * (grain - 0.5) - 0.06 * stains
+    broad, trowel, grain = noise(rng, 1.8, 3, 24), noise(rng, 1.2, 8, 90), noise(rng, 0.3, 90, 500)
+    stains = smooth(0.55, 0.95, noise(rng, 1.9, 4, 120, (1, 1.4)))
+    level = 0.9 + 0.05 * (broad - 0.5) + 0.07 * (trowel - 0.5) + 0.06 * (grain - 0.5) - 0.06 * stains
     height = 0.55 * trowel + 0.45 * grain
     return grey(level, (1, 0.99, 0.965)), height, 5, 0.86 + 0.12 * grain
 

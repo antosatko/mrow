@@ -12,6 +12,9 @@ use bevy::{
 
 use crate::assets::asset_exists;
 
+/// Depth of the deepest hollows of a relief, in metres.
+const RELIEF: f32 = 0.08;
+
 pub(crate) struct TexturesPlugin;
 
 impl Plugin for TexturesPlugin {
@@ -66,6 +69,28 @@ impl Unfinished {
             perceptual_roughness: 1.0,
             reflectance: 0.3,
             ..default()
+        }
+    }
+
+    /// `surface` with its hollows sunk in by the texture at `depth`, white
+    /// being the deepest, on tiles of `tile` metres. The mesh needs tangents.
+    pub(crate) fn relief(
+        &mut self,
+        assets: &AssetServer,
+        paths: [&'static str; 3],
+        depth: &'static str,
+        tile: f32,
+        plain: Color,
+    ) -> StandardMaterial {
+        let surface = self.surface(assets, paths, plain);
+        if surface.normal_map_texture.is_none() || !asset_exists(depth) {
+            return surface;
+        }
+        StandardMaterial {
+            depth_map: Some(self.load(assets, depth, false)),
+            parallax_depth_scale: RELIEF / tile,
+            max_parallax_layer_count: 12.0,
+            ..surface
         }
     }
 }

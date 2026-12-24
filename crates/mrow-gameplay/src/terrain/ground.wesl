@@ -168,8 +168,9 @@ fn sample_untiled(layer: i32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Te
 }
 
 // Metres one texture tile of the town's paving covers: street asphalt,
-// cobbles, slabs. The textures' own sizes, so stones are life-sized.
-const PAVING_TILE: vec3<f32> = vec3(3.5, 1.3, 3.5);
+// cobbles, slabs. Larger than life, to read from a moving car; the tile of
+// cobbles holds twice as many stones across as its source.
+const PAVING_TILE: vec3<f32> = vec3(7.0, 4.0, 5.0);
 
 // A regular paving projected from above, repeating as laid: the offsets that
 // hide the tiling of natural ground would break its joints.
@@ -219,13 +220,15 @@ fn from_three_sides(layer: i32, p: vec3<f32>, n: vec3<f32>, d: Derivatives) -> S
     let uv_z = vec2(q.x, -q.y);
     let gx = array(vec2(qx.z, -qx.y), vec2(qy.z, -qy.y));
     let gz = array(vec2(qx.x, -qx.y), vec2(qy.x, -qy.y));
-    let ax = textureSampleGrad(albedo_texture, albedo_sampler, uv_x, layer, gx[0], gx[1]);
+    let side_x = sample_untiled(layer, uv_x, gx[0], gx[1]);
+    let ax = side_x.albedo;
     let above = sample_untiled(layer, uv_y, qx.xz, qy.xz);
     let ay = above.albedo;
-    let az = textureSampleGrad(albedo_texture, albedo_sampler, uv_z, layer, gz[0], gz[1]);
-    let tx = textureSampleGrad(normal_texture, normal_sampler, uv_x, layer, gx[0], gx[1]);
+    let side_z = sample_untiled(layer, uv_z, gz[0], gz[1]);
+    let az = side_z.albedo;
+    let tx = side_x.normal;
     let ty = above.normal;
-    let tz = textureSampleGrad(normal_texture, normal_sampler, uv_z, layer, gz[0], gz[1]);
+    let tz = side_z.normal;
     let nx = tangent_normal(tx);
     let ny = tangent_normal(ty);
     let nz = tangent_normal(tz);

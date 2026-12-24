@@ -9,6 +9,9 @@ asphalt, field soil, then the towns' street asphalt, cobbles, and paving slabs):
   stretched to 0..1 per layer, for height-based blending).
 - ground_normal.webp: R and G the OpenGL normal's X and Y, B roughness.
 
+The cobbles are laid out anew over a tile twice as wide, at half the texels a
+metre, so that they repeat less (`quilt.py`).
+
 Clouds: clouds.png, a tileable 512 x 512 fractal noise generated here.
 
 Usage:
@@ -29,6 +32,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from quilt import even, quilt
+
 LAYERS = [
     "Ground037",
     "Ground048",
@@ -41,6 +46,10 @@ LAYERS = [
     "PavingStones070",
     "PavingStones126A",
 ]
+# Sets laid out over a wider tile.
+WIDE = {"PavingStones070"}
+# Sets whose broad light and dark areas are evened out.
+EVEN = {"PavingStones126A"}
 # Poly Haven's names for the maps; its sets are named in lower case.
 POLY_HAVEN = {"Color": "diff", "Displacement": "disp", "NormalGL": "nor_gl", "Roughness": "rough"}
 SIZE = 1024
@@ -60,11 +69,23 @@ def stretch(channel: np.ndarray) -> np.ndarray:
     return (np.clip(scaled, 0.0, 1.0) * 255).astype(np.uint8)
 
 
+def halved(wide: np.ndarray) -> np.ndarray:
+    side = wide.shape[0] // 2
+    means = wide.reshape(side, 2, side, 2, -1).mean((1, 3))
+    return means.clip(0, 255).round().astype(np.uint8)
+
+
 def layer(folder: Path, name: str) -> tuple[np.ndarray, np.ndarray]:
     color = load(folder, name, "Color", "RGB")
     height = stretch(load(folder, name, "Displacement", "L"))
     n = load(folder, name, "NormalGL", "RGB")
     rough = load(folder, name, "Roughness", "L")
+    if name in EVEN:
+        color = even(color).round().astype(np.uint8)
+    if name in WIDE:
+        maps = [even(color), n, np.dstack([height, rough])]
+        color, n, rest = (halved(wide) for wide in quilt(maps, 255.0 - height))
+        height, rough = rest[..., 0], rest[..., 1]
     return (
         np.dstack([color, height]),
         np.dstack([n[..., 0], n[..., 1], rough, np.full_like(rough, 255)]),

@@ -30,8 +30,9 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var normal_sampler: sampler;
 
 const WATER: f32 = -6.0;
-// Metres one texture tile covers: flat kinds, then cliff kinds.
-const TILE: vec2<f32> = vec2(3.5, 6.0);
+// Metres one texture tile covers, as in `terrain/ground.rs`: flat kinds, then
+// cliff kinds.
+const TILE: vec2<f32> = vec2(7.0, 12.0);
 
 struct Surface {
     albedo: vec4<f32>, // rgb colour, a height
@@ -113,13 +114,15 @@ fn from_three_sides(layer: i32, p: vec3<f32>, n: vec3<f32>, d: Derivatives) -> S
     let uv_z = vec2(q.x, -q.y);
     let gx = array(vec2(qx.z, -qx.y), vec2(qy.z, -qy.y));
     let gz = array(vec2(qx.x, -qx.y), vec2(qy.x, -qy.y));
-    let ax = textureSampleGrad(albedo_texture, albedo_sampler, uv_x, layer, gx[0], gx[1]);
+    let side_x = sample_untiled(layer, uv_x, gx[0], gx[1]);
+    let ax = side_x.albedo;
     let above = sample_untiled(layer, uv_y, qx.xz, qy.xz);
     let ay = above.albedo;
-    let az = textureSampleGrad(albedo_texture, albedo_sampler, uv_z, layer, gz[0], gz[1]);
-    let tx = textureSampleGrad(normal_texture, normal_sampler, uv_x, layer, gx[0], gx[1]);
+    let side_z = sample_untiled(layer, uv_z, gz[0], gz[1]);
+    let az = side_z.albedo;
+    let tx = side_x.normal;
     let ty = above.normal;
-    let tz = textureSampleGrad(normal_texture, normal_sampler, uv_z, layer, gz[0], gz[1]);
+    let tz = side_z.normal;
     let nx = tangent_normal(tx);
     let ny = tangent_normal(ty);
     let nz = tangent_normal(tz);

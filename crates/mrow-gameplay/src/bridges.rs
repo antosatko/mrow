@@ -15,6 +15,7 @@ use crate::{
     textures::Unfinished,
 };
 use shape::Blocks;
+pub(crate) use shape::{COBBLES_TILE, STONES_TILE};
 
 /// Thickness of a deck.
 const DECK: f32 = 0.7;
@@ -51,33 +52,39 @@ fn setup_bridge_assets(
     mut textures: ResMut<Unfinished>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let mut material = |paths, plain| materials.add(textures.surface(&server, paths, plain));
     let stone = Color::srgb(0.5, 0.49, 0.46);
     commands.insert_resource(BridgeAssets {
-        planks: material(
+        planks: materials.add(textures.surface(
+            &server,
             [
                 "textures/bridges/planks_color.webp",
                 "textures/bridges/planks_normal.webp",
                 "textures/bridges/planks_surface.webp",
             ],
             Color::srgb(0.36, 0.27, 0.19),
-        ),
-        stones: material(
+        )),
+        stones: materials.add(textures.relief(
+            &server,
             [
                 "textures/bridges/stones_color.webp",
                 "textures/bridges/stones_normal.webp",
                 "textures/bridges/stones_surface.webp",
             ],
+            "textures/bridges/stones_depth.webp",
+            STONES_TILE,
             stone,
-        ),
-        cobbles: material(
+        )),
+        cobbles: materials.add(textures.relief(
+            &server,
             [
                 "textures/bridges/cobbles_color.webp",
                 "textures/bridges/cobbles_normal.webp",
                 "textures/bridges/cobbles_surface.webp",
             ],
+            "textures/bridges/cobbles_depth.webp",
+            COBBLES_TILE,
             stone,
-        ),
+        )),
     });
 }
 
