@@ -35,7 +35,8 @@ documents the widget library.
   `ChoiceSetting` (`screens/setting_controls.rs`); a new setting is one more
   variant there, its row and its strings. Saved to `settings.txt`, one named
   value per line. The tab shown is kept until the game
-  closes. Pages not shown are hidden as well as out of the layout, so the
+  closes. `number_texts_projection` puts any number's text right that is not its
+  setting. Pages not shown are hidden as well as out of the layout, so the
   keyboard skips them.
 - **Keybinds**: two bindings per `InputAction` and a third for the controller
   or wheel last used, saved to `keybinds.txt`.

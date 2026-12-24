@@ -91,7 +91,7 @@ pub(crate) enum RaceSection {
 
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct RacesViewModel {
-    chosen: Option<Challenge>,
+    pub(crate) chosen: Option<Challenge>,
     no_course: bool,
     rows: Vec<String>,
     texts: Vec<(RaceText, String)>,

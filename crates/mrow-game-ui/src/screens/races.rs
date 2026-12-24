@@ -21,7 +21,7 @@ use mrow_ui::{
 use crate::{
     race_hud::ResultText,
     races::{
-        LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceSection, RaceText, SeedInput,
+        LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceSection, RaceText, RacesViewModel, SeedInput,
         activate_race_button, start_race, type_seed,
     },
 };
@@ -186,7 +186,10 @@ fn world_choice() -> impl Scene {
             --
             @FeathersNumberInput
             SeedInput
-            NumberInputValue::I64(1)
+            template(|ctx| {
+                let race = ctx.resource::<RacesViewModel>().chosen;
+                Ok(NumberInputValue::I64(race.map_or(1, |race| race.seed.into())))
+            })
             HardLimit::i64(1..=i64::from(u32::MAX))
             Node { width: px(170), flex_shrink: 0.0 }
             on(type_seed)

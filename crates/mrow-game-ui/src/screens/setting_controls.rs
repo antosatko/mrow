@@ -12,7 +12,9 @@ use bevy::{
         },
         display::label,
     },
+    input_focus::InputFocus,
     prelude::*,
+    text::{EditableText, TextEdit},
     ui::Checked,
     ui_widgets::ValueChange,
 };
@@ -368,14 +370,18 @@ pub(super) fn setting_row(
 pub(super) fn number_setting(setting: NumberSetting) -> impl Scene {
     let (title, description) = setting.text();
     let (range, step, decimals) = setting.range();
-    let value = *setting.of(&mut PlayerSettings::default());
     setting_row(
         title,
         description,
         bsn! {
             @FeathersNumberInput
             template(move |_| Ok(setting))
-            NumberInputValue::F32(value)
+            // Right from the start: text put in twice at once can end up as both.
+            template(move |ctx| {
+                let mut settings = ctx.resource::<PlayerSettings>().clone();
+                let value = round_decimals(*setting.of(&mut settings), decimals);
+                Ok(NumberInputValue::F32(value))
+            })
             HardLimit::f32(range)
             NumberInputStep(step)
             NumberInputPrecision(decimals)
@@ -503,6 +509,41 @@ pub(crate) fn setting_controls_projection(
                 .collect(),
             selected: setting.selected(&settings),
         });
+    }
+}
+
+/// Corrects number inputs whose text is not their setting, which the
+/// projection above cannot see: the text is only edited a frame later, and
+/// what was typed out of range stays there.
+pub(crate) fn number_texts_projection(
+    mut settings: Local<PlayerSettings>,
+    current: Res<PlayerSettings>,
+    focus: Res<InputFocus>,
+    numbers: Query<(Entity, &NumberSetting)>,
+    children: Query<&Children>,
+    mut texts: Query<&mut EditableText>,
+) {
+    if numbers.is_empty() {
+        return;
+    }
+    settings.clone_from(&current);
+    for (entity, setting) in &numbers {
+        let decimals = setting.range().2;
+        let wanted = round_decimals(*setting.of(&mut settings), decimals);
+        let Some((input, mut text)) = (children.iter_descendants(entity))
+            .find(|part| texts.contains(*part))
+            .and_then(|part| Some((part, texts.get_mut(part).ok()?)))
+        else {
+            continue;
+        };
+        if focus.get() == Some(input) || !text.pending_edits.is_empty() {
+            continue;
+        }
+        let shown = text.value().to_string().trim().parse::<f32>().ok();
+        if shown.is_none_or(|shown| (shown - wanted).abs() > 0.5 * 10f32.powi(-decimals)) {
+            text.clear();
+            text.queue_edit(TextEdit::Insert(wanted.to_string().into()));
+        }
     }
 }
 

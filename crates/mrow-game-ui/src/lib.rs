@@ -78,7 +78,11 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     strings::language_dropdown_projection,
-                    screens::setting_controls::setting_controls_projection,
+                    (
+                        screens::setting_controls::setting_controls_projection,
+                        screens::setting_controls::number_texts_projection,
+                    )
+                        .chain(),
                     screens::settings::settings_tabs_projection,
                     confirm::confirm_button_projection,
                     systems::apply_ui_scale,
