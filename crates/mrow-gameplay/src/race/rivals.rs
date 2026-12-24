@@ -9,9 +9,10 @@ use bevy::prelude::*;
 
 use super::{Race, RaceMap, RacePhase, course::START_LINE};
 use crate::{
-    car::{AiCar, Car, CarControls, CarTuning, spawn_ai_car, steer_limit},
+    car::{AiCar, Car, CarControls, CarMake, CarTuning, spawn_ai_car, steer_limit},
     layers::GameLayer,
     terrain::TerrainChunks,
+    vehicle::VehicleBuild,
 };
 
 /// Share of the course's speed the slowest rival drives at, and what each
@@ -73,6 +74,7 @@ pub(super) fn drive_rivals(
     time: Res<Time>,
     race: Res<Race>,
     tuning: Res<CarTuning>,
+    build: Res<VehicleBuild>,
     chunks: Res<TerrainChunks>,
     players: Query<&Transform, With<Car>>,
     mut rivals: Query<&mut Rival>,
@@ -123,7 +125,11 @@ pub(super) fn drive_rivals(
                     [GameLayer::Ground, GameLayer::Car, GameLayer::Prop],
                 );
                 let at = pose.position + Vec3::Y * CLEARANCE;
-                let body = spawn_ai_car(&mut commands, &tuning, at, pose.yaw, layers);
+                let make = CarMake {
+                    model: build.model,
+                    tuning: *tuning,
+                };
+                let body = spawn_ai_car(&mut commands, make, at, pose.yaw, layers);
                 let velocity = course.direction(rival.along) * rival.speed;
                 commands
                     .entity(body)

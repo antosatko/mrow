@@ -530,6 +530,22 @@ impl Town {
         })
     }
 
+    /// The two ends, in the world, of one of its longer stretches of street,
+    /// picked by `share` (`0..1`).
+    pub fn stretch(&self, share: f32) -> Option<(Vec2, Vec2)> {
+        let long: Vec<(Vec2, Vec2)> = (self.nodes.iter().enumerate())
+            .flat_map(|(a, (from, next))| {
+                (next.iter())
+                    .filter(move |b| a < **b)
+                    .map(|b| (*from, self.nodes[*b].0))
+            })
+            .filter(|(from, to)| from.distance(*to) > 18.0)
+            .collect();
+        let index = (share * long.len() as f32) as usize;
+        let (from, to) = long.get(index)?;
+        Some((from + self.site.center, to + self.site.center))
+    }
+
     /// The way along the streets between the junctions nearest two points,
     /// on the ground, or nothing if no streets join them.
     pub fn way(&self, from: Vec2, to: Vec2) -> Vec<Vec3> {

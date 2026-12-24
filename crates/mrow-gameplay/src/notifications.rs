@@ -14,6 +14,8 @@ pub enum GameNotice {
     CarReset,
     /// An upgrade came from a crate or a wreck.
     Found(crate::weapons::Upgrade),
+    /// The last raider at a place is dead, which pays `scrap`.
+    Cleared { scrap: u32 },
     /// A gas station repaired the car.
     Repaired,
     /// A fitted upgrade made a turret's shot cost more than the reactor

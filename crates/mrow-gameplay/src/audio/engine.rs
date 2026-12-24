@@ -28,7 +28,7 @@ use super::{
     tunnel::Echo,
 };
 use crate::{
-    car::{AiCar, Car, CarControls, CarDamage, CarTelemetry, CarTuning},
+    car::{AiCar, Car, CarControls, CarDamage, CarMake, CarTelemetry, CarTuning},
     railways::Carriage,
     vehicle::{VehicleBuild, VehicleModel},
 };
@@ -505,9 +505,8 @@ fn away(ears: &Query<&GlobalTransform, With<SpatialListener>>, place: &GlobalTra
 pub(super) fn drive_rivals(
     mut commands: Commands,
     mix: Mix,
-    tuning: Res<CarTuning>,
     ears: Query<&GlobalTransform, With<SpatialListener>>,
-    cars: Query<(&LinearVelocity, &AiCar)>,
+    cars: Query<(&LinearVelocity, &AiCar, &CarMake)>,
     mut engines: Query<
         (
             Entity,
@@ -521,12 +520,12 @@ pub(super) fn drive_rivals(
 ) {
     for (entity, parent, place, mut engine, mut sink) in &mut engines {
         // A wrecked enemy loses its `AiCar`, and its engine dies.
-        let Ok((velocity, ai)) = cars.get(parent.parent()) else {
+        let Ok((velocity, ai, make)) = cars.get(parent.parent()) else {
             commands.entity(entity).despawn();
             continue;
         };
         let effort = Effort {
-            speed: velocity.length() / tuning.top_speed.max(1.0),
+            speed: velocity.length() / make.tuning.top_speed.max(1.0),
             throttle: ai.controls.throttle.abs().min(1.0),
             free: false,
         };

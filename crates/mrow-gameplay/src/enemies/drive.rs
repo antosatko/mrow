@@ -1,14 +1,15 @@
 //! The enemies' driver: writes each enemy's `AiCar` controls to chase the
-//! player and ride alongside, steering around the sea, reversing out when
+//! player and ride alongside, or go home, along the streets in towns and
+//! round buildings elsewhere, steering around the sea, reversing out when
 //! stuck, and putting the car back on its wheels when it rolls. Enemies
 //! knock over trees and rocks they drive into, as the player does.
 
 use avian3d::prelude::*;
 use bevy::{ecs::query::QueryFilter, prelude::*};
 
-use super::{Enemy, LOST_DISTANCE};
+use super::{Enemy, LOST_DISTANCE, Mood, route};
 use crate::{
-    car::{AiCar, Car, CarControls, CarTuning, reset_car, steer_limit},
+    car::{AiCar, Car, CarControls, CarMake, CarTuning, reset_car, steer_limit},
     layers::GameLayer,
     terrain::{
         Fixture, PropKind, StandingProp, Terrain, TerrainChunks, WATER_LEVEL, sturdy, topple,
@@ -19,6 +20,16 @@ use crate::{
 const CHASE_DISTANCE: f32 = 45.0;
 /// Speed (m/s) an enemy asks for when far behind.
 const CHASE_SPEED: f32 = 60.0;
+/// In a town: within this distance an enemy that sees the player leaves the
+/// streets for them, how far off it then stays, and the most it hurries.
+const TOWN_CLOSE: f32 = 26.0;
+const TOWN_GAP: f32 = 11.0;
+const TOWN_SPEED: f32 = 24.0;
+/// Speed on the way home, and how near it is there.
+const HOME_SPEED: f32 = 15.0;
+const AT_HOME: f32 = 7.0;
+/// Seconds between looks for the player.
+const LOOK: f32 = 0.3;
 /// Seconds without moving before an enemy reverses out, and how long it
 /// reverses.
 const STUCK_TIME: f32 = 1.5;
@@ -26,12 +37,13 @@ const REVERSE_TIME: f32 = 1.4;
 /// Seconds on its side or roof before an enemy is put back on its wheels.
 const FLIPPED_TIME: f32 = 2.5;
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(super) fn drive_enemies(
     mut commands: Commands,
     time: Res<Time>,
     terrain: Res<Terrain>,
     chunks: Res<TerrainChunks>,
+    spatial: SpatialQuery,
     players: Query<(&Transform, &LinearVelocity), With<Car>>,
     mut enemies: Query<(Entity, &mut Enemy, &mut AiCar, &Transform, &LinearVelocity), Without<Car>>,
 ) {
@@ -53,21 +65,69 @@ pub(super) fn drive_enemies(
         let forward = transform.rotation * Vec3::NEG_Z;
         let speed = velocity.0.dot(forward);
 
-        // Far off, head for where the player is going; close, ride
-        // alongside, a little ahead.
-        let target = if to_player.length() > CHASE_DISTANCE {
-            player.translation + player_velocity.0
-        } else {
-            player.translation + player_right * enemy.side * enemy.gap + player_forward * 3.0
+        enemy.look -= dt;
+        if enemy.look <= 0.0 {
+            enemy.look += LOOK;
+            enemy.sees = route::in_sight(&spatial, position, player.translation);
+        }
+        if enemy.mood == Mood::Returning
+            && (enemy.home).is_none_or(|home| home.at.xz().distance(position.xz()) < AT_HOME)
+        {
+            enemy.mood = Mood::Watching;
+        }
+        if enemy.mood == Mood::Watching {
+            ai.controls = CarControls {
+                brake: 1.0,
+                handbrake: true,
+                ..default()
+            };
+            continue;
+        }
+
+        let hunting = enemy.mood == Mood::Hunting;
+        let goal = match enemy.home {
+            Some(home) if !hunting => home.at,
+            _ => player.translation,
         };
-        let local = transform.rotation.inverse() * (target - position);
+        let close = hunting && enemy.sees && to_player.length() < TOWN_CLOSE;
+        let street = (enemy.route).follow(&terrain, (position, goal), speed, dt);
+        let (target, mut wanted) = if let (Some(street), false) = (street, close) {
+            street
+        } else if !hunting {
+            (goal, HOME_SPEED)
+        } else if close && terrain.height.town_near(position.xz()).is_some() {
+            // No room to ride alongside between houses.
+            let gap = to_player.length() - TOWN_GAP;
+            let aside = player_right * enemy.side * 2.5;
+            let speed = (player_speed + gap * 0.7).clamp(0.0, TOWN_SPEED);
+            (player.translation + aside, speed)
+        } else {
+            // Far off, head for where the player is going; close, ride
+            // alongside, a little ahead.
+            let target = if to_player.length() > CHASE_DISTANCE {
+                player.translation + player_velocity.0
+            } else {
+                player.translation + player_right * enemy.side * enemy.gap + player_forward * 3.0
+            };
+            let distance = target.distance(position);
+            let speed = if distance > 30.0 {
+                CHASE_SPEED
+            } else {
+                (player_speed + distance * 0.6).min(CHASE_SPEED)
+            };
+            (target, speed)
+        };
+        let mut way = flat(target - position);
+        if street.is_none() || close {
+            let look = (7.0 + speed.max(0.0) * 0.6).min(target.distance(position));
+            let round = route::around(&spatial, position, way, look);
+            if round.dot(way) < 0.99 {
+                wanted = wanted.min(13.0);
+            }
+            way = round;
+        }
+        let local = transform.rotation.inverse() * way;
         let mut angle = (-local.x).atan2(-local.z);
-        let distance = local.length();
-        let mut wanted = if distance > 30.0 {
-            CHASE_SPEED
-        } else {
-            (player_speed + distance * 0.6).min(CHASE_SPEED)
-        };
 
         // Turn away from the sea ahead, toward the drier side.
         let heading = flat(forward);
@@ -167,15 +227,16 @@ pub(crate) fn knock_props<F: QueryFilter>(
     spatial: SpatialQuery,
     colliders: Query<&ColliderOf>,
     props: Query<(&StandingProp, &GlobalTransform)>,
-    mut cars: Query<(&Transform, &mut LinearVelocity), F>,
+    mut cars: Query<(&Transform, &mut LinearVelocity, Option<&CarMake>), F>,
 ) {
-    let size = tuning.body_half_size * 2.0 + Vec3::new(0.2, 0.0, 0.4);
-    let shape = Collider::cuboid(size.x, size.y, size.z);
     let filter = SpatialQueryFilter::from_mask(GameLayer::Prop);
-    for (transform, mut velocity) in &mut cars {
+    for (transform, mut velocity, make) in &mut cars {
         if velocity.length() < 0.5 {
             continue;
         }
+        let half = make.map_or(tuning.body_half_size, |make| make.tuning.body_half_size);
+        let size = half * 2.0 + Vec3::new(0.2, 0.0, 0.4);
+        let shape = Collider::cuboid(size.x, size.y, size.z);
         let hits =
             spatial.shape_intersections(&shape, transform.translation, transform.rotation, &filter);
         for collider in hits {

@@ -13,7 +13,10 @@ use bevy::prelude::*;
 use super::{
     EnemyArmament, Loadout, MountedTurret, Turret, TurretGun, TurretKind, firing, hostile,
 };
-use crate::{car::Car, vehicle::VehicleBuild};
+use crate::{
+    car::{Car, CarMake},
+    vehicle::VehicleBuild,
+};
 use kinds::{Kit, cannon, machine_gun, mortar, railgun, scattergun};
 use mrow_core::state::AppState;
 
@@ -172,12 +175,10 @@ pub(super) fn spawn_turrets(
     }
 }
 
-/// Builds the hostile turret on each newly armed enemy car, on the roof
-/// mount of the player's vehicle model.
+/// Builds the hostile turret on each newly armed enemy car, on its roof.
 pub(super) fn spawn_enemy_turrets(
     mut commands: Commands,
-    cars: Query<(Entity, &EnemyArmament), Added<EnemyArmament>>,
-    build: Res<VehicleBuild>,
+    cars: Query<(Entity, &EnemyArmament, &CarMake), Added<EnemyArmament>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
@@ -185,12 +186,12 @@ pub(super) fn spawn_enemy_turrets(
     if cars.is_empty() {
         return;
     }
-    let mount = build.model.spec().gun_mount;
     let mut kit = Kit {
         meshes: &mut meshes,
         materials: &mut materials,
     };
-    for (car, EnemyArmament(mounted)) in &cars {
+    for (car, EnemyArmament(mounted), make) in &cars {
+        let mount = make.model.spec().gun_mount;
         let turret = hostile::turret(mounted);
         build_turret(
             &mut commands,

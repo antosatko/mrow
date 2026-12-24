@@ -134,6 +134,7 @@ pub(super) fn notices(mut notices: MessageReader<GameNotice>, mut cues: MessageW
     for notice in notices.read() {
         let sfx = match notice {
             GameNotice::Found(_) => Sfx::Pickup,
+            GameNotice::Cleared { .. } => Sfx::Praise,
             GameNotice::Repaired => Sfx::Repair,
             GameNotice::Praise { .. } => Sfx::Praise,
             _ => continue,

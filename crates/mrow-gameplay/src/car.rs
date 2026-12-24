@@ -29,7 +29,7 @@ use crate::{
     layers::GameLayer,
     mode::racing,
     terrain::{Footing, Terrain, TerrainFocus, TerrainHeading},
-    vehicle::VehicleBuild,
+    vehicle::{VehicleBuild, VehicleModel},
 };
 use mrow_core::state::AppState;
 
@@ -159,13 +159,29 @@ impl Default for WaterLine {
     }
 }
 
-/// A car the computer drives: the player's model, tuning, and physics, with
+/// A car the computer drives: a `CarMake` with the player's physics, but
 /// its own controls (written by its driver, read by the physics step) and
 /// more tire grip, so it holds its line.
 #[derive(Component, Clone, Copy, Debug, Default)]
 #[require(WaterLine)]
 pub struct AiCar {
     pub controls: CarControls,
+}
+
+/// Which car an `AiCar` is, and how it drives; its wreck keeps it.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct CarMake {
+    pub model: VehicleModel,
+    pub tuning: CarTuning,
+}
+
+impl CarMake {
+    pub fn stock(model: VehicleModel) -> Self {
+        Self {
+            model,
+            tuning: VehicleBuild::stock(model).tuning(),
+        }
+    }
 }
 
 /// A wheel of an `AiCar`, kept out of the player's telemetry and effects.
@@ -338,11 +354,11 @@ fn spawn_car(
     build_car(&mut commands, car, &tuning, false);
 }
 
-/// Spawns a computer-driven car of the player's model at `position`
+/// Spawns a computer-driven car of `make` at `position`
 /// (dropped from there) facing `yaw`, on `layers`.
 pub(crate) fn spawn_ai_car(
     commands: &mut Commands,
-    tuning: &CarTuning,
+    make: CarMake,
     position: Vec3,
     yaw: f32,
     layers: CollisionLayers,
@@ -351,11 +367,12 @@ pub(crate) fn spawn_ai_car(
         .spawn((
             Name::new("AI car"),
             AiCar::default(),
+            make,
             Transform::from_translation(position).with_rotation(upright(yaw)),
             layers,
         ))
         .id();
-    build_car(commands, car, tuning, true);
+    build_car(commands, car, &make.tuning, true);
     car
 }
 

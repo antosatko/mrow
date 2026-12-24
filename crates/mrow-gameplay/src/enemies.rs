@@ -1,5 +1,6 @@
-//! Enemy cars: they arrive every so often near the player, drive alongside
-//! (`enemies/drive.rs`) and fire one of the player's own turret models,
+//! Enemy cars: raiders who hold places of interest (`enemies/guards.rs`),
+//! hunt the player near them (`enemies/drive.rs`, `enemies/route.rs`) in any
+//! of the vehicle models, and fire one of the player's own turret models,
 //! nerfed (`weapons::EnemyArmament`), through their `EnemyGunner`
 //! (`enemies/gunner.rs`). The longer a drive lasts, the more upgrades each
 //! new enemy's gun has fitted. A wrecked enemy pays `Scrap` and now and then
@@ -8,48 +9,40 @@
 
 mod drive;
 pub(crate) use drive::knock_props;
+mod guards;
 mod gunner;
+mod route;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
 use crate::{
-    DriveRules, GameplaySet,
+    GameplaySet,
     audio::{Sfx, SoundCue},
     camera::CameraShake,
-    car::{AiCar, Car, CarTuning, spawn_ai_car},
+    car::{AiCar, Car, CarMake, spawn_ai_car},
     layers::GameLayer,
     mode::with_enemies,
     notifications::GameNotice,
     particles::{self, Burst as _, Particles},
-    shops::Scrap,
     terrain::{Terrain, TerrainChunks, WATER_LEVEL},
     utilities::{Utility, UtilitySlots},
+    vehicle::VehicleModel,
     weapons::{
         Armory, EnemyArmament, EnemyGunner, MountedTurret, TurretKind, Upgrade, hostile_build,
     },
 };
 use mrow_core::state::AppState;
 
-/// Seconds into a drive before the first enemy arrives.
-const FIRST_SPAWN: f32 = 10.0;
-/// Seconds between arrivals at the start, how much shorter each threat
-/// level makes it, and the shortest it gets.
-const SPAWN_INTERVAL: f32 = 14.0;
-const SPAWN_INTERVAL_STEP: f32 = 1.5;
-const SPAWN_INTERVAL_MIN: f32 = 5.0;
-/// Enemies alive at once: this many, plus one per threat level, up to the
-/// cap.
-const ALIVE_BASE: usize = 3;
-const ALIVE_CAP: usize = 8;
 /// Seconds of driving per threat level; each level is one more upgrade on
 /// every new enemy's gun.
 const THREAT_STEP: f32 = 60.0;
 /// Most upgrades one enemy's gun carries.
 const MAX_UPGRADES: usize = 8;
-/// How far from the player enemies arrive, and past which they give up.
+/// How far from the player the console's enemies arrive, and past which any
+/// enemy is taken away.
 const SPAWN_DISTANCE: f32 = 90.0;
-const LOST_DISTANCE: f32 = 260.0;
+const LOST_DISTANCE: f32 = 340.0;
 /// Height of the body's centre above the highest ground under it when an
 /// enemy is placed: the suspension at rest, so it lands without a bounce.
 const SPAWN_CLEARANCE: f32 = 1.25;
@@ -65,6 +58,8 @@ const LUCKY_SALVAGE: f32 = 0.3;
 const BOUNTY: f32 = 10.0;
 const BOUNTY_PER_UPGRADE: f32 = 2.0;
 const LUCKY_BOUNTY: f32 = 1.5;
+/// Scrap for the last raider of a place, on top.
+const CLEARED_BOUNTY: u32 = 40;
 /// Seconds a wreck tumbles before it is removed.
 const WRECK_LIFETIME: f32 = 6.0;
 
@@ -73,6 +68,15 @@ const WRECK_LIFETIME: f32 = 6.0;
 #[derive(Component, Debug)]
 pub(crate) struct Enemy {
     pub health: f32,
+    /// Where it belongs; the console's have no such place and always hunt.
+    home: Option<Home>,
+    mood: Mood,
+    /// Whether it sees the player, and seconds until it looks again.
+    sees: bool,
+    look: f32,
+    /// Shot at since its mood was last thought over.
+    hurt: bool,
+    route: route::Route,
     /// Which side of the player it rides on (+1 right, -1 left), and how
     /// far out.
     side: f32,
@@ -88,6 +92,22 @@ pub(crate) struct Enemy {
     upgrades: Vec<Upgrade>,
 }
 
+/// The place a guard belongs to and where it stands there.
+#[derive(Clone, Copy, Debug)]
+struct Home {
+    post: IVec2,
+    at: Vec3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mood {
+    /// Standing at its place.
+    Watching,
+    Hunting,
+    /// On the way back to its place.
+    Returning,
+}
+
 /// Weapon damage to an enemy, sent by `weapons::Targets`.
 #[derive(Message, Clone, Copy, Debug)]
 pub(crate) struct EnemyDamage {
@@ -100,11 +120,11 @@ pub(crate) struct EnemyDamage {
 /// drive runs again.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct EnemyOrders {
-    /// Enemies to send now, whatever the timer and the cap say.
+    /// Enemies to send now, that hunt the player anywhere.
     pub spawn: usize,
     /// Wreck every enemy.
     pub kill: bool,
-    /// No enemies arrive by themselves.
+    /// No place gets any more guards.
     pub stay_away: bool,
 }
 
@@ -114,23 +134,13 @@ pub(crate) struct EnemyWreck {
     remaining: f32,
 }
 
-/// When the next enemy comes and how long the drive has lasted.
-#[derive(Resource, Debug)]
-struct EnemySpawner {
+/// How long the drive has lasted, which decides how well enemies are armed.
+#[derive(Resource, Debug, Default)]
+struct Danger {
     elapsed: f32,
-    next: f32,
 }
 
-impl Default for EnemySpawner {
-    fn default() -> Self {
-        Self {
-            elapsed: 0.0,
-            next: FIRST_SPAWN,
-        }
-    }
-}
-
-impl EnemySpawner {
+impl Danger {
     fn threat(&self) -> usize {
         (self.elapsed / THREAT_STEP) as usize
     }
@@ -175,21 +185,25 @@ pub struct EnemiesPlugin;
 impl Plugin for EnemiesPlugin {
     fn build(&self, app: &mut App) {
         let running = |time: Res<Time<Physics>>| !time.is_paused();
-        app.init_resource::<EnemySpawner>()
+        app.init_resource::<Danger>()
+            .init_resource::<guards::Posts>()
             .init_resource::<EnemyRng>()
             .init_resource::<EnemyOrders>()
             .add_message::<EnemyDamage>()
             .add_systems(
                 OnEnter(AppState::InGame),
-                |mut spawner: ResMut<EnemySpawner>, mut orders: ResMut<EnemyOrders>| {
-                    *spawner = EnemySpawner::default();
+                |mut danger: ResMut<Danger>,
+                 mut posts: ResMut<guards::Posts>,
+                 mut orders: ResMut<EnemyOrders>| {
+                    *danger = Danger::default();
+                    *posts = guards::Posts::default();
                     *orders = EnemyOrders::default();
                 },
             )
             .add_systems(
                 Update,
                 (
-                    spawn_enemies,
+                    (guards::post_guards, send_ordered_enemies, guards::rouse).chain(),
                     drive::drive_enemies,
                     drive::right_enemies,
                     knock_props::<With<AiCar>>,
@@ -207,16 +221,16 @@ impl Plugin for EnemiesPlugin {
     }
 }
 
-/// Where an enemy can be placed near `at`: on dry land whose terrain
+/// Where a `model` can be placed at `at`: on dry land whose terrain
 /// collider is already loaded, with its body centre at rest height above the
 /// highest ground under it.
-fn spawn_point(
+fn room_for(
     terrain: &Terrain,
     chunks: &TerrainChunks,
-    tuning: &CarTuning,
+    model: VehicleModel,
     at: Vec2,
 ) -> Option<Vec3> {
-    let half = tuning.body_half_size;
+    let half = model.spec().body_half_size;
     let corners = [
         Vec2::new(-half.x, -half.z),
         Vec2::new(half.x, -half.z),
@@ -224,63 +238,44 @@ fn spawn_point(
         Vec2::new(half.x, half.z),
         Vec2::ZERO,
     ];
+    if !chunks.ready_around(at.extend(0.0).xzy(), 0) {
+        return None;
+    }
     let heights = corners.map(|corner| terrain.height.height(at.x + corner.x, at.y + corner.y));
     let low = heights.iter().copied().fold(f32::MAX, f32::min);
     let high = heights.iter().copied().fold(f32::MIN, f32::max);
-    // Dry, not too steep, and on terrain that has its collider.
-    if low < WATER_LEVEL + 0.5 || high - low > 1.2 || terrain.height.on_site(at, 4.0) {
-        return None;
-    }
-    let point = Vec3::new(at.x, high + SPAWN_CLEARANCE, at.y);
-    chunks.ready_around(point, 0).then_some(point)
+    // Dry and not too steep.
+    (low > WATER_LEVEL + 0.5 && high - low < 1.2).then_some(Vec3::new(
+        at.x,
+        high + SPAWN_CLEARANCE,
+        at.y,
+    ))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_enemies(
-    mut commands: Commands,
-    time: Res<Time>,
-    rules: Res<DriveRules>,
-    mut spawner: ResMut<EnemySpawner>,
-    mut orders: ResMut<EnemyOrders>,
-    mut rng: ResMut<EnemyRng>,
-    terrain: Res<Terrain>,
-    chunks: Res<TerrainChunks>,
-    tuning: Res<CarTuning>,
-    cars: Query<&Transform, With<Car>>,
-    enemies: Query<(), With<Enemy>>,
-) {
-    let Ok(car) = cars.single() else {
-        return;
-    };
-    let ordered = orders.spawn > 0;
-    if !orders.stay_away {
-        spawner.elapsed += time.delta_secs() * rules.threat.pace();
-    }
-    if !ordered && (orders.stay_away || spawner.elapsed < spawner.next) {
-        return;
-    }
-    let threat = spawner.threat();
-    if !ordered && enemies.iter().count() >= (ALIVE_BASE + threat).min(ALIVE_CAP) {
-        spawner.next = spawner.elapsed + 2.0;
-        return;
-    }
-    // Try a few directions; with no good spot, try again shortly.
-    let start = (0..12).find_map(|_| {
-        let angle = rng.next() * std::f32::consts::TAU;
-        let at = car.translation.xz() + Vec2::from_angle(angle) * SPAWN_DISTANCE;
-        spawn_point(&terrain, &chunks, &tuning, at)
-    });
-    let Some(start) = start else {
-        spawner.next = spawner.elapsed + 1.0;
-        return;
-    };
-    let interval = (SPAWN_INTERVAL - threat as f32 * SPAWN_INTERVAL_STEP).max(SPAWN_INTERVAL_MIN);
-    if ordered {
-        orders.spawn -= 1;
-    } else {
-        spawner.next = spawner.elapsed + interval;
-    }
+/// An enemy to be: its car, where it stands, and where it belongs.
+struct Raider {
+    model: VehicleModel,
+    at: Vec3,
+    yaw: f32,
+    home: Option<Home>,
+}
 
+/// How much of the usual health each model has.
+fn toughness(model: VehicleModel) -> f32 {
+    match model {
+        VehicleModel::Hatchback => 0.8,
+        VehicleModel::Rally => 1.0,
+        VehicleModel::Truck => 1.7,
+    }
+}
+
+fn spawn_raider(commands: &mut Commands, rng: &mut EnemyRng, threat: usize, raider: Raider) {
+    let Raider {
+        model,
+        at,
+        yaw,
+        home,
+    } = raider;
     let kind = rng.pick(&TurretKind::ALL);
     let build = hostile_build(kind, threat.min(MAX_UPGRADES), || rng.pick(&Upgrade::ALL));
     let upgrades: Vec<Upgrade> = build
@@ -288,10 +283,19 @@ fn spawn_enemies(
         .iter()
         .filter_map(|socket| socket.node.fitted.as_ref().map(|fitted| fitted.upgrade))
         .collect();
-    let to_car = car.translation - start;
-    let yaw = (-to_car.x).atan2(-to_car.z);
+    let armour = 1.0 + HEALTH_PER_UPGRADE * upgrades.len() as f32;
     let enemy = Enemy {
-        health: BASE_HEALTH * (1.0 + HEALTH_PER_UPGRADE * upgrades.len() as f32),
+        health: BASE_HEALTH * toughness(model) * armour,
+        home,
+        mood: if home.is_some() {
+            Mood::Watching
+        } else {
+            Mood::Hunting
+        },
+        sees: false,
+        look: rng.next() * 0.3,
+        hurt: false,
+        route: route::Route::staggered(rng.next()),
         side: if rng.next() < 0.5 { -1.0 } else { 1.0 },
         gap: 9.0 + rng.next() * 9.0,
         stuck: 0.0,
@@ -312,13 +316,51 @@ fn spawn_enemies(
             GameLayer::Debris,
         ],
     );
-    let body = spawn_ai_car(&mut commands, &tuning, start, yaw, layers);
+    let body = spawn_ai_car(commands, CarMake::stock(model), at, yaw, layers);
     commands.entity(body).insert((
         Name::new("Enemy car"),
         enemy,
         EnemyGunner::default(),
         EnemyArmament(MountedTurret { kind, build }),
     ));
+}
+
+/// Sends the enemies the console asks for, one a frame, from round the
+/// player.
+fn send_ordered_enemies(
+    mut commands: Commands,
+    danger: Res<Danger>,
+    mut orders: ResMut<EnemyOrders>,
+    mut rng: ResMut<EnemyRng>,
+    terrain: Res<Terrain>,
+    chunks: Res<TerrainChunks>,
+    cars: Query<&Transform, With<Car>>,
+) {
+    let Ok(car) = cars.single() else {
+        return;
+    };
+    if orders.spawn == 0 {
+        return;
+    }
+    let model = rng.pick(&VehicleModel::ALL);
+    // With no good spot, it tries again next frame.
+    let start = (0..12).find_map(|_| {
+        let angle = rng.next() * std::f32::consts::TAU;
+        let at = car.translation.xz() + Vec2::from_angle(angle) * SPAWN_DISTANCE;
+        room_for(&terrain, &chunks, model, at).filter(|_| !terrain.height.on_site(at, 4.0))
+    });
+    let Some(at) = start else {
+        return;
+    };
+    orders.spawn -= 1;
+    let to_car = car.translation - at;
+    let raider = Raider {
+        model,
+        at,
+        yaw: (-to_car.x).atan2(-to_car.z),
+        home: None,
+    };
+    spawn_raider(&mut commands, &mut rng, danger.threat(), raider);
 }
 
 /// Wrecks every enemy when the console asks for it.
@@ -348,8 +390,7 @@ fn damage_enemies(
     mut rng: ResMut<EnemyRng>,
     mut armory: ResMut<Armory>,
     mut shake: ResMut<CameraShake>,
-    mut notices: MessageWriter<GameNotice>,
-    mut scrap: ResMut<Scrap>,
+    mut ledger: guards::Ledger,
     slots: Res<UtilitySlots>,
 ) {
     let (chance, share) = if slots.working(Utility::LuckyCat) {
@@ -365,6 +406,7 @@ fn damage_enemies(
             continue;
         }
         enemy.health -= hit.amount;
+        enemy.hurt = true;
         velocity.0 += hit.push * 0.05;
         if enemy.health > 0.0 {
             continue;
@@ -372,10 +414,13 @@ fn damage_enemies(
         if !enemy.upgrades.is_empty() && rng.next() < chance {
             let upgrade = rng.pick(&enemy.upgrades);
             armory.stash.push(upgrade);
-            notices.write(GameNotice::Found(upgrade));
+            ledger.notices.write(GameNotice::Found(upgrade));
         }
         let bounty = BOUNTY + BOUNTY_PER_UPGRADE * enemy.upgrades.len() as f32;
-        scrap.0 += (bounty * share) as u32;
+        ledger.scrap.0 += (bounty * share) as u32;
+        if let Some(home) = &enemy.home {
+            ledger.fallen(home);
+        }
         shake.add(0.08);
         commands.write_message(SoundCue::at(Sfx::Explosion, position.0));
         let at = position.0;

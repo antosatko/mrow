@@ -310,6 +310,9 @@ fn serialize_save(save: &SaveData) -> String {
     let mended: String = (save.visits.mended.iter())
         .map(|((x, z, shop), day)| format!("mended {x} {z} {shop} {day}\n"))
         .collect();
+    let cleared: String = (save.visits.cleared.iter())
+        .map(|((x, z), day)| format!("cleared {x} {z} {day}\n"))
+        .collect();
     let blown: String = (save.visits.blown.iter())
         .map(|((x, z), day)| format!("blown {x} {z} {day}\n"))
         .collect();
@@ -336,7 +339,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -471,6 +474,11 @@ fn parse_save(content: &str) -> Option<SaveData> {
                 let kind = WeatherKind::from_key(parts.next()?);
                 let end = parse_finite(parts.next()?)?;
                 weather.chosen = kind.map(|kind| (kind, end));
+            }
+            "cleared" => {
+                let x = parts.next()?.parse().ok()?;
+                let z = parts.next()?.parse().ok()?;
+                visits.cleared.insert((x, z), parts.next()?.parse().ok()?);
             }
             "blown" => {
                 let x = parts.next()?.parse().ok()?;

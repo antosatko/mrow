@@ -5,7 +5,8 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 
 use super::{
-    AiCar, AiWheel, Car, CarControls, CarDamage, CarHit, CarTelemetry, CarTuning, WaterLine, Wheel,
+    AiCar, AiWheel, Car, CarControls, CarDamage, CarHit, CarMake, CarTelemetry, CarTuning,
+    WaterLine, Wheel,
 };
 
 /// Vertical speed (m/s) at touchdown the suspension takes without damage:
@@ -171,7 +172,7 @@ pub(super) fn drive(
             &Rotation,
             &WaterLine,
             Forces,
-            Option<&AiCar>,
+            Option<(&AiCar, &CarMake)>,
         ),
         Or<(With<Car>, With<AiCar>)>,
     >,
@@ -210,13 +211,13 @@ pub(super) fn drive(
         // Computer-driven cars use their own controls, grip harder, and
         // neither shake the camera nor take damage.
         let (controls, tuning, engine_share) = match ai {
-            Some(ai) => (
+            Some((ai, make)) => (
                 ai.controls,
                 CarTuning {
-                    friction: player_tuning.friction * AI_FRICTION,
+                    friction: make.tuning.friction * AI_FRICTION,
                     front_grip: 1.0,
                     rear_grip: 1.0,
-                    ..player_tuning
+                    ..make.tuning
                 },
                 1.0,
             ),

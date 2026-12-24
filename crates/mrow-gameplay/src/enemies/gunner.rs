@@ -1,12 +1,12 @@
 //! The enemies' gunner: points each enemy's turret at the player through
 //! its `EnemyGunner` and pulls the trigger in the pattern its turret
 //! wants: bursts for the machine gun, held charges for the railgun, single
-//! shots for the rest, and only with the player in reach.
+//! shots for the rest, and only on the hunt with the player in reach.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::Enemy;
+use super::{Enemy, Mood};
 use crate::{
     car::Car,
     weapons::{EnemyGunner, TurretKind},
@@ -38,6 +38,12 @@ pub(super) fn aim_enemies(
     };
     let dt = time.delta_secs();
     for (mut enemy, transform, mut gunner) in &mut enemies {
+        if enemy.mood != Mood::Hunting {
+            if gunner.fire || gunner.aim.is_some() {
+                *gunner = EnemyGunner::default();
+            }
+            continue;
+        }
         let kind = enemy.kind;
         let distance = transform.translation.distance(player.translation);
         // Half the lead the player's speed calls for, so steering away
@@ -54,7 +60,10 @@ pub(super) fn aim_enemies(
         enemy.trigger = (enemy.trigger + dt) % (hold + rest);
         let next = EnemyGunner {
             aim: Some(player.translation + lead),
-            fire: distance < reach(kind) && enemy.trigger < hold,
+            // Only a mortar shoots over what hides the player.
+            fire: distance < reach(kind)
+                && enemy.trigger < hold
+                && (enemy.sees || kind == TurretKind::Mortar),
         };
         if *gunner != next {
             *gunner = next;

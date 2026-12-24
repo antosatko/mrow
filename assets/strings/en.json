@@ -607,7 +607,7 @@
       "calm": "Calm",
       "normal": "Normal",
       "relentless": "Relentless",
-      "help": "How often enemies come, and how fast their guns improve."
+      "help": "How fast enemies' guns improve, and more of them come to guard each place."
     },
     "weather": "Weather",
     "weather_changing": "Changing",
@@ -648,6 +648,7 @@
     "save_failed": "Could not save the game. See the log.",
     "car_reset": "Car back on its wheels.",
     "repaired": "Good as new.",
+    "cleared": "Place cleared. +{scrap} scrap.",
     "praise": {
       "who": {
         "he": "boy",
@@ -1036,7 +1037,7 @@
       "give": "give <upgrade> <count> or give all <count> - adds gun upgrades to the stash. Part of a name is enough.",
       "util": "util <name> or util all - gives you a utility and fits it. Part of a name is enough.",
       "scrap": "scrap or scrap <amount> - adds scrap, 500 if you give no amount.",
-      "enemies": "enemies, enemies on, or enemies off - whether enemies arrive by themselves.",
+      "enemies": "enemies, enemies on, or enemies off - whether raiders guard the places you come to.",
       "spawn": "spawn or spawn <count> - sends enemies right away.",
       "kill": "kill - wrecks every enemy.",
       "freecam": "freecam, freecam on, or freecam off - flies the camera free of the car.",
@@ -1063,8 +1064,8 @@
     "tuned": "Now: {values}.",
     "god_on": "Nothing damages the car now.",
     "god_off": "The car can be damaged again.",
-    "enemies_on": "Enemies arrive by themselves again.",
-    "enemies_off": "No more enemies arrive by themselves. Type kill to wreck those still here.",
+    "enemies_on": "Raiders guard places again.",
+    "enemies_off": "Places get no more raiders. Type kill to wreck those still here.",
     "given": "Added {count} x {upgrade} to the stash.",
     "given_all": "Added {count} of every upgrade to the stash.",
     "utility": "{utility} is yours and fitted.",

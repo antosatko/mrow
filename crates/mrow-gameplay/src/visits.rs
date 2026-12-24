@@ -13,6 +13,9 @@ pub struct Visits {
     pub(crate) mended: BTreeMap<(i32, i32, u8), u32>,
     /// The day a gas station's pumps blew up, by its region.
     pub(crate) blown: BTreeMap<(i32, i32), u32>,
+    /// The day a place lost the last of its raiders (`enemies/guards.rs`),
+    /// by its middle in whole metres.
+    pub(crate) cleared: BTreeMap<(i32, i32), u32>,
 }
 
 impl Visits {
@@ -29,6 +32,15 @@ impl Visits {
 
     pub(crate) fn blown(&self, region: IVec2, today: u32) -> bool {
         self.blown.get(&(region.x, region.y)) == Some(&today)
+    }
+
+    pub(crate) fn clear(&mut self, place: IVec2, today: u32) {
+        self.cleared.retain(|_, day| *day >= today);
+        self.cleared.insert((place.x, place.y), today);
+    }
+
+    pub(crate) fn cleared(&self, place: IVec2, today: u32) -> bool {
+        self.cleared.get(&(place.x, place.y)) == Some(&today)
     }
 
     /// Whether a station has nothing left to give today.
