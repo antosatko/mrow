@@ -84,6 +84,11 @@ pub static METHODS: &[Method] = &[
         keys::press,
     ),
     method(
+        "mrow.menu",
+        "{key: tab|enter|escape|left|right|up|down} -> tap a key in a menu or window",
+        keys::menu,
+    ),
+    method(
         "mrow.look",
         "{by: [x,y]} -> move the mouse by that many pixels",
         keys::look,

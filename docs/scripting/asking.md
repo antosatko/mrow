@@ -18,6 +18,7 @@ the game explains each. A line that did not work ends with code 2.
     tools/mrow.py call mrow.help           # all of them, with parameters
     tools/mrow.py call mrow.ground '{"x": 100, "z": -40}'
     tools/mrow.py call mrow.drive '{"throttle": 1, "steer": 0.2, "seconds": 3}'
+    tools/mrow.py call mrow.menu '{"key": "tab"}'     # walk a menu or window
     tools/mrow.py call mrow.spawn '{"shape": "box", "at": [0, 20, 0], "body": "dynamic"}'
 
 Positions are metres, `[east, up, south]`; angles are degrees; speeds are m/s

@@ -46,6 +46,34 @@ pub fn press(world: &mut World, params: &Value) -> Answer {
     Ok(json!(binding.label()))
 }
 
+/// Taps a key that works menus and windows, in any screen.
+pub fn menu(world: &mut World, params: &Value) -> Answer {
+    let name = params.get("key").and_then(Value::as_str).unwrap_or("");
+    let (key_code, logical_key) = match name {
+        "tab" => (KeyCode::Tab, Key::Tab),
+        "enter" => (KeyCode::Enter, Key::Enter),
+        "escape" => (KeyCode::Escape, Key::Escape),
+        "left" => (KeyCode::ArrowLeft, Key::ArrowLeft),
+        "right" => (KeyCode::ArrowRight, Key::ArrowRight),
+        "up" => (KeyCode::ArrowUp, Key::ArrowUp),
+        "down" => (KeyCode::ArrowDown, Key::ArrowDown),
+        _ => return Err("key must be tab, enter, escape, left, right, up or down".into()),
+    };
+    let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
+    let window = windows.single(world).map_err(|error| error.to_string())?;
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        world.write_message(KeyboardInput {
+            key_code,
+            logical_key: logical_key.clone(),
+            state,
+            text: None,
+            repeat: false,
+            window,
+        });
+    }
+    Ok(json!(name))
+}
+
 /// Moves the mouse, as far as `by` says in pixels.
 pub fn look(world: &mut World, params: &Value) -> Answer {
     in_game(world)?;
