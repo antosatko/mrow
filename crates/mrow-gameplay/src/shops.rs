@@ -53,7 +53,7 @@ pub struct Scrap(pub u32);
 pub enum Ware {
     Utility(Utility),
     Upgrade(Upgrade),
-    /// Replaces the car's gun.
+    /// Goes onto the car; the gun there is kept.
     Gun(TurretKind),
 }
 
@@ -79,7 +79,7 @@ impl Ware {
         match self {
             Self::Utility(utility) => utilities.owns(utility),
             Self::Upgrade(_) => false,
-            Self::Gun(kind) => loadout.gun.kind == kind,
+            Self::Gun(kind) => loadout.owns(kind),
         }
     }
 }
@@ -373,10 +373,7 @@ fn buy_wares(
         match ware {
             Ware::Utility(utility) => utilities.add(utility),
             Ware::Upgrade(upgrade) => armory.stash.push(upgrade),
-            Ware::Gun(kind) => {
-                let left = loadout.swap_gun(kind);
-                armory.stash.extend(left);
-            }
+            Ware::Gun(kind) => loadout.add(kind),
         }
         commands.write_message(SoundCue::flat(Sfx::Purchase));
     }

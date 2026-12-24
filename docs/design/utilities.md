@@ -15,7 +15,7 @@ the shield's bubble are always primitives. `VehicleSpec` says where they go:
 `hood_mount` on the hood, `back_mount` in the middle of the tail's face.
 
 `Utilities` (saved) is what the player owns and has fitted. All owned ones
-are kept and swapped in the vehicle designer (`FitUtility`). A new run
+are kept, and fitted or taken off in the vehicle designer (`SlotRequests`). A new run
 starts with the one picked in the garage (`StarterUtility`); zen drives own
 all but the weapons among them, and a race brings its own.
 
@@ -23,8 +23,9 @@ all but the weapons among them, and a race brings its own.
 (`UseFront`, Left Shift or Q; `UseBack`, right mouse or G). `run_slots` then
 runs each slot's charge in the fixed step, before `DrivePhysics`, into
 `UtilitySlots`. Everything else asks `UtilitySlots::working`, or reads the
-`UtilityUsed` message for one press. A utility swapped in starts empty, so
-swapping does not recharge.
+`UtilityUsed` message for one press. A utility swapped in starts empty, and
+an empty slot keeps the charge of what was in it, so swapping does not
+recharge.
 
 | Effect | Where |
 | --- | --- |
@@ -48,9 +49,8 @@ in `NearbyPlace`, with its stock drawn from the seed and the place's region:
 
 - **Farm**: three utilities, at least one for either slot.
 - **Warehouse**, or the market place of a town: four upgrades, and half the
-  time a gun. A bought gun replaces
-  the car's (`Loadout::swap_gun`): upgrades that fit move over, the rest go
-  to the stash.
+  time a gun. A bought gun goes on the car, and the one there is kept
+  (`Loadout::add`).
 - **Gas station**: no stock. The interact key repairs the car for free, once a
   day (`visits.rs`, saved as `mended` lines); a town's garage too. Dry gas
   stations are passed over by the guide.

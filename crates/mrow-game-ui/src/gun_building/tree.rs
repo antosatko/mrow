@@ -7,7 +7,7 @@
 use bevy::math::Vec2;
 use mrow_gameplay::{
     utilities::{Utilities, Utility, UtilitySlot},
-    weapons::{MountedTurret, Socket, SocketPath, Upgrade},
+    weapons::{MountedTurret, Socket, SocketPath, TurretKind, Upgrade},
 };
 
 /// Nodes authored in the window: both slots, the gun, and its five sockets
@@ -30,6 +30,8 @@ const COLUMNS: f32 = 6.0;
 pub(crate) enum Part {
     Upgrade(Upgrade),
     Utility(Utility),
+    /// Another gun the player owns.
+    Gun(TurretKind),
 }
 
 /// Where on the car something is fitted.
@@ -97,7 +99,7 @@ pub(crate) fn nodes(
             parent: None,
             socket: None,
             fitted: None,
-            accepts: false,
+            accepts: matches!(carried, Some(Part::Gun(kind)) if kind != gun.kind),
             at: Vec2::ZERO,
         });
         for walked in gun.build.walk() {

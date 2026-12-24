@@ -268,7 +268,7 @@ fn lay_out(
                     .fits()
                     .get(edge)
                     .map(|socket| theme.highlight(socket_highlight(*socket))),
-                Some(Part::Utility(_)) => (edge == 0).then_some(theme.quiet),
+                Some(Part::Utility(_) | Part::Gun(_)) => (edge == 0).then_some(theme.quiet),
                 None => None,
             };
             Look {
@@ -316,6 +316,7 @@ fn part_name(strings: &CarbonStrings, part: Part) -> String {
     match part {
         Part::Upgrade(upgrade) => upgrade_name(strings, upgrade),
         Part::Utility(utility) => utility_name(strings, utility),
+        Part::Gun(kind) => strings.text(turret_label(kind)),
     }
 }
 
@@ -396,6 +397,7 @@ fn write(
                     .collect::<Vec<_>>()
                     .join(" · "),
                 Part::Utility(utility) => strings.text(slot_label(utility.slot())),
+                Part::Gun(_) => strings.text("gun_building.gun"),
             };
             (tag, theme.quiet)
         }),
@@ -448,6 +450,7 @@ fn say(
         BuildLine::Kind => match vm.subject {
             Subject::Part(Part::Upgrade(upgrade)) => CarbonRichText(fits_line(strings, upgrade)),
             Subject::Part(Part::Utility(utility)) => CarbonRichText(utility_kind(strings, utility)),
+            Subject::Part(Part::Gun(_)) => rich("gun_building.about.gun", &[]),
             _ => CarbonRichText::default(),
         },
         BuildLine::Body => match vm.subject {
@@ -458,6 +461,9 @@ fn say(
             }
             Subject::Part(Part::Utility(utility)) => {
                 rich(&format!("utility.{}.description", utility.key()), &[])
+            }
+            Subject::Part(Part::Gun(kind)) => {
+                rich(&format!("garage.turret_description.{}", kind.key()), &[])
             }
             Subject::Gun => vm.gun.map_or_else(CarbonRichText::default, |gun| {
                 rich(&format!("garage.turret_description.{}", gun.key()), &[])

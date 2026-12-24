@@ -100,6 +100,10 @@ impl Belongings<'_> {
         if mode.is_zen() {
             // Zen saves from before utilities get them too.
             self.utilities.own_everything_peaceful();
+            if saved.is_none() {
+                self.utilities.add(crate::utilities::Utility::FloatRing);
+                self.utilities.add(crate::utilities::Utility::RocketBoost);
+            }
         }
         *self.found = saved.map(|save| save.found.clone()).unwrap_or_default();
         *self.scrap = saved.map(|save| save.scrap).unwrap_or_default();

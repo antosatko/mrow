@@ -40,6 +40,7 @@ pub use upgrade::{GunBuild, MAX_DEPTH, Socket, SocketNode, SocketPath, Upgrade, 
 
 use crate::{
     GameplaySet,
+    audio::{Sfx, SoundCue},
     camera::GameplayCamera,
     controls::{ActionInput, InputAction},
     layers::GameLayer,
@@ -142,6 +143,8 @@ impl Armory {
 /// window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BuildRequest {
+    /// Puts another of the player's guns on the car.
+    Mount(TurretKind),
     /// Fit one `upgrade` from the stash into the empty socket at `path`.
     Fit { path: SocketPath, upgrade: Upgrade },
     /// Take the upgrade at `path`, and everything below it, back to the
@@ -299,7 +302,7 @@ impl Plugin for WeaponsPlugin {
             .add_systems(OnEnter(AppState::InGame), arm_vehicle)
             .add_systems(
                 Update,
-                read_weapon_controls
+                (read_weapon_controls, switch_gun)
                     .in_set(GameplaySet::Input)
                     .run_if(with_weapons)
                     .run_if(in_state(AppState::InGame)),
@@ -344,6 +347,21 @@ impl Plugin for WeaponsPlugin {
     }
 }
 
+/// Swaps the gun for the next one the player owns, on the move.
+fn switch_gun(
+    input: ActionInput,
+    ui: Res<UiStack>,
+    loadout: Res<Loadout>,
+    mut requests: ResMut<BuildRequests>,
+) {
+    if ui.is_empty()
+        && input.just_pressed(InputAction::SwitchGun)
+        && let Some(next) = loadout.next()
+    {
+        requests.0.push(BuildRequest::Mount(next));
+    }
+}
+
 /// Carries out the gun-building window's requests. A fit that pushes a
 /// turret's shot cost over the reactor's size raises a notice.
 fn apply_build_requests(
@@ -352,12 +370,18 @@ fn apply_build_requests(
     mut armory: ResMut<Armory>,
     tuning: Res<WeaponTuning>,
     mut notices: MessageWriter<GameNotice>,
+    mut cues: MessageWriter<SoundCue>,
 ) {
     if requests.0.is_empty() {
         return;
     }
     for request in std::mem::take(&mut requests.0) {
         match request {
+            BuildRequest::Mount(kind) => {
+                if loadout.mount(kind) {
+                    cues.write(SoundCue::flat(Sfx::Deploy).gain(0.7));
+                }
+            }
             BuildRequest::Fit { path, upgrade } => {
                 let Some(index) = armory.stash.iter().position(|held| *held == upgrade) else {
                     continue;

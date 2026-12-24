@@ -1,10 +1,11 @@
-//! Turret models and the `Loadout`: the gun on the car's roof. Each model has fixed behaviour (`weapons/firing.rs`)
+//! Turret models and the `Loadout`: the guns the player owns and which is on
+//! the car's roof. Each model has fixed behaviour (`weapons/firing.rs`)
 //! and its own look (`weapons/model.rs`). The loadout is saved with the
 //! game; the garage picks the turret for a new run.
 
 use bevy::prelude::*;
 
-use super::upgrade::{GunBuild, Socket, Upgrade};
+use super::upgrade::{GunBuild, Socket};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TurretKind {
@@ -207,11 +208,12 @@ impl MountedTurret {
     }
 }
 
-/// The car's gun: picked in the garage for a new run, and replaced by
-/// buying another in a town.
+/// The player's guns: the one on the car, first picked in the garage, and
+/// those bought since and left aside. Each keeps its own upgrades.
 #[derive(Resource, Clone, Debug, PartialEq, Eq)]
 pub struct Loadout {
     pub gun: MountedTurret,
+    pub(crate) spare: Vec<MountedTurret>,
 }
 
 impl Default for Loadout {
@@ -225,25 +227,43 @@ impl Loadout {
     pub fn starting(kind: TurretKind) -> Self {
         Self {
             gun: MountedTurret::new(kind),
+            spare: Vec::new(),
         }
     }
 
-    /// Swaps the gun for a `kind`, moving over the upgrades that fit the
-    /// same sockets on it. Returns the ones that do not.
-    pub fn swap_gun(&mut self, kind: TurretKind) -> Vec<Upgrade> {
-        let mut next = MountedTurret::new(kind);
-        // Tree order, so an upgrade's own sockets exist before theirs.
-        let left = self
-            .gun
-            .build
-            .walk()
-            .into_iter()
-            .filter_map(|walked| {
-                let upgrade = walked.node.fitted.as_ref()?.upgrade;
-                (!next.build.fit(kind, &walked.path, upgrade)).then_some(upgrade)
-            })
-            .collect();
-        self.gun = next;
-        left
+    pub fn owns(&self, kind: TurretKind) -> bool {
+        self.owned().any(|gun| gun.kind == kind)
+    }
+
+    /// Every gun, the one on the car first.
+    pub fn owned(&self) -> impl Iterator<Item = &MountedTurret> {
+        std::iter::once(&self.gun).chain(&self.spare)
+    }
+
+    /// Takes a new gun and puts it on the car.
+    pub fn add(&mut self, kind: TurretKind) {
+        if !self.owns(kind) {
+            self.spare.push(MountedTurret::new(kind));
+        }
+        self.mount(kind);
+    }
+
+    /// Puts an owned gun on the car and the one there aside. Returns whether
+    /// that changed anything.
+    pub fn mount(&mut self, kind: TurretKind) -> bool {
+        let Some(index) = self.spare.iter().position(|gun| gun.kind == kind) else {
+            return false;
+        };
+        std::mem::swap(&mut self.gun, &mut self.spare[index]);
+        true
+    }
+
+    /// The owned gun after the one on the car, in the catalogue's order.
+    pub fn next(&self) -> Option<TurretKind> {
+        let all = TurretKind::ALL;
+        let here = all.iter().position(|kind| *kind == self.gun.kind)?;
+        (1..all.len())
+            .map(|step| all[(here + step) % all.len()])
+            .find(|kind| self.owns(*kind))
     }
 }

@@ -235,14 +235,13 @@ impl Utilities {
         self.owned.extend(Utility::ALL);
     }
 
-    /// Zen mode's set: everything but what is for fighting.
+    /// Zen mode's set: everything but what is for fighting. What is fitted
+    /// stays.
     pub fn own_everything_peaceful(&mut self) {
         self.owned.retain(|utility| !utility.fights());
         for slot in &mut self.fitted {
             *slot = slot.filter(|utility| !utility.fights());
         }
-        self.add(Utility::FloatRing);
-        self.add(Utility::RocketBoost);
         self.owned
             .extend(Utility::ALL.into_iter().filter(|utility| !utility.fights()));
     }
@@ -269,6 +268,11 @@ impl Utilities {
         self.fitted[utility.slot().index()].get_or_insert(utility);
     }
 
+    /// Takes a utility a save has, which says apart what is fitted.
+    pub(crate) fn own(&mut self, utility: Utility) {
+        self.owned.insert(utility);
+    }
+
     /// Fits an owned utility in place of what its slot holds.
     pub fn fit(&mut self, utility: Utility) {
         if self.owns(utility) {
@@ -293,9 +297,15 @@ impl StarterUtility {
     }
 }
 
-/// A utility the gun-building window asks to fit.
+/// What the gun-building window asks of the utilities.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotRequest {
+    Fit(Utility),
+    Clear(UtilitySlot),
+}
+
 #[derive(Resource, Debug, Default)]
-pub struct FitUtility(pub Option<Utility>);
+pub struct SlotRequests(pub Vec<SlotRequest>);
 
 /// One slot at work.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -401,7 +411,7 @@ impl Plugin for UtilitiesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Utilities>()
             .init_resource::<StarterUtility>()
-            .init_resource::<FitUtility>()
+            .init_resource::<SlotRequests>()
             .init_resource::<UtilitySlots>()
             .init_resource::<UtilityControls>()
             .add_message::<UtilityUsed>()
@@ -485,7 +495,8 @@ fn run_slots(
     for slot in UtilitySlot::ALL {
         let index = slot.index();
         let Some(utility) = utilities.fitted(slot) else {
-            next.0[index] = SlotState::default();
+            // Its charge waits, so taking it off does not fill it.
+            next.0[index].on = false;
             continue;
         };
         // Springs need something to push against.
@@ -499,11 +510,15 @@ fn run_slots(
 }
 
 /// Carries out the gun-building window's pick, also while paused.
-fn fit_requested(mut request: ResMut<FitUtility>, mut utilities: ResMut<Utilities>) {
-    if request.0.is_some()
-        && let Some(utility) = request.0.take()
-    {
-        utilities.fit(utility);
+fn fit_requested(mut requests: ResMut<SlotRequests>, mut utilities: ResMut<Utilities>) {
+    if requests.0.is_empty() {
+        return;
+    }
+    for request in std::mem::take(&mut requests.0) {
+        match request {
+            SlotRequest::Fit(utility) => utilities.fit(utility),
+            SlotRequest::Clear(slot) => utilities.fitted[slot.index()] = None,
+        }
     }
 }
 

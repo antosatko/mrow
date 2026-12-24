@@ -354,6 +354,7 @@
     "freecam-down": "Free camera down",
     "aim": "Aim (zoom in)",
     "fire-main": "Fire gun",
+    "switch-gun": "Switch gun",
     "use-front": "Use front or side utility",
     "use-back": "Use back utility",
     "interact": "Trade or repair",
@@ -692,6 +693,7 @@
     "help": [
       "Your gun grows from left to right. Fit upgrades into its [sockets](socket); some open sockets of their own.",
       "Pick a part, then a lit socket, or drag it there.",
+      "Pick another of your guns to put it on the car. Each keeps its own upgrades.",
       "The drive is paused."
     ],
     "utilities_title": "Utilities",
@@ -718,7 +720,7 @@
     "remove": "Remove",
     "gun": "Gun",
     "count": "×{count}",
-    "hint_utilities": "Pick a [utility] to fit it. One that recharges starts empty.",
+    "hint_utilities": "Pick a [utility] to fit it, or a slot to take one off. One that recharges starts empty.",
     "change": "Energy a shot: {before} → {after}",
     "change_over": "Energy a shot: {before} → {after}. {bad: Over your} {budget}",
     "about": {
@@ -727,7 +729,8 @@
       "trail": "{socket}: what a round leaves along its flight.",
       "hit": "{socket}: what happens where a round lands.",
       "blast": "{socket}: what happens where something bursts.",
-      "slot": "Room for one [utility]. Farms sell them."
+      "slot": "Room for one [utility]. Farms sell them.",
+      "gun": "{key-switch-gun} switches guns while you drive. Each keeps its own upgrades."
     }
   },
   "shop": {
@@ -748,7 +751,7 @@
     "owned": "You have this",
     "in_stash": " · {count} in your stash",
     "wrong_gun": " · does not fit your gun",
-    "gun": "Replaces your {gun}. Upgrades that do not fit go to your [stash].",
+    "gun": "Goes on your car. You keep your {gun} with its upgrades; {key-switch-gun} switches.",
     "scrap": "{scrap} [scrap]"
   },
   "utility_kind": {

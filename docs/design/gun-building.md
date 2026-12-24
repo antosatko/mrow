@@ -125,9 +125,10 @@ can be picked in either order, or the part dragged onto its place:
 - Selecting a place lists only the parts that fit it.
 - Holding or dragging a part lights the places that take it and dims the rest.
 - Remove, or dragging a part to the tray, returns it and everything on it to
-  the stash.
+  the stash. A utility comes off its slot the same way.
+- The player's other guns lie in the tray too; picking one puts it on the car.
 
-All three end in `BuildRequests` or `FitUtility`
+All of it ends in `BuildRequests` or `SlotRequests`
 (`gun_building/input.rs`), carried out while paused. The bar at the top shows
 a shot's energy against the reactor, and what the part under consideration
 would make it. Zen shows only the utility slots.
@@ -137,6 +138,9 @@ which `gun_building/projection.rs` places, fills and hides. `NODES` must cover t
 the upgrades allow.
 
 ## Saves
+
+The gun on the car is a `turret 0` line, each gun left aside a `gun` line, and
+the `fit` lines after one belong to it.
 
 Version 4 saves write a `fit 0 <path> <upgrade>` line per fitted
 upgrade in walk order (path as dotted indices, such as `3.0.0`), a

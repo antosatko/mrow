@@ -41,8 +41,8 @@ pub use slots::{
 /// starts empty. Version 7 added the weather's clock; older saves start at
 /// its beginning. Version 8 added the drive's rules; older saves have the
 /// default ones. Version 9 made the day longer and added what forecast
-/// stations change of the sky, and dry gas stations; older saves keep their
-/// hour.
+/// stations change of the sky, dry gas stations, and guns left aside; older
+/// saves keep their hour and have one gun.
 const SAVE_VERSION: u32 = 9;
 /// Seconds of driving an hour took before version 9.
 const OLD_HOUR: f32 = 120.0;
@@ -270,18 +270,24 @@ fn serialize_save(save: &SaveData) -> String {
         .as_deref()
         .map_or_else(String::new, |name| format!("name {name}\n"));
     let levels = save.build.levels.map(|level| level.to_string()).join(" ");
-    // The gun is turret 0: older saves could have two.
-    let gun = &save.loadout.gun;
-    let mut turret = format!("turret 0 {}\n", gun.kind.key());
-    // Tree order, so every upgrade's socket exists when it loads.
-    for walked in gun.build.walk() {
-        if let Some(fitted) = &walked.node.fitted {
-            let path: Vec<String> = walked.path.iter().map(u8::to_string).collect();
-            turret.push_str(&format!(
-                "fit 0 {} {}\n",
-                path.join("."),
-                fitted.upgrade.key()
-            ));
+    // The gun on the car is turret 0; the others are `gun`s after it, each
+    // followed by its own upgrades.
+    let mut turret = String::new();
+    for (index, gun) in save.loadout.owned().enumerate() {
+        turret.push_str(&match index {
+            0 => format!("turret 0 {}\n", gun.kind.key()),
+            _ => format!("gun {}\n", gun.kind.key()),
+        });
+        // Tree order, so every upgrade's socket exists when it loads.
+        for walked in gun.build.walk() {
+            if let Some(fitted) = &walked.node.fitted {
+                let path: Vec<String> = walked.path.iter().map(u8::to_string).collect();
+                turret.push_str(&format!(
+                    "fit 0 {} {}\n",
+                    path.join("."),
+                    fitted.upgrade.key()
+                ));
+            }
         }
     }
     let mut utilities = String::new();
@@ -352,7 +358,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
     let mut name = None;
     let mut build = VehicleBuild::default();
     let mut durability = 1.0;
-    let mut gun: Option<MountedTurret> = None;
+    let mut guns: Vec<MountedTurret> = Vec::new();
     let mut utilities = Utilities::default();
     let mut scrap = Scrap::default();
     let mut sold = SoldWares::default();
@@ -402,9 +408,10 @@ fn parse_save(content: &str) -> Option<SaveData> {
                 let mount: usize = parts.next()?.parse().ok()?;
                 let kind = TurretKind::from_key(parts.next()?)?;
                 if mount == 0 {
-                    gun = Some(MountedTurret::new(kind));
+                    guns = vec![MountedTurret::new(kind)];
                 }
             }
+            "gun" => guns.push(MountedTurret::new(TurretKind::from_key(parts.next()?)?)),
             "fit" => {
                 let mount: usize = parts.next()?.parse().ok()?;
                 let path: Vec<u8> = parts
@@ -420,8 +427,8 @@ fn parse_save(content: &str) -> Option<SaveData> {
                 // An upgrade that no longer fits, or was on a second
                 // turret, goes back to the stash.
                 let fitted = mount == 0
-                    && gun
-                        .as_mut()
+                    && guns
+                        .last_mut()
                         .is_some_and(|gun| gun.build.fit(gun.kind, &path, upgrade));
                 if !fitted {
                     armory.stash.push(upgrade);
@@ -439,7 +446,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
             // A utility this version does not know is dropped.
             "utility" => {
                 if let Some(utility) = Utility::from_key(parts.next()?) {
-                    utilities.add(utility);
+                    utilities.own(utility);
                 }
             }
             "equip" => {
@@ -482,6 +489,14 @@ fn parse_save(content: &str) -> Option<SaveData> {
     if version > SAVE_VERSION {
         return None;
     }
+    let loadout = if guns.is_empty() {
+        Loadout::default()
+    } else {
+        Loadout {
+            gun: guns.remove(0),
+            spare: guns,
+        }
+    };
     Some(SaveData {
         seed: seed?,
         position: position?,
@@ -489,7 +504,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
         odometer,
         build,
         durability,
-        loadout: gun.map_or_else(Loadout::default, |gun| Loadout { gun }),
+        loadout,
         armory,
         found,
         utilities,

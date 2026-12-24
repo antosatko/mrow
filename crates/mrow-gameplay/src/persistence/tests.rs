@@ -18,7 +18,10 @@ fn sample() -> SaveData {
         odometer: 812.5,
         build: crate::vehicle::VehicleBuild::stock(crate::vehicle::VehicleModel::Truck),
         durability: 0.625,
-        loadout: crate::weapons::Loadout { gun: mortar },
+        loadout: crate::weapons::Loadout {
+            gun: MountedTurret::new(TurretKind::Railgun),
+            spare: vec![mortar],
+        },
         armory: crate::weapons::Armory {
             stash: vec![Upgrade::Choke, Upgrade::Incendiary, Upgrade::Choke],
         },

@@ -18,6 +18,9 @@ use kinds::{Kit, cannon, machine_gun, mortar, railgun, scattergun};
 use mrow_core::state::AppState;
 
 /// A part that slides back along +Z when the gun fires.
+/// Seconds before a gun just put on the car can fire.
+const SWAP: f32 = 0.9;
+
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct RecoilPart {
     turret: Entity,
@@ -126,11 +129,13 @@ pub(super) fn spawn_turrets(
     };
     let mounted = &loadout.gun;
     let current = turrets.iter().find(|(_, turret)| !turret.hostile);
+    let mut turret = Turret::new(mounted);
     if current.is_some_and(|(_, turret)| turret.kind == mounted.kind) {
         return;
     }
     if let Some((old, _)) = current {
         commands.entity(old).despawn();
+        turret.cooldown = SWAP;
     }
     for marker in &markers {
         commands.entity(marker).despawn();
@@ -146,7 +151,7 @@ pub(super) fn spawn_turrets(
         car,
         build.model.spec().gun_mount,
         mounted,
-        Turret::new(mounted),
+        turret,
     );
     if mounted.kind == TurretKind::Mortar {
         let red = kit.materials.add(StandardMaterial {

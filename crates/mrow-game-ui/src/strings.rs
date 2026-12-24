@@ -156,6 +156,7 @@ pub(super) const fn action_key(action: InputAction) -> &'static str {
         InputAction::FreecamDown => "action.freecam-down",
         InputAction::Aim => "action.aim",
         InputAction::FireMain => "action.fire-main",
+        InputAction::SwitchGun => "action.switch-gun",
         InputAction::UseFront => "action.use-front",
         InputAction::UseBack => "action.use-back",
         InputAction::Interact => "action.interact",

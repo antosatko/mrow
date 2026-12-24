@@ -51,6 +51,8 @@ pub enum InputAction {
     Aim,
     /// Fires the gun.
     FireMain,
+    /// Puts the next gun the player owns on the car.
+    SwitchGun,
     /// Works the front or side utility.
     UseFront,
     /// Works the back utility.
@@ -79,7 +81,7 @@ pub enum ActionContext {
 
 impl InputAction {
     /// Every action, in the order the keybinds menu lists them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Accelerate,
         Self::Brake,
         Self::SteerLeft,
@@ -91,6 +93,7 @@ impl InputAction {
         Self::FreecamDown,
         Self::Aim,
         Self::FireMain,
+        Self::SwitchGun,
         Self::UseFront,
         Self::UseBack,
         Self::Interact,
@@ -126,6 +129,7 @@ impl InputAction {
             Self::FreecamDown => "freecam-down",
             Self::Aim => "aim",
             Self::FireMain => "fire-main",
+            Self::SwitchGun => "switch-gun",
             Self::UseFront => "use-front",
             Self::UseBack => "use-back",
             Self::Interact => "interact",
@@ -182,6 +186,7 @@ impl InputAction {
             Self::FreecamDown => [Some(Key(KeyCode::ControlLeft)), None],
             Self::Aim => [Some(Mouse(MouseButton::Middle)), Some(Key(KeyCode::KeyV))],
             Self::FireMain => [Some(Mouse(MouseButton::Left)), Some(Key(KeyCode::KeyF))],
+            Self::SwitchGun => [Some(Key(KeyCode::KeyX)), None],
             Self::UseFront => [Some(Key(KeyCode::ShiftLeft)), Some(Key(KeyCode::KeyQ))],
             Self::UseBack => [Some(Mouse(MouseButton::Right)), Some(Key(KeyCode::KeyG))],
             Self::Interact => [Some(Key(KeyCode::KeyE)), None],

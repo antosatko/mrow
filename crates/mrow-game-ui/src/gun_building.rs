@@ -25,8 +25,8 @@ use mrow_gameplay::{
 };
 use tree::{Part, Place, TreeNode, takes, with_fitted};
 
-/// Cards authored in the tray: every upgrade and every utility.
-pub(crate) const TRAY: usize = Upgrade::ALL.len() + Utility::ALL.len();
+/// Cards authored in the tray: every upgrade, every utility and every gun.
+pub(crate) const TRAY: usize = Upgrade::ALL.len() + Utility::ALL.len() + TurretKind::ALL.len();
 
 /// UI state only: the build itself lives in `Loadout` and `Utilities`.
 #[derive(Resource, Debug, Default)]
@@ -70,7 +70,7 @@ pub(crate) struct GunBuildingViewModel {
     carried: Option<Part>,
     tray: Vec<TrayCard>,
     subject: Subject,
-    /// The selected node holds an upgrade that can be taken out.
+    /// The selected node holds something that can be taken out.
     removable: bool,
     /// Reactor energy a shot costs, and would cost with the part under
     /// consideration, rounded up; the reactor's size, rounded down.
@@ -255,8 +255,8 @@ pub(crate) fn sync_gun_building_view_model(
     };
     let next = GunBuildingViewModel {
         gun: gun.map(|gun| gun.kind),
-        removable: node.is_some_and(|node| matches!(node.fitted, Some(Part::Upgrade(_)))),
-        tray: tray(gun.map(|gun| gun.kind), &armory, &utilities, node),
+        removable: node.is_some_and(|node| node.fitted.is_some()),
+        tray: tray(&loadout, gun.map(|gun| gun.kind), &armory, &utilities, node),
         selected,
         hovered,
         carried,
@@ -281,6 +281,7 @@ fn describe(node: &TreeNode) -> Subject {
 /// The parts for `node`, or with none selected (or the gun) every part the
 /// player has: those the car can take first.
 fn tray(
+    loadout: &Loadout,
     gun: Option<TurretKind>,
     armory: &Armory,
     utilities: &Utilities,
@@ -288,6 +289,13 @@ fn tray(
 ) -> Vec<TrayCard> {
     let place = node.map(|node| &node.place);
     let mut cards: Vec<TrayCard> = Vec::new();
+    if gun.is_some() && matches!(place, None | Some(Place::Gun)) {
+        cards.extend(loadout.owned().skip(1).map(|gun| TrayCard {
+            part: Part::Gun(gun.kind),
+            count: 1,
+            usable: true,
+        }));
+    }
     if let Some(gun) = gun {
         let socket = node.and_then(|node| node.socket);
         cards.extend(
@@ -338,10 +346,10 @@ impl GunBuildingViewModel {
     }
 
     /// Whether a button's part can be dragged: loose ones the car can take,
-    /// and upgrades on the tree.
+    /// and what is on the tree.
     fn draggable(&self, button: BuildButton) -> bool {
         match button {
-            BuildButton::Node(_) => matches!(self.part(button), Some(Part::Upgrade(_))),
+            BuildButton::Node(_) => self.part(button).is_some(),
             BuildButton::Tray(index) => self.tray.get(index).is_some_and(|card| card.usable),
             BuildButton::Remove | BuildButton::ShowAll => false,
         }

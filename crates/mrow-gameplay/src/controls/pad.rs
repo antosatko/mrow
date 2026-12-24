@@ -278,6 +278,7 @@ fn default_for(kind: PadKind, action: InputAction) -> Option<PadInput> {
         (PadKind::Wheel, action) => Button(wheel_button(match action {
             InputAction::UseFront => 0,
             InputAction::UseBack => 1,
+            InputAction::SwitchGun => 2,
             InputAction::Interact => 3,
             InputAction::FireMain => 4,
             InputAction::Handbrake => 5,
