@@ -31,6 +31,7 @@ Defaults; everything except `Esc` can be rebound in Settings → Controls.
 - `Left mouse` / `F` — fire
 - `Left Shift` / `Q` and `Right mouse` / `G` — front and back utility
 - `Tab` / `B` — gun and utilities
+- `X` — switch between your guns
 - `E` — shop or repair at the place you are in
 - `N` — find the way to a place
 - `R` — reset the car onto its wheels, or back to the course in a race

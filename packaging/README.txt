@@ -13,6 +13,7 @@ CONTROLS
   Left Shift           front utility
   Right mouse          back utility
   Tab                  gun and utilities
+  X                    switch guns
   E                    shop or repair at the place you are in
   N                    find the way to a place
   C                    camera
