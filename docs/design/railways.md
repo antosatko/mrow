@@ -17,8 +17,11 @@ because every way out is out of proportion.
 
 A station stands on level, dry ground just outside its town, away from the
 roads into it, turned the way its lines run, and only where a line can
-leave it. Its yard is levelled. `gameplay/places/layout/rail_station.rs`
-holds its colliders, which match the model of `tools/blender_railway.py`.
+leave it. A road out of a town runs straight for a while before it may turn,
+so no yard may lie within 100 m ahead of a way out: that keeps platforms
+clear of level crossings. The yard is levelled.
+`gameplay/places/layout/rail_station.rs` holds the station's colliders, which
+match the model of `tools/blender_railway.py`.
 Lamps, fences and name boards on the platforms are fixtures
 ([fixtures.md](fixtures.md)) a car knocks over; the posts of the canopy are
 solid.

@@ -89,6 +89,12 @@ pub struct Entrance {
 }
 
 impl Site {
+    /// Where the driveway out at `entrance` passes the place's edge.
+    pub(super) fn edge(&self, entrance: &Entrance) -> Vec2 {
+        let depth = (entrance.inner - self.center).dot(entrance.out);
+        entrance.inner + entrance.out * (self.radius() - depth)
+    }
+
     /// How far around `shop` it trades.
     pub fn shop_radius(&self) -> f32 {
         match self.kind {

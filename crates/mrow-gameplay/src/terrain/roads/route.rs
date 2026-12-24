@@ -180,8 +180,7 @@ impl Door {
 
     /// The driveway of `site` at `entrance`.
     pub fn of(site: &Site, entrance: &Entrance, cost: f32) -> Self {
-        let depth = (entrance.inner - site.center).dot(entrance.out);
-        let edge = entrance.inner + entrance.out * (site.radius() - depth);
+        let edge = site.edge(entrance);
         Self {
             inner: entrance.inner,
             edge,

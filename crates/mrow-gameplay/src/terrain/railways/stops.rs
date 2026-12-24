@@ -16,6 +16,15 @@ pub(super) const LEVEL: f32 = 90.0;
 pub const PLATFORM: f32 = 70.0;
 /// Height of the platforms over the bed.
 pub const PLATFORM_TOP: f32 = 1.15;
+/// How far past the town's edge no yard may lie ahead of a way out, in
+/// metres: the driveway and the first steps after it are straight, and the
+/// road then needs room to bend past the platforms (`roads/route.rs`).
+const AHEAD: f32 = 100.0;
+/// How far from the yard that way keeps: half a road, its shoulder and some
+/// room.
+const WAY_CLEAR: f32 = 8.0;
+/// Metres between the points of it that are looked at.
+const PACE: f32 = 6.0;
 /// The most the land along a station may rise and fall.
 const UNEVEN: f32 = 14.0;
 
@@ -61,6 +70,13 @@ pub(super) fn place(
     let through = through.try_normalize()?;
     let side = ways[1].unwrap_or_default() + ways[0].unwrap_or_default();
     let entrances = town.entrances();
+    let ways_out: Vec<Vec2> = (entrances.iter())
+        .flat_map(|entrance| {
+            let end = town.site.edge(entrance) + entrance.out * AHEAD;
+            let paces = (entrance.inner.distance(end) / PACE).ceil().max(1.0);
+            (0..=paces as u32).map(move |i| entrance.inner.lerp(end, i as f32 / paces))
+        })
+        .collect();
     let middle = (center / STEP).round().as_ivec2();
     let mut land = View::new(lattice, height, middle - 40, middle + 40);
     let mut best: Option<(f32, Stop)> = None;
@@ -85,6 +101,16 @@ pub(super) fn place(
                 else {
                     continue;
                 };
+                let mut stop = Stop {
+                    middle: line[2].extend(0.0).xzy(),
+                    along,
+                    town: -out,
+                    heading,
+                    cell,
+                };
+                if (ways_out.iter()).any(|&at| stop.covers(at, WAY_CLEAR)) {
+                    continue;
+                }
                 let beside_road = entrances
                     .iter()
                     .filter(|entrance| {
@@ -125,14 +151,7 @@ pub(super) fn place(
                 {
                     continue;
                 }
-                let bed = ground[1..4].iter().sum::<f32>() / 3.0;
-                let stop = Stop {
-                    middle: line[2].extend(bed).xzy(),
-                    along,
-                    town: -out,
-                    heading,
-                    cell,
-                };
+                stop.middle.y = ground[1..4].iter().sum::<f32>() / 3.0;
                 best = Some((cost, stop));
             }
         }
