@@ -12,9 +12,9 @@ windowed, on the cheapest graphics and in Zen, where no raiders come.
     tools/mrow.py games
     tools/mrow.py stop
 
-- **One game at a time.** The machine has room for one, so `start` waits until
-  no other runs, whoever started it, the user's own included (`--wait SECONDS`,
-  300 by default). Never start the game around this, with cargo or by hand.
+- **One game at a time.** Two would slow the machine for everyone, so `start`
+  waits until no other runs, whoever started it, the user's own included
+  (`--wait SECONDS`, 300 by default). Never start the game around this, with cargo or by hand.
   [Queue](queue.md) your test in the running one instead.
 - **Your session's game.** Commands go to the newest game your session
   started. `--game NAME` before the command picks another of yours. In games of

@@ -167,7 +167,7 @@ graphics on the lowest settings unless the test is about one of them
     tools/mrow.py dev FILE             # reload on save, stream events
     tools/mrow.py stop
 
-Only one game may run on this machine at a time: two exhaust its memory. Never
+Only one game may run on this machine at a time: two slow it for everyone. Never
 launch the binary directly for tests; `start` waits for its turn, and `queue`
 uses the game that runs. Work by hand only in games your own session started,
 and `stop` them when done. The tool is still in development: when something is
