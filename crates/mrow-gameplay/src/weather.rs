@@ -26,7 +26,7 @@ const CHANGE: f32 = 22.0;
 const SOAK: f32 = 15.0;
 const DRY: f32 = 60.0;
 /// Seconds that weather chosen at a forecast station stays.
-const CHOSEN: f32 = 2.0 * day::HOUR;
+pub(crate) const CHOSEN: f32 = 2.0 * day::HOUR;
 /// Hours the sky catches up by in a second when the time is moved on, and how
 /// much faster than in play the weather changes meanwhile.
 const SWEEP: f32 = 7.0;

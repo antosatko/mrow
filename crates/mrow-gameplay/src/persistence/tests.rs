@@ -72,3 +72,27 @@ fn version_2_saves_load_with_the_new_stats_and_a_stock_turret() {
     assert_eq!(save.build.levels[5], spec.ranges[5].0);
     assert_eq!(save.loadout, crate::weapons::Loadout::default());
 }
+
+#[test]
+fn damaged_lines_cost_only_what_they_say() {
+    let damaged = serialize_save(&sample())
+        .lines()
+        .map(|line| match line.split(' ').next() {
+            Some("pos") => "pos 1e30 5 -1e30\n".to_owned(),
+            Some("weather") => "weather 1e38 1e38 1e38\n".to_owned(),
+            Some("vehicle") => "vehicle zeppelin 1\n".to_owned(),
+            Some("chosen") => "chosen storm 1e38\n".to_owned(),
+            _ => format!("{line}\n"),
+        })
+        .collect::<String>();
+    let save = parse_save(&damaged).expect("the rest still loads");
+    assert_eq!(save.position, Vec3::ZERO);
+    assert!(save.weather.now <= LONGEST);
+    assert!(
+        save.weather
+            .chosen
+            .is_some_and(|(_, end)| end <= 2.0 * LONGEST)
+    );
+    assert_eq!(save.scrap, sample().scrap);
+    assert_eq!(parse_save("not a save"), None);
+}

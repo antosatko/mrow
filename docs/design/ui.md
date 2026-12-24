@@ -81,6 +81,10 @@ documents the widget library.
   the `Score`; none in between, so "try again" starts before the fight) and on
   leaving the game (`persistence/autosave.rs`), five manual slots with rename and
   delete.
+  Lines of a save that cannot be read are left out, and a position or clock
+  beyond all reason is reset, so that damage costs only what it hit
+  (`parse_save`). A file with no seed or position gives way to its backup; if
+  that is no better, it is set aside as `.broken` and a new game starts.
 - **Toasts**: `GameNotice` messages worded from `notice.*` strings.
 
 Menu screens (every `AppState` but Loading and InGame) update only on window

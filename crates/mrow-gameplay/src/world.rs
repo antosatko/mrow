@@ -118,7 +118,7 @@ impl Belongings<'_> {
 pub(crate) fn begin_loading(
     mut commands: Commands,
     storage: Res<Storage>,
-    start_mode: Res<GameStartMode>,
+    mut start_mode: ResMut<GameStartMode>,
     mut focus: ResMut<TerrainFocus>,
     mut telemetry: ResMut<CarTelemetry>,
     mut build: ResMut<VehicleBuild>,
@@ -135,6 +135,15 @@ pub(crate) fn begin_loading(
         GameStartMode::Load(slot) => load_game(&storage, slot),
         GameStartMode::NewGame => None,
     };
+    // A save that broke since it was picked leaves a new game to start. Its
+    // file may still be of use to someone, so it is set aside.
+    if let GameStartMode::Load(slot) = *start_mode
+        && saved.is_none()
+    {
+        warn!("{slot:?} cannot be loaded; starting a new game");
+        storage.set_aside(slot.file());
+        *start_mode = GameStartMode::NewGame;
+    }
     // A new game drives the garage's build and loadout; a save brings its
     // own, and some races theirs.
     let mut durability = 1.0;

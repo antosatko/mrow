@@ -210,6 +210,19 @@ impl Storage {
             .set_modified(time)
     }
 
+    /// Keeps a file that cannot be read as `<name>.broken`, out of the way of
+    /// what is written next.
+    pub fn set_aside(&self, file: DataFile) {
+        let path = self.path(file);
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(".broken");
+        if path.exists()
+            && let Err(error) = fs::rename(&path, path.with_file_name(name))
+        {
+            warn!("Could not set {} aside: {error}", path.display());
+        }
+    }
+
     /// When the file was last written, if it exists.
     pub fn modified(&self, file: DataFile) -> Option<std::time::SystemTime> {
         fs::metadata(self.path(file))

@@ -19,7 +19,7 @@ use crate::{
     vehicle::{Stat, VehicleBuild, VehicleModel},
     visits::Visits,
     weapons::{Armory, Loadout, MountedTurret, TurretKind, Upgrade},
-    weather::{Weather, WeatherClock, WeatherKind},
+    weather::{CHOSEN, Weather, WeatherClock, WeatherKind},
 };
 use mrow_core::storage::Storage;
 
@@ -48,6 +48,10 @@ pub use slots::{
 const SAVE_VERSION: u32 = 9;
 /// Seconds of driving an hour took before version 9.
 const OLD_HOUR: f32 = 120.0;
+/// A car farther out than this (m) or a clock beyond this many seconds is
+/// damage: the land and the weather could not be worked out there.
+const FARTHEST: f32 = 500_000.0;
+const LONGEST: f32 = 1.0e7;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SaveData {
@@ -360,135 +364,156 @@ fn parse_save(content: &str) -> Option<SaveData> {
         let Some(key) = parts.next() else {
             continue;
         };
-        match key {
-            "version" => version = parts.next()?.parse().ok()?,
-            "seed" => seed = Some(parts.next()?.parse().ok()?),
-            "pos" => {
-                let x = parse_finite(parts.next()?)?;
-                let y = parse_finite(parts.next()?)?;
-                let z = parse_finite(parts.next()?)?;
-                position = Some(Vec3::new(x, y, z));
-            }
-            "yaw" => yaw = parse_finite(parts.next()?)?,
-            "odometer" => odometer = parse_finite(parts.next()?)?.max(0.0),
-            "vehicle" => {
-                let model = VehicleModel::from_key(parts.next()?)?;
-                // Saves before version 3 have fewer stats; the rest start
-                // at the model's lowest level (`sanitized` raises them).
-                let mut levels = [1; Stat::ALL.len()];
-                for level in &mut levels {
-                    match parts.next() {
-                        Some(part) => *level = part.parse().ok()?,
-                        None => break,
+        // What cannot be read is left out, unless nothing works without it.
+        let mut read = || -> Option<()> {
+            match key {
+                "version" => version = parts.next()?.parse().ok()?,
+                "seed" => seed = Some(parts.next()?.parse().ok()?),
+                "pos" => {
+                    let x = parse_finite(parts.next()?)?;
+                    let y = parse_finite(parts.next()?)?;
+                    let z = parse_finite(parts.next()?)?;
+                    // Nowhere to be found: it starts over from the middle, with
+                    // all it had.
+                    let lost = x.abs() > FARTHEST || z.abs() > FARTHEST;
+                    position = Some(if lost { Vec3::ZERO } else { Vec3::new(x, y, z) });
+                }
+                "yaw" => yaw = parse_finite(parts.next()?)?,
+                "odometer" => odometer = parse_finite(parts.next()?)?.clamp(0.0, 1.0e9),
+                "vehicle" => {
+                    let model = VehicleModel::from_key(parts.next()?)?;
+                    // Saves before version 3 have fewer stats; the rest start
+                    // at the model's lowest level (`sanitized` raises them).
+                    let mut levels = [1; Stat::ALL.len()];
+                    for level in &mut levels {
+                        match parts.next() {
+                            Some(part) => *level = part.parse().ok()?,
+                            None => break,
+                        }
+                    }
+                    build = VehicleBuild { model, levels }.sanitized();
+                }
+                "durability" => durability = parse_finite(parts.next()?)?.clamp(0.0, 1.0),
+                "turret" => {
+                    let mount: usize = parts.next()?.parse().ok()?;
+                    let kind = TurretKind::from_key(parts.next()?)?;
+                    if mount == 0 {
+                        guns = vec![MountedTurret::new(kind)];
                     }
                 }
-                build = VehicleBuild { model, levels }.sanitized();
-            }
-            "durability" => durability = parse_finite(parts.next()?)?.clamp(0.0, 1.0),
-            "turret" => {
-                let mount: usize = parts.next()?.parse().ok()?;
-                let kind = TurretKind::from_key(parts.next()?)?;
-                if mount == 0 {
-                    guns = vec![MountedTurret::new(kind)];
+                "gun" => guns.push(MountedTurret::new(TurretKind::from_key(parts.next()?)?)),
+                "fit" => {
+                    let mount: usize = parts.next()?.parse().ok()?;
+                    let path: Vec<u8> = parts
+                        .next()?
+                        .split('.')
+                        .map(str::parse)
+                        .collect::<Result<_, _>>()
+                        .ok()?;
+                    // An upgrade this version does not know is dropped.
+                    let Some(upgrade) = Upgrade::from_key(parts.next()?) else {
+                        return Some(());
+                    };
+                    // An upgrade that no longer fits, or was on a second
+                    // turret, goes back to the stash.
+                    let fitted = mount == 0
+                        && guns
+                            .last_mut()
+                            .is_some_and(|gun| gun.build.fit(gun.kind, &path, upgrade));
+                    if !fitted {
+                        armory.stash.push(upgrade);
+                    }
                 }
-            }
-            "gun" => guns.push(MountedTurret::new(TurretKind::from_key(parts.next()?)?)),
-            "fit" => {
-                let mount: usize = parts.next()?.parse().ok()?;
-                let path: Vec<u8> = parts
-                    .next()?
-                    .split('.')
-                    .map(str::parse)
-                    .collect::<Result<_, _>>()
-                    .ok()?;
-                // An upgrade this version does not know is dropped.
-                let Some(upgrade) = Upgrade::from_key(parts.next()?) else {
-                    continue;
-                };
-                // An upgrade that no longer fits, or was on a second
-                // turret, goes back to the stash.
-                let fitted = mount == 0
-                    && guns
-                        .last_mut()
-                        .is_some_and(|gun| gun.build.fit(gun.kind, &path, upgrade));
-                if !fitted {
-                    armory.stash.push(upgrade);
+                "mode" => mode = GameMode::from_key(parts.next()?).unwrap_or_default(),
+                "threat" => rules.threat = Threat::from_key(parts.next()?).unwrap_or_default(),
+                "sky" => rules.weather = WeatherKind::from_key(parts.next()?),
+                "stash" => armory.stash.extend(Upgrade::from_key(parts.next()?)),
+                "found" => {
+                    let x = parts.next()?.parse().ok()?;
+                    let z = parts.next()?.parse().ok()?;
+                    found.0.insert((x, z));
                 }
-            }
-            "mode" => mode = GameMode::from_key(parts.next()?).unwrap_or_default(),
-            "threat" => rules.threat = Threat::from_key(parts.next()?).unwrap_or_default(),
-            "sky" => rules.weather = WeatherKind::from_key(parts.next()?),
-            "stash" => armory.stash.extend(Upgrade::from_key(parts.next()?)),
-            "found" => {
-                let x = parts.next()?.parse().ok()?;
-                let z = parts.next()?.parse().ok()?;
-                found.0.insert((x, z));
-            }
-            // A utility this version does not know is dropped.
-            "utility" => {
-                if let Some(utility) = Utility::from_key(parts.next()?) {
-                    utilities.own(utility);
+                // A utility this version does not know is dropped.
+                "utility" => {
+                    if let Some(utility) = Utility::from_key(parts.next()?) {
+                        utilities.own(utility);
+                    }
                 }
-            }
-            "equip" => {
-                if let Some(utility) = Utility::from_key(parts.next()?) {
-                    utilities.fit(utility);
+                "equip" => {
+                    if let Some(utility) = Utility::from_key(parts.next()?) {
+                        utilities.fit(utility);
+                    }
                 }
+                "scrap" => scrap.0 = parts.next()?.parse().ok()?,
+                "weather" => {
+                    weather.now = parse_finite(parts.next()?)?.clamp(0.0, LONGEST);
+                    weather.heard = parse_finite(parts.next()?)?.clamp(-LONGEST, LONGEST);
+                    weather.skipped = match parts.next() {
+                        Some(skipped) => parse_finite(skipped)?.clamp(0.0, LONGEST),
+                        // The hour then went by the old, shorter day.
+                        None => weather.now / OLD_HOUR - weather.now / HOUR,
+                    };
+                }
+                "chosen" => {
+                    let kind = WeatherKind::from_key(parts.next()?);
+                    let end = parse_finite(parts.next()?)?;
+                    weather.chosen = kind.map(|kind| (kind, end));
+                }
+                "cleared" => {
+                    let x = parts.next()?.parse().ok()?;
+                    let z = parts.next()?.parse().ok()?;
+                    visits.cleared.insert((x, z), parts.next()?.parse().ok()?);
+                }
+                "laid" => {
+                    let x = parts.next()?.parse().ok()?;
+                    let z = parts.next()?.parse().ok()?;
+                    visits.laid.insert((x, z), parts.next()?.parse().ok()?);
+                }
+                "stopped" => {
+                    let x = parts.next()?.parse().ok()?;
+                    let z = parts.next()?.parse().ok()?;
+                    visits.stopped.insert((x, z), parts.next()?.parse().ok()?);
+                }
+                "blown" => {
+                    let x = parts.next()?.parse().ok()?;
+                    let z = parts.next()?.parse().ok()?;
+                    visits.blown.insert((x, z), parts.next()?.parse().ok()?);
+                }
+                "mended" => {
+                    let x = parts.next()?.parse().ok()?;
+                    let z = parts.next()?.parse().ok()?;
+                    let shop = parts.next()?.parse().ok()?;
+                    visits
+                        .mended
+                        .insert((x, z, shop), parts.next()?.parse().ok()?);
+                }
+                "sold" => {
+                    let x = parts.next()?.parse().ok()?;
+                    let z = parts.next()?.parse().ok()?;
+                    let ware = parts.next()?.parse().ok()?;
+                    sold.0.insert((x, z, ware));
+                }
+                _ => {}
             }
-            "scrap" => scrap.0 = parts.next()?.parse().ok()?,
-            "weather" => {
-                weather.now = parse_finite(parts.next()?)?.max(0.0);
-                weather.heard = parse_finite(parts.next()?)?;
-                weather.skipped = match parts.next() {
-                    Some(skipped) => parse_finite(skipped)?.max(0.0),
-                    // The hour then went by the old, shorter day.
-                    None => weather.now / OLD_HOUR - weather.now / HOUR,
-                };
+            Some(())
+        };
+        if read().is_none() {
+            if matches!(key, "version" | "seed" | "pos") {
+                return None;
             }
-            "chosen" => {
-                let kind = WeatherKind::from_key(parts.next()?);
-                let end = parse_finite(parts.next()?)?;
-                weather.chosen = kind.map(|kind| (kind, end));
-            }
-            "cleared" => {
-                let x = parts.next()?.parse().ok()?;
-                let z = parts.next()?.parse().ok()?;
-                visits.cleared.insert((x, z), parts.next()?.parse().ok()?);
-            }
-            "laid" => {
-                let x = parts.next()?.parse().ok()?;
-                let z = parts.next()?.parse().ok()?;
-                visits.laid.insert((x, z), parts.next()?.parse().ok()?);
-            }
-            "stopped" => {
-                let x = parts.next()?.parse().ok()?;
-                let z = parts.next()?.parse().ok()?;
-                visits.stopped.insert((x, z), parts.next()?.parse().ok()?);
-            }
-            "blown" => {
-                let x = parts.next()?.parse().ok()?;
-                let z = parts.next()?.parse().ok()?;
-                visits.blown.insert((x, z), parts.next()?.parse().ok()?);
-            }
-            "mended" => {
-                let x = parts.next()?.parse().ok()?;
-                let z = parts.next()?.parse().ok()?;
-                let shop = parts.next()?.parse().ok()?;
-                visits
-                    .mended
-                    .insert((x, z, shop), parts.next()?.parse().ok()?);
-            }
-            "sold" => {
-                let x = parts.next()?.parse().ok()?;
-                let z = parts.next()?.parse().ok()?;
-                let ware = parts.next()?.parse().ok()?;
-                sold.0.insert((x, z, ware));
-            }
-            _ => {}
+            warn!("Left out of the save, as it is damaged: {line}");
         }
     }
     if version > SAVE_VERSION {
         return None;
+    }
+    // Races are not saved; one here would start without its course.
+    if !mode.saves() {
+        mode = GameMode::default();
+    }
+    // The forecast runs through all the weather up to this end.
+    if let Some((_, end)) = &mut weather.chosen {
+        *end = end.min(weather.now + CHOSEN);
     }
     let loadout = if guns.is_empty() {
         Loadout::default()

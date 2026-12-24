@@ -314,12 +314,15 @@ const BODY_ROUNDING: f32 = 0.15;
 
 /// Height to drop a car from above the ground at `position`.
 const DROP_HEIGHT: f32 = 1.2;
+/// How far over the land a saved car may be (m).
+const HIGHEST: f32 = 150.0;
 
 pub fn spawn_position(terrain: &Terrain, pose: StartPose) -> Vec3 {
     if pose.exact {
         let ground = terrain.height.floor(pose.position);
         // A save from an older version may lie under this version's land.
-        let y = pose.position.y.max(ground) + 0.6;
+        // and a damaged one far above it.
+        let y = pose.position.y.clamp(ground, ground + HIGHEST) + 0.6;
         Vec3::new(pose.position.x, y, pose.position.z)
     } else {
         let ground = terrain.height.height(pose.position.x, pose.position.z);
