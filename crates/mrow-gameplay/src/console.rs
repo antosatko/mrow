@@ -432,7 +432,7 @@ impl Game<'_, '_> {
             | Command::SpawnTank
             | Command::SpawnHeli
             | Command::Siege
-            | Command::Kill
+            | Command::Kill(_)
                 if !self.mode.has_enemies() =>
             {
                 ConsoleOutcome::NoEnemies
@@ -501,8 +501,8 @@ impl Game<'_, '_> {
                 self.freecam_request.0 = Some(on);
                 ConsoleOutcome::Freecam(on)
             }
-            Command::Kill => {
-                self.orders.kill = true;
+            Command::Kill(damage) => {
+                self.orders.kill = Some(damage.unwrap_or(f32::INFINITY));
                 self.orders.spawn = 0;
                 self.orders.scouts = 0;
                 (self.orders.tank, self.orders.called) = (false, None);

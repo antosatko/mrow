@@ -282,7 +282,8 @@ pub(super) enum Command {
     SpawnHeli,
     /// Raiders attack the town the car is in.
     Siege,
-    Kill,
+    /// Wrecks every enemy, or only does each this much damage.
+    Kill(Option<f32>),
     /// This weather from now on, or the usual changes again.
     Weather(Option<WeatherKind>),
     /// The day stands still at this hour, or goes by again.
@@ -431,7 +432,14 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
             _ => Command::Spawn(count(first, MAX_SPAWN)?),
         },
         CommandName::Siege => Command::Siege,
-        CommandName::Kill => Command::Kill,
+        CommandName::Kill => Command::Kill(match first {
+            None => None,
+            Some(word) => Some(
+                (word.parse().ok())
+                    .filter(|damage| (0.0..=1.0e6).contains(damage))
+                    .ok_or_else(usage)?,
+            ),
+        }),
         CommandName::Raft => Command::Raft(match first {
             None => RaftTask::Out(None),
             Some("gun") => RaftTask::Out(Some(Fitting::MachineGun)),

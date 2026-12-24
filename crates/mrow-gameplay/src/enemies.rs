@@ -132,8 +132,8 @@ pub(crate) struct EnemyDamage {
 pub(crate) struct EnemyOrders {
     /// Enemies to send now, that hunt the player anywhere.
     pub spawn: usize,
-    /// Wreck every enemy.
-    pub kill: bool,
+    /// Do every enemy at most this much damage.
+    pub kill: Option<f32>,
     /// Attack the town the player is in.
     pub siege: bool,
     /// The same, but light and poorly armed.
@@ -412,19 +412,18 @@ fn wreck_ordered_enemies(
     mut damage: MessageWriter<EnemyDamage>,
     mut plated_damage: MessageWriter<PlatedDamage>,
 ) {
-    if !orders.kill {
+    let Some(most) = orders.kill.take() else {
         return;
-    }
-    orders.kill = false;
+    };
     damage.write_batch(enemies.iter().map(|(enemy, state)| EnemyDamage {
         enemy,
-        amount: state.health,
+        amount: state.health.min(most),
         push: Vec3::ZERO,
     }));
     plated_damage.write_batch(plated.iter().map(|(body, hull)| PlatedDamage {
         body,
         part: body,
-        amount: hull.health,
+        amount: hull.health.min(most),
     }));
 }
 
