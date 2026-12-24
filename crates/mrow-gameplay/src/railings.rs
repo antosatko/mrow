@@ -220,7 +220,7 @@ fn break_railings(
             velocity.0 *= 1.0 - if first { SLOWDOWN } else { FURTHER_SLOWDOWN };
         }
         if first {
-            hits.write(CarHit { impact: BLOW });
+            hits.write(CarHit::world(BLOW));
             shake.add(0.45);
         }
     }

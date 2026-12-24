@@ -12,8 +12,9 @@ use crate::{
     utilities::{Utility, UtilitySlots},
 };
 
-/// Damage per unit of `CarHit::impact`.
-const DAMAGE_PER_IMPACT: f32 = 3.0;
+/// Damage per unit of `CarHit::impact`, from the world and from enemies.
+const WORLD_DAMAGE: f32 = 1.8;
+const ENEMY_DAMAGE: f32 = 4.5;
 /// Engine power left at zero durability before the car is wrecked.
 const WORN_ENGINE: f32 = 0.55;
 
@@ -67,6 +68,39 @@ pub struct CarWrecked;
 #[derive(Message, Clone, Copy, Debug)]
 pub struct CarHit {
     pub impact: f32,
+    pub from: Blow,
+}
+
+/// What struck the car: trees, rocks, falls and barrels, or enemy fire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blow {
+    World,
+    Enemy,
+}
+
+impl CarHit {
+    pub fn world(impact: f32) -> Self {
+        Self {
+            impact,
+            from: Blow::World,
+        }
+    }
+
+    pub fn enemy(impact: f32) -> Self {
+        Self {
+            impact,
+            from: Blow::Enemy,
+        }
+    }
+
+    /// Durability it takes from a car of plain toughness.
+    fn damage(&self) -> f32 {
+        self.impact
+            * match self.from {
+                Blow::World => WORLD_DAMAGE,
+                Blow::Enemy => ENEMY_DAMAGE,
+            }
+    }
 }
 
 pub(super) fn apply_hits(
@@ -84,13 +118,13 @@ pub(super) fn apply_hits(
         return;
     }
     // Several wheels landing at once are one blow: take the worst.
-    let impact = hits.read().map(|hit| hit.impact).fold(0.0, f32::max);
-    if impact <= 0.0 || damage.wrecked() {
+    let blow = hits.read().map(CarHit::damage).fold(0.0, f32::max);
+    if blow <= 0.0 || damage.wrecked() {
         return;
     }
     // Tougher cars shrug off a share of every hit, not only have more of it.
     let toughness = (tuning.durability / 100.0).sqrt();
-    damage.current = (damage.current - impact * DAMAGE_PER_IMPACT / toughness).max(0.0);
+    damage.current = (damage.current - blow / toughness).max(0.0);
     if damage.wrecked() {
         info!("The car is wrecked");
         wrecked.write(CarWrecked);

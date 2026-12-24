@@ -42,11 +42,13 @@ are scaled by the wheel radius, and enemies use the file's darker paint.
 
 ## Durability (`gameplay/car/damage.rs`)
 
-`CarDamage` tracks durability, whose maximum comes from Armor. Only two
-things send a `CarHit`: knocking over a tree or rock (the speed it cost,
+`CarDamage` tracks durability, whose maximum comes from Armor. Of the
+world, mainly two things send a `CarHit`: knocking over a tree or rock (the speed it cost,
 less 1 m/s, so saplings are free) and touching down from a long fall
 (vertical speed above `SAFE_LANDING`, about 9 m). The ground does no other
-damage, so rough terrain and scrapes never wear the car down. Damage is
+damage, so rough terrain and scrapes never wear the car down. Enemies' fire sends
+one too. Each says who dealt it (`Blow`): the world's hurt less than enemies',
+at `WORLD_DAMAGE` and `ENEMY_DAMAGE` a unit. Damage is
 divided by a toughness that grows with Armor. Damage
 lowers engine force, down to `WORN_ENGINE` of full. At zero the engine
 stops and `CarWrecked` is sent; the UI opens the `UiLayer::Wrecked`

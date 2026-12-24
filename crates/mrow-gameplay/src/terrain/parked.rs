@@ -233,9 +233,7 @@ fn crash(
                 } else {
                     BLOW
                 };
-                hits.write(CarHit {
-                    impact: (jolt - HURTS).max(0.0) * share,
-                });
+                hits.write(CarHit::world((jolt - HURTS).max(0.0) * share));
             }
         }
     }

@@ -233,7 +233,7 @@ pub(super) fn burst(
     let near =
         spatial.shape_intersections(&Collider::sphere(radius), point, Quat::IDENTITY, &filter);
     if !near.is_empty() {
-        hits.write(CarHit { impact });
+        hits.write(CarHit::enemy(impact));
     }
 }
 
@@ -280,9 +280,7 @@ pub(super) fn fly_hostile_rounds(
         commands.entity(entity).despawn();
         let point = start + direction * distance;
         if on_car && round.blast <= 0.0 {
-            hits.write(CarHit {
-                impact: round.damage * DAMAGE_SHARE,
-            });
+            hits.write(CarHit::enemy(round.damage * DAMAGE_SHARE));
         }
         if round.blast > 0.0 {
             burst(
@@ -341,9 +339,7 @@ pub(super) fn rail(
             None => (shot.origin + direction * BEAM_RANGE, Vec3::Y, false),
         };
         if on_car {
-            hits.write(CarHit {
-                impact: shot.spec.damage * shot.power * DAMAGE_SHARE,
-            });
+            hits.write(CarHit::enemy(shot.spec.damage * shot.power * DAMAGE_SHARE));
         }
         commands.burst(move |p| particles::beam(p, shot.origin, end, shot.power));
         effects::impact(

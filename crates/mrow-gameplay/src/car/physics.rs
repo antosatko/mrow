@@ -299,9 +299,7 @@ pub(super) fn drive(
             }
             // Only a long fall hurts; the ground does no other damage.
             if player && !was_grounded && -rate > SAFE_LANDING {
-                hits.write(CarHit {
-                    impact: (-rate - SAFE_LANDING) * soft,
-                });
+                hits.write(CarHit::world((-rate - SAFE_LANDING) * soft));
             }
             // The anti-roll bar pushes this wheel down harder the more it is
             // compressed than its axle partner, keeping the body level.

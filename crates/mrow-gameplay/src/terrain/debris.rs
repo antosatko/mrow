@@ -139,9 +139,7 @@ pub(crate) fn knock_props(
             PropKind::Tree | PropKind::Rock | PropKind::Fixture(Fixture::MossRock | Fixture::Pole)
         );
         if hard {
-            hits.write(CarHit {
-                impact: (lost - 1.0).max(0.0),
-            });
+            hits.write(CarHit::world((lost - 1.0).max(0.0)));
         }
         let jolt = if hard { 0.01 } else { 0.003 };
         shake.add((slowdown * 2.0 + speed * jolt).min(0.6));

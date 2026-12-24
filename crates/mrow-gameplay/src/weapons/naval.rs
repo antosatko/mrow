@@ -158,7 +158,7 @@ pub(super) fn fly(
         let ball = Collider::sphere(reach);
         let near = spatial.shape_intersections(&ball, at, Quat::IDENTITY, &filter);
         if !near.is_empty() {
-            hits.write(CarHit { impact });
+            hits.write(CarHit::enemy(impact));
         }
         effects::explosion(&mut commands, &assets, &mut rng, at, Vec3::Y, LOOK);
         if at.y < WATER_LEVEL + WET {

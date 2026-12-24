@@ -115,9 +115,7 @@ pub(super) fn smash(
         if let Ok(mut velocity) = cars.single_mut() {
             velocity.0 *= 1.0 - lost / speed;
         }
-        hits.write(CarHit {
-            impact: lost * HURT,
-        });
+        hits.write(CarHit::world(lost * HURT));
         shake.add((0.2 + lost * 0.05).min(0.6));
     }
 }
