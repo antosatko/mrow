@@ -3,6 +3,7 @@ members = [
     "crates/mrow-core",
     "crates/mrow-game-ui",
     "crates/mrow-gameplay",
+    "crates/mrow-script",
     "crates/mrow-ui",
 ]
 resolver = "3"
@@ -23,6 +24,12 @@ noise = "0.9.0"
 # Blender-authored components in glTF (optional props and landmarks).
 # The server Blender talks to is left to the `tools` feature.
 bevy_skein = { version = "0.7.0", default-features = false }
+# The local port scripts talk to the game through (`mrow-script`). Same
+# version as Skein's, so it is already built.
+bevy_remote = "0.20.1"
+# Runs WebAssembly scripts: an interpreter in plain Rust, quick to build,
+# that can suspend a script between frames.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"] }
 # Setting the window's icon. Same version as Bevy's, so it is already built.
 winit = { version = "0.30.13", default-features = false }
 # Telling integrated GPUs apart, to start them on lighter graphics. Same
@@ -39,6 +46,7 @@ mrow-core = { path = "crates/mrow-core" }
 mrow-gameplay = { path = "crates/mrow-gameplay" }
 mrow-game-ui = { path = "crates/mrow-game-ui" }
 mrow-ui = { path = "crates/mrow-ui" }
+mrow-script = { path = "crates/mrow-script" }
 
 [package]
 name = "mrow"
@@ -50,6 +58,7 @@ mrow-core = { workspace = true }
 mrow-game-ui = { workspace = true }
 mrow-gameplay = { workspace = true }
 mrow-ui = { workspace = true }
+mrow-script = { workspace = true, optional = true }
 bevy = { workspace = true }
 bevy_skein = { workspace = true }
 
@@ -65,9 +74,10 @@ winresource = { workspace = true }
 # since link-time optimisation needs Bevy linked in statically.
 default = ["dev"]
 dev = ["bevy/dynamic_linking", "tools"]
-# What only development needs: the benchmark report written on exit, and the
-# server Blender exchanges components with. Builds for players leave it out.
-tools = ["mrow-core/benchmark", "bevy_skein/presets"]
+# What only development needs: the benchmark report written on exit, the
+# server Blender exchanges components with, and scripting the running game.
+# Builds for players leave it out.
+tools = ["mrow-core/benchmark", "bevy_skein/presets", "dep:mrow-script"]
 # Times every system for the benchmark report and heatmap (Bevy's `trace`).
 # Adds a little overhead per system, so leave it off for normal play.
 profile = ["tools", "bevy/trace"]

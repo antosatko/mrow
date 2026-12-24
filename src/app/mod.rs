@@ -69,7 +69,7 @@ pub fn run() {
         // that reads saved files.
         .insert_resource(storage::setup())
         .add_systems(Startup, maximize_primary_window)
-        .add_plugins(SkeinPlugin::default())
+        .add_plugins(skein())
         .insert_resource(ClearColor(SKY_COLOR))
         // In-game ambient light comes from the sky (`environment`).
         .insert_resource(GlobalAmbientLight::NONE)
@@ -85,15 +85,28 @@ pub fn run() {
     // Records each drive, or plays the one `MROW_REPLAY` names.
     #[cfg(feature = "tools")]
     app.add_plugins(mrow_gameplay::replay::ReplayPlugin);
+    // Lets scripts in on the port `MROW_PORT` names.
+    #[cfg(feature = "tools")]
+    app.add_plugins(mrow_script::ScriptPlugin);
     #[cfg(all(windows, not(feature = "tools")))]
     app.add_systems(PostStartup, player_build::set_window_icon);
     app.run();
 }
 
-fn maximize_primary_window(mut window: Single<&mut Window, With<PrimaryWindow>>) {
-    // Maximising would bring a screenshot run to the front.
+/// In dev builds Skein opens the port Blender talks to. A scripted run opens
+/// its own instead, so that several games can run at once.
+fn skein() -> SkeinPlugin {
     #[cfg(feature = "tools")]
-    if mrow_gameplay::screenshots::touring() {
+    if mrow_script::port().is_some() {
+        return SkeinPlugin { handle_brp: false };
+    }
+    SkeinPlugin::default()
+}
+
+fn maximize_primary_window(mut window: Single<&mut Window, With<PrimaryWindow>>) {
+    // Maximising would bring a screenshot or scripted run to the front.
+    #[cfg(feature = "tools")]
+    if mrow_gameplay::screenshots::touring() || mrow_script::port().is_some() {
         return;
     }
     window.set_maximized(true);

@@ -1,0 +1,96 @@
+//! Scripting the running game, a developer tool: with `MROW_PORT` set it
+//! listens on that local port for the methods in `api.rs`, and runs
+//! WebAssembly scripts (`wasm.rs`) that use the same methods.
+//! `tools/mrow.py` is the other end; `docs/scripting.md` the manual.
+
+mod api;
+mod events;
+mod pilot;
+mod props;
+mod wasm;
+
+use std::time::{Duration, Instant};
+
+use bevy::{prelude::*, render::RenderApp, window::WindowResolution};
+use bevy_remote::{
+    BrpError, BrpResult, RemotePlugin, error_codes,
+    http::{HostPort, RemoteHttpPlugin},
+};
+use serde_json::Value;
+
+/// Variable naming the port to listen on.
+const PORT_VARIABLE: &str = "MROW_PORT";
+/// Variable with the seconds without a request after which the game quits,
+/// so that one an agent forgot does not run on. 0 never quits.
+const IDLE_VARIABLE: &str = "MROW_IDLE_QUIT";
+const IDLE_DEFAULT: u64 = 900;
+
+/// The port this run is scripted through, if it is.
+pub fn port() -> Option<u16> {
+    std::env::var(PORT_VARIABLE).ok()?.parse().ok()
+}
+
+/// Adds scripting when `MROW_PORT` is set.
+pub struct ScriptPlugin;
+
+impl Plugin for ScriptPlugin {
+    fn build(&self, app: &mut App) {
+        let Some(port) = port() else {
+            return;
+        };
+        let mut remote = RemotePlugin::default();
+        for method in api::METHODS {
+            remote = remote.with_method_main(
+                method.name,
+                move |In(params): In<Option<Value>>, world: &mut World| -> BrpResult {
+                    world.resource_mut::<LastRequest>().0 = Instant::now();
+                    (method.run)(world, &params.unwrap_or_default()).map_err(|message| BrpError {
+                        code: error_codes::INVALID_PARAMS,
+                        message,
+                        data: None,
+                    })
+                },
+            );
+        }
+        remote = remote.with_watching_method_main("mrow.events+watch", events::watch);
+        let idle = (std::env::var(IDLE_VARIABLE).ok())
+            .and_then(|seconds| seconds.parse().ok())
+            .unwrap_or(IDLE_DEFAULT);
+        // It must not take the keyboard from whoever works meanwhile.
+        let mut windows = app.world_mut().query::<&mut Window>();
+        for mut window in windows.iter_mut(app.world_mut()) {
+            window.focused = false;
+            // The same picture on every screen: tiling window managers leave
+            // windows that cannot be resized alone.
+            window.resolution = WindowResolution::new(1280, 720).with_scale_factor_override(1.0);
+            window.resizable = false;
+        }
+        app.add_plugins((
+            remote,
+            RemoteHttpPlugin::default().with_port(port),
+            events::plugin,
+            pilot::plugin,
+            wasm::plugin,
+        ))
+        .insert_resource(LastRequest(Instant::now()))
+        .add_systems(
+            Last,
+            move |mut quit: MessageWriter<AppExit>, last: Res<LastRequest>| {
+                if idle > 0 && last.0.elapsed() > Duration::from_secs(idle) {
+                    info!("Quitting: no script request for {idle} s");
+                    quit.write(AppExit::Success);
+                }
+            },
+        );
+        // The render world gets a server too, on one fixed port for every
+        // game. Nothing uses it, so it takes any that is free.
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render.insert_resource(HostPort(0));
+        }
+        info!("Scripts may connect to port {port}");
+    }
+}
+
+/// When something was last asked of the game.
+#[derive(Resource)]
+struct LastRequest(Instant);

@@ -84,6 +84,19 @@ impl Plugin for ConsolePlugin {
 #[derive(Resource, Debug, Default)]
 pub struct ConsoleRequest(pub Option<String>);
 
+/// Runs `line` at once, for scripts. `None` if it leaves nothing to say.
+pub fn run_line(world: &mut World, line: &str) -> Option<ConsoleOutcome> {
+    let request = Some(line.to_owned());
+    let waiting = std::mem::replace(&mut world.resource_mut::<ConsoleRequest>().0, request);
+    if let Err(error) = world.run_system_cached(run_console_command) {
+        error!("Could not run a console line: {error}");
+        return None;
+    }
+    world.resource_mut::<ConsoleRequest>().0 = waiting;
+    let (ran, outcome) = world.resource::<ConsoleLog>().entries.last()?;
+    (ran == line.trim()).then(|| outcome.clone())
+}
+
 /// What running a line did, for the UI to word.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConsoleOutcome {
@@ -202,7 +215,7 @@ impl ConsoleLog {
 /// Where a teleported car is held until the chunks around it have loaded,
 /// so it does not fall through ground that has no collider yet.
 #[derive(Resource, Debug, Default)]
-pub(crate) struct TeleportHold(Option<Transform>);
+pub struct TeleportHold(Option<Transform>);
 
 impl TeleportHold {
     /// Whether a car is still held for its destination to load.

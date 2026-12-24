@@ -296,7 +296,7 @@ fn smoothing(rate: f32, dt: f32) -> f32 {
     1.0 - (-rate * dt).exp()
 }
 
-pub(crate) fn follow_car(
+pub fn follow_car(
     time: Res<Time>,
     settings: Res<PlayerSettings>,
     terrain: Res<Terrain>,
