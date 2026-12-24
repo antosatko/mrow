@@ -5,7 +5,7 @@
 | `no such game is running` | `start` one; it may have closed after 15 idle minutes |
 | `belongs to another session` | `queue` a test in it, or start your own |
 | `a game is running already` | `queue` a test in it, or give `start` a longer `--wait` |
-| `only … MB of memory free` | Others are running games or builds; wait, do not stop theirs |
+| `only … MB of memory free` | A game takes some 13 GB with its graphics memory. Wait for builds and other programs to end; do not stop them |
 | `is not built` | `tools/mrow.py build` |
 | `no method mrow.…` or a missing feature | The game is older than the sources: `build`, then `start` |
 | `not in a drive but in …` | `call mrow.play` from the main menu |

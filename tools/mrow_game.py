@@ -32,8 +32,9 @@ SDK = ROOT / "scripts" / "sdk"
 BINARY = ROOT / "target" / "quick" / "mrow"
 # Whose games these are: one agent session does not touch another's.
 OWNER = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-# Megabytes that must be free before a game starts, and the most it may use.
-NEEDED, LIMIT = 5000, 10000
+# Megabytes that must be free before a game starts (with what the graphics hold
+# it takes some 13000, part of it swapped out), and the most it may use itself.
+NEEDED, LIMIT = 9000, 10000
 # A game that leaves less than so many megabytes while it loads is given up.
 SPARE = 400
 # Held while a game starts, by every checkout on this machine.
