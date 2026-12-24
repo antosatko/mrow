@@ -67,7 +67,7 @@ impl Stat {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum VehicleModel {
-    /// Light and nimble, fragile, a small budget.
+    /// Light and nimble with a sharp aim, but fragile.
     #[default]
     Hatchback,
     /// Fast and grippy, a large budget.
@@ -130,7 +130,7 @@ impl VehicleModel {
                 wheel_radius: 0.31,
                 wheel_tuck: 0.5,
                 paint: Color::srgb(0.78, 0.16, 0.12),
-                ranges: [(2, 6), (3, 7), (3, 7), (5, 10), (1, 5), (2, 6), (4, 9)],
+                ranges: [(3, 8), (4, 8), (4, 8), (6, 10), (2, 6), (3, 8), (5, 10)],
                 budget: 17,
                 // Roof and hatch.
                 gun_mount: Vec3::new(0.0, 0.76, 0.2),

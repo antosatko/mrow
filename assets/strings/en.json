@@ -578,7 +578,7 @@
       "truck": "Truck"
     },
     "description": {
-      "hatchback": "{good: Light and nimble.} {bad: Fragile, on a small budget.}",
+      "hatchback": "{good: Light and nimble, with a sharp aim.} {bad: Fragile.}",
       "rally": "{good: Fast, grippy, biggest budget.} {bad: Keep it off the rocks.}",
       "truck": "{good: Shrugs off crashes.} {bad: Heavy and slow.}"
     },

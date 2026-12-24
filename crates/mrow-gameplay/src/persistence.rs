@@ -47,7 +47,7 @@ pub use slots::{
 /// stations change of the sky, dry gas stations, and guns left aside; older
 /// saves keep their hour and have one gun. Version 10 added the armoured
 /// train on its way; in older saves the clocks that called one are whole
-/// again.
+/// again. It also raised every level of the hatchback by one.
 const SAVE_VERSION: u32 = 10;
 /// Seconds of driving an hour took before version 9.
 const OLD_HOUR: f32 = 120.0;
@@ -521,6 +521,9 @@ fn parse_save(content: &str) -> Option<SaveData> {
     }
     if version < 10 {
         visits.stopped.clear();
+        if build.model == VehicleModel::Hatchback {
+            build.levels = build.levels.map(|level| level.saturating_add(1));
+        }
     }
     build = build.sanitized();
     // Races are not saved; one here would start without its course.
