@@ -89,6 +89,11 @@ pub static METHODS: &[Method] = &[
         keys::menu,
     ),
     method(
+        "mrow.mouse",
+        "{at: [x,y], button?: press|release} -> put the pointer there in the window, in logical pixels, and press or let go of the left button",
+        keys::mouse,
+    ),
+    method(
         "mrow.look",
         "{by: [x,y]} -> move the mouse by that many pixels",
         keys::look,

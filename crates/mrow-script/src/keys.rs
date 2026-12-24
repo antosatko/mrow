@@ -5,10 +5,10 @@ use bevy::{
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput, NativeKey},
-        mouse::{MouseButtonInput, MouseMotion},
+        mouse::{MouseButton, MouseButtonInput, MouseMotion},
     },
     prelude::*,
-    window::PrimaryWindow,
+    window::{CursorMoved, PrimaryWindow, WindowEvent},
 };
 use mrow_gameplay::controls::{Binding, InputAction, Keybinds};
 use serde_json::{Value, json};
@@ -81,6 +81,40 @@ pub fn look(world: &mut World, params: &Value) -> Answer {
         .and_then(numbers::<2>)
         .ok_or("by must be [x, y]")?;
     world.write_message(MouseMotion { delta: by.into() });
+    Ok(json!(true))
+}
+
+/// Points at a place in a menu or window, and presses or lets go there.
+pub fn mouse(world: &mut World, params: &Value) -> Answer {
+    let position: Vec2 = (params.get("at"))
+        .and_then(numbers::<2>)
+        .ok_or("at must be [x, y]")?
+        .into();
+    let state = match params.get("button").and_then(Value::as_str) {
+        None => None,
+        Some("press") => Some(ButtonState::Pressed),
+        Some("release") => Some(ButtonState::Released),
+        Some(_) => return Err("button must be press or release".into()),
+    };
+    let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
+    let window = windows.single(world).map_err(|error| error.to_string())?;
+    let moved = CursorMoved {
+        window,
+        position,
+        delta: None,
+    };
+    // The interface reads window events, everything else the messages.
+    world.write_message(WindowEvent::CursorMoved(moved.clone()));
+    world.write_message(moved);
+    if let Some(state) = state {
+        let input = MouseButtonInput {
+            button: MouseButton::Left,
+            state,
+            window,
+        };
+        world.write_message(WindowEvent::MouseButtonInput(input));
+        world.write_message(input);
+    }
     Ok(json!(true))
 }
 
