@@ -125,6 +125,11 @@ def clock_break(i):
     return space(mix(2.6, (game("hit-metal-%d" % (i + 1), 0.85), 0, 0.9), (game("sse:glass0", (1.15, 1.35)[i], 300, 15000, 0, 2.6, 1.2), 0.0, 0.9), (game("crash-%d" % i, 1.7, 700, 14000, 0, 0.9, 0.6), 0.01, 0.35), (game("purchase-%d" % i, 0.72), 0.03, 0.5), (hit("flexatone_%s" % ("fast", "slap1")[i], 1, 0.8, 1.2), 0.18, 0.4), (game("springs-%d" % i, 0.8), 0.2, 0.7), (game("springs-%d" % (1 - i), 1.3), 0.62, 0.3), *small), 0.9, 0.09, 7500)
 
 
+def clock_tick(i):
+    """A big case knocking with a beat of its works."""
+    return space(mix(0.5, (game("hit-metal-2", 2.3, 900, 12000, 0, 0.12, 0.1), 0, 0.8), (game("hit-wood-1", 1.7, 200, 6000, 0, 0.16, 0.12), 0.002, 1), (game("rack-0", 1.6, 1500, 12000, 0, 0.08, 0.05), 0.02, 0.4)), 0.35, 0.08, 6000)
+
+
 def train_whistle(i):
     """A steam engine's own whistle."""
     name, start, long = (("sse:whistles", 42.35, 4.9), ("sse:french", 12.4, 2.2))[i]
@@ -192,7 +197,7 @@ def bed_of(name, rate, start, long, low, high):
 
 
 EFFECTS = {"wreck-wake": (2, -17, wake), "naval-gun": (3, -10, naval), "incoming": (2, -17, incoming), "wreck-sink": (1, -11, sink), "chest-open": (1, -17, chest),
-           "clock-break": (2, -15, clock_break), "train-whistle": (2, -14, train_whistle), "train-brake": (1, -16, train_brake), "train-blown": (2, -10, car_blown), "pump-blast": (3, -10, pump_blast),
+           "clock-break": (2, -15, clock_break), "clock-tick": (1, -18, clock_tick), "train-whistle": (2, -14, train_whistle), "train-brake": (1, -16, train_brake), "train-blown": (2, -10, car_blown), "pump-blast": (3, -10, pump_blast),
            "tank-gun": (3, -10, tank_gun), "rocket-fire": (3, -15, rocket_fire)}
 LOOPS = {"winch": (-21, winch), "engine-steam": (-18, steam_loop),
          "tank-engine": (-16, tank_engine), "tank-tracks": (-18, tank_tracks), "helicopter": (-15, helicopter)}

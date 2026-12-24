@@ -1,6 +1,7 @@
 //! The clocks in the gables of railway stations: they show the hour, and
-//! break when shot. A broken one hangs there until the next day
-//! (`Visits::stopped`); what breaking it calls up is `railways/armoured.rs`.
+//! break when shot. In Survival, where that has a price, they are wired
+//! (`places/fuse.rs`) and run backwards, a minute every second. A broken one
+//! hangs there until the next day (`Visits::stopped`); what breaking it calls up is `railways/armoured.rs`.
 
 use avian3d::prelude::*;
 use bevy::{
@@ -10,10 +11,12 @@ use bevy::{
 };
 use std::f32::consts::TAU;
 
+use super::fuse;
 use crate::{
     audio::{Sfx, SoundCue},
     bosses::{Plated, PlatedDamage},
     layers::GameLayer,
+    mode::GameMode,
     particles::{self, Burst as _},
     terrain::RailStop,
     visits::Visits,
@@ -30,17 +33,20 @@ const HEALTH: f32 = 45.0;
 #[derive(Component)]
 pub(crate) struct StationClock {
     stop: RailStop,
+    pub(super) wired: bool,
 }
 
 /// A clock whose model is yet to be hung.
 #[derive(Component)]
 pub(super) struct Unhung {
     broken: bool,
+    wired: bool,
 }
 
-/// A hand, and how many times it goes round in a day.
+/// A hand, how many times it goes round in a day, and whether it is a wired
+/// clock's.
 #[derive(Component)]
-pub(super) struct Hand(f32);
+pub(super) struct Hand(f32, bool);
 
 /// The player has just broken the clock of this station.
 #[derive(Message, Clone, Copy, Debug)]
@@ -57,19 +63,20 @@ pub(super) fn hang(
     chunk: Entity,
     place: Transform,
     stop: RailStop,
-    (visits, weather): (&Visits, &Weather),
+    (visits, weather, mode): (&Visits, &Weather, GameMode),
 ) {
     let broken = visits.stopped(key(&stop), weather.today());
+    let wired = mode.has_enemies();
     let mut clock = commands.spawn((
         Name::new("Station clock"),
-        Unhung { broken },
+        Unhung { broken, wired },
         place.mul_transform(Transform::from_translation(GABLE)),
         Visibility::default(),
         ChildOf(chunk),
     ));
     if !broken {
         clock.insert((
-            StationClock { stop },
+            StationClock { stop, wired },
             Plated { health: HEALTH },
             RigidBody::Static,
             CollisionLayers::new([GameLayer::Ground, GameLayer::Prop], LayerMask::ALL),
@@ -94,36 +101,54 @@ pub(super) fn draw(
             "props/station-clock.glb"
         };
         commands.entity(entity).remove::<Unhung>();
+        if clock.wired {
+            fuse::wire(&mut commands, &server, entity, clock.broken);
+        }
+        let wired = clock.wired;
         commands
             .spawn((
                 WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(file))),
                 Transform::default(),
                 ChildOf(entity),
             ))
-            .observe(fit_hands);
+            .observe(
+                move |ready: On<WorldInstanceReady>,
+                      children: Query<&Children>,
+                      names: Query<&Name>,
+                      mut commands: Commands| {
+                    fit_hands(ready.entity, wired, &children, &names, &mut commands);
+                },
+            );
     }
 }
 
 fn fit_hands(
-    ready: On<WorldInstanceReady>,
-    children: Query<&Children>,
-    names: Query<&Name>,
-    mut commands: Commands,
+    look: Entity,
+    wired: bool,
+    children: &Query<&Children>,
+    names: &Query<&Name>,
+    commands: &mut Commands,
 ) {
-    for part in children.iter_descendants(ready.entity) {
+    for part in children.iter_descendants(look) {
         let turns = match names.get(part).map(Name::as_str) {
             Ok("1-hour") => 2.0,
             Ok("2-minute") => 24.0,
             _ => continue,
         };
-        commands.entity(part).insert(Hand(turns));
+        commands.entity(part).insert(Hand(turns, wired));
     }
 }
 
 /// Shows the hour. The faces look along -Z, so clockwise is about +Z.
-pub(super) fn tell(weather: Res<Weather>, mut hands: Query<(&Hand, &mut Transform)>) {
-    let day = weather.hour() / 24.0;
+pub(super) fn tell(
+    weather: Res<Weather>,
+    time: Res<Time<Physics>>,
+    mut hands: Query<(&Hand, &mut Transform)>,
+) {
+    let right = weather.hour() / 24.0;
+    let wrong = 1.0 - (fuse::beat(&time).floor() / 1440.0).fract();
     for (hand, mut place) in &mut hands {
+        let day = if hand.1 { wrong } else { right };
         place.rotation = Quat::from_rotation_z((day * hand.0).fract() * TAU);
     }
 }
@@ -159,6 +184,9 @@ pub(super) fn smash(
             .entity(hit.body)
             .despawn_children()
             .remove::<(StationClock, Plated, RigidBody, Collider)>()
-            .insert(Unhung { broken: true });
+            .insert(Unhung {
+                broken: true,
+                wired: clock.wired,
+            });
     }
 }

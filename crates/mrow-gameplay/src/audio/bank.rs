@@ -80,6 +80,8 @@ pub enum Sfx {
     TrainBlown,
     /// A station's clock shot to pieces.
     ClockBreak,
+    /// The beat of one that is wired.
+    ClockTick,
     /// A fuel pump going up.
     PumpBlast,
     /// The end of either fight.
@@ -149,7 +151,7 @@ pub enum Sfx {
 
 /// Each sound's file stem and number of variations: one file is
 /// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-const FILES: [(Sfx, &str, usize); 102] = [
+const FILES: [(Sfx, &str, usize); 103] = [
     (Sfx::MachineGun, "machine-gun", 5),
     (Sfx::Cannon, "cannon", 3),
     (Sfx::Scattergun, "scattergun", 3),
@@ -238,6 +240,7 @@ const FILES: [(Sfx, &str, usize); 102] = [
     (Sfx::TrainBrake, "train-brake", 1),
     (Sfx::TrainBlown, "train-blown", 2),
     (Sfx::ClockBreak, "clock-break", 2),
+    (Sfx::ClockTick, "clock-tick", 1),
     (Sfx::PumpBlast, "pump-blast", 3),
     (Sfx::ScoreWon, "score-won", 1),
     (Sfx::Winch, "winch", 1),
@@ -295,7 +298,7 @@ impl Sfx {
                 42.0
             }
             Self::Cannon | Self::RailFire | Self::Mortar | Self::Scattergun => 30.0,
-            Self::MachineGun | Self::TreeFall => 24.0,
+            Self::MachineGun | Self::TreeFall | Self::ClockTick => 24.0,
             _ => 18.0,
         }
     }
@@ -324,6 +327,7 @@ impl Sfx {
             | Self::Repair
             | Self::Purchase
             | Self::Horn
+            | Self::ClockTick
             | Self::TrainWhistle
             | Self::ScoreWon
             | Self::ShipHorn => 0.0,

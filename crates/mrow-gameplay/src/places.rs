@@ -6,6 +6,7 @@
 //! of that chunk, so it streams out with it.
 
 mod clock;
+mod fuse;
 mod layout;
 mod pieces;
 mod pumps;
@@ -19,6 +20,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     lamps::{BEACON, BEACON_COLOR, LAMP_COLOR, LAMPLIGHT, Lamp, LampGlass, lamp_light},
+    mode::GameMode,
     terrain::{
         ChunkCoord, DistanceFade, PropModels, Site, SiteKind, SiteMap, SummitMap, Terrain,
         TerrainChunk,
@@ -46,6 +48,7 @@ impl Plugin for PlacesPlugin {
                     clock::draw,
                     clock::tell,
                     clock::smash,
+                    fuse::tick,
                 )
                     .chain()
                     .run_if(|state: Res<State<AppState>>| {
@@ -191,6 +194,7 @@ fn spawn_places(
     assets: Res<PlaceAssets>,
     visits: Res<Visits>,
     weather: Res<Weather>,
+    mode: Res<GameMode>,
     mut commands: Commands,
 ) {
     for (entity, chunk) in &chunks {
@@ -224,7 +228,13 @@ fn spawn_places(
                 .with_rotation(Quat::from_rotation_y((-along.y).atan2(along.x)));
             let name = "Railway station".into();
             build(&mut commands, &assets, entity, name, root, rail_station());
-            clock::hang(&mut commands, entity, root, *stop, (&visits, &weather));
+            clock::hang(
+                &mut commands,
+                entity,
+                root,
+                *stop,
+                (&visits, &weather, *mode),
+            );
         }
         // A chunk is far smaller than a region, so it overlaps at most the
         // regions of its four corners.
