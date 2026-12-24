@@ -354,10 +354,12 @@ class Game:
         """The key of `interact`, `fire-main` and so on, down that long."""
         return self.call("mrow.press", {"action": action, "seconds": seconds})
 
-    def mouse(self, at, button=None):
+    def mouse(self, at, button=None, wheel=0):
         """The pointer to `at` in the window, in logical pixels, and `press`
-        or `release` of the left button there."""
-        return self.call("mrow.mouse", {"at": list(at)} | ({"button": button} if button else {}))
+        or `release` of the left button there, or that many lines of the
+        wheel, down being negative."""
+        what = {"at": list(at)} | ({"button": button} if button else {})
+        return self.call("mrow.mouse", what | ({"wheel": wheel} if wheel else {}))
 
     def drag(self, start, end, steps=8, drop=True):
         """What is at `start` to `end` with the mouse, and dropped there."""

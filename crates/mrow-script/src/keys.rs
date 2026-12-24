@@ -5,7 +5,8 @@ use bevy::{
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput, NativeKey},
-        mouse::{MouseButton, MouseButtonInput, MouseMotion},
+        mouse::{MouseButton, MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel},
+        touch::TouchPhase,
     },
     prelude::*,
     window::{CursorMoved, PrimaryWindow, WindowEvent},
@@ -114,6 +115,17 @@ pub fn mouse(world: &mut World, params: &Value) -> Answer {
         };
         world.write_message(WindowEvent::MouseButtonInput(input));
         world.write_message(input);
+    }
+    if let Some(lines) = number(params, "wheel") {
+        let turned = MouseWheel {
+            unit: MouseScrollUnit::Line,
+            x: 0.0,
+            y: lines,
+            window,
+            phase: TouchPhase::Moved,
+        };
+        world.write_message(WindowEvent::MouseWheel(turned));
+        world.write_message(turned);
     }
     Ok(json!(true))
 }

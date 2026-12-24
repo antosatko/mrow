@@ -90,7 +90,7 @@ pub static METHODS: &[Method] = &[
     ),
     method(
         "mrow.mouse",
-        "{at: [x,y], button?: press|release} -> put the pointer there in the window, in logical pixels, and press or let go of the left button",
+        "{at: [x,y], button?: press|release, wheel?: lines} -> put the pointer there in the window, in logical pixels, and press or let go of the left button, or turn the wheel (down is negative)",
         keys::mouse,
     ),
     method(
