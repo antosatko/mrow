@@ -7,6 +7,7 @@ use bevy::{
     feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
     log::LogPlugin,
     prelude::*,
+    tasks::{IoTaskPool, TaskPoolBuilder, available_parallelism},
     window::PrimaryWindow,
 };
 use bevy_skein::SkeinPlugin;
@@ -17,8 +18,28 @@ use mrow_game_ui::UiPlugin;
 use mrow_gameplay::{GameplayPlugin, camera::SKY_COLOR};
 use mrow_ui::CarbonPlugin;
 
+/// Stack of each thread that loads assets, in bytes. Only what is used takes
+/// memory.
+const LOADER_STACK: usize = 64 * 1024 * 1024;
+
+/// Makes the threads that load assets as Bevy would, but with more stack:
+/// while a glTF file waits for its textures, its thread starts on the next
+/// file inside the same call, and with enough files waiting that overflows
+/// the usual 2 MB.
+fn start_loader_threads() {
+    let threads = (available_parallelism() as f32 * 0.25).round() as usize;
+    IoTaskPool::get_or_init(|| {
+        TaskPoolBuilder::new()
+            .num_threads(threads.clamp(1, 4))
+            .stack_size(LOADER_STACK)
+            .thread_name("IO Task Pool".to_owned())
+            .build()
+    });
+}
+
 /// Builds and runs the Bevy application.
 pub fn run() {
+    start_loader_threads();
     let mut app = App::new();
     #[cfg(feature = "raytracing")]
     mrow_gameplay::graphics::prepare_raytracing(&mut app);
