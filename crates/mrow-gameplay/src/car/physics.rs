@@ -27,6 +27,7 @@ const AI_FRICTION: f32 = 1.25;
 use crate::{
     GameMode,
     camera::CameraShake,
+    deliveries::Deliveries,
     layers::GameLayer,
     railways::Carriage,
     terrain::{ChunkFooting, Footing, Terrain, smoothstep},
@@ -195,7 +196,7 @@ pub(super) fn drive(
     children: Query<&Children>,
     mode: Res<GameMode>,
     slots: Res<UtilitySlots>,
-    weather: Res<Weather>,
+    (weather, deliveries): (Res<Weather>, Res<Deliveries>),
     (footings, moving): (
         Query<&ChunkFooting>,
         Query<&LinearVelocity, (With<Carriage>, Without<Car>, Without<AiCar>)>,
@@ -242,7 +243,10 @@ pub(super) fn drive(
                 if slots.working(Utility::Suction) {
                     tuning.slope_grip = 1.0;
                 }
-                (*controls, tuning, damage.engine_share())
+                {
+                    let share = damage.engine_share() * deliveries.engine_share();
+                    (*controls, tuning, share)
+                }
             }
         };
         let player = ai.is_none();
@@ -254,7 +258,7 @@ pub(super) fn drive(
         let body_velocity = forces.linear_velocity();
         let ray_length = tuning.rest_length + tuning.wheel_radius;
         let submerged = submersion(&tuning, position.0.y, water.height);
-        // Water and damage both sap the engine; a wrecked car has none.
+        // Water, damage and heavy cargo sap the engine; a wrecked car has none.
         let engine = (1.0 - (1.0 - tuning.water_engine) * submerged) * engine_share;
 
         // The car's wheels, and last step's suspension lengths for the

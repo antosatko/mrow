@@ -1,5 +1,5 @@
 //! The HUD's utility cards, scrap count, the prompt at a place of interest,
-//! where the guide leads, and the next weather a forecast told of: their ViewModel and projection.
+//! where the guide leads, the cargo on board, and the next weather a forecast told of: their ViewModel and projection.
 
 use bevy::prelude::*;
 use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme};
@@ -7,12 +7,14 @@ use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme};
 use crate::{
     forecast::{duration, weather_name},
     gun_building::utility_name,
+    shop::destination_label,
     strings::number,
 };
 use mrow_gameplay::{
     GameMode,
-    car::CarDamage,
-    navigation::{GuideState, Navigation},
+    car::{Car, CarDamage},
+    deliveries::Deliveries,
+    navigation::{Goal, GuideState, Navigation},
     reefs::ReefPrompt,
     shops::{NearbyPlace, Scrap},
     terrain::{SiteKind, Terrain, Trade},
@@ -43,6 +45,9 @@ pub(crate) enum UtilityPart {
     GuideBox,
     /// Where the arrows on the road lead.
     Guide,
+    CargoBox,
+    /// What the car carries, how whole it is and how far it has to go.
+    Cargo,
     WeatherBox,
     /// The next weather, once a station has told of it.
     Weather,
@@ -67,6 +72,7 @@ pub(crate) struct UtilityHudViewModel {
     prompt: Option<String>,
     sight: bool,
     guide: Option<String>,
+    cargo: Option<String>,
     weather: Option<String>,
 }
 
@@ -104,6 +110,7 @@ pub(crate) fn sync_utility_hud_view_model(
     mode: Res<GameMode>,
     ui: Res<UiStack>,
     navigation: Res<Navigation>,
+    (deliveries, cars): (Res<Deliveries>, Query<&Transform, With<Car>>),
     (weather, terrain): (Res<Weather>, Res<Terrain>),
     strings: Res<CarbonStrings>,
     mut earnings: Local<Earnings>,
@@ -169,12 +176,15 @@ pub(crate) fn sync_utility_hud_view_model(
         };
         Some(strings.plain(key, &[]))
     });
-    let guide = navigation.target.map(|kind| {
-        let place = strings.text(match kind {
-            SiteKind::Station => "hud.guide.station",
-            SiteKind::Warehouse | SiteKind::Town => "hud.guide.guns",
-            SiteKind::Farm => "hud.guide.farm",
-            SiteKind::GasStation => "hud.guide.gas",
+    let guide = navigation.target.map(|goal| {
+        let place = strings.text(match goal {
+            Goal::Delivery => "hud.guide.delivery",
+            Goal::Nearest(kind) => match kind {
+                SiteKind::Station => "hud.guide.station",
+                SiteKind::Warehouse | SiteKind::Town => "hud.guide.guns",
+                SiteKind::Farm => "hud.guide.farm",
+                SiteKind::GasStation => "hud.guide.gas",
+            },
         });
         let line = match navigation.state {
             GuideState::Searching => "hud.guide.searching",
@@ -183,6 +193,22 @@ pub(crate) fn sync_utility_hud_view_model(
             GuideState::NoWay => "hud.guide.no_way",
         };
         strings.plain(line, &[("place", CarbonInline::text(place))])
+    });
+    let cargo = deliveries.haul.as_ref().zip(cars.single().ok());
+    let cargo = cargo.map(|(haul, car)| {
+        let text = |key: &str| CarbonInline::text(strings.text(key));
+        let left = haul.left(car.translation) / 1000.0;
+        let whole = (haul.whole * 100.0).round() as u32;
+        let arguments = [
+            (
+                "cargo",
+                text(&format!("cargo.{}.name", haul.job.cargo.key())),
+            ),
+            ("place", text(destination_label(haul.job.kind))),
+            ("whole", number(whole)),
+            ("distance", number(format!("{left:.1}"))),
+        ];
+        strings.plain("hud.cargo", &arguments)
     });
     let weather = weather.known_change(terrain.seed).map(|next| {
         let time = duration(&strings, next.start - weather.clock.now);
@@ -201,6 +227,7 @@ pub(crate) fn sync_utility_hud_view_model(
         prompt,
         sight: open && *reefs == ReefPrompt::Manned && !mode.has_weapons(),
         guide,
+        cargo,
         weather,
     });
 }
@@ -224,6 +251,7 @@ pub(crate) fn utility_hud_projection(
             UtilityPart::Scrap => &view_model.scrap,
             UtilityPart::Prompt => view_model.prompt.as_deref().unwrap_or(""),
             UtilityPart::Guide => view_model.guide.as_deref().unwrap_or(""),
+            UtilityPart::Cargo => view_model.cargo.as_deref().unwrap_or(""),
             UtilityPart::Weather => view_model.weather.as_deref().unwrap_or(""),
             _ => continue,
         };
@@ -237,6 +265,7 @@ pub(crate) fn utility_hud_projection(
             UtilityPart::PromptBox => view_model.prompt.is_some(),
             UtilityPart::Sight => view_model.sight,
             UtilityPart::GuideBox => view_model.guide.is_some(),
+            UtilityPart::CargoBox => view_model.cargo.is_some(),
             UtilityPart::WeatherBox => view_model.weather.is_some(),
             UtilityPart::Charge(slot) => {
                 let Some(card) = card(slot) else {

@@ -51,6 +51,13 @@ fn sample() -> SaveData {
             roused: true,
             wagons: Some([320.0, 0.0, 612.5, 700.0, 880.0, 1.5]),
         }),
+        deliveries: {
+            let mut deliveries = Deliveries::default();
+            let mut haul =
+                "fuel town -3 7 -1702.5 4310.25 1412.5 2210 104 0.75 1".split_whitespace();
+            deliveries.parse_haul(&mut haul).expect("a haul loads");
+            deliveries
+        },
         weather: WeatherClock {
             now: 754.25,
             heard: 1200.5,

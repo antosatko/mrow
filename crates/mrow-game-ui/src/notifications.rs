@@ -120,6 +120,15 @@ fn describe(notice: GameNotice, context: &ReferenceText) -> (CarbonStatus, Carbo
         GameNotice::Salvaged { scrap } => (Positive, line("salvaged", &[("scrap", number(scrap))])),
         GameNotice::Alarm => (Warning, line("alarm", &[])),
         GameNotice::Dark => (Warning, line("dark", &[])),
+        GameNotice::Delivered { scrap, whole } => (
+            Positive,
+            line(
+                "delivered",
+                &[("scrap", number(scrap)), ("whole", number(whole))],
+            ),
+        ),
+        GameNotice::CargoLost(cargo) => (Danger, line(&format!("cargo_lost.{}", cargo.key()), &[])),
+        GameNotice::CargoAmbush => (Warning, line("cargo_ambush", &[])),
         GameNotice::Repaired => (Positive, line("repaired", &[])),
         GameNotice::Found(upgrade) => {
             let name = crate::gun_building::upgrade_name(context.strings, upgrade);

@@ -10,6 +10,7 @@ pub mod car;
 pub mod console;
 pub mod controls;
 mod day;
+pub mod deliveries;
 mod enemies;
 mod environment;
 pub mod graphics;
@@ -104,7 +105,7 @@ impl Plugin for GameplayPlugin {
                 utilities::UtilitiesPlugin,
                 weather::WeatherPlugin,
             ),
-            places::PlacesPlugin,
+            (places::PlacesPlugin, deliveries::plugin),
             (
                 (graphics::plugin, render_scale::plugin, lamps::plugin),
                 bridges::BridgesPlugin,

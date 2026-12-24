@@ -518,6 +518,7 @@
     "durability": "Durability",
     "energy": "Energy",
     "guide": {
+      "delivery": "delivery",
       "guns": "gun shop",
       "farm": "farm",
       "gas": "gas station",
@@ -528,6 +529,7 @@
       "no_way": "No road leads to a {place} from here"
     },
     "scrap": "{scrap} scrap",
+    "cargo": "{cargo} {place}: {distance} km, {whole}% whole",
     "weather": "{weather} in {time}",
     "scrap_gained": "+{gain}   {scrap} scrap",
     "utility": {
@@ -657,6 +659,13 @@
     "save_failed": "Could not save the game. See the log.",
     "car_reset": "Car back on its wheels.",
     "repaired": "Good as new.",
+    "delivered": "Delivered, {whole}% whole. +{scrap} scrap.",
+    "cargo_lost": {
+      "glass": "The glass is all in pieces. Nobody will pay for it.",
+      "machinery": "The machine parts are scrap metal now. Nobody will pay for them.",
+      "fuel": "The fuel went up in flames."
+    },
+    "cargo_ambush": "Raiders are after your cargo.",
     "cleared": "Place cleared. +{scrap} scrap.",
     "salvaged": "+{scrap} scrap.",
     "alarm": "The clock was wired. An armoured train is coming through. It leaves you alone if you leave it alone.",
@@ -745,9 +754,33 @@
       "gun": "{key-switch-gun} switches guns while you drive. Each keeps its own upgrades."
     }
   },
+  "cargo": {
+    "title": "Delivery",
+    "asking": "Asking who needs something taken along...",
+    "wait": "One moment",
+    "take": "Deliver for {pay} scrap",
+    "drop": "Leave it here",
+    "way": "Delivery {place}, {distance} km by road",
+    "to_farm": "to a farm",
+    "to_town": "to a town's market",
+    "to_warehouse": "to a warehouse",
+    "glass": {
+      "name": "Glass",
+      "description": "{bad: Breaks} with crashes and hard landings. You are paid for what is still whole."
+    },
+    "machinery": {
+      "name": "Machine parts",
+      "description": "{good: Hard to break}, but heavy: {bad: 30% less engine power} on the way."
+    },
+    "fuel": {
+      "name": "Fuel drums",
+      "description": "{good: Pays best}. Raiders want it, and it {bad: blows up} if they hit you too often."
+    }
+  },
   "shop": {
     "title": "For sale",
     "help": [
+      "Most places also have a {em: delivery}. Follow the arrows there; raiders will try to stop you.",
       "Each place has a small stock, and prices rise with everything you buy.",
       "In towns, look for the round signs: {em: red} for guns, {em: blue} for utilities, {em: green} for repairs.",
       "The drive is paused."

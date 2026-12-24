@@ -1,5 +1,6 @@
 //! The shop window's ViewModel, buy buttons and projection: what the farm
-//! or town the car is in sells. Buying asks gameplay through `BuyRequests`.
+//! or town the car is in sells, and the delivery job it has. Buying asks
+//! gameplay through `BuyRequests`, the job's button through `JobRequest`.
 //! The scene lives in `screens/shop.rs`.
 
 use bevy::{prelude::*, ui::InteractionDisabled, ui_widgets::Activate};
@@ -14,6 +15,7 @@ use crate::{
     strings::number,
 };
 use mrow_gameplay::{
+    deliveries::{Deliveries, Job, JobBoard, JobRequest},
     shops::{BuyRequests, NearbyPlace, Scrap, SoldWares, Ware},
     terrain::{SiteKind, Trade},
     utilities::{Activation, Utilities, Utility, UtilitySlot},
@@ -35,6 +37,23 @@ pub(crate) struct ShopViewModel {
     place: String,
     scrap: CarbonRichText,
     rows: Vec<ShopRow>,
+    /// The delivery job on offer or being done.
+    job: Option<ShopRow>,
+    /// What the job's button asks for.
+    job_request: JobRequest,
+}
+
+/// The number of the job's row, which the wares' rows come after.
+pub(crate) const JOB_ROW: usize = usize::MAX;
+
+impl ShopViewModel {
+    fn row(&self, index: usize) -> Option<&ShopRow> {
+        if index == JOB_ROW {
+            self.job.as_ref()
+        } else {
+            self.rows.get(index)
+        }
+    }
 }
 
 /// Text the projection writes.
@@ -85,6 +104,56 @@ pub(crate) fn utility_kind(strings: &CarbonStrings, utility: Utility) -> Vec<Car
     line
 }
 
+/// Where a job leads, by kind of place.
+pub(crate) const fn destination_label(kind: SiteKind) -> &'static str {
+    match kind {
+        SiteKind::Farm => "cargo.to_farm",
+        SiteKind::Town => "cargo.to_town",
+        _ => "cargo.to_warehouse",
+    }
+}
+
+/// The row of the delivery job, and what its button does.
+fn job_row(
+    strings: &CarbonStrings,
+    deliveries: &Deliveries,
+    board: &JobBoard,
+    rich: impl Fn(&str, &[(&str, CarbonInline)]) -> CarbonRichText,
+) -> (Option<ShopRow>, JobRequest) {
+    let row = |job: &Job, button: String| ShopRow {
+        name: strings.text(&format!("cargo.{}.name", job.cargo.key())),
+        kind: rich(
+            "cargo.way",
+            &[
+                (
+                    "place",
+                    CarbonInline::text(strings.text(destination_label(job.kind))),
+                ),
+                ("distance", number(format!("{:.1}", job.road / 1000.0))),
+            ],
+        ),
+        description: rich(&format!("cargo.{}.description", job.cargo.key()), &[]),
+        button,
+        can_buy: true,
+    };
+    if let Some(haul) = &deliveries.haul {
+        let row = row(&haul.job, strings.text("cargo.drop"));
+        return (Some(row), JobRequest::Drop);
+    }
+    if let Some(job) = board.offer() {
+        let button = strings.plain("cargo.take", &[("pay", number(job.pay))]);
+        return (Some(row(job, button)), JobRequest::Take);
+    }
+    let row = board.asking().then(|| ShopRow {
+        name: strings.text("cargo.title"),
+        kind: rich("cargo.asking", &[]),
+        description: CarbonRichText::default(),
+        button: strings.text("cargo.wait"),
+        can_buy: false,
+    });
+    (row, JobRequest::None)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sync_shop_view_model(
     nearby: Res<NearbyPlace>,
@@ -93,6 +162,7 @@ pub(crate) fn sync_shop_view_model(
     utilities: Res<Utilities>,
     loadout: Res<Loadout>,
     armory: Res<Armory>,
+    (deliveries, board): (Res<Deliveries>, Res<JobBoard>),
     strings: Res<CarbonStrings>,
     index: Res<CarbonReferenceIndex>,
     reveal: Res<CarbonReveal>,
@@ -104,6 +174,8 @@ pub(crate) fn sync_shop_view_model(
         && !utilities.is_changed()
         && !loadout.is_changed()
         && !armory.is_changed()
+        && !deliveries.is_changed()
+        && !board.is_changed()
         && !strings.is_changed()
     {
         return;
@@ -177,6 +249,7 @@ pub(crate) fn sync_shop_view_model(
             }
         })
         .collect();
+    let (job, job_request) = job_row(&strings, &deliveries, &board, rich);
     view_model.set_if_neq(ShopViewModel {
         place: strings.text(match (place.trade, place.kind) {
             (Some(Trade::Outfitter), _) => "shop.outfitter",
@@ -187,6 +260,8 @@ pub(crate) fn sync_shop_view_model(
         }),
         scrap: rich("shop.scrap", &[("scrap", number(scrap.0))]),
         rows,
+        job,
+        job_request,
     });
 }
 
@@ -195,11 +270,16 @@ pub(crate) fn buy_ware(
     buttons: Query<&BuyButton>,
     view_model: Res<ShopViewModel>,
     mut requests: ResMut<BuyRequests>,
+    mut job: ResMut<JobRequest>,
 ) {
     if let Ok(button) = buttons.get(activate.entity)
-        && view_model.rows.get(button.0).is_some_and(|row| row.can_buy)
+        && view_model.row(button.0).is_some_and(|row| row.can_buy)
     {
-        requests.0.push(button.0);
+        if button.0 == JOB_ROW {
+            *job = view_model.job_request;
+        } else {
+            requests.0.push(button.0);
+        }
     }
 }
 
@@ -216,7 +296,7 @@ pub(crate) fn shop_projection(
         return;
     }
     let vm = &*view_model;
-    let row = |index: usize, field: fn(&ShopRow) -> &String| vm.rows.get(index).map(field);
+    let row = |index: usize, field: fn(&ShopRow) -> &String| vm.row(index).map(field);
     for (part, mut text) in &mut texts {
         let next = match *part {
             ShopText::Place => Some(&vm.place),
@@ -232,8 +312,8 @@ pub(crate) fn shop_projection(
     for (line, mut content) in &mut lines {
         let next = match *line {
             ShopLine::Scrap => Some(&vm.scrap),
-            ShopLine::Kind(index) => vm.rows.get(index).map(|row| &row.kind),
-            ShopLine::Description(index) => vm.rows.get(index).map(|row| &row.description),
+            ShopLine::Kind(index) => vm.row(index).map(|row| &row.kind),
+            ShopLine::Description(index) => vm.row(index).map(|row| &row.description),
         };
         if let Some(next) = next
             && *content != *next
@@ -242,7 +322,7 @@ pub(crate) fn shop_projection(
         }
     }
     for (row, mut node, mut visibility) in &mut rows {
-        let (display, shown) = if row.0 < vm.rows.len() {
+        let (display, shown) = if vm.row(row.0).is_some() {
             (Display::Flex, Visibility::Inherited)
         } else {
             (Display::None, Visibility::Hidden)
@@ -253,7 +333,7 @@ pub(crate) fn shop_projection(
         visibility.set_if_neq(shown);
     }
     for (entity, button, disabled) in &buttons {
-        let can_buy = vm.rows.get(button.0).is_some_and(|row| row.can_buy);
+        let can_buy = vm.row(button.0).is_some_and(|row| row.can_buy);
         if can_buy && disabled {
             commands.entity(entity).remove::<InteractionDisabled>();
         } else if !can_buy && !disabled {

@@ -14,6 +14,7 @@ use crate::{
     assets::asset_exists,
     camp::Camp,
     car::{CarDamage, CarTelemetry, StartPose},
+    deliveries::Deliveries,
     persistence::{SaveData, load_game},
     pickups::FoundPickups,
     race::{RaceCar, RaceStart},
@@ -61,6 +62,7 @@ pub(crate) struct Belongings<'w> {
     sold: ResMut<'w, SoldWares>,
     visits: ResMut<'w, Visits>,
     train: ResMut<'w, Returning>,
+    deliveries: ResMut<'w, Deliveries>,
     weather: ResMut<'w, Weather>,
 }
 
@@ -111,6 +113,9 @@ impl Belongings<'_> {
         *self.scrap = saved.map(|save| save.scrap).unwrap_or_default();
         *self.sold = saved.map(|save| save.sold.clone()).unwrap_or_default();
         *self.visits = saved.map(|save| save.visits.clone()).unwrap_or_default();
+        *self.deliveries = saved
+            .map(|save| save.deliveries.clone())
+            .unwrap_or_default();
         self.train.0 = saved.and_then(|save| save.raid);
         let clock = saved.map(|save| save.weather).unwrap_or_default();
         *self.weather = Weather::start(clock, seed, game.rules.weather);

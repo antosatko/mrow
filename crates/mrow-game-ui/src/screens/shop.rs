@@ -1,5 +1,5 @@
-//! BSN scene for the shop window: the place's name, the player's scrap, and
-//! a row per ware with what it does and a button to buy it. `ui/shop.rs`
+//! BSN scene for the shop window: the place's name, the player's scrap, a
+//! row for the delivery job, and a row per ware with what it does and a button to buy it. `ui/shop.rs`
 //! fills it.
 
 use bevy::{
@@ -12,7 +12,7 @@ use bevy::{
 use mrow_ui::{CarbonRichText, CarbonTextTone, CarbonTheme, WindowSize, WindowSpec, rich_text};
 
 use super::window::game_window;
-use crate::shop::{BuyButton, ShopLine, ShopRowNode, ShopText, buy_ware};
+use crate::shop::{BuyButton, JOB_ROW, ShopLine, ShopRowNode, ShopText, buy_ware};
 use mrow_gameplay::{shops::MAX_WARES, ui_stack::UiLayer};
 
 pub(crate) fn shop_panel() -> impl Scene {
@@ -35,6 +35,8 @@ pub(crate) fn shop_panel() -> impl Scene {
                 @shop_line(ShopLine::Scrap, 4, 18.0, CarbonTextTone::Ink)
                 Node { flex_shrink: 0.0 }
             ]
+            --
+            @ware_row(JOB_ROW)
             --
             {rows}
         })

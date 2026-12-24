@@ -1,5 +1,5 @@
 //! The guide along the roads to the nearest town, farm, gas station or
-//! forecast station: the player cycles the kind with one key, the way is searched on a background
+//! forecast station, or to where the cargo goes (`deliveries.rs`): the player cycles the kind with one key, the way is searched on a background
 //! thread (`terrain/roads/way.rs`), and arrows on the road show it ahead of
 //! the car. It is searched again when the car strays. In a race the arrows
 //! show the course instead.
@@ -17,6 +17,7 @@ use crate::{
     camera::GameplayCamera,
     car::Car,
     controls::{ActionInput, InputAction},
+    deliveries::Deliveries,
     mode::racing,
     shops::{self, SoldWares},
     terrain::{SiteKind, SiteMap, SummitMap, Terrain},
@@ -51,11 +52,30 @@ const GLANCE: f32 = 25.0;
 const BEHIND: f32 = -0.35;
 const AHEAD: f32 = 0.1;
 
+/// Where the guide can lead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Goal {
+    /// The nearest place of a kind.
+    Nearest(SiteKind),
+    /// Where the cargo on board goes.
+    Delivery,
+}
+
 /// Where the player wants to go and what the guide is doing about it.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Navigation {
-    pub target: Option<SiteKind>,
+    pub target: Option<Goal>,
     pub state: GuideState,
+}
+
+impl Navigation {
+    /// On a way to `goal` already found.
+    pub(crate) fn following(goal: Goal) -> Self {
+        Self {
+            target: Some(goal),
+            state: GuideState::Guiding,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -168,12 +188,21 @@ fn chevron() -> Mesh {
 
 fn start_guide(
     mut commands: Commands,
+    deliveries: Res<Deliveries>,
     mut navigation: ResMut<Navigation>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    *navigation = default();
-    commands.insert_resource(Guide::default());
+    // Cargo in a loaded game is still to be brought to its place.
+    let target = deliveries.haul.map(|_| Goal::Delivery);
+    *navigation = Navigation {
+        target,
+        ..default()
+    };
+    commands.insert_resource(Guide {
+        wanted: target.is_some(),
+        ..default()
+    });
     let mesh = meshes.add(chevron());
     let material = materials.add(StandardMaterial {
         base_color: Color::srgb(0.1, 0.75, 1.0),
@@ -195,10 +224,12 @@ fn start_guide(
     }
 }
 
-/// Each press goes on to the next kind of place, then off.
+/// Each press goes on to the next kind of place, then off. The cargo's place
+/// comes first.
 fn choose_target(
     input: ActionInput,
     ui: Res<UiStack>,
+    deliveries: Res<Deliveries>,
     mut navigation: ResMut<Navigation>,
     mut guide: ResMut<Guide>,
 ) {
@@ -206,11 +237,15 @@ fn choose_target(
         return;
     }
     let target = match navigation.target {
-        None => Some(SiteKind::Warehouse),
-        Some(SiteKind::Warehouse | SiteKind::Town) => Some(SiteKind::Farm),
-        Some(SiteKind::Farm) => Some(SiteKind::GasStation),
-        Some(SiteKind::GasStation) => Some(SiteKind::Station),
-        Some(SiteKind::Station) => None,
+        None if deliveries.haul.is_some() => Some(Goal::Delivery),
+        None | Some(Goal::Delivery) => Some(Goal::Nearest(SiteKind::Warehouse)),
+        Some(Goal::Nearest(kind)) => match kind {
+            SiteKind::Warehouse | SiteKind::Town => Some(SiteKind::Farm),
+            SiteKind::Farm => Some(SiteKind::GasStation),
+            SiteKind::GasStation => Some(SiteKind::Station),
+            SiteKind::Station => None,
+        }
+        .map(Goal::Nearest),
     };
     *navigation = Navigation {
         target,
@@ -233,13 +268,12 @@ fn search_way(
     sold: Res<SoldWares>,
     utilities: Res<Utilities>,
     loadout: Res<Loadout>,
-    visits: Res<Visits>,
-    weather: Res<Weather>,
+    (visits, weather, deliveries): (Res<Visits>, Res<Weather>, Res<Deliveries>),
     cars: Query<&Transform, With<Car>>,
     mut navigation: ResMut<Navigation>,
     mut guide: ResMut<Guide>,
 ) {
-    let Some(kind) = navigation.target else {
+    let Some(goal) = navigation.target else {
         return;
     };
     guide.wait -= time.delta_secs();
@@ -254,7 +288,7 @@ fn search_way(
             GuideState::NoWay
         };
         navigation.set_if_neq(Navigation {
-            target: Some(kind),
+            target: Some(goal),
             state,
         });
         guide.take(found.unwrap_or_default());
@@ -273,6 +307,7 @@ fn search_way(
     let height = terrain.height.clone();
     let trade = mode.has_trade();
     let (visits, today) = (visits.clone(), weather.today());
+    let cargo = deliveries.haul.map(|haul| haul.job.region);
     let (sold, utilities, loadout) = (sold.clone(), utilities.clone(), loadout.clone());
     guide.search = Some(AsyncComputeTaskPool::get().spawn(async move {
         let here = height
@@ -284,8 +319,11 @@ fn search_way(
             });
         height.roads.way(
             from,
-            kind == SiteKind::Station,
+            goal == Goal::Nearest(SiteKind::Station),
             |region, site| {
+                let Goal::Nearest(kind) = goal else {
+                    return cargo == Some(region) && site.kind != SiteKind::Station;
+                };
                 site.kind.trades_as() == kind
                     && here != Some(region)
                     && !(kind == SiteKind::GasStation && visits.dry(region, 0, today))

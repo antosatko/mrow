@@ -52,6 +52,7 @@ This file holds the rules every change follows. Feature designs live in
 | [particles.md](docs/design/particles.md) | Fire, smoke, dust, spray and other particles, their lights, how they are lit and drawn |
 | [gun-building.md](docs/design/gun-building.md) | Upgrade sockets and tags, stacking order, fire, pickups, the gun-building window |
 | [utilities.md](docs/design/utilities.md) | Utilities and their slots, scrap, shops and repairs at places of interest, the guide along the roads |
+| [deliveries.md](docs/design/deliveries.md) | Delivery jobs: offers, cargo and what harms it, ambushes, pay |
 | [enemies.md](docs/design/enemies.md) | Enemy cars: spawning, AI driving, guns, and upgrades |
 | [hunters.md](docs/design/hunters.md) | The tank that roams the woods, its tracks, and the helicopter |
 | [environment.md](docs/design/environment.md) | Sky, sun, haze, sea, clouds, graphics settings and presets |

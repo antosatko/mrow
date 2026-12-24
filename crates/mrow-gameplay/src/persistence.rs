@@ -12,6 +12,7 @@ use crate::{
     DriveRules, GameMode, Threat,
     car::{Car, CarDamage, CarTelemetry, heading},
     day::HOUR,
+    deliveries::Deliveries,
     pickups::FoundPickups,
     railways::{RaidSnapshot, SavedRaid},
     shops::{Scrap, SoldWares},
@@ -74,6 +75,7 @@ pub(crate) struct SaveData {
     pub(crate) visits: Visits,
     /// The armoured train, if one is on its way.
     pub(crate) raid: Option<SavedRaid>,
+    pub(crate) deliveries: Deliveries,
     pub(crate) weather: WeatherClock,
     pub(crate) mode: GameMode,
     pub(crate) rules: DriveRules,
@@ -115,6 +117,7 @@ pub(crate) struct GameSnapshot<'w, 's> {
     sold: Res<'w, SoldWares>,
     visits: Res<'w, Visits>,
     raid: RaidSnapshot<'w, 's>,
+    deliveries: Res<'w, Deliveries>,
     weather: Res<'w, Weather>,
     mode: Res<'w, GameMode>,
     rules: Res<'w, DriveRules>,
@@ -174,6 +177,7 @@ impl GameSnapshot<'_, '_> {
             sold: self.sold.clone(),
             visits: self.visits.clone(),
             raid: self.raid.saved(),
+            deliveries: self.deliveries.clone(),
             weather: self.weather.clock,
             mode: *self.mode,
             rules: *self.rules,
@@ -328,7 +332,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{raid}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{raid}{}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -341,6 +345,7 @@ fn serialize_save(save: &SaveData) -> String {
         save.weather.now,
         save.weather.heard,
         save.weather.skipped,
+        save.deliveries.text(),
     )
 }
 
@@ -359,6 +364,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
     let mut sold = SoldWares::default();
     let mut visits = Visits::default();
     let mut raid = None;
+    let mut deliveries = Deliveries::default();
     let mut weather = WeatherClock::default();
     let mut armory = Armory::default();
     let mut found = FoundPickups::default();
@@ -486,6 +492,8 @@ fn parse_save(content: &str) -> Option<SaveData> {
                     visits.stopped.insert((x, z), parts.next()?.parse().ok()?);
                 }
                 "raid" => raid = Some(SavedRaid::parse(&mut parts)?),
+                "jobs" => deliveries.parse_jobs(&mut parts)?,
+                "haul" => deliveries.parse_haul(&mut parts)?,
                 "blown" => {
                     let x = parts.next()?.parse().ok()?;
                     let z = parts.next()?.parse().ok()?;
@@ -557,6 +565,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
         sold,
         visits,
         raid,
+        deliveries,
         weather,
         mode,
         rules,

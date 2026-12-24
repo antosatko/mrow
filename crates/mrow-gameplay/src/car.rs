@@ -20,6 +20,7 @@ use bevy::prelude::*;
 use bevy_grass::prelude::GrassInteractor;
 
 pub use contacts::CarContactHooks;
+pub(crate) use damage::Blow;
 pub use damage::{CarDamage, CarHit, CarWrecked};
 pub use input::{CarControls, steer_limit};
 pub use physics::{TireForces, tire_forces};

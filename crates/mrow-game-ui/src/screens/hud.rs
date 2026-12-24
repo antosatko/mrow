@@ -284,7 +284,8 @@ fn race_text(part: RacePart, size: f32) -> impl Scene {
     }
 }
 
-/// Where the arrows on the road lead, and the next weather under it.
+/// Where the arrows on the road lead, and the cargo and the next weather under
+/// it.
 fn guide() -> impl Scene {
     bsn! {
         Node {
@@ -299,6 +300,8 @@ fn guide() -> impl Scene {
         Pickable::IGNORE
         Children [
             @pill(UtilityPart::GuideBox, UtilityPart::Guide)
+            --
+            @pill(UtilityPart::CargoBox, UtilityPart::Cargo)
             --
             @pill(UtilityPart::WeatherBox, UtilityPart::Weather)
         ]

@@ -22,6 +22,12 @@ pub enum GameNotice {
     Alarm,
     /// The light was put out by night, with the wrecks still out there.
     Dark,
+    /// Cargo came to its place, `whole` percent of it, which pays `scrap`.
+    Delivered { scrap: u32, whole: u32 },
+    /// Nothing is left of the cargo.
+    CargoLost(crate::deliveries::Cargo),
+    /// Raiders are after the cargo.
+    CargoAmbush,
     /// A gas station repaired the car.
     Repaired,
     /// A fitted upgrade made a turret's shot cost more than the reactor
