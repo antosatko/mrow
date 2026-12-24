@@ -1,5 +1,6 @@
 //! Application startup and plugin composition.
 
+mod memory;
 #[cfg(not(feature = "tools"))]
 mod player_build;
 
@@ -39,6 +40,7 @@ fn start_loader_threads() {
 
 /// Builds and runs the Bevy application.
 pub fn run() {
+    memory::return_freed_memory();
     start_loader_threads();
     let mut app = App::new();
     #[cfg(feature = "raytracing")]
@@ -48,6 +50,7 @@ pub fn run() {
         // (`mrow_gameplay::systems::exit_on_window_close`).
         .add_plugins(
             DefaultPlugins
+                .set(memory::render_plugin())
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Mrow".into(),
