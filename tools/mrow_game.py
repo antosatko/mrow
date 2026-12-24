@@ -120,8 +120,14 @@ def games():
 
 def running(record):
     """Whether its process lives, and is still that game."""
+    process = pathlib.Path(f"/proc/{record['pid']}")
     try:
-        command = pathlib.Path(f"/proc/{record['pid']}/cmdline").read_bytes()
+        while not (command := (process / "cmdline").read_bytes()):
+            # Empty once it has ended, but also for a moment while it launches,
+            # when one program replaces another.
+            if (process / "stat").read_text().rpartition(")")[2].split()[0] in "ZX":
+                return False
+            time.sleep(0.001)
     except OSError:
         return False
     return record["folder"].encode() in command
