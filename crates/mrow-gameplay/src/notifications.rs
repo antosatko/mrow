@@ -20,6 +20,12 @@ pub enum GameNotice {
     Salvaged { scrap: u32 },
     /// A station's clock is broken, and an armoured train on its way.
     Alarm,
+    /// The engineers of that train got a broken wagon going again.
+    WagonMended,
+    /// Nothing on it can fight any more, and their repair kit is to be had.
+    Disarmed,
+    /// The player has taken it.
+    RepairKit,
     /// The light was put out by night, with the wrecks still out there.
     Dark,
     /// The captain of the wrecks gave up the hunt and makes for the light.

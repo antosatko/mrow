@@ -54,6 +54,13 @@ pub enum Movement {
 }
 
 impl Movement {
+    /// Whether it plays to a fight.
+    pub(crate) const fn fight(self) -> bool {
+        !matches!(self, Self::Calm | Self::Watch | Self::Rest)
+    }
+}
+
+impl Movement {
     pub const ALL: [Self; 11] = [
         Self::Calm,
         Self::Watch,

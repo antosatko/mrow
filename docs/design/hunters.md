@@ -56,4 +56,5 @@ player gets far away. Below half health it runs in more often. It shows in
 The friend stays `STAYS` seconds. It has no `Plated` and no collisions, so
 nothing hits it. `heli::mark` picks whom it is after: the raider or tank
 nearest the player, or any part of a boss whose fight is on, never a train
-left alone. Its rounds are the player's own kind (`weapons/support.rs`).
+left alone. A boss counts from farther off than raiders do, and its own hull
+does not block the view of it (`hunters::sees`). Its rounds are the player's own kind (`weapons/support.rs`).

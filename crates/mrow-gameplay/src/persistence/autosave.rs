@@ -5,10 +5,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 
 use super::{GameSnapshot, SaveSlot, SaveSlots};
-use crate::{
-    GameStartMode,
-    audio::{Movement, Score},
-};
+use crate::{GameStartMode, audio::Score};
 
 /// Seconds of driving between two saves, and how long one may wait for the
 /// car to stand on its wheels.
@@ -47,7 +44,7 @@ pub(crate) fn autosave(
     }
     let new = !autosave.begun && *start_mode == GameStartMode::NewGame;
     autosave.begun = true;
-    let fighting = !matches!(score.0, Movement::Calm | Movement::Watch);
+    let fighting = score.0.fight();
     let turned = fighting != autosave.fighting;
     autosave.fighting = fighting;
     if !physics.is_paused() && !fighting {

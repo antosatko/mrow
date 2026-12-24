@@ -557,6 +557,7 @@
       "lighthouse_on": "{key-interact}   Light the lighthouse",
       "lighthouse_off": "{key-interact}   Put out the lighthouse",
       "mast": "{key-interact}   Take a transmitter part",
+      "repair_kit": "{key-interact}   Take the engineers' repair kit",
       "mast_bare": "This mast has no more parts",
       "harpoon": "{key-interact}   Man the harpoon",
       "harpoon_manned": "{key-fire-main} fire   {key-aim} aim   {key-interact} leave"
@@ -681,6 +682,9 @@
     "cleared": "Place cleared. +{scrap} scrap.",
     "salvaged": "+{scrap} scrap.",
     "alarm": "The clock was wired. An armoured train is coming through. It leaves you alone if you leave it alone.",
+    "wagon_mended": "The engineers got a wagon going again. Knock out their workshop, or finish off every gun on the train.",
+    "disarmed": "The train has given up. Its engineers have a repair kit: pull up beside the workshop wagon.",
+    "repair_kit": "You have the engineers' repair kit. Fit it at the back of your car.",
     "dark": "The light is out. Something stirs in the water off the pier.",
     "last_run": "She has stopped looking for you. Her lamp is on the dark lighthouse.",
     "laid": "They lie still, for tonight.",
@@ -877,6 +881,10 @@
     "drowned-lamp": {
       "name": "Drowned lamp",
       "description": "Hides the car in its cold light: raiders {good: lose sight of you} from {em: 30 m} for {em: 8 s}."
+    },
+    "repair-kit": {
+      "name": "Repair kit",
+      "description": "{good: Mends the car} slowly, {em: 1%} a second. {bad: Not during a fight}, nor for {em: 6 s} after a hit."
     },
     "propeller": {
       "name": "Propeller",

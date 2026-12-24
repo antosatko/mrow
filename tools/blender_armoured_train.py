@@ -1,5 +1,5 @@
 """Builds the armoured train in assets/trains/ from scratch: a steam engine,
-two turret cars, an assault car and a flat wagon, after the Czechoslovak armoured
+two turret cars, an assault car, an engineers' wagon and a flat wagon, after the Czechoslovak armoured
 trains of the 1930s. The turret cars carry the turrets of tanks, a T-34's and a
 KV-1's (`blender_soviet.py`), as Soviet trains did.
 
@@ -40,9 +40,8 @@ from blender_yard import digits  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "assets" / "trains"
 
-# Lengths over the buffers. Two of each car and wagon and one engine keep
-# within the 77 m of the trains that run now.
-LENGTH = {"flat": 8.5, "turret": 14.2, "assault": 14.2, "engine": 16.4}
+# Lengths over the buffers, which `MAKE_UP` in `railways/armoured.rs` repeats.
+LENGTH = {"flat": 8.5, "turret": 14.2, "assault": 14.2, "engine": 16.4, "engineers": 10.4}
 # Half the breadth of the armour, and the heights of its foot, its knee,
 # where it leans in, and its roof.
 WIDE, FOOT, KNEE, ROOF = 1.5, 0.42, 2.12, 3.12
@@ -72,6 +71,8 @@ LOOKS = {
     "tarp": Surface("canvas", (0.25, 0.27, 0.18), 0.5, contrast=1.2, wear=0.0, grime=1.0),
     "coal": Surface("rust", (0.06, 0.06, 0.065), 0.5, 0.0, 0.9, bump=2.0),
     "stencil": Surface("paint", (0.7, 0.68, 0.6), 2.6, rough=4.0, chips=0.03, contrast=0.35),
+    "band": Surface("paint", (0.72, 0.49, 0.08), 2.0, rough=2.4, chips=0.05, contrast=0.4, grime=1.0),
+    "bottle": Surface("paint", (0.1, 0.22, 0.36), 2.0, rough=2.0, chips=0.04, contrast=0.4, grime=1.0),
     "ember": Surface("rust", (0.95, 0.4, 0.12), 0.6, 0.0, 1.0, contrast=2.2),
     "lens": Surface("concrete", (0.95, 0.93, 0.82), 0.5, rough=0.3, contrast=0.3, bump=0.1),
 }
@@ -489,6 +490,72 @@ def flat_wagon():
     return part, mount, lamp, lens, Vector((0, 1.3, floor + 0.56)), Vector((0.85, 3.2, floor + 0.68))
 
 
+def engineers_wagon():
+    """A workshop: a cabin, and an open bench under a gantry with spare parts.
+    It has no guns; yellow bands mark it."""
+    half = LENGTH["engineers"] / 2 - 0.47
+    part = new("hull", LOOKS)
+    frame(part, half)
+    for y in (-2.9, 2.9):
+        bogie(part, y, 1.8, 0.46)
+    skirt(part, -half + 0.25, half - 0.25, (0.0,))
+    # The cabin fills the front, the bench the rear.
+    wall, floor = 0.35, 1.24
+    shell(part, wall, half - 0.1, (0.0, 0.7))
+    part.beams("wood", [((-1.42, -half + 0.12 + 0.2 * k, floor - 0.04), (1.42, -half + 0.12 + 0.2 * k, floor - 0.04), 0.19, 0.07) for k in range(int((half + wall - 0.1) / 0.2) + 1)])
+    for s in (-1, 1):
+        door(part, 1.3, s)
+        for y in (2.5, 3.7):
+            slit(part, *leaning(y, 2.62, s))
+        # Low sides, with bands that say what it is.
+        part.box("armour", (s * 1.46, (wall - half) / 2, 1.52), (0.06, half + wall - 0.12, 0.62), 0.012)
+        for k in range(7):
+            y = -half + 0.5 + 0.68 * k
+            part.beams("band", [((s * 1.496, y - 0.16, 1.26), (s * 1.496, y + 0.16, 1.78), 0.2, 0.012, X)])
+        rivets(part, "trim", [(Vector((s * 1.492, -half + 0.16 + 0.4 * k, z)), Vector((s, 0, 0))) for k in range(12) for z in (1.23, 1.81)], 0.016)
+        digits(part, "stencil", "40", (s * (WIDE + 0.018), 2.75, 1.72), (0, s, 0), 0.42)
+        # Oxygen and gas for the torches.
+        for k, look in enumerate(("bottle", "bottle", "red")):
+            at = Vector((s * 1.22, 0.1 - 0.27 * k, floor))
+            part.lathe(look, at, Z, [(0, 0.115), (1.05, 0.115), (1.17, 0.05), (1.22, 0.045), (1.22, 0.07), (1.3, 0.07), (1.3, 0)], 16)
+        part.beams("dark", [((s * 1.09, 0.25, floor + 0.7), (s * 1.09, -0.6, floor + 0.7), 0.02, 0.07)])
+    # The gantry over the bench, its trolley and hook.
+    top = 3.02
+    for y in (-half + 0.35, -0.75):
+        for s in (-1, 1):
+            part.beams("trim", [((s * 1.28, y, floor), (s * 1.02, y, top), 0.14, 0.12, Y), ((s * 1.2, y, 2.2), (s * 0.62, y, top), 0.08, 0.08, Y)])
+        part.beams("trim", [((-1.1, y, top), (1.1, y, top), 0.14, 0.16)])
+    part.beams("band", [((0, -half + 0.25, top - 0.1), (0, -0.65, top - 0.1), 0.2, 0.05), ((0, -half + 0.25, top + 0.08), (0, -0.65, top + 0.08), 0.2, 0.05)])
+    part.beams("iron", [((0, -half + 0.25, top), (0, -0.65, top), 0.05, 0.18)])
+    part.box("dark", (0, -2.3, top - 0.22), (0.34, 0.44, 0.2), 0.03)
+    part.rods("iron", [((s * 0.06, -2.3, top - 0.3), (s * 0.06, -2.3, 2.34), 0.014) for s in (-1, 1)], 6)
+    part.box("iron", (0, -2.3, 2.28), (0.2, 0.14, 0.18), 0.03)
+    part.cable("iron", [(0, -2.3, 2.2), (0, -2.3, 2.1), (0.08, -2.3, 2.03), (0.02, -2.3, 1.95), (-0.07, -2.3, 2.0)], 0.022, 8, 5)
+    # A gun barrel under it on trestles, half finished.
+    for y in (-3.6, -1.5):
+        part.beams("wood", [((s * 0.42, y, floor), (s * 0.12, y, 1.72), 0.12, 0.08) for s in (-1, 1)] + [((-0.32, y, 1.72), (0.32, y, 1.72), 0.14, 0.08)])
+    part.lathe("gun", (0, -4.0, 1.86), Y, [(0, 0.05), (0, 0.1), (0.35, 0.1), (0.4, 0.075), (2.2, 0.095), (2.25, 0.13), (2.9, 0.14), (2.9, 0)], 20)
+    # Plates against one side, wheels against the other, a bench with a vice.
+    for k in range(4):
+        part.beams("armour", [((-1.3 + 0.06 * k, -3.4 + 0.1 * k, floor + 0.42), (-1.3 + 0.06 * k, -1.7 + 0.1 * k, floor + 0.42), 0.03, 0.8)])
+    for k in range(2):
+        part.lathe("iron", (1.28 - 0.17 * k, -3.6 + 0.25 * k, floor + 0.42), X, [(0, 0.1), (0, 0.42), (0.1, 0.42), (0.1, 0.36), (0.05, 0.33), (0.05, 0.12), (0.12, 0.1), (0.12, 0)], 24)
+    part.box("wood", (1.05, -1.75, floor + 0.72), (0.62, 1.3, 0.07), 0.01)
+    part.beams("dark", [((1.05 + e * 0.24, -1.75 + t * 0.55, floor), (1.05 + e * 0.24, -1.75 + t * 0.55, floor + 0.7), 0.07, 0.07) for e in (-1, 1) for t in (-1, 1)])
+    part.box("iron", (0.86, -1.4, floor + 0.84), (0.2, 0.14, 0.16), 0.015)
+    part.rods("iron", [((0.66, -1.4, floor + 0.84), (1.0, -1.4, floor + 0.84), 0.02), ((0.67, -1.49, floor + 0.84), (0.67, -1.31, floor + 0.84), 0.012)], 8)
+    part.box("red", (1.1, -2.1, floor + 0.86), (0.4, 0.22, 0.2), 0.02)
+    # Lamps for work by night, and the chimney of the forge in the cabin.
+    for s in (-1, 1):
+        part.lathe("black", (s * 0.7, wall - 0.02, 2.82), -Y + Z * -0.5, [(0, 0.05), (0.05, 0.12), (0.13, 0.14), (0.13, 0.12), (0.1, 0)], 16)
+        part.lathe("lens", (s * 0.7, wall - 0.11, 2.775), -Y + Z * -0.5, [(0, 0.115), (0.01, 0)], 16)
+    part.lathe("grime", (-0.45, 3.1, ROOF - 0.03), Z, [(0, 0.2), (0.05, 0.2), (0.06, 0.12), (0.42, 0.11), (0.42, 0.17), (0.5, 0.15), (0.52, 0)], 18)
+    stowage(part, 1.6, ROOF, 1)
+    ladder(part, (0.0, half - 0.04, 1.25), (0.0, half - 0.7, 3.1), 0.4)
+    headlamps(part, -half + 0.06, -1)
+    return part
+
+
 # ---- Writing them ----
 
 def check(name, fleet):
@@ -592,7 +659,14 @@ def build_flat(folder):
     finish("flat-wagon", fleet)
 
 
-BUILDS = {"engine": build_engine, "turret-car": lambda folder: build_turret(folder, "turret-car", "t34", "14"), "turret-car-kv": lambda folder: build_turret(folder, "turret-car-kv", "kv", "27"), "assault-car": build_assault, "flat-wagon": build_flat}
+def build_engineers(folder):
+    fleet = Fleet(folder)
+    hull, = fleet.meshes([engineers_wagon()], 2048)
+    fleet.node("hull", hull)
+    finish("engineers-wagon", fleet)
+
+
+BUILDS = {"engineers-wagon": build_engineers, "engine": build_engine, "turret-car": lambda folder: build_turret(folder, "turret-car", "t34", "14"), "turret-car-kv": lambda folder: build_turret(folder, "turret-car-kv", "kv", "27"), "assault-car": build_assault, "flat-wagon": build_flat}
 
 
 if __name__ == "__main__":

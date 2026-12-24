@@ -188,6 +188,24 @@ fn in_sight(spatial: &SpatialQuery, from: Vec3, to: Vec3) -> bool {
     spatial.cast_ray(from, way, length, true, &filter).is_none()
 }
 
+/// The same towards `quarry`, whose own hull, solid ground to a ray, does not
+/// hide it.
+fn sees(
+    spatial: &SpatialQuery,
+    bodies: &Query<&ColliderOf>,
+    (from, to): (Vec3, Vec3),
+    quarry: Option<Entity>,
+) -> bool {
+    let Ok((way, length)) = Dir3::new_and_length(to - from) else {
+        return true;
+    };
+    let filter = SpatialQueryFilter::from_mask(GameLayer::Ground);
+    (spatial.cast_ray(from, way, length, true, &filter)).is_none_or(|hit| {
+        let body = bodies.get(hit.entity).map_or(hit.entity, |of| of.body);
+        quarry == Some(body)
+    })
+}
+
 /// What a hit on armour sounds like.
 fn clang(cues: &mut MessageWriter<SoundCue>, at: Vec3, amount: f32) {
     let gain = (0.3 + amount * 0.02).min(0.9);

@@ -92,8 +92,16 @@ raid is over and they have gone.
 
 Each wagon is `Plated` (`bosses.rs`) and falls silent once broken, for scrap.
 Without its engine the train stands still; the engine is weakest while its
-vents stand open. Broken whole, it pays scrap and two upgrades. It is over too
-when the train or the player gets away. Until then a save keeps where it is
+vents stand open. The engineers' wagon beside it has no guns; while it is
+whole it gets broken wagons going again, one at a time and with part of their
+health (`armoured/engineers.rs`). A wagon pays only the first time it breaks.
+
+The train gives up once every armed wagon is broken at the same time, whatever
+is left of the engine and the engineers; the health bar counts the armed ones
+only. It then stops, pays scrap and two upgrades, and a car that pulls up at
+the engineers' wagon, wrecked or not, can take their `RepairKit`
+([utilities.md](utilities.md)). It is over too when the train or the player
+gets away. Until then, or until the kit is taken, a save keeps where it is
 and what is left of it (`armoured/saved.rs`), so loading brings it back; the
 other trains have then already gone.
 

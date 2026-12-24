@@ -387,6 +387,34 @@ def drowned_lamp():
     return case, lens
 
 
+def repair_kit():
+    """An engineer's chest on the tail with a folded arm, a gas bottle and a
+    lamp that burns while it works."""
+    chest, lamp = parts("chest", "lamp")
+    chest.box("gunmetal", (0, -0.03, 0.08), (0.7, 0.06, 0.3), 0.01)
+    chest.bolts("steel", (0, -0.06, 0.08), (0, -1, 0), 0.14, 4, 0.012, 0.78)
+    chest.box("olive", (0.04, -0.2, 0.08), (0.52, 0.28, 0.28), 0.018)
+    for z in (0.02, 0.12):
+        chest.box("slate", (0.04, -0.343, z), (0.47, 0.012, 0.08), 0.004)
+        chest.box("steel", (0.04, -0.356, z), (0.14, 0.016, 0.018), 0.004)
+    # Bands as on the wagon it comes from.
+    for k in range(5):
+        chest.box("yellow", (-0.16 + 0.1 * k, -0.343, 0.196), (0.055, 0.01, 0.035), 0.002, (0, 0.5, 0))
+    chest.lathe("blue", (-0.31, -0.17, -0.08), Z, [(0, 0.04), (0.01, 0.062), (0.3, 0.062), (0.36, 0.025), (0.4, 0.022), (0.4, 0.035), (0.43, 0.035), (0.43, 0)], 18)
+    chest.ring("steel", (-0.31, -0.17, 0.12), Z, 0.064, 0.007, 20, 6)
+    chest.cable("red", [(-0.31, -0.17, 0.34), (-0.24, -0.2, 0.42), (-0.12, -0.2, 0.34), (0.0, -0.2, 0.28)], 0.012, 8, 6)
+    # The arm: two links and a torch.
+    chest.lathe("gunmetal", (0.2, -0.2, 0.22), Z, [(0, 0.07), (0.04, 0.065), (0.05, 0.04), (0.08, 0.035), (0.08, 0)], 20)
+    elbow, wrist = (0.24, -0.24, 0.62), (-0.05, -0.24, 0.52)
+    chest.rods("yellow", [((0.2, -0.2, 0.3), elbow, 0.026), (elbow, wrist, 0.022)], 10)
+    chest.rod("steel", (0.24, -0.215, 0.34), (0.255, -0.24, 0.52), 0.012)
+    for at, r in (((0.2, -0.2, 0.31), 0.042), (elbow, 0.04), (wrist, 0.034)):
+        chest.ball("gunmetal", at, r, 8, 14)
+    chest.rod("brass", wrist, (-0.13, -0.24, 0.42), 0.014)
+    lamp.ball("dark", (-0.142, -0.24, 0.405), 0.022, 6, 10)
+    return [chest, lamp]
+
+
 def propeller():
     """An outboard drive; the blades turn 0.36 behind the tail face."""
     drive, blades = parts("drive", "blades")
@@ -513,6 +541,9 @@ GADGETS = {
     "lucky-cat": lucky_cat,
     "transmitter": transmitter,
     "drowned-lamp": drowned_lamp,
+
+
+    "repair-kit": repair_kit,
     "propeller": propeller,
     "rocket-boost": lambda: rocket(1.1, 0.19, "white"),
     "rocket-burst": lambda: rocket(0.6, 0.105, "red"),

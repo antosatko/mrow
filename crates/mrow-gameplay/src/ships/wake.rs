@@ -343,13 +343,12 @@ fn unfold(
         fight.stage = Stage::Home;
         fight.clock = 0.0;
         fight.mourning = 0.0;
-        // Whatever comes after, this much is done.
-        night.visits.rest(coast);
         return;
     }
     // They leave her lamp, wherever the player went meanwhile.
     if fight.stage == Stage::Home && (fight.clock > home::OVER || woken.is_empty()) {
         night.notices.write(GameNotice::Rested);
+        night.visits.rest(coast);
         night.gifts.0.add(Utility::DrownedLamp);
         night.gifts.1.0 += home::SCRAP;
         night.leave(coast);

@@ -15,6 +15,7 @@ use mrow_gameplay::{
     car::{Car, CarDamage},
     deliveries::Deliveries,
     navigation::{Goal, GuideState, Navigation},
+    railways::KitPrompt,
     reefs::ReefPrompt,
     shops::{NearbyPlace, Scrap},
     terrain::{SiteKind, Terrain, Trade},
@@ -110,7 +111,12 @@ pub(crate) fn sync_utility_hud_view_model(
     utilities: Res<Utilities>,
     slots: Res<UtilitySlots>,
     scrap: Res<Scrap>,
-    (nearby, reefs, mast): (Res<NearbyPlace>, Res<ReefPrompt>, Res<MastPrompt>),
+    (nearby, reefs, mast, kit): (
+        Res<NearbyPlace>,
+        Res<ReefPrompt>,
+        Res<MastPrompt>,
+        Res<KitPrompt>,
+    ),
     (damage, visits): (Res<CarDamage>, Res<Visits>),
     (mode, siege): (Res<GameMode>, Res<Siege>),
     ui: Res<UiStack>,
@@ -191,6 +197,12 @@ pub(crate) fn sync_utility_hud_view_model(
         };
         Some(strings.plain(key, &[]))
     });
+    // The beaten train may stand at a place with a prompt of its own.
+    let prompt = if open && kit.0 {
+        Some(strings.plain("hud.prompt.repair_kit", &[]))
+    } else {
+        prompt
+    };
     let guide = navigation.target.map(|goal| {
         let place = strings.text(match goal {
             Goal::Delivery => "hud.guide.delivery",

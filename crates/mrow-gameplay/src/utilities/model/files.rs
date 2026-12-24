@@ -131,6 +131,10 @@ fn parts(utility: Utility, fit: Fit) -> Vec<Part> {
             let place = [tail(0.0, -0.1, 0.0)];
             vec![part(Baked, place), part(Glow(0.9, 0.3, 0.1), place)]
         }
+        Utility::RepairKit => {
+            let place = [tail(0.0, 0.0, 0.0)];
+            vec![part(Baked, place), part(Glow(0.45, 0.75, 1.0), place)]
+        }
         Utility::Glider => {
             // Each wing's root stands on struts at the roof's edge.
             let wing = |x: f32| at(x, roof.y + 0.6, 0.2);

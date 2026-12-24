@@ -2,10 +2,13 @@
 //! up: it comes in off a line, passes the platforms and goes on down the
 //! railway, or back the way it came where the railway ends. Left alone it only
 //! drives by; once shot at, every gun is on the player (`armoured/guns.rs`).
-//! Its wagons are broken one by one; without its engine it stands still. The
+//! Its wagons are broken one by one; without its engine it stands still. Its
+//! engineers get broken ones going again (`armoured/engineers.rs`), and it
+//! gives up once every armed one is broken at the same time. The
 //! other trains flee it (`trains::Cleared`). A save keeps it on its way
 //! (`armoured/saved.rs`).
 
+mod engineers;
 mod guns;
 mod saved;
 
@@ -15,6 +18,7 @@ use avian3d::prelude::*;
 use bevy::{gltf::GltfAssetLabel, prelude::*, world_serialization::WorldAssetRoot};
 use mrow_core::state::AppState;
 
+pub use engineers::KitPrompt;
 pub(crate) use saved::{RaidSnapshot, Returning, SavedRaid};
 
 use super::{
@@ -33,6 +37,7 @@ use crate::{
     places::ClockBroken,
     shops::Scrap,
     terrain::{RailStop, Terrain},
+    utilities::{Utilities, Utility},
     weapons::{Armory, ShotRng, Upgrade, WeaponAssets, explosion},
 };
 
@@ -50,7 +55,7 @@ const FIGHTING: f32 = 8.0;
 const PULL: f32 = 0.9;
 /// How far from the end of the railway its middle stops, and the seconds it
 /// stands there before it goes back.
-const HALT: f32 = 44.0;
+const HALT: f32 = 49.0;
 const REST: f32 = 14.0;
 /// Farther than this from it the player has got away (m), once it has come
 /// near or been on its way this long (s).
@@ -59,7 +64,7 @@ const NEAR: f32 = 300.0;
 const ARRIVAL: f32 = 75.0;
 /// How much more a hit on the engine does while its vents stand open.
 const BARED: f32 = 2.5;
-/// Scrap for each wagon, and for the whole train.
+/// Scrap for each wagon the first time it breaks, and for the whole train.
 const SCRAP: (u32, u32) = (25, 200);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +75,8 @@ enum Kind {
     HeavyTurret,
     Engine,
     Assault,
+    /// The workshop, which has no guns.
+    Engineers,
 }
 
 impl Kind {
@@ -80,6 +87,7 @@ impl Kind {
             Self::HeavyTurret => "trains/armoured-turret-car-kv.glb",
             Self::Engine => "trains/armoured-engine.glb",
             Self::Assault => "trains/armoured-assault-car.glb",
+            Self::Engineers => "trains/armoured-engineers-wagon.glb",
         }
     }
 
@@ -90,7 +98,13 @@ impl Kind {
             Self::HeavyTurret => 880.0,
             Self::Engine => 1_250.0,
             Self::Assault => 700.0,
+            Self::Engineers => 560.0,
         }
+    }
+
+    /// Whether it can fight. The train is beaten without those that can.
+    const fn armed(self) -> bool {
+        !matches!(self, Self::Engine | Self::Engineers)
     }
 
     /// Its body, standing on the rails.
@@ -100,19 +114,22 @@ impl Kind {
             Self::Turret | Self::HeavyTurret => Vec3::new(2.9, 3.4, 14.0),
             Self::Engine => Vec3::new(3.0, 3.8, 16.2),
             Self::Assault => Vec3::new(2.9, 3.4, 14.0),
+            Self::Engineers => Vec3::new(2.9, 3.2, 10.2),
         }
     }
 }
 
 /// The wagons: how far ahead of the train's middle each is, and whether it is
-/// turned to look back.
-const MAKE_UP: [(Kind, f32, bool); 6] = [
-    (Kind::Flat, 33.75, false),
-    (Kind::Turret, 22.4, false),
-    (Kind::Engine, 7.1, false),
-    (Kind::Assault, -8.2, false),
-    (Kind::HeavyTurret, -22.4, true),
-    (Kind::Flat, -33.75, true),
+/// turned to look back. Saves know them by their place in this list, so new
+/// ones go last.
+const MAKE_UP: [(Kind, f32, bool); 7] = [
+    (Kind::Flat, 38.95, false),
+    (Kind::Turret, 27.6, false),
+    (Kind::Engine, 12.3, false),
+    (Kind::Assault, -13.4, false),
+    (Kind::HeavyTurret, -27.6, true),
+    (Kind::Flat, -38.95, true),
+    (Kind::Engineers, -1.1, false),
 ];
 
 /// One of them.
@@ -123,6 +140,10 @@ struct Wagon {
     ahead: f32,
     turned: bool,
     broken: bool,
+    /// Whether it has paid its scrap.
+    paid: bool,
+    /// How far its repair has come, 0 to 1.
+    mended: f32,
     /// Seconds until the next puff of smoke.
     smoke: f32,
 }
@@ -137,6 +158,8 @@ impl Wagon {
             ahead,
             turned,
             broken: health <= 0.0,
+            paid: health <= 0.0,
+            mended: 0.0,
             smoke: 0.0,
         }
     }
@@ -171,7 +194,7 @@ pub(crate) struct Run {
 enum Stage {
     Called,
     Running,
-    /// It is broken, all of it.
+    /// Nothing on it can fight any more: it has given up and stands.
     Won,
 }
 
@@ -203,13 +226,21 @@ impl Run {
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Raid>()
         .init_resource::<Returning>()
+        .init_resource::<KitPrompt>()
         .add_systems(OnEnter(AppState::InGame), saved::resume)
+        .add_systems(
+            Update,
+            engineers::claim
+                .in_set(GameplaySet::Input)
+                .run_if(in_state(AppState::InGame)),
+        )
         .add_systems(
             Update,
             (
                 call,
                 conduct,
                 hurt,
+                engineers::mend,
                 burn,
                 guns::aim,
                 guns::shoot,
@@ -286,6 +317,7 @@ fn conduct(
     wagons: Query<(Entity, &Wagon, Option<&Plated>)>,
     mut armory: ResMut<Armory>,
     mut scrap: ResMut<Scrap>,
+    utilities: Res<Utilities>,
     mut rng: ResMut<ShotRng>,
     mut notices: MessageWriter<GameNotice>,
     mut cues: MessageWriter<SoundCue>,
@@ -324,9 +356,13 @@ fn conduct(
         Stage::Running if !wagons.is_empty() => {
             let left: f32 = wagons
                 .iter()
+                .filter(|(_, wagon, _)| wagon.kind.armed())
                 .filter_map(|(.., hull)| Some(hull?.health))
                 .sum();
-            let whole: f32 = MAKE_UP.iter().map(|(kind, ..)| kind.health()).sum();
+            let whole: f32 = (MAKE_UP.iter())
+                .filter(|(kind, ..)| kind.armed())
+                .map(|(kind, ..)| kind.health())
+                .sum();
             if run.roused {
                 boss.0 = Some((Boss::Legion, left / whole));
                 if score.0 != Movement::Legion {
@@ -339,7 +375,7 @@ fn conduct(
                 run.braked = true;
                 cues.write(SoundCue::at(Sfx::TrainBrake, run.middle()));
             }
-            if wagons.iter().all(|(_, wagon, _)| wagon.broken) {
+            if (wagons.iter()).all(|(_, wagon, _)| wagon.broken || !wagon.kind.armed()) {
                 run.stage = Stage::Won;
                 score.0 = Movement::Calm;
                 boss.0 = None;
@@ -351,7 +387,10 @@ fn conduct(
                     armory.stash.push(found);
                     notices.write(GameNotice::Found(found));
                 }
-                info!("The armoured train is broken");
+                if !utilities.owns(Utility::RepairKit) {
+                    notices.write(GameNotice::Disarmed);
+                }
+                info!("The armoured train is beaten");
             }
             run.met |= away < NEAR || run.clock > ARRIVAL;
             over = run.met && away > LEASH;
@@ -395,12 +434,7 @@ fn spawn(commands: &mut Commands, server: &AssetServer, run: &Run, wagon: Wagon,
         root.insert(Plated { health });
     }
     if kind == Kind::Engine && !broken {
-        root.insert(Drone {
-            sfx: Sfx::EngineSteam,
-            reach: 45.0,
-            speed: 1.0,
-            level: 1.0,
-        });
+        root.insert(steaming());
     }
     root.with_children(|root| {
         root.spawn((
@@ -410,6 +444,16 @@ fn spawn(commands: &mut Commands, server: &AssetServer, run: &Run, wagon: Wagon,
         ))
         .observe(guns::fit);
     });
+}
+
+/// The sound of the engine under steam.
+fn steaming() -> Drone {
+    Drone {
+        sfx: Sfx::EngineSteam,
+        reach: 45.0,
+        speed: 1.0,
+        level: 1.0,
+    }
 }
 
 /// Takes the train on: down the railway while it can, and back from its end.
@@ -443,14 +487,14 @@ fn run(
         let slow = (SLOW * SLOW + 2.0 * PULL * before).sqrt();
         if there { slow.min(FAST) } else { FAST }
     };
-    let wanted = if drawn {
+    let wanted = if drawn && run.stage != Stage::Won {
         (2.0 * PULL * room).sqrt().min(most)
     } else {
         0.0
     };
     run.speed += (wanted - run.speed).clamp(-1.6 * PULL * dt, PULL * dt);
     run.x += run.speed * run.way * dt;
-    if drawn && room < 1.0 {
+    if drawn && run.stage != Stage::Won && room < 1.0 {
         run.rested += dt;
         if run.rested > REST {
             run.way = -run.way;
@@ -502,7 +546,11 @@ fn hurt(
             continue;
         }
         wagon.broken = true;
-        scrap.0 += SCRAP.0;
+        wagon.mended = 0.0;
+        if !wagon.paid {
+            wagon.paid = true;
+            scrap.0 += SCRAP.0;
+        }
         shake.add(0.5);
         let at = place.translation();
         cues.write(SoundCue::at(Sfx::TrainBlown, at));

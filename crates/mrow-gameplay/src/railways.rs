@@ -24,6 +24,7 @@ use crate::{
     terrain::{ChunkCoord, DistanceFade, Line, Terrain, TerrainChunk},
     textures::Unfinished,
 };
+pub use armoured::KitPrompt;
 pub(crate) use armoured::{RaidSnapshot, Returning, SavedRaid};
 pub(crate) use trains::{Carriage, shove};
 
