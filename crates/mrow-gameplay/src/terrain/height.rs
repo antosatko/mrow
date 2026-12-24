@@ -7,7 +7,10 @@
 mod cover;
 mod places;
 
-use std::sync::{Arc, OnceLock};
+use std::{
+    f32::consts::TAU,
+    sync::{Arc, OnceLock},
+};
 
 use bevy::prelude::*;
 use noise::{Fbm, MultiFractal, NoiseFn, Perlin};
@@ -36,6 +39,8 @@ pub const WATER_LEVEL: f32 = -6.0;
 const START_FLAT_RADIUS: f32 = 30.0;
 /// Width of the blend from the flat start area into the noise terrain.
 const START_BLEND: f32 = 50.0;
+/// How far from the origin the start camp needs open ground.
+const CAMP_REACH: f32 = 20.0;
 pub const SNOW_LINE: f32 = 70.0;
 /// Distance to the points the erosion filter takes the slope from, in metres.
 pub(super) const SLOPE_STEP: f32 = 3.0;
@@ -65,6 +70,8 @@ pub struct TerrainHeight {
     pub landmarks: LandmarkMap,
     /// Height of the flat start area (`start_height()`).
     start_height: OnceLock<f32>,
+    /// Whether the start camp has room (`camp_stands()`).
+    camp_stands: OnceLock<bool>,
 }
 
 impl TerrainHeight {
@@ -95,6 +102,7 @@ impl TerrainHeight {
             vegetation: Vegetation::new(seed),
             landmarks: LandmarkMap::new(seed),
             start_height: OnceLock::new(),
+            camp_stands: OnceLock::new(),
         }
     }
 
@@ -105,6 +113,20 @@ impl TerrainHeight {
         *self
             .start_height
             .get_or_init(|| self.raw(0.0, 0.0).max(WATER_LEVEL + 4.0))
+    }
+
+    /// Whether no road, railway, water or town takes up the ground the
+    /// start camp needs. Worked out once, when first needed.
+    pub fn camp_stands(&self) -> bool {
+        *self.camp_stands.get_or_init(|| {
+            let rings = [0.0, 0.5, 1.0].map(|share| share * CAMP_REACH);
+            rings.into_iter().all(|ring| {
+                (0..12).all(|step| {
+                    let at = Vec2::from_angle(step as f32 / 12.0 * TAU) * ring;
+                    !self.on_road(at) && !self.on_site(at, 2.0) && !self.near_water(at, 1.0)
+                })
+            })
+        })
     }
 
     /// The broad shape at world `x`, `z`: continents, hills, and

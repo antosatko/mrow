@@ -26,6 +26,11 @@ pub const KINDS: usize = 8;
 /// Metres from the water its shore reaches.
 const SHORE: f32 = 18.0;
 
+/// The line the start camp (`worlds/start.glb`) lies along, from its gateway
+/// to its shed, and how far to either side its ground is trodden bare.
+const CAMP: [Vec2; 2] = [Vec2::new(1.0, -14.0), Vec2::new(1.5, 9.0)];
+const CAMP_WIDTH: f32 = 10.5;
+
 /// How a town paves the asphalt kind at a point (`ground.wesl` draws it).
 #[derive(Clone, Copy, Debug)]
 pub struct Paving {
@@ -112,6 +117,22 @@ impl TerrainHeight {
             smoothstep(least, least + 0.35, noise(29.0, -83.0)) * (1.0 - 0.8 * stony)
         };
         Shore { stony, overgrown }
+    }
+
+    /// How far the ground at `point` is trodden to bare earth by the start
+    /// camp, 0 to 1, with a ragged edge.
+    fn camp_ground(&self, point: Vec2) -> f32 {
+        if point.length() > 40.0 || !self.camp_stands() {
+            return 0.0;
+        }
+        let [from, to] = CAMP;
+        let along = ((point - from).dot(to - from) / from.distance_squared(to)).clamp(0.0, 1.0);
+        let noise = |size: f64| {
+            let p = [f64::from(point.x) / size, f64::from(point.y) / size];
+            self.detail.get([p[0] + 5.0, p[1] - 23.0]) as f32
+        };
+        let distance = point.distance(from.lerp(to, along)) + 2.5 * noise(7.0) + noise(2.7);
+        smoothstep(CAMP_WIDTH + 2.0, CAMP_WIDTH - 2.0, distance)
     }
 
     /// What the ground is made of at a world point: each kind's share, in
@@ -247,6 +268,7 @@ impl TerrainHeight {
                 * smoothstep(reach + 5.0 * ragged, 3.0, outside)
                 * unfarmed;
         }
+        cover(DIRT, self.camp_ground(point) * (0.92 + 0.08 * tint));
         // Farmyards and ploughed fields.
         if let Some(site) = &built.site {
             cover(DIRT, site.cover(point));

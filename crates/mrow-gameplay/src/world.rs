@@ -2,8 +2,6 @@
 //! optional Blender start area, waits for the nearby terrain, then enters
 //! play.
 
-use std::f32::consts::TAU;
-
 use bevy::{
     ecs::system::SystemParam,
     gltf::GltfAssetLabel,
@@ -19,9 +17,7 @@ use crate::{
     pickups::FoundPickups,
     race::{RaceCar, RaceStart},
     shops::{Scrap, SoldWares},
-    terrain::{
-        ChunkCoord, READY_RADIUS, Terrain, TerrainChunk, TerrainChunks, TerrainFocus, TerrainHeight,
-    },
+    terrain::{ChunkCoord, READY_RADIUS, Terrain, TerrainChunk, TerrainChunks, TerrainFocus},
     utilities::{StarterUtility, Utilities},
     vehicle::VehicleBuild,
     weapons::Armory,
@@ -49,9 +45,6 @@ pub(crate) struct ChosenSeed(pub Option<u32>);
 /// spawning, or it is not where the game starts.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct StartAreaReady(bool);
-
-/// Within this distance of the origin the start area may stand.
-const START_AREA_REACH: f32 = 20.0;
 
 /// What the player has gathered on a drive, apart from the gun, and the
 /// weather it has come to.
@@ -223,7 +216,7 @@ pub(crate) fn spawn_start_area(
     let Some((chunk, _)) = chunks.iter().find(|(_, chunk)| chunk.0 == home) else {
         return;
     };
-    if mode.is_race() || !asset_exists(START_AREA_PATH) || !start_is_open(&terrain.height) {
+    if mode.is_race() || !asset_exists(START_AREA_PATH) || !terrain.height.camp_stands() {
         ready.0 = true;
         return;
     }
@@ -237,18 +230,6 @@ pub(crate) fn spawn_start_area(
             ChildOf(chunk),
         ))
         .observe(start_area_ready);
-}
-
-/// Whether no road, railway, water or town takes up the ground the start
-/// area needs.
-fn start_is_open(height: &TerrainHeight) -> bool {
-    let rings = [0.0, 0.5, 1.0].map(|share| share * START_AREA_REACH);
-    rings.into_iter().all(|ring| {
-        (0..12).all(|step| {
-            let at = Vec2::from_angle(step as f32 / 12.0 * TAU) * ring;
-            !height.on_road(at) && !height.on_site(at, 2.0) && !height.near_water(at, 1.0)
-        })
-    })
 }
 
 /// Uses an authored `CarSpawn` for a new game once the start area exists.
