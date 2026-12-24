@@ -15,7 +15,7 @@ socket for its burst; Shrapnel, Cluster, Bomblets, Chain arc and Delayed
 charge open a Hit socket for what their fragments, bomblets, bolts or charge
 do. Most upgrades fit every turret; `only` marks gun-exclusive ones (Belt
 feed and Spin-up for the machine gun, Slug and Extended tube for the
-scattergun, Autoloader, Canister shot and Proximity fuse for the cannon,
+scattergun, Autoloader, Coaxial gun, Canister shot and Proximity fuse for the cannon,
 Capacitor, Overcharge, Prism, Sweep beam and Repeater for the railgun,
 Airburst, Barrage, Napalm, Seeker shells, Cluster warhead, Rolling
 thunder and Quake shell for the mortar). Upgrades that fire in quick
@@ -27,6 +27,10 @@ fuses, homing, fanning and lingering beams). The same upgrade can do different t
 by socket: Incendiary on Hit or Blast starts a fire there, on Trail sheds
 embers that sometimes start fires near the flight path. Sockets nest to
 `MAX_DEPTH`; an upgrade at that depth opens nothing.
+
+The Coaxial gun fires a short burst of machine gun rounds after each shell and
+opens a Hit socket for them alone. It is `exclusive`: neither sold nor carried
+by raiders, only won from the wrecks ([reefs.md](reefs.md)).
 
 | Socket | Upgrades |
 | --- | --- |

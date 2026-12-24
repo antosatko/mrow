@@ -16,6 +16,10 @@ pub enum GameNotice {
     Found(crate::weapons::Upgrade),
     /// The last raider at a place is dead, which pays `scrap`.
     Cleared { scrap: u32 },
+    /// What a fight's loot held in scrap.
+    Salvaged { scrap: u32 },
+    /// The light was put out by night, with the wrecks still out there.
+    Dark,
     /// A gas station repaired the car.
     Repaired,
     /// A fitted upgrade made a turret's shot cost more than the reactor

@@ -8,7 +8,7 @@
 mod files;
 mod kinds;
 
-use bevy::prelude::*;
+use bevy::{gltf::GltfAssetLabel, prelude::*, world_serialization::WorldAssetRoot};
 
 use super::{
     EnemyArmament, Loadout, MountedTurret, Turret, TurretGun, TurretKind, firing, hostile,
@@ -20,10 +20,10 @@ use crate::{
 use kinds::{Kit, cannon, machine_gun, mortar, railgun, scattergun};
 use mrow_core::state::AppState;
 
-/// A part that slides back along +Z when the gun fires.
 /// Seconds before a gun just put on the car can fire.
 const SWAP: f32 = 0.9;
 
+/// A part that slides back along +Z when the gun fires.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct RecoilPart {
     turret: Entity,
@@ -106,6 +106,40 @@ fn gun_pivot(commands: &mut Commands, turret: Entity, kind: TurretKind) -> Entit
             ChildOf(turret),
         ))
         .id()
+}
+
+/// The look of the machine gun beside a cannon, on its pitching part.
+#[derive(Component)]
+pub(super) struct CoaxLook;
+
+/// Puts it on the player's cannon while the upgrade is fitted.
+pub(super) fn mount_coax(
+    turrets: Query<(&Turret, &Children)>,
+    guns: Query<(Entity, Option<&Children>), With<TurretGun>>,
+    looks: Query<Entity, With<CoaxLook>>,
+    server: Res<AssetServer>,
+    mut commands: Commands,
+) {
+    for (turret, children) in &turrets {
+        let Some((gun, parts)) = children.iter().find_map(|child| guns.get(child).ok()) else {
+            continue;
+        };
+        let look = parts.and_then(|parts| parts.iter().find_map(|part| looks.get(part).ok()));
+        match look {
+            Some(look) if turret.coax.is_none() => commands.entity(look).despawn(),
+            None if turret.coax.is_some() => {
+                let scene = GltfAssetLabel::Scene(0).from_asset("weapons/coax.glb");
+                commands.spawn((
+                    Name::new("Coaxial machine gun"),
+                    CoaxLook,
+                    WorldAssetRoot(server.load(scene)),
+                    Transform::default(),
+                    ChildOf(gun),
+                ));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The ring where the mortar's shell will land, placed by

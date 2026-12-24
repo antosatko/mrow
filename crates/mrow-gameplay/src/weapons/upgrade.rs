@@ -103,6 +103,9 @@ pub enum Upgrade {
     CanisterShot,
     /// Cannon: shells burst as they pass close to something.
     ProximityFuse,
+    /// Cannon: a machine gun beside the barrel that fires a few rounds with
+    /// each shell. Only the wrecks off the Reefs leave one.
+    Coax,
     /// Railgun: charges faster.
     Capacitor,
     /// Railgun: holds a charge past full, for more power.
@@ -131,7 +134,7 @@ pub enum Upgrade {
 }
 
 impl Upgrade {
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 42] = [
         Self::RapidCycle,
         Self::Choke,
         Self::Splitter,
@@ -161,6 +164,7 @@ impl Upgrade {
         Self::Autoloader,
         Self::CanisterShot,
         Self::ProximityFuse,
+        Self::Coax,
         Self::Capacitor,
         Self::Overcharge,
         Self::Prism,
@@ -205,6 +209,7 @@ impl Upgrade {
             Self::Slug => "slug",
             Self::ExtendedTube => "extended-tube",
             Self::Autoloader => "autoloader",
+            Self::Coax => "coax",
             Self::Capacitor => "capacitor",
             Self::Overcharge => "overcharge",
             Self::CanisterShot => "canister-shot",
@@ -240,6 +245,7 @@ impl Upgrade {
             | Self::Slug
             | Self::ExtendedTube
             | Self::Autoloader
+            | Self::Coax
             | Self::Capacitor
             | Self::Overcharge
             | Self::CanisterShot
@@ -283,7 +289,9 @@ impl Upgrade {
             | Self::Cluster
             | Self::Bomblets
             | Self::ChainArc
-            | Self::DelayedCharge => &[Socket::Hit],
+            | Self::DelayedCharge
+            // What its own rounds do where they land.
+            | Self::Coax => &[Socket::Hit],
             _ => &[],
         }
     }
@@ -293,7 +301,9 @@ impl Upgrade {
         match self {
             Self::BeltFeed | Self::SpinUp => Some(TurretKind::MachineGun),
             Self::Slug | Self::ExtendedTube => Some(TurretKind::Scattergun),
-            Self::Autoloader | Self::CanisterShot | Self::ProximityFuse => Some(TurretKind::Cannon),
+            Self::Autoloader | Self::CanisterShot | Self::ProximityFuse | Self::Coax => {
+                Some(TurretKind::Cannon)
+            }
             Self::Capacitor | Self::Overcharge | Self::Prism | Self::SweepBeam | Self::Repeater => {
                 Some(TurretKind::Railgun)
             }
@@ -331,8 +341,16 @@ impl Upgrade {
             .unwrap_or(Self::RapidCycle)
     }
 
+    /// Whether it is found nowhere but in one place.
+    pub const fn exclusive(self) -> bool {
+        matches!(self, Self::Coax)
+    }
+
     /// How often it turns up, relative to the others.
     pub const fn rarity_weight(self) -> u32 {
+        if self.exclusive() {
+            return 0;
+        }
         if self.only().is_some() {
             return 1;
         }
@@ -401,6 +419,12 @@ impl GunBuild {
                 .map(SocketNode::empty)
                 .collect(),
         }
+    }
+
+    /// Whether `upgrade` is fitted anywhere in it.
+    pub fn has(&self, upgrade: Upgrade) -> bool {
+        (self.walk().iter())
+            .any(|socket| (socket.node.fitted.as_ref()).is_some_and(|it| it.upgrade == upgrade))
     }
 
     pub fn node(&self, path: &[u8]) -> Option<&SocketNode> {

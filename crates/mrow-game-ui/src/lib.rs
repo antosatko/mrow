@@ -1,5 +1,6 @@
 //! UI plugin composition and system ordering.
 
+mod boss_hud;
 mod components;
 mod confirm;
 mod console;
@@ -57,6 +58,7 @@ impl Plugin for UiPlugin {
             .init_resource::<garage::GarageViewModel>()
             .init_resource::<garage::ShownPage>()
             .init_resource::<hud::HudViewModel>()
+            .init_resource::<boss_hud::BossHudViewModel>()
             .init_resource::<race_hud::RaceHudViewModel>()
             .init_resource::<races::RacesViewModel>()
             .init_resource::<gun_building::GunBuildingSelection>()
@@ -271,6 +273,8 @@ impl Plugin for UiPlugin {
                     (
                         weapon_hud::sync_weapon_hud_view_model,
                         weapon_hud::weapon_hud_projection,
+                        boss_hud::sync_boss_hud_view_model,
+                        boss_hud::boss_hud_projection,
                     )
                         .chain(),
                     (
@@ -326,6 +330,7 @@ mod tests {
     fn projection_systems_have_no_conflicting_queries() {
         assert_parameters_are_valid(hud::hud_projection);
         assert_parameters_are_valid(weapon_hud::weapon_hud_projection);
+        assert_parameters_are_valid(boss_hud::boss_hud_projection);
         assert_parameters_are_valid(gun_building::gun_building_projection);
         assert_parameters_are_valid(utility_hud::utility_hud_projection);
         assert_parameters_are_valid(shop::shop_projection);

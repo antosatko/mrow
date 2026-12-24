@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 use avian3d::prelude::{Physics, PhysicsTime};
 use bevy::prelude::*;
 
-use super::{RAISED, Trained, guns::Gun};
+use super::{RAISED, Trained, Wrecked, guns::Gun, hitboxes::End};
 use crate::weapons::{ShotRng, WeaponAssets, shoot as shoot_round};
 
 /// How fast turntables turn and machine guns tilt, in radians per second.
@@ -24,16 +24,18 @@ const BURST: (f32, f32) = (1.4, 1.6);
 /// gun's mount.
 #[derive(Component)]
 pub(super) struct Turntable {
-    ship: Entity,
+    pub ship: Entity,
+    pub end: End,
     /// Where it should point, and points.
     pub wanted: f32,
     at: f32,
 }
 
 impl Turntable {
-    pub(super) fn new(ship: Entity, at: f32) -> Self {
+    pub(super) fn new(ship: Entity, at: f32, aft: bool) -> Self {
         Self {
             ship,
+            end: if aft { End::Aft } else { End::Fore },
             wanted: at,
             at,
         }
@@ -69,7 +71,7 @@ impl MachineGun {
 
 /// Points everything on a ship where it is newly trained.
 pub(super) fn train(
-    ships: Query<(Entity, &Trained), Changed<Trained>>,
+    ships: Query<(Entity, &Trained), (Changed<Trained>, Without<Wrecked>)>,
     mut tables: Query<&mut Turntable>,
     mut guns: Query<(&Gun, &mut Transform)>,
 ) {

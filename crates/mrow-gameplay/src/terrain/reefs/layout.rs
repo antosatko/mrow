@@ -172,6 +172,14 @@ impl Layout {
             let bow = Vec2::from_angle(side * (1.35 + rng.unit() * 0.4)).rotate(back);
             wrecks.push((wreck, at, bow));
         }
+        // Another gunboat, out to the side away from the headland. It draws
+        // on numbers of its own, so that nothing else moves for it.
+        let mut own = SplitMix::new(seed, IVec2::new(-3, 6));
+        let side = -(ground.cove - ground.head).signum();
+        let turn = side * (0.62 + own.unit() * 0.1);
+        let at = end + Vec2::from_angle(turn).rotate(way) * (140.0 + own.unit() * 25.0);
+        let bow = Vec2::from_angle(side * 1.7).rotate((end - at).normalize());
+        wrecks.push((Wreck::Omd, at, bow));
 
         let mut stands = stands(ground, light, door, rng.next() as u32);
         // One road bends from the door inland, round the cove's steep side,

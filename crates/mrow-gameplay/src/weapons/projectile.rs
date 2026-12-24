@@ -18,6 +18,7 @@ use super::{
     payload::RoundEffects,
 };
 use crate::{
+    bosses::{Plated, PlatedDamage},
     camera::CameraShake,
     enemies::{Enemy, EnemyDamage},
     layers::GameLayer,
@@ -261,6 +262,8 @@ pub(super) struct Targets<'w, 's> {
     enemies: Query<'w, 's, (&'static Enemy, &'static GlobalTransform)>,
     hits: MessageWriter<'w, WeaponHit>,
     enemy_damage: MessageWriter<'w, EnemyDamage>,
+    plated: Query<'w, 's, (&'static Plated, &'static GlobalTransform)>,
+    plated_damage: MessageWriter<'w, PlatedDamage>,
 }
 
 impl Targets<'_, '_> {
@@ -270,8 +273,7 @@ impl Targets<'_, '_> {
         if let Ok((prop, _, _)) = self.props.get(body) {
             return Some((body, prop.kind));
         }
-        self.enemies
-            .contains(body)
+        (self.enemies.contains(body) || self.plated.contains(body))
             .then_some((body, PropKind::Rock))
     }
 
@@ -308,6 +310,7 @@ impl Targets<'_, '_> {
             .map(|(_, global, _)| global.translation())
             .ok()
             .or_else(|| self.enemy(root))
+            .or_else(|| Some(self.plated.get(root).ok()?.1.translation()))
     }
 
     /// Standing props (root, collider, base) within `radius` of `point`,
@@ -377,6 +380,19 @@ impl Targets<'_, '_> {
             }
             return;
         }
+        if let Ok((plated, _)) = self.plated.get(root) {
+            self.plated_damage.write(PlatedDamage {
+                body: root,
+                part: collider,
+                amount: damage,
+            });
+            if report {
+                self.hits.write(WeaponHit {
+                    toppled: damage >= plated.health,
+                });
+            }
+            return;
+        }
         let Ok((prop, global, wear)) = self.props.get(root) else {
             return;
         };
@@ -409,11 +425,21 @@ impl Targets<'_, '_> {
             Quat::IDENTITY,
             &filter,
         );
+        let mut struck = Vec::new();
         for collider in hits {
             let Some((root, _)) = self.prop(collider) else {
                 continue;
             };
-            let Some(base) = self.base(root) else {
+            // A big hull takes a burst once, however many parts it has.
+            let plated = self.plated.contains(root);
+            if plated {
+                if struck.contains(&root) {
+                    continue;
+                }
+                struck.push(root);
+            }
+            let base = if plated { Some(point) } else { self.base(root) };
+            let Some(base) = base else {
                 continue;
             };
             let offset = base - point;

@@ -3,7 +3,7 @@
 `gameplay/terrain/reefs/`, `gameplay/reefs.rs`. A short stretch of rocky
 coast: cliffs, caves, stacks, arches, basalt and reefs in the surf, a lighthouse on a
 headland, and close by it a cove with an earth pier that ends in a harpoon gun.
-Two wrecks lie within a few hundred metres of the shore. It is as rare a find
+Three wrecks lie within a few hundred metres of the shore. It is as rare a find
 as the Spires; `tp reefs`, `tp lighthouse` and `tp harpoon`
 lead there.
 
@@ -76,8 +76,8 @@ the blowhole on the far side of the cove. Storms raise the waves.
 
 ## Lighthouse (`reefs/lighthouse.rs`)
 
-Interact near the tower lights it or puts it out; it starts lit, and what the
-player chose lasts until the drive ends (it is not saved). The reflector takes
+It is lit every night and out by day (`reefs.rs`, `keep`). Interact near the
+tower lights it or puts it out until the next dusk or dawn. The reflector takes
 a while to get up to speed. Its two beams are additive cones, plain in the
 dark and faint by day, each with a spot light that sweeps the ground.
 
@@ -88,10 +88,28 @@ Interact beside it, nearly standing still, mans it and leaves it. While
 and `ActionInput::manned` reads them for the gun: the mouse aims, the fire
 and aim keys work as on the roof turret. Irons fall under gravity, trail a
 line until the next is loaded, stick in ships and ground, and sink in the sea.
-They do no damage. It works in every mode but races.
+They wound ships (`Plated`), and one that bites something with a `Haul` reels
+it in. It works in every mode but races.
 
 ## Wrecks
 
 `ships.rs` lays them out with the ships of the Spires, marked `Wrecked`: they
 roll and creak, but have no lamps, engine, horn or fire. Their forward guns,
 which still turn, point at the lighthouse.
+
+## The fight with the wrecks (`ships/wake.rs`)
+
+In Survival, putting the light out by night and driving onto the pier wakes
+the river monitor and her two gunboats. They founder, rise again
+(`wake/voyage.rs`) and sail slow figures of eight, shrunk until they keep off
+rocks and each other. Their shells (`weapons/naval.rs`) mark where they fall
+with a ring; machine guns take turns. The hulls are `Plated` with one pool of
+health each; shooting out a gun silences it and costs the ship some more. The
+monitor's after guns join in once it is badly hurt. The fight ends when the
+light is lit or the player leaves, and the wrecks then lie as before.
+
+Sunk, they leave a chest (`wake/chest.rs`) that drifts in off the harpoon gun
+and opens once it is reeled in: the coaxial gun, or two other upgrades if the
+player has that, and scrap. `Visits::laid` keeps the wrecks away until the
+next night. `bosses.rs` holds what this fight shares with the armoured train
+([railways.md](railways.md)) and tells the HUD how it stands.

@@ -29,6 +29,14 @@ use crate::{
     vehicle::WeaponTuning,
 };
 
+/// The machine gun beside a cannon: rounds with each shell, seconds from the
+/// shell to the first and between them, their damage as a multiple of the
+/// machine gun's, and its muzzle in the frame of the cannon's gun.
+pub(super) const COAX_ROUNDS: u8 = 6;
+const COAX_LAG: f32 = 0.18;
+const COAX_GAP: f32 = 0.075;
+const COAX_PUNCH: f32 = 1.5;
+const COAX_MUZZLE: Vec3 = Vec3::new(0.0, 0.17, -1.2);
 /// Shells the scattergun's tube holds.
 pub(super) const TUBE_SHELLS: u8 = 6;
 /// Seconds to load one shell into the tube.
@@ -125,6 +133,43 @@ fn charge_speed(distance: f32, height: f32, angle: f32, gravity: f32) -> Option<
         return None;
     }
     Some((g * distance * distance / (2.0 * cos * cos * drop)).sqrt())
+}
+
+/// Fires what is left of the burst of the machine gun beside a cannon.
+fn fire_coax(
+    commands: &mut Commands,
+    assets: &WeaponAssets,
+    rng: &mut ShotRng,
+    turret: &mut Turret,
+    gun: &GlobalTransform,
+    dt: f32,
+) {
+    let Some(carried) = turret.coax.clone().filter(|_| turret.coax_left > 0) else {
+        return;
+    };
+    turret.coax_timer -= dt;
+    if turret.coax_timer > 0.0 {
+        return;
+    }
+    turret.coax_timer += COAX_GAP;
+    turret.coax_left -= 1;
+    let spec = TurretKind::MachineGun.spec();
+    let from = gun.transform_point(COAX_MUZZLE);
+    let way = rng.spread(gun.forward().as_vec3(), spec.spread * 0.6);
+    let round = Round::from_spec(spec, way)
+        .carrying(&carried)
+        .looking(RoundLook::Tracer { bright: true });
+    projectile::launch(
+        commands,
+        assets,
+        Round {
+            damage: spec.damage * COAX_PUNCH,
+            ..round
+        },
+        from,
+    );
+    commands.burst(move |p| particles::muzzle_flash(p, from, way, 0.5));
+    commands.write_message(SoundCue::at(Sfx::MachineGun, from).gain(0.8));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -295,6 +340,7 @@ pub(super) fn fire_turrets(
         if !hostile {
             next_gauge.0 = Some(gauge(&turret));
         }
+        fire_coax(&mut commands, &assets, &mut rng, &mut turret, muzzle, dt);
         let Some(power) = shot else {
             continue;
         };
@@ -362,6 +408,10 @@ pub(super) fn fire_turrets(
                 shake.kick(0.06);
             }
             TurretKind::Cannon => {
+                if turret.coax.is_some() {
+                    turret.coax_left = COAX_ROUNDS;
+                    turret.coax_timer = COAX_LAG;
+                }
                 // Canister shot flies as pellets.
                 let look = if spec.blast > 0.0 {
                     RoundLook::Shell

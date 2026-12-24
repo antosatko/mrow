@@ -217,7 +217,8 @@ fn cast(
 }
 
 /// A burst at `point`, hurting the player's car if it is in reach.
-fn burst(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn burst(
     commands: &mut Commands,
     spatial: &SpatialQuery,
     assets: &WeaponAssets,

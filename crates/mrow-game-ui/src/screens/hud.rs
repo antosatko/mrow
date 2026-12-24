@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use mrow_ui::{CarbonText, CarbonTextTone, CarbonTheme, rich_label};
 
 use crate::{
+    boss_hud::{BossBar, BossFill, BossName},
     components::HudRoot,
     hud::{DurabilityFill, EnergyFill, OdometerText, SpeedText, SpeedUnitText},
     minimap::MinimapFace,
@@ -30,6 +31,7 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
     };
     let bars = when(mode.has_weapons(), bsn_list! { @bars() });
     let crosshair = when(mode.has_weapons(), bsn_list! { @crosshair() });
+    let boss = when(mode.has_enemies(), bsn_list! { @boss_bar() });
     let guide = when(
         !mode.is_race(),
         bsn_list! { @guide() -- @place_prompt() -- @harpoon_sight() },
@@ -89,6 +91,8 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
             --
             {crosshair}
             --
+            {boss}
+            --
             {guide}
             --
             {race}
@@ -105,6 +109,44 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
             template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.7))))
             Children [
                 @rich_label(hint, 48, 13.0, CarbonTextTone::Quiet)
+            ]
+        ]
+    }
+}
+
+/// Who the big fight is with, and what is left of them, at the top.
+fn boss_bar() -> impl Scene {
+    bsn! {
+        BossBar
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            top: px(22),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(6),
+            display: Display::None,
+        }
+        Pickable::IGNORE
+        Children [
+            Text("")
+            BossName
+            TextFont { font_size: px(18) }
+            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+            --
+            Node {
+                width: px(440),
+                max_width: percent(70),
+                height: px(9),
+                overflow: Overflow::clip(),
+                border_radius: BorderRadius::all(px(4)),
+            }
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
+            Children [
+                Node { width: percent(100), height: percent(100), border_radius: BorderRadius::all(px(4)) }
+                BackgroundColor(Color::NONE)
+                BossFill
             ]
         ]
     }

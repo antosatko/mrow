@@ -21,11 +21,14 @@ use crate::{
     camera::{flying, follow_car},
     car::Car,
     controls::{ActionInput, InputAction},
+    notifications::GameNotice,
     settings::PlayerSettings,
     terrain::{Terrain, TerrainFocus, visible_range},
     ui_stack::UiStack,
+    visits::Visits,
+    weather::Weather,
 };
-pub(crate) use harpoon::{Manning, manned};
+pub(crate) use harpoon::{Haul, Manning, manned};
 pub(crate) use rocks::ReefRocks;
 pub(crate) use surf::ReefSurf;
 
@@ -38,6 +41,8 @@ const KEEP: f32 = 60.0;
 const AT_LIGHT: f32 = 14.0;
 const AT_GUN: f32 = 9.0;
 const SLOW: f32 = 3.0;
+/// How dark it must be for the lighthouses to be lit, as `Day::night`.
+const DARK: f32 = 0.5;
 
 /// What the interact key would do here on the Reefs.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,13 +58,15 @@ pub enum ReefPrompt {
 
 /// The coasts that came near.
 #[derive(Resource, Default)]
-struct Coasts(HashMap<IVec2, Coast>);
+pub(crate) struct Coasts(HashMap<IVec2, Coast>);
 
 struct Coast {
     light: Transform,
     gun: Transform,
-    /// Whether the lighthouse is lit. Kept while the drive lasts.
+    /// Whether the lighthouse is lit.
     lit: bool,
+    /// Where the pier leaves the beach, and its way out.
+    pier: (Vec2, Vec2),
     /// The lighthouse and the gun, while they are near.
     shown: Option<(Entity, Entity)>,
 }
@@ -104,10 +111,17 @@ impl Plugin for ReefsPlugin {
             .add_systems(
                 Update,
                 (
-                    show,
+                    (keep, show).chain(),
                     interact,
                     lighthouse::burn,
-                    (harpoon::aim, harpoon::fire, harpoon::fly, harpoon::pay_out).chain(),
+                    (
+                        harpoon::aim,
+                        harpoon::fire,
+                        harpoon::fly,
+                        harpoon::haul,
+                        harpoon::pay_out,
+                    )
+                        .chain(),
                 )
                     .chain()
                     .in_set(GameplaySet::Simulation)
@@ -122,6 +136,31 @@ impl Plugin for ReefsPlugin {
                     .run_if(manned)
                     .run_if(not(flying)),
             );
+    }
+}
+
+impl Coasts {
+    /// Whether the light of the coast in `cell` is out.
+    pub(crate) fn dark(&self, cell: IVec2) -> bool {
+        self.0.get(&cell).is_some_and(|coast| !coast.lit)
+    }
+
+    /// The coast whose pier `at` is on, out over the water.
+    pub(crate) fn on_pier(&self, at: Vec3) -> Option<IVec2> {
+        self.0.iter().find_map(|(cell, coast)| {
+            let (root, way) = coast.pier;
+            let off = at.xz() - root;
+            let long = coast.gun.translation.xz().distance(root);
+            let along = off.dot(way);
+            let aside = off.perp_dot(way).abs();
+            let on = (12.0..long + 8.0).contains(&along) && aside < 9.0;
+            on.then_some(*cell)
+        })
+    }
+
+    /// Where the harpoon gun of a coast stands, facing out along its +Z.
+    pub(crate) fn gun(&self, cell: IVec2) -> Option<Transform> {
+        Some(self.0.get(&cell)?.gun)
     }
 }
 
@@ -147,8 +186,10 @@ fn show(
     focus: Res<TerrainFocus>,
     settings: Res<PlayerSettings>,
     server: Res<AssetServer>,
+    weather: Res<Weather>,
     mut commands: Commands,
 ) {
+    let night = weather.day().night > DARK;
     let at = focus.0.xz();
     let view = visible_range(settings.graphics.view_chunks()).y;
     for (cell, reef) in terrain.height.biomes.reefs(at, at, view + LONG) {
@@ -158,7 +199,8 @@ fn show(
             Coast {
                 light: facing(foot, door),
                 gun: facing(gun, out),
-                lit: true,
+                lit: night,
+                pier: reef.pier(),
                 shown: None,
             }
         });
@@ -183,6 +225,26 @@ fn show(
     }
 }
 
+/// Someone lights every lighthouse at dusk and puts it out at dawn, whatever
+/// the player did to it before.
+fn keep(
+    weather: Res<Weather>,
+    mut before: Local<Option<bool>>,
+    mut coasts: ResMut<Coasts>,
+    mut lights: Query<&mut lighthouse::Lighthouse>,
+) {
+    let night = weather.day().night > DARK;
+    if before.replace(night).is_none_or(|before| before == night) {
+        return;
+    }
+    for coast in coasts.0.values_mut() {
+        coast.lit = night;
+    }
+    for mut light in &mut lights {
+        light.lit = night;
+    }
+}
+
 /// Finds what the interact key would do here, and does it when pressed.
 #[allow(clippy::too_many_arguments)]
 fn interact(
@@ -195,6 +257,8 @@ fn interact(
     mut coasts: ResMut<Coasts>,
     mut prompt: ResMut<ReefPrompt>,
     mut cues: MessageWriter<SoundCue>,
+    (weather, visits): (Res<Weather>, Res<Visits>),
+    mut notices: MessageWriter<GameNotice>,
 ) {
     let Ok((car, velocity)) = cars.single() else {
         return;
@@ -224,7 +288,7 @@ fn interact(
     }
     let mut next = ReefPrompt::None;
     if velocity.0.length() < SLOW {
-        for coast in coasts.bypass_change_detection().0.values_mut() {
+        for (&cell, coast) in &mut coasts.bypass_change_detection().0 {
             let Some((light, gun)) = coast.shown else {
                 continue;
             };
@@ -241,6 +305,13 @@ fn interact(
                 };
                 if pressed && let Ok(mut lighthouse) = lights.get_mut(light) {
                     coast.lit = !coast.lit;
+                    if !coast.lit
+                        && race.has_enemies()
+                        && weather.day().night > DARK
+                        && !visits.laid(cell, weather.tonight())
+                    {
+                        notices.write(GameNotice::Dark);
+                    }
                     lighthouse.lit = coast.lit;
                     cues.write(SoundCue::at(
                         Sfx::Breaker,

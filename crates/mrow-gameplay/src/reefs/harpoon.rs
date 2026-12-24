@@ -1,6 +1,7 @@
 //! The harpoon gun at the end of an earth pier: the player mans it, turns
 //! and tilts it with the mouse, and shoots irons that trail their line, bite
-//! into ships and rock, and sink in the sea. They do no damage yet.
+//! into ships and rock, hurt those that fight (`bosses::Plated`), reel in what
+//! can be hauled (`Haul`), and sink in the sea.
 
 use avian3d::prelude::*;
 use bevy::{
@@ -12,7 +13,8 @@ use bevy::{
 use mrow_core::state::AppState;
 
 use crate::{
-    audio::{Sfx, SoundCue},
+    audio::{Drone, Sfx, SoundCue},
+    bosses::{Plated, PlatedDamage},
     camera::{CameraShake, GameplayCamera, LOOK_SENSITIVITY},
     controls::{ActionInput, InputAction},
     layers::GameLayer,
@@ -45,6 +47,11 @@ const LOAD: f32 = 4.0;
 const SPEED: f32 = 130.0;
 const FALL: f32 = 7.0;
 const BITE: f32 = 0.5;
+/// What one does to a ship that fights.
+const DAMAGE: f32 = 260.0;
+/// How fast a haul is reeled in (m/s), and how near the gun it is in.
+const REEL: f32 = 11.0;
+const LANDS: f32 = 12.0;
 /// Seconds an iron flies at most, and how many stay where they struck.
 const FLIGHT: f32 = 9.0;
 const LEFT: usize = 12;
@@ -82,12 +89,22 @@ struct Parts {
     iron: Entity,
 }
 
+/// Something afloat that an iron can take hold of and the gun reel in, such
+/// as the wrecks' chest.
+#[derive(Component, Debug, Default)]
+pub(crate) struct Haul {
+    /// Whether it has come up to the gun.
+    pub landed: bool,
+}
+
 /// An iron in flight or stuck. Its point is `POINT` along its +Z.
 #[derive(Component)]
 pub(super) struct Iron {
     velocity: Vec3,
     age: f32,
     state: State,
+    /// The haul it holds.
+    caught: Option<Entity>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -262,6 +279,7 @@ pub(super) fn fire(
                 velocity: ahead * SPEED,
                 age: 0.0,
                 state: State::Flying,
+                caught: None,
             },
             barrel,
             Visibility::default(),
@@ -324,6 +342,9 @@ pub(super) fn fly(
     time: Res<Time>,
     spatial: SpatialQuery,
     ships: Query<(), With<ShipPart>>,
+    (bodies, plated): (Query<&ColliderOf>, Query<(), With<Plated>>),
+    hauls: Query<(), With<Haul>>,
+    mut damage: MessageWriter<PlatedDamage>,
     mut irons: Query<(Entity, &mut Iron, &mut Transform)>,
     mut cues: MessageWriter<SoundCue>,
     mut commands: Commands,
@@ -371,6 +392,17 @@ pub(super) fn fly(
         } else if let Some((struck, at, normal)) = hit {
             place.translation = at - ahead * (POINT - BITE);
             iron.state = State::Stuck;
+            let body = bodies.get(struck).map_or(struck, |of| of.body);
+            if hauls.contains(body) {
+                iron.caught = Some(body);
+            }
+            if plated.contains(body) {
+                damage.write(PlatedDamage {
+                    body,
+                    part: struck,
+                    amount: DAMAGE,
+                });
+            }
             commands.burst(move |p| particles::impact(p, at, normal, Surface::Stone, 3.5));
             if ships.contains(struck) {
                 cues.write(SoundCue::at(Sfx::HitMetal, at));
@@ -384,6 +416,47 @@ pub(super) fn fly(
         } else {
             place.translation = next - ahead * POINT;
         }
+    }
+}
+
+/// Reels in what the last iron of a gun holds.
+pub(super) fn haul(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut guns: Query<(&mut HarpoonGun, &Transform), Without<Iron>>,
+    mut irons: Query<(&Iron, &mut Transform)>,
+    mut hauls: Query<(&mut Haul, &mut Transform), (Without<Iron>, Without<HarpoonGun>)>,
+) {
+    for (mut gun, place) in &mut guns {
+        let Some((iron, _)) = gun.line else {
+            continue;
+        };
+        let Ok((held, mut at)) = irons.get_mut(iron) else {
+            continue;
+        };
+        let Some((body, (mut haul, mut load))) =
+            (held.caught).and_then(|body| Some((body, hauls.get_mut(body).ok()?)))
+        else {
+            continue;
+        };
+        let to = (place.translation - load.translation).with_y(0.0);
+        if to.length() < LANDS {
+            haul.landed = true;
+            commands.entity(iron).try_despawn();
+            commands.entity(body).try_remove::<Drone>();
+            continue;
+        }
+        // The line holds, and no other iron is loaded, until it is in.
+        gun.loading = gun.loading.max(0.3);
+        let step = to.normalize_or_zero() * REEL * time.delta_secs();
+        load.translation += step;
+        at.translation += step;
+        commands.entity(body).try_insert(Drone {
+            sfx: Sfx::Winch,
+            reach: 60.0,
+            speed: 1.0,
+            level: 0.9,
+        });
     }
 }
 

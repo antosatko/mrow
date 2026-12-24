@@ -256,6 +256,11 @@ impl Weather {
         (self.clock.hours() / 24.0) as u32
     }
 
+    /// Nights since the world's start, each from noon to noon.
+    pub(crate) fn tonight(&self) -> u32 {
+        ((self.clock.hours() + 12.0) / 24.0) as u32
+    }
+
     /// Keeps one kind of weather, or lets it change again.
     pub(crate) fn force(&mut self, kind: Option<WeatherKind>) {
         self.forced = kind;

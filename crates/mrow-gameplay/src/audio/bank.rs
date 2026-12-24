@@ -262,7 +262,12 @@ impl Sfx {
     pub(super) const fn reach(self) -> f32 {
         match self {
             Self::Call | Self::WreckWake => 220.0,
-            Self::NavalGun | Self::TrainWhistle | Self::WreckSink | Self::Roar | Self::Bite | Self::ShipHorn => 140.0,
+            Self::NavalGun
+            | Self::TrainWhistle
+            | Self::WreckSink
+            | Self::Roar
+            | Self::Bite
+            | Self::ShipHorn => 140.0,
             Self::Groan => 130.0,
             Self::Breach | Self::FarBoom | Self::TrainBlown => 95.0,
             Self::FarGun | Self::Horn | Self::PumpBlast | Self::TrainBrake => 65.0,

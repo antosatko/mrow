@@ -2,6 +2,7 @@
 
 mod assets;
 pub mod audio;
+pub mod bosses;
 mod bridges;
 pub mod camera;
 mod camp;
@@ -115,7 +116,7 @@ impl Plugin for GameplayPlugin {
                 ships::ShipsPlugin,
             ),
             (console::ConsolePlugin, controls::pad::plugin),
-            (enemies::EnemiesPlugin, race::RacePlugin),
+            (enemies::EnemiesPlugin, race::RacePlugin, bosses::plugin),
             audio::AudioPlugin,
         ))
         .register_type::<world::CarSpawn>()

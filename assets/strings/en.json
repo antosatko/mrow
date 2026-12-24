@@ -497,6 +497,10 @@
     "help": "{key-pause} resumes the game.",
     "open_menu": "Open game menu"
   },
+  "boss": {
+    "wrecks": "The drowned flotilla",
+    "legion": "The Legion's armoured train"
+  },
   "hud": {
     "kmh": "km/h",
     "mph": "mph",
@@ -649,6 +653,8 @@
     "car_reset": "Car back on its wheels.",
     "repaired": "Good as new.",
     "cleared": "Place cleared. +{scrap} scrap.",
+    "salvaged": "+{scrap} scrap.",
+    "dark": "The light is out. Something stirs in the water off the pier.",
     "praise": {
       "who": {
         "he": "boy",
@@ -934,6 +940,10 @@
     "autoloader": {
       "name": "Autoloader",
       "description": "{good: Three shells} for each pull of the trigger, with much less recoil. {bad: Slower reload.}"
+    },
+    "coax": {
+      "name": "Coaxial machine gun",
+      "description": "{good: Six machine gun rounds} follow each shell, with an On hit socket of their own. Raised from the deep: nobody sells one."
     },
     "canister-shot": {
       "name": "Canister shot",

@@ -39,6 +39,7 @@ fn sample() -> SaveData {
             mended: [((-2, 5, 1), 3)].into_iter().collect(),
             blown: [((4, -1), 3)].into_iter().collect(),
             cleared: [((-812, 1430), 3)].into_iter().collect(),
+            laid: [((0, -2), 4)].into_iter().collect(),
         },
         weather: WeatherClock {
             now: 754.25,

@@ -6,6 +6,7 @@ mod ambience;
 mod bank;
 mod clip;
 mod cues;
+mod drone;
 mod engine;
 mod loops;
 mod score;
@@ -25,6 +26,7 @@ use crate::{GameplaySet, camera::GameplayCamera, settings::PlayerSettings};
 pub use bank::Sfx;
 use bank::SoundBank;
 use clip::{Clip, ClipLoader, ClipSound, Knobs};
+pub(crate) use drone::Drone;
 pub use score::{Movement, Score};
 
 /// Play `sfx` once, at a point in the world (heard from the camera) or, with
@@ -189,7 +191,7 @@ impl Plugin for AudioPlugin {
                         ambience::start,
                         tunnel::start,
                         score::start,
-                        (spires::start_falls, ships::start),
+                        (spires::start_falls, ships::start, drone::start),
                         (spires::look, spires::below::stir, tunnel::listen).chain(),
                     ),
                     (
@@ -203,7 +205,7 @@ impl Plugin for AudioPlugin {
                         cues::water,
                         cues::enemies,
                         cues::notices,
-                        (spires::drive_falls, ships::drive, ships::hail),
+                        (spires::drive_falls, ships::drive, ships::hail, drone::drive),
                         spires::break_waves,
                         score::conduct,
                     ),

@@ -195,7 +195,7 @@ fn fit_out(
     for part in children.iter_descendants(ready.entity) {
         match names.get(part).map(Name::as_str) {
             Ok("raft-mg") => {
-                let table = Turntable::new(ready.entity, 0.0);
+                let table = Turntable::new(ready.entity, 0.0, false);
                 commands.entity(part).insert(table);
             }
             Ok("raft-gun") => {

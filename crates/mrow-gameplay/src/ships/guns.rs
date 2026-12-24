@@ -1,19 +1,20 @@
 //! The guns of the ships off the pier, which fire now and then for show:
 //! flash, smoke, a bang, the barrels' kick, and a shell that falls into the
-//! water well short of the pier. Nothing is hurt by it.
+//! water well short of the pier. Given a target they shoot in earnest
+//! (`weapons/naval.rs`).
 
 use avian3d::prelude::{Physics, PhysicsTime};
 use bevy::prelude::*;
 use mrow_core::state::AppState;
 
-use super::{Ship, Trained};
+use super::{Ship, Trained, Wrecked};
 use crate::{
     audio::{Sfx, SoundCue},
     environment::MistLamp,
     particles::{self, Burst as _},
     terrain::WATER_LEVEL,
     tuning::tune,
-    weapons::{ShotRng, WeaponAssets},
+    weapons::{Bombard, Caliber, ShotRng, WeaponAssets},
 };
 
 /// Seconds between a ship's salvos: at least, and at most this much more.
@@ -43,7 +44,9 @@ pub(super) struct Battery(f32);
 #[derive(Component)]
 pub(super) struct Gun {
     pub ship: Entity,
-    aft: bool,
+    pub aft: bool,
+    /// Where its next shells go in earnest; without it they are for show.
+    pub target: Option<Vec3>,
     muzzles: &'static [Vec3],
     /// Size of its flash, and how far (m) the barrels kick back.
     size: f32,
@@ -52,10 +55,26 @@ pub(super) struct Gun {
     home: Vec3,
     back: f32,
     /// Seconds until it fires, once its ship opens fire.
-    due: Option<f32>,
+    pub due: Option<f32>,
 }
 
 impl Gun {
+    pub(super) fn caliber(&self) -> Caliber {
+        if self.size > 2.0 {
+            Caliber {
+                reach: 6.5,
+                impact: 5.6,
+                flight: 2.7,
+            }
+        } else {
+            Caliber {
+                reach: 4.6,
+                impact: 3.6,
+                flight: 2.3,
+            }
+        }
+    }
+
     pub(super) fn new(ship: Entity, kind: Ship, aft: bool, home: Vec3) -> Self {
         const PAIR: [Vec3; 2] = [Vec3::new(-0.27, 0.0, -2.8), Vec3::new(0.27, 0.0, -2.8)];
         const SHORT: [Vec3; 2] = [Vec3::new(-0.24, 0.0, -1.65), Vec3::new(0.24, 0.0, -1.65)];
@@ -68,6 +87,7 @@ impl Gun {
         Self {
             ship,
             aft,
+            target: None,
             muzzles,
             size,
             kick,
@@ -96,7 +116,15 @@ fn between((least, more): (f32, f32), rng: &mut ShotRng) -> f32 {
 pub(super) fn command(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
-    new: Query<Entity, (With<Ship>, With<Trained>, Without<Battery>)>,
+    new: Query<
+        Entity,
+        (
+            With<Ship>,
+            With<Trained>,
+            Without<Battery>,
+            Without<Wrecked>,
+        ),
+    >,
     mut ships: Query<(Entity, &mut Battery)>,
     mut guns: Query<&mut Gun>,
     mut rng: ResMut<ShotRng>,
@@ -134,6 +162,7 @@ pub(super) fn fire(
     mut guns: Query<(&mut Gun, &mut Transform, &GlobalTransform)>,
     mut rng: ResMut<ShotRng>,
     mut cues: MessageWriter<SoundCue>,
+    mut bombard: MessageWriter<Bombard>,
     mut commands: Commands,
 ) {
     if physics.is_paused() {
@@ -155,6 +184,7 @@ pub(super) fn fire(
         gun.due = None;
         gun.back = 1.0;
         let way = global.forward().as_vec3();
+        let (target, caliber) = (gun.target.take(), gun.caliber());
         let mut middle = Vec3::ZERO;
         for muzzle in gun.muzzles {
             let at = global.transform_point(*muzzle);
@@ -164,6 +194,14 @@ pub(super) fn fire(
                 particles::muzzle_flash(p, at, way, size * 1.3);
                 particles::gun_smoke(p, at, way, size * 1.5);
             });
+            if let Some(to) = target {
+                bombard.write(Bombard {
+                    from: at,
+                    to: to + rng.jitter() * Vec3::new(4.0, 0.0, 4.0),
+                    caliber,
+                });
+                continue;
+            }
             let velocity = (way + rng.jitter() * 0.03) * between(SPEED, &mut rng);
             commands.spawn((
                 Name::new("Ship's shell"),
@@ -195,7 +233,12 @@ pub(super) fn fire(
             Transform::from_translation(middle + way * 1.5),
             DespawnOnExit::<AppState>(AppState::InGame),
         ));
-        cues.write(SoundCue::at(Sfx::Cannon, middle).gain((0.4 + 0.25 * gun.size).min(1.0)));
+        let sfx = if target.is_some() {
+            Sfx::NavalGun
+        } else {
+            Sfx::Cannon
+        };
+        cues.write(SoundCue::at(sfx, middle).gain((0.4 + 0.25 * gun.size).min(1.0)));
     }
 }
 

@@ -204,7 +204,7 @@ pub(super) fn impact(
 }
 
 /// A shell's burst, `radius` wide.
-pub(super) fn explosion(
+pub(crate) fn explosion(
     commands: &mut Commands,
     assets: &WeaponAssets,
     rng: &mut ShotRng,

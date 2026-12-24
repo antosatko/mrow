@@ -20,6 +20,7 @@ mod impact;
 mod load;
 mod model;
 mod mortar;
+mod naval;
 mod payload;
 mod projectile;
 mod rail;
@@ -32,9 +33,10 @@ use std::sync::Arc;
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-pub(crate) use effects::WeaponAssets;
+pub(crate) use effects::{WeaponAssets, explosion};
 pub(crate) use hostile::{EnemyArmament, EnemyGunner, SeaMine, hostile_build, shoot};
 pub(crate) use model::spawn_display_gun;
+pub(crate) use naval::{Bombard, Caliber};
 pub(crate) use projectile::ShotRng;
 pub use turret::{Loadout, MountedTurret, TurretKind, TurretSpec};
 pub use upgrade::{GunBuild, MAX_DEPTH, Socket, SocketNode, SocketPath, Upgrade, WalkedSocket};
@@ -208,6 +210,11 @@ pub struct Turret {
     extras: payload::TurretExtras,
     /// What its rounds carry.
     effects: Arc<payload::RoundEffects>,
+    /// What the rounds of its coaxial machine gun carry, if it has one, how
+    /// many of its burst are left, and seconds until the next.
+    coax: Option<Arc<payload::RoundEffects>>,
+    coax_left: u8,
+    coax_timer: f32,
     yaw: f32,
     pitch: f32,
     /// Seconds until it can fire again.
@@ -253,6 +260,9 @@ impl Turret {
             spec: fitting.spec,
             extras: fitting.extras,
             effects: fitting.effects,
+            coax: fitting.coax,
+            coax_left: 0,
+            coax_timer: 0.0,
             yaw: 0.0,
             pitch: 0.0,
             cooldown: 0.0,
@@ -299,7 +309,8 @@ impl Plugin for WeaponsPlugin {
             .init_resource::<mortar::MortarLock>()
             .add_message::<burn::Kindle>()
             .add_message::<WeaponHit>()
-            .add_systems(Startup, effects::setup_weapon_assets)
+            .add_message::<naval::Bombard>()
+            .add_systems(Startup, (effects::setup_weapon_assets, naval::setup))
             .add_systems(OnEnter(AppState::InGame), arm_vehicle)
             .add_systems(
                 Update,
@@ -314,7 +325,7 @@ impl Plugin for WeaponsPlugin {
                     model::spawn_turrets.run_if(with_weapons),
                     model::spawn_enemy_turrets,
                     apply_build_requests,
-                    refit_turrets,
+                    (refit_turrets, model::mount_coax).chain(),
                     mortar::lock_mortar,
                     (
                         recharge,
@@ -322,7 +333,7 @@ impl Plugin for WeaponsPlugin {
                         firing::fire_turrets,
                         flight::fly_rounds,
                         gadgets::defend_car,
-                        hostile::fly_hostile_rounds,
+                        (hostile::fly_hostile_rounds, naval::launch, naval::fly).chain(),
                         (
                             gadgets::use_gadgets,
                             gadgets::trigger_mines,
@@ -426,6 +437,7 @@ fn refit_turrets(loadout: Res<Loadout>, mut turrets: Query<&mut Turret>) {
         turret.extras = fitting.extras;
         turret.shells = turret.shells.min(fitting.extras.tube);
         turret.effects = fitting.effects;
+        turret.coax = fitting.coax;
     }
 }
 

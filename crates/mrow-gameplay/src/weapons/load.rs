@@ -40,6 +40,11 @@ pub(super) fn surcharge(
     ENERGY_PER_LOAD * (load - bare_load).max(0.0)
 }
 
+/// Energy a burst of `count` small rounds costs that carry `effects`.
+pub(super) fn burst(count: u8, effects: &RoundEffects) -> f32 {
+    ENERGY_PER_LOAD * f32::from(count) * round(effects, false)
+}
+
 fn pellets(spec: &TurretSpec) -> f32 {
     f32::from(spec.pellets.max(1))
 }

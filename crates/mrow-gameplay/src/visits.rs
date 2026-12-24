@@ -16,6 +16,9 @@ pub struct Visits {
     /// The day a place lost the last of its raiders (`enemies/guards.rs`),
     /// by its middle in whole metres.
     pub(crate) cleared: BTreeMap<(i32, i32), u32>,
+    /// The night the wrecks off a coast of the Reefs were sent back down
+    /// (`ships/wake.rs`), by its cell.
+    pub(crate) laid: BTreeMap<(i32, i32), u32>,
 }
 
 impl Visits {
@@ -41,6 +44,15 @@ impl Visits {
 
     pub(crate) fn cleared(&self, place: IVec2, today: u32) -> bool {
         self.cleared.get(&(place.x, place.y)) == Some(&today)
+    }
+
+    pub(crate) fn lay(&mut self, coast: IVec2, tonight: u32) {
+        self.laid.retain(|_, night| *night >= tonight);
+        self.laid.insert((coast.x, coast.y), tonight);
+    }
+
+    pub(crate) fn laid(&self, coast: IVec2, tonight: u32) -> bool {
+        self.laid.get(&(coast.x, coast.y)) == Some(&tonight)
     }
 
     /// Whether a station has nothing left to give today.

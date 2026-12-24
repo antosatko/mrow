@@ -313,6 +313,9 @@ fn serialize_save(save: &SaveData) -> String {
     let cleared: String = (save.visits.cleared.iter())
         .map(|((x, z), day)| format!("cleared {x} {z} {day}\n"))
         .collect();
+    let laid: String = (save.visits.laid.iter())
+        .map(|((x, z), night)| format!("laid {x} {z} {night}\n"))
+        .collect();
     let blown: String = (save.visits.blown.iter())
         .map(|((x, z), day)| format!("blown {x} {z} {day}\n"))
         .collect();
@@ -339,7 +342,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -479,6 +482,11 @@ fn parse_save(content: &str) -> Option<SaveData> {
                 let x = parts.next()?.parse().ok()?;
                 let z = parts.next()?.parse().ok()?;
                 visits.cleared.insert((x, z), parts.next()?.parse().ok()?);
+            }
+            "laid" => {
+                let x = parts.next()?.parse().ok()?;
+                let z = parts.next()?.parse().ok()?;
+                visits.laid.insert((x, z), parts.next()?.parse().ok()?);
             }
             "blown" => {
                 let x = parts.next()?.parse().ok()?;

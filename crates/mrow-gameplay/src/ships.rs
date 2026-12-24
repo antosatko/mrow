@@ -1,14 +1,15 @@
 //! The patrol ship, river monitor and gunboats among the Spires: one flotilla moored at
 //! the pier and two lying off it, near and deep, with their guns trained,
-//! which fire now and then for show; and the two wrecks off the Reefs, dark
-//! and silent. Only the raft of President Masaryk sails (`ships/raft.rs`),
-//! and nothing can be hurt yet.
+//! which fire now and then for show; and the three wrecks off the Reefs, dark
+//! and silent until they wake (`ships/wake.rs`). Only the raft of President
+//! Masaryk sails (`ships/raft.rs`).
 
 mod guns;
 mod hitboxes;
 mod lights;
 mod mounts;
 mod raft;
+mod wake;
 
 use std::{
     collections::HashMap,
@@ -33,8 +34,12 @@ use crate::{
     GameplaySet,
     settings::PlayerSettings,
     terrain::{ReefWreck, Spires, Terrain, TerrainFocus, WATER_LEVEL, visible_range},
+    visits::Visits,
+    weather::Weather,
 };
 
+/// Within this of the car a wreck shows, whatever the view distance.
+const FROM_PIER: f32 = 360.0;
 /// How much farther than the land is seen a flotilla is kept.
 const KEEP: f32 = 60.0;
 /// Nothing of a crossing is farther than this from its middle.
@@ -56,7 +61,8 @@ pub(crate) struct ShipsPlugin;
 
 impl Plugin for ShipsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Flotillas>()
+        app.add_plugins(wake::plugin)
+            .init_resource::<Flotillas>()
             .add_message::<RaftOrder>()
             .add_systems(Startup, lights::setup)
             .add_systems(OnEnter(AppState::Loading), forget)
@@ -119,10 +125,10 @@ impl Ship {
     }
 }
 
-/// A derelict: no lights, no crew. Of its guns only the forward ones still
-/// turn.
+/// A derelict off the coast of the Reefs in this cell: no lights, no crew.
+/// It lies still until it wakes (`ships/wake.rs`).
 #[derive(Component, Clone, Copy)]
-pub(crate) struct Wrecked;
+pub(crate) struct Wrecked(pub IVec2);
 
 /// The way a ship's guns are trained, about its upright axis from the bow;
 /// without it they lie fore and aft. Set it at any time and they turn there
@@ -142,6 +148,8 @@ struct Afloat {
 struct Station {
     frame: Transform,
     lying: Lying,
+    /// The coast it is a wreck of.
+    coast: Option<IVec2>,
     /// The flotilla lying there, while the car is near.
     shown: Option<Entity>,
 }
@@ -184,6 +192,8 @@ fn station(
     settings: Res<PlayerSettings>,
     server: Res<AssetServer>,
     rope: Option<Res<Rope>>,
+    (visits, weather): (Res<Visits>, Res<Weather>),
+    mut refloat: MessageReader<wake::Refloat>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
@@ -208,12 +218,17 @@ fn station(
                 .map(|(frame, lying)| Station {
                     frame,
                     lying,
+                    coast: None,
                     shown: None,
                 })
                 .collect()
         });
     }
-    for (cell, reef) in terrain.height.biomes.reefs(at, at, view + LONG) {
+    for (cell, reef) in terrain
+        .height
+        .biomes
+        .reefs(at, at, view.max(FROM_PIER) + LONG)
+    {
         flotillas.reefs.entry(cell).or_insert_with(|| {
             let light = reef.lighthouse().0;
             (reef.wrecks().into_iter())
@@ -223,6 +238,7 @@ fn station(
                     Station {
                         frame,
                         lying: Lying::Wreck(wreck, (-to.x).atan2(-to.z)),
+                        coast: Some(cell),
                         shown: None,
                     }
                 })
@@ -230,13 +246,31 @@ fn station(
         });
     }
     let Flotillas { spires, reefs } = &mut *flotillas;
+    for wake::Refloat(coast) in refloat.read() {
+        for station in reefs.get_mut(coast).into_iter().flatten() {
+            if let Some(shown) = station.shown.take() {
+                commands.entity(shown).try_despawn();
+            }
+        }
+    }
+    let tonight = weather.tonight();
     for station in spires.values_mut().chain(reefs.values_mut()).flatten() {
         let away = station.frame.translation.xz().distance(at);
+        // The wrecks fight whoever is on the pier, so they show from there
+        // however short the view is.
+        let view = if station.coast.is_some() {
+            view.max(FROM_PIER)
+        } else {
+            view
+        };
         if away > view + KEEP {
             if let Some(shown) = station.shown.take() {
                 commands.entity(shown).try_despawn();
             }
-        } else if away < view && station.shown.is_none() {
+        } else if away < view
+            && station.shown.is_none()
+            && !(station.coast).is_some_and(|coast| visits.laid(coast, tonight))
+        {
             let root = commands
                 .spawn((
                     Name::new("Flotilla"),
@@ -272,7 +306,9 @@ fn station(
                         turn,
                         Some(Trained(turn)),
                     );
-                    commands.entity(look).insert(Wrecked);
+                    commands
+                        .entity(look)
+                        .insert(Wrecked(station.coast.unwrap_or_default()));
                     continue;
                 }
             }
@@ -501,17 +537,13 @@ fn fit_out(
         {
             commands.entity(part).insert(Visibility::Hidden);
         }
-        if wrecked {
-            if let Some(Trained(turn)) = trained
-                && matches!(name.as_str(), "turret-fore" | "gun-fore")
-            {
-                place.rotation = Quat::from_rotation_y(*turn);
-            } else if matches!(name.as_str(), "guns-fore" | "barrel-fore") {
-                place.rotation = Quat::from_rotation_x(RAISED);
-            }
-            continue;
-        }
+        let aft = name.ends_with("-aft");
+        // Of a wreck only the forward guns lie trained.
+        let trained = trained.filter(|_| !wrecked || !aft);
         if name.as_str() == "searchlight" {
+            if wrecked {
+                continue;
+            }
             // Moored, it looks over the open water beside the pier.
             let home = trained.map_or(FRAC_PI_2, |trained| trained.0);
             lights::light(&mut commands, &lights, part, home);
@@ -521,14 +553,13 @@ fn fit_out(
             "turret-fore" | "turret-aft" | "gun-fore" | "gun-aft" | "mg-fore" | "mg-aft" => {
                 let turn = trained.map_or(0.0, |trained| trained.0);
                 place.rotation = Quat::from_rotation_y(turn);
-                let table = Turntable::new(ready.entity, turn);
+                let table = Turntable::new(ready.entity, turn, aft);
                 commands.entity(part).insert(table);
             }
             "guns-fore" | "guns-aft" | "barrel-fore" | "barrel-aft" => {
                 if trained.is_some() {
                     place.rotation = Quat::from_rotation_x(RAISED);
                 }
-                let aft = name.ends_with("-aft");
                 let gun = Gun::new(ready.entity, *ship, aft, place.translation);
                 commands.entity(part).insert(gun);
             }

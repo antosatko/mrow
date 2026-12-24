@@ -183,6 +183,8 @@ pub(super) struct Fitting {
     pub spec: TurretSpec,
     pub extras: TurretExtras,
     pub effects: Arc<RoundEffects>,
+    /// What the rounds of a coaxial machine gun carry, if it has one.
+    pub coax: Option<Arc<RoundEffects>>,
 }
 
 /// Folds a build into a `Fitting`.
@@ -194,6 +196,7 @@ struct Folder {
     blast_scale: f32,
     /// A Cluster warhead is fitted.
     split: bool,
+    coax: Option<Arc<RoundEffects>>,
 }
 
 impl Fitting {
@@ -204,12 +207,19 @@ impl Fitting {
             effects: RoundEffects::default(),
             blast_scale: 1.0,
             split: false,
+            coax: None,
         };
         for node in &build.sockets {
             let Some(fitted) = &node.fitted else {
                 continue;
             };
             match node.socket {
+                Socket::Barrel if fitted.upgrade == Upgrade::Coax => {
+                    folder.coax = Some(Arc::new(RoundEffects {
+                        hit: folder.steps(&fitted.sockets),
+                        ..RoundEffects::default()
+                    }));
+                }
                 Socket::Barrel | Socket::Round => folder.modify(fitted.upgrade),
                 Socket::Trail => folder.trail(node),
                 Socket::Hit => {
@@ -236,9 +246,13 @@ impl Fitting {
         // build that multiplies its work fires only as fast as the reactor
         // can feed it.
         folder.spec.energy += load::surcharge(kind, &folder.spec, &folder.extras, &effects);
+        if let Some(coax) = &folder.coax {
+            folder.spec.energy += load::burst(super::firing::COAX_ROUNDS, coax);
+        }
         Self {
             spec: folder.spec,
             extras: folder.extras,
+            coax: folder.coax,
             effects: Arc::new(effects),
         }
     }
@@ -350,7 +364,8 @@ impl Folder {
             // The railgun's interval is its charge time.
             Upgrade::Capacitor => spec.interval *= 0.6,
             Upgrade::Overcharge => self.extras.max_charge += 0.6,
-            Upgrade::Bomblets
+            Upgrade::Coax
+            | Upgrade::Bomblets
             | Upgrade::StaticField
             | Upgrade::Incendiary
             | Upgrade::Explosive

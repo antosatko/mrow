@@ -19,6 +19,7 @@ use bevy::prelude::*;
 use crate::{
     GameplaySet,
     audio::{Sfx, SoundCue},
+    bosses::{Plated, PlatedDamage},
     camera::CameraShake,
     car::{AiCar, Car, CarMake, spawn_ai_car},
     layers::GameLayer,
@@ -277,7 +278,10 @@ fn spawn_raider(commands: &mut Commands, rng: &mut EnemyRng, threat: usize, raid
         home,
     } = raider;
     let kind = rng.pick(&TurretKind::ALL);
-    let build = hostile_build(kind, threat.min(MAX_UPGRADES), || rng.pick(&Upgrade::ALL));
+    let build = hostile_build(kind, threat.min(MAX_UPGRADES), || {
+        // Those found in one place only are not theirs to have.
+        Upgrade::drawn((rng.next() * 1.0e6) as u32)
+    });
     let upgrades: Vec<Upgrade> = build
         .walk()
         .iter()
@@ -363,11 +367,13 @@ fn send_ordered_enemies(
     spawn_raider(&mut commands, &mut rng, danger.threat(), raider);
 }
 
-/// Wrecks every enemy when the console asks for it.
+/// Wrecks every enemy, a boss too, when the console asks for it.
 fn wreck_ordered_enemies(
     mut orders: ResMut<EnemyOrders>,
     enemies: Query<(Entity, &Enemy)>,
+    plated: Query<(Entity, &Plated)>,
     mut damage: MessageWriter<EnemyDamage>,
+    mut plated_damage: MessageWriter<PlatedDamage>,
 ) {
     if !orders.kill {
         return;
@@ -377,6 +383,11 @@ fn wreck_ordered_enemies(
         enemy,
         amount: state.health,
         push: Vec3::ZERO,
+    }));
+    plated_damage.write_batch(plated.iter().map(|(body, hull)| PlatedDamage {
+        body,
+        part: body,
+        amount: hull.health,
     }));
 }
 
