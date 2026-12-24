@@ -211,3 +211,125 @@ pub(crate) fn waterfall(p: &mut Particles, foot: Vec3, out: Vec3, wide: f32, hig
         });
     }
 }
+
+/// A wave bursting on a rock at `foot`: `out` points away from the rock, as
+/// long as 1; `size` is about 1 for a good wave, 2 for a great one.
+pub(crate) fn breaker(p: &mut Particles, foot: Vec3, out: Vec3, size: f32) {
+    let across = Vec3::new(-out.z, 0.0, out.x);
+    let root = size.sqrt();
+    let wide = 2.2 + 2.4 * size;
+    // The sheet that shoots up the face, highest in its middle.
+    let count = p.some(foot, 7.0 + 13.0 * size);
+    for _ in 0..count {
+        let along = p.between(-1.0, 1.0);
+        let middle = 1.0 - along * along;
+        let up = (2.5 + 7.5 * p.unit() * (0.35 + 0.65 * middle)) * root;
+        let way = across * (along * 1.8 + p.between(-0.6, 0.6)) + out * p.between(-0.4, 2.4);
+        let at = foot + across * along * wide * 0.5 + out * p.between(-0.5, 0.6);
+        p.add(Particle {
+            alpha: p.between(0.65, 0.95),
+            delay: p.unit() * 0.22,
+            drag: 0.45,
+            lift: GRAVITY * 0.85,
+            look: Look::Spray,
+            ..puff(
+                at,
+                way + Vec3::Y * up,
+                (0.35 * root, p.between(0.9, 1.7) * root),
+                up / 7.5 + p.between(0.35, 0.6),
+                WHITE,
+            )
+        });
+    }
+    // Drops flung farther, falling back into the sea.
+    let count = p.some(foot, 4.0 + 7.0 * size);
+    for _ in 0..count {
+        let along = p.between(-1.0, 1.0);
+        let up = p.between(4.0, 10.5) * root;
+        p.add(Particle {
+            delay: p.unit() * 0.25,
+            ..drops(
+                foot + across * along * wide * 0.5,
+                across * along * 2.6 + out * p.between(0.3, 4.2) + Vec3::Y * up,
+                (0.3, p.between(0.9, 1.9) * root),
+                up / 6.0 + 0.3,
+            )
+        });
+    }
+    // The boil at the foot, and vapour that hangs after a great wave.
+    let count = p.some(foot, 3.0 + 3.0 * size);
+    for _ in 0..count {
+        let at = foot + across * p.between(-0.6, 0.6) * wide + out * p.between(-0.2, 1.6);
+        p.add(Particle {
+            alpha: p.between(0.45, 0.75),
+            drag: 1.2,
+            ..puff(
+                at + Vec3::Y * 0.3,
+                out * p.between(0.6, 2.4) + Vec3::Y * p.between(0.6, 1.6),
+                (0.6 * root, p.between(1.4, 2.4) * root),
+                p.between(1.0, 1.9),
+                WHITE,
+            )
+        });
+    }
+    let count = p.some(foot, 1.6 * size);
+    for _ in 0..count {
+        p.add(Particle {
+            alpha: p.between(0.08, 0.17),
+            delay: 0.25,
+            drag: 0.4,
+            lift: 0.05,
+            spin: p.between(-0.2, 0.2),
+            ..puff(
+                foot + across * p.between(-0.5, 0.5) * wide + Vec3::Y * p.between(1.0, 3.5) * root,
+                out * p.between(0.6, 1.8) + Vec3::Y * p.between(0.8, 1.8),
+                (1.2 * root, p.between(3.2, 5.2) * root),
+                p.between(2.5, 4.2),
+                WHITE,
+            )
+        });
+    }
+}
+
+/// Water driven out of a blowhole at `mouth`, over `dt` seconds: `force`
+/// falls from 1 to 0 as it spends itself.
+pub(crate) fn spout(p: &mut Particles, mouth: Vec3, force: f32, dt: f32) {
+    let count = p.some(mouth, 70.0 * force * dt);
+    for _ in 0..count {
+        let up = p.between(9.0, 17.5) * force.sqrt();
+        let spread = p.ball() * Vec3::new(1.3, 0.0, 1.3);
+        p.add(Particle {
+            alpha: p.between(0.7, 0.95),
+            drag: 0.35,
+            lift: GRAVITY * 0.9,
+            look: Look::Spray,
+            ..puff(
+                mouth + spread * 0.35,
+                spread + Vec3::Y * up,
+                (0.45, p.between(1.1, 2.1)),
+                up / 6.5 + 0.3,
+                WHITE,
+            )
+        });
+    }
+    let count = p.some(mouth, 26.0 * force * dt);
+    for _ in 0..count {
+        let way = p.around() * p.between(0.6, 3.4) + Vec3::Y * p.between(8.0, 15.0) * force.sqrt();
+        p.add(drops(mouth, way, (0.3, p.between(1.0, 2.0)), 2.1));
+    }
+    let count = p.some(mouth, 7.0 * force * dt);
+    for _ in 0..count {
+        p.add(Particle {
+            alpha: p.between(0.10, 0.2),
+            drag: 0.5,
+            spin: p.between(-0.2, 0.2),
+            ..puff(
+                mouth + Vec3::Y * p.between(2.0, 9.0),
+                p.ball() * 1.2 + Vec3::Y * 1.6,
+                (1.2, p.between(3.5, 6.0)),
+                p.between(2.5, 4.5),
+                WHITE,
+            )
+        });
+    }
+}

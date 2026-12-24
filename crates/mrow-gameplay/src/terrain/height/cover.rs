@@ -346,14 +346,21 @@ impl TerrainHeight {
         {
             cover(DIRT, spires.trodden(point) * (0.8 + 0.2 * tint));
         }
-        // The Reefs' shores are of rock but for the cove's sand; the earth
-        // pier and the paths are worn to dirt.
+        // The Reefs: their beach, bare rock, earth pier and paths.
         let reefs = land.broad.weights[super::Biome::REEFS];
         if reefs > 0.0
             && let Some(reef) = self.biomes.reef_near(point, 0.0)
         {
-            cover(ROCK, beach * reefs * (1.0 - reef.sandy(point)) * 0.95);
-            cover(DIRT, reef.trodden(point) * reefs * (0.8 + 0.2 * tint));
+            let laid = reef.cover(point, height);
+            cover(SAND, laid.sand * reefs);
+            cover(ROCK, laid.rock * reefs);
+            cover(MUD, laid.wet * reefs);
+            cover(GRASS, laid.grass * reefs);
+            cover(DIRT, laid.earth * reefs);
+            cover(ASPHALT, laid.gravel * 0.5 * reefs);
+            cover(ROCK, laid.gravel * 0.5 * reefs);
+            cover(GRASS, laid.tufts * reefs);
+            cover(MUD, laid.churned * reefs);
         }
         // A canal's banks are earth, however steep.
         let bank = (built.road.as_ref())

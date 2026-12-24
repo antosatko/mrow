@@ -610,7 +610,11 @@ fn dropped_at(height: &TerrainHeight, at: Vec2, yaw: f32) -> Transform {
 /// that is moved along with the physics position.
 fn hold_teleported_car(
     mut hold: ResMut<TeleportHold>,
-    (spires, terrain): (Res<crate::spires::SpiresShown>, Res<Terrain>),
+    (spires, reefs, terrain): (
+        Res<crate::spires::SpiresShown>,
+        Res<crate::reefs::ReefRocks>,
+        Res<Terrain>,
+    ),
     chunks: Res<TerrainChunks>,
     mut car: Query<
         (
@@ -637,6 +641,7 @@ fn hold_teleported_car(
     angular.0 = Vec3::ZERO;
     if chunks.ready_around(target.translation, crate::terrain::READY_RADIUS)
         && spires.ready_around(target.translation, &terrain)
+        && reefs.ready_around(target.translation, &terrain)
     {
         hold.0 = None;
     }

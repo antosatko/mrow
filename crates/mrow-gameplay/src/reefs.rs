@@ -1,9 +1,13 @@
 //! The Reefs in play: brings each coast's lighthouse and harpoon gun in as
 //! the car comes near, and carries out the interact key at them. Where the
 //! coasts are is up to `terrain/reefs/`; the wrecks off them are `ships.rs`.
+//! `rocks.rs` shows their rock and `surf.rs` the waves that break on it.
 
 mod harpoon;
 mod lighthouse;
+mod look;
+mod rocks;
+mod surf;
 
 use std::collections::HashMap;
 
@@ -22,6 +26,8 @@ use crate::{
     ui_stack::UiStack,
 };
 pub(crate) use harpoon::{Manning, manned};
+pub(crate) use rocks::ReefRocks;
+pub(crate) use surf::ReefSurf;
 
 /// Nothing that stands on a coast is farther than this from its middle.
 const LONG: f32 = 500.0;
@@ -62,12 +68,39 @@ pub(crate) struct ReefsPlugin;
 
 impl Plugin for ReefsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Coasts>()
+        app.add_plugins(look::plugin)
+            .init_resource::<ReefRocks>()
+            .init_resource::<ReefSurf>()
+            .init_resource::<Coasts>()
             .init_resource::<Manning>()
             .init_resource::<ReefPrompt>()
             .add_systems(Startup, lighthouse::setup)
-            .add_systems(OnEnter(AppState::Loading), forget)
-            .add_systems(OnExit(AppState::InGame), forget)
+            .add_systems(
+                OnEnter(AppState::Loading),
+                (forget, rocks::forget, surf::forget),
+            )
+            .add_systems(
+                OnExit(AppState::InGame),
+                (forget, rocks::forget, surf::forget),
+            )
+            .add_systems(
+                Update,
+                (
+                    (rocks::find, rocks::build, rocks::show, look::wet).chain(),
+                    (surf::find, surf::show, surf::follow, surf::roll).chain(),
+                )
+                    .in_set(GameplaySet::Simulation)
+                    .run_if(|state: Res<State<AppState>>| {
+                        matches!(state.get(), AppState::Loading | AppState::InGame)
+                    }),
+            )
+            .add_systems(
+                Update,
+                (surf::strike, surf::spout)
+                    .after(surf::roll)
+                    .in_set(GameplaySet::Simulation)
+                    .run_if(in_state(AppState::InGame)),
+            )
             .add_systems(
                 Update,
                 (

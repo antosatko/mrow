@@ -150,7 +150,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
         props.extend(spires::placed(height, coord));
     }
     if let Some(reef) = height.biomes.reef_near(coord.center(), CHUNK_SIZE) {
-        // The lighthouse's yard, the paths and the pier are kept clear.
+        // The lighthouse's yard, the road and the pier are kept clear.
         props.retain(|prop| {
             let at = coord.center() + prop.position.xz();
             reef_stand(prop.kind)
@@ -160,12 +160,25 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     props
 }
 
-/// Whether `kind` is one of what the Reefs set up round their lighthouse.
+/// Whether `kind` is one of what the Reefs set up round their lighthouse and road.
 fn reef_stand(kind: PropKind) -> bool {
     use super::Fixture::*;
     matches!(
         kind,
-        PropKind::Fixture(OilStore | FogHorn | SignalMast | OldBuoy | SeaWall)
+        PropKind::Fence
+            | PropKind::Fixture(
+                OilStore
+                    | FogHorn
+                    | SignalMast
+                    | OldBuoy
+                    | SeaWall
+                    | SeaLantern
+                    | GatePost
+                    | ParkedCar
+                    | Barrel
+                    | Crate
+                    | TownBench
+            )
     )
 }
 

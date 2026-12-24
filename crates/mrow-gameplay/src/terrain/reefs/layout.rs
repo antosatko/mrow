@@ -1,14 +1,17 @@
 //! What the Reefs are laid out as, in their frame: the earth pier from the
-//! cove out to the harpoon gun, sea stacks and skerries off the cliffs, the
-//! lighthouse and the buildings round it on the headland, the paths between,
-//! and where the wrecks lie. Also how the pier, the stacks and the
-//! lighthouse's level ground raise the land of `ground.rs`.
-
-use std::f32::consts::TAU;
+//! cove out to the harpoon gun, the lighthouse and the buildings round it on
+//! the headland, the road (`road.rs`), fences and lamps, and where the wrecks
+//! lie. Also how the pier raises the land of `ground.rs`. The rocks are
+//! `rocks.rs`.
 
 use bevy::prelude::*;
 
-use super::{WATER_LEVEL, ground::Ground, smoothstep};
+use super::{
+    WATER_LEVEL,
+    ground::{Ground, LAND, PAD},
+    road::Road,
+    smoothstep,
+};
 use crate::terrain::{Fixture, SplitMix};
 
 /// The pier's top over the water, the half width of its top, and the radius
@@ -18,13 +21,26 @@ const PIER_HALF: f32 = 3.6;
 const PIER_HEAD: f32 = 8.0;
 /// Grade of its flanks, down to the sea floor.
 const PIER_FLANK: f32 = 1.05;
-/// Level ground round the lighthouse: flat within the first, gone at the
-/// second.
-const PAD: (f32, f32) = (22.0, 32.0);
-/// Straight pieces the path is made of.
-const BENDS: usize = 14;
-/// How far back from the cliff's brow the lighthouse stands.
-const LIGHT_BACK: f32 = 27.0;
+/// Straight pieces the road's bend is given by.
+const BENDS: usize = 40;
+/// How far inland the road comes from, where the Reefs begin to be the land.
+const INLAND: f32 = 208.0;
+/// How far apart the ends of the loop at its start pull it, in metres.
+const TURN: f32 = 42.0;
+/// How far short of the gun it ends.
+const SHORT: f32 = 9.0;
+/// Half the sides of the fenced yard round the lighthouse, along the shore,
+/// and how far it reaches inland and to the sea.
+const YARD: (f32, f32, f32) = (20.0, 21.0, 10.0);
+/// How far to the sea of the lighthouse the wall on the brow is, about.
+const BROW_WALL: f32 = 19.0;
+/// Half the gap in its fence that the road passes through.
+const GATE: f32 = 4.6;
+/// Metres between the lanterns along the road and on the pier.
+const LANTERNS: f32 = 34.0;
+const PIER_LANTERNS: f32 = 21.0;
+/// The green pickup among the models of parked cars.
+const PICKUP: u32 = 2;
 
 /// The earth pier: from `root` on the beach along `way`.
 pub(crate) struct Pier {
@@ -52,6 +68,12 @@ impl Pier {
         }
     }
 
+    /// How much `p` is on its flanks of dumped rock, 0 to 1.
+    pub fn flank(&self, p: Vec2) -> f32 {
+        let (off, along) = self.off(p);
+        smoothstep(-0.5, 0.4, off) * smoothstep(9.0, 6.0, off) * smoothstep(-9.0, -3.0, along)
+    }
+
     /// Whether `p` is on the pier, with `margin` to spare.
     pub fn takes(&self, p: Vec2, margin: f32) -> bool {
         let (off, along) = self.off(p);
@@ -59,23 +81,21 @@ impl Pier {
     }
 }
 
-/// A rock standing out of the sea.
-struct Stack {
-    at: Vec2,
-    radius: f32,
-    top: f32,
-    /// A skerry is low and rounded; a stack tall and sheer.
-    skerry: bool,
-    /// How its top leans: metres up per metre along each axis.
-    lean: Vec2,
-    grain: f32,
-}
-
 /// A wreck that lies off the coast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Wreck {
     Monitor,
     Omd,
+}
+
+impl Wreck {
+    /// Half its length, about.
+    pub fn half(self) -> f32 {
+        match self {
+            Self::Omd => 10.0,
+            _ => 24.0,
+        }
+    }
 }
 
 /// A fixture on the Reefs: where, its model's +X way, and which variant.
@@ -89,12 +109,12 @@ pub(crate) struct Stand {
 
 pub(super) struct Layout {
     pub pier: Pier,
-    stacks: Vec<Stack>,
     /// Where the lighthouse stands, and the way its door looks.
     pub lighthouse: (Vec2, Vec2),
     pub stands: Vec<Stand>,
-    /// The path, as lines from point to point.
-    paths: Vec<(Vec2, Vec2)>,
+    pub road: Road,
+    /// The fences, each from post to post.
+    pub fences: Vec<Vec<Vec2>>,
     /// Each wreck, where it lies, and the way its bow points.
     pub wrecks: Vec<(Wreck, Vec2, Vec2)>,
 }
@@ -105,7 +125,7 @@ fn facing(front: Vec2) -> Vec2 {
 }
 
 /// How far `p` is from the segment from `a` to `b`.
-fn from_line(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+pub(super) fn from_line(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     let ab = b - a;
     let t = ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
     p.distance(a + ab * t)
@@ -128,7 +148,7 @@ impl Layout {
         };
         let end = pier.end();
 
-        let light = Vec2::new(ground.head, ground.coast(ground.head) - LIGHT_BACK);
+        let light = ground.light;
         let to_cove = Vec2::new(ground.cove - ground.head, 0.0).normalize();
         let door = (to_cove - Vec2::Y * 0.4).normalize();
 
@@ -153,93 +173,8 @@ impl Layout {
             wrecks.push((wreck, at, bow));
         }
 
-        let mut stacks: Vec<Stack> = Vec::new();
-        let clear = |at: Vec2, radius: f32, stacks: &[Stack]| {
-            let sight = wrecks
-                .iter()
-                .all(|(_, ship, _)| from_line(at, end, *ship) > radius + 18.0);
-            let berths = wrecks
-                .iter()
-                .all(|(_, ship, _)| ship.distance(at) > radius + 75.0);
-            let others = stacks
-                .iter()
-                .all(|s| s.at.distance(at) > s.radius + radius + 12.0);
-            sight
-                && berths
-                && others
-                && from_line(at, root, end) > radius + 30.0
-                && at.distance(light) > radius + 60.0
-        };
-        let count = 6 + (rng.next() % 5) as usize;
-        for _ in 0..count * 12 {
-            if stacks.len() >= count {
-                break;
-            }
-            let x = (rng.unit() - 0.5) * 820.0;
-            let z = ground.coast(x) + 30.0 + rng.unit().powf(1.3) * 290.0;
-            let radius = 5.0 + rng.unit() * 10.0;
-            let at = Vec2::new(x, z);
-            if clear(at, radius, &stacks) {
-                let top =
-                    (WATER_LEVEL + 5.0 + rng.unit() * (6.0 + radius * 1.7)).min(WATER_LEVEL + 32.0);
-                let lean = Vec2::from_angle(rng.unit() * TAU) * (0.1 + rng.unit() * 0.4);
-                let grain = rng.unit() * 50.0;
-                stacks.push(Stack {
-                    at,
-                    radius,
-                    top,
-                    skerry: false,
-                    lean,
-                    grain,
-                });
-            }
-        }
-        // What the sea has left of what once joined them to the land: stumps
-        // close about the greater ones.
-        for i in 0..stacks.len() {
-            let (middle, wide, high) = (stacks[i].at, stacks[i].radius, stacks[i].top);
-            for _ in 0..1 + rng.next() % 3 {
-                let radius = wide * (0.22 + rng.unit() * 0.25);
-                let away = wide * 1.15 + radius * (0.9 + rng.unit());
-                let at = middle + Vec2::from_angle(rng.unit() * TAU) * away;
-                if from_line(at, root, end) < radius + 20.0 {
-                    continue;
-                }
-                let share = 0.15 + rng.unit() * 0.4;
-                stacks.push(Stack {
-                    at,
-                    radius,
-                    top: (WATER_LEVEL + 1.5).lerp(high, share),
-                    skerry: false,
-                    lean: Vec2::from_angle(rng.unit() * TAU) * 0.6,
-                    grain: rng.unit() * 50.0,
-                });
-            }
-        }
-        let count = stacks.len();
-        let skerries = 18 + (rng.next() % 11) as usize;
-        for _ in 0..skerries * 10 {
-            if stacks.len() >= count + skerries {
-                break;
-            }
-            let x = (rng.unit() - 0.5) * 900.0;
-            let z = ground.coast(x) + 8.0 + rng.unit() * 220.0;
-            let radius = 2.0 + rng.unit() * 4.5;
-            let at = Vec2::new(x, z);
-            if clear(at, radius, &stacks) {
-                stacks.push(Stack {
-                    at,
-                    radius,
-                    top: WATER_LEVEL + 0.4 + rng.unit() * 2.6,
-                    skerry: true,
-                    lean: Vec2::ZERO,
-                    grain: rng.unit() * 50.0,
-                });
-            }
-        }
-
-        let stands = stands(ground, light, door, rng.next() as u32);
-        // One path bends from the door inland, round the cove's steep side,
+        let mut stands = stands(ground, light, door, rng.next() as u32);
+        // One road bends from the door inland, round the cove's steep side,
         // and down its beach to the pier.
         let from = light + door * 5.0;
         let bends = [
@@ -253,27 +188,47 @@ impl Layout {
             let [a, b, c] = [0, 1, 2].map(|k| bends[k].lerp(bends[k + 1], t));
             a.lerp(b, t).lerp(b.lerp(c, t), t)
         };
-        let paths = (0..BENDS).map(|i| (on_path(i), on_path(i + 1))).collect();
-        Self {
+        let mut main: Vec<_> = (0..=BENDS).map(on_path).collect();
+        let to_pier: f32 = main.windows(2).map(|pair| pair[0].distance(pair[1])).sum();
+        main.push(end - way * SHORT);
+        // Another comes from inland and joins it where it turns.
+        let joint = main[BENDS * 2 / 5];
+        let from = Vec2::new(joint.x + 14.0 * to_cove.x, TURN * 0.75 - INLAND);
+        let bend = joint.lerp(from, 0.5) + Vec2::X * 5.0 * to_cove.x;
+        let inland = (0..=12).map(|i| {
+            let t = i as f32 / 12.0;
+            from.lerp(bend, t).lerp(bend.lerp(joint, t), t)
+        });
+        // Where it comes in, lorries turn round in a loop.
+        let back = (from - bend).normalize() * TURN;
+        let turn = (0..16).map(|i| {
+            let t = i as f32 / 16.0;
+            let wide = back.perp() * 0.85;
+            from + (back + wide) * (3.0 * (1.0 - t).powi(2) * t)
+                + (back - wide) * (3.0 * (1.0 - t) * t * t)
+        });
+        let inland = turn.chain(inland);
+        let parking = light + door * 14.0;
+        let (fences, posts) = yard(&main, light);
+        stands.extend(posts);
+        stands.extend(lit(&main, to_pier, light, door));
+        stands.extend(keepers(parking, light, door));
+        let lines = [(main.clone(), to_pier), (inland.collect(), f32::MAX)];
+        let mut layout = Self {
             pier,
-            stacks,
             lighthouse: (light, door),
             stands,
-            paths,
+            road: Road::default(),
+            fences,
             wrecks,
-        }
+        };
+        layout.road = Road::new(&lines, |at| ground.at(at, LAND, &layout));
+        layout
     }
 
-    /// `height` at `p` with the pier, the rocks and the level ground of the
-    /// lighthouse built in.
+    /// `height` at `p` with the pier built in.
     pub fn raise(&self, p: Vec2, height: f32, ground: &Ground) -> f32 {
         let mut height = height;
-        // The lighthouse's level ground, only on dry land.
-        let from_light = p.distance(self.lighthouse.0);
-        if from_light < PAD.1 && height > WATER_LEVEL + 4.0 {
-            let level = ground.pad();
-            height = level.lerp(height, smoothstep(PAD.0, PAD.1, from_light));
-        }
         // The pier: a flat top, rough flanks of dumped rock.
         let (off, along) = self.pier.off(p);
         if along > -12.0 && off < 20.0 {
@@ -284,65 +239,143 @@ impl Layout {
             let top = top - (-along).max(0.0) * 0.25;
             height = height.max(top);
         }
-        for stack in &self.stacks {
-            let reach = stack.radius * 1.7 + 4.0;
-            let q = p - stack.at;
-            if q.length_squared() > reach * reach {
-                continue;
-            }
-            height = height.max(stack.height(q, ground));
-        }
-        height
+        self.road.carve(p, height)
     }
 
-    /// How worn the ground is at `p`, 0 to 1.
-    pub fn trodden(&self, p: Vec2, ground: &Ground) -> f32 {
+    /// How worn the ground is at `p`, 0 to 1, on the pier and elsewhere.
+    pub fn trodden(&self, p: Vec2, ground: &Ground) -> (f32, f32) {
         let (off, along) = self.pier.off(p);
         let pier = if along > -4.0 {
             smoothstep(0.5, -0.8, off)
         } else {
             0.0
         };
-        let path = (self.paths.iter())
-            .map(|(a, b)| from_line(p, *a, *b))
-            .fold(f32::MAX, f32::min);
-        let wobble = 0.5 * ground.n(p, 4.0, 10.0);
-        let path = smoothstep(2.3, 1.0, path + wobble);
-        let yard = smoothstep(9.0, 6.0, p.distance(self.lighthouse.0));
-        pier.max(path * 0.85).max(yard * 0.7)
+        let wobble = 0.8 * ground.n(p, 4.0, 10.0);
+        // The whole of the fenced yard, out to the wall on the brow.
+        let (half, inland, _) = YARD;
+        let q = p - self.lighthouse.0;
+        let inside = (half - q.x.abs()).min(q.y + inland).min(BROW_WALL - q.y);
+        let yard = smoothstep(-1.2, 0.6, inside + wobble);
+        (pier, yard)
     }
 
     /// Whether trees and rocks may stand at `p`.
     pub fn open(&self, p: Vec2) -> bool {
         p.distance(self.lighthouse.0) > PAD.1
             && !self.pier.takes(p, 4.0)
-            && (self.paths.iter()).all(|(a, b)| from_line(p, *a, *b) > 4.0)
+            && self.road.off(p, 6.5) > 6.0
             && (self.stands.iter()).all(|stand| stand.at.distance(p) > 5.0)
     }
 }
 
-impl Stack {
-    /// Its height at `q` from its middle.
-    fn height(&self, q: Vec2, ground: &Ground) -> f32 {
-        let r = self.radius;
-        let shift = Vec2::splat(self.grain);
-        let wobble =
-            0.3 * ground.n(q / r + shift, 0.8, 11.0) + 0.5 / r * ground.n(q + shift, 1.9, 16.0);
-        let rr = q.length() / r - wobble;
-        let floor = WATER_LEVEL - 7.0;
-        if self.skerry {
-            let dome = self.top - rr * rr * (self.top - floor) * 0.5;
-            return dome + 0.35 * ground.n(q + shift, 1.6, 12.0);
+/// The point of `line` where it first is `away` metres along, and its way.
+fn along(line: &[Vec2], mut away: f32) -> Option<(Vec2, Vec2)> {
+    line.windows(2).find_map(|pair| {
+        let length = pair[0].distance(pair[1]);
+        away -= length;
+        (away < 0.0 && length > 0.0).then(|| {
+            let way = (pair[1] - pair[0]) / length;
+            (pair[1] + way * away, way)
+        })
+    })
+}
+
+/// The fence round the lighthouse's yard, open to the sea, and the stone
+/// posts where the road goes through it; and one beside the road, on the side
+/// of the cliff, where it runs down to the cove.
+fn yard(road: &[Vec2], light: Vec2) -> (Vec<Vec<Vec2>>, Vec<Stand>) {
+    let (half, inland, seaward) = YARD;
+    let back = light.y - inland;
+    let gate = (road.windows(2))
+        .find(|pair| pair[0].y >= back && pair[1].y < back)
+        .map_or(light.x, |pair| pair[0].midpoint(pair[1]).x)
+        .clamp(light.x - half + GATE, light.x + half - GATE);
+    let corner = |x: f32, y: f32| Vec2::new(light.x + x, y);
+    let mut fences: Vec<_> = [-1.0, 1.0]
+        .map(|side| {
+            vec![
+                corner(half * side, light.y + seaward),
+                corner(half * side, back),
+                Vec2::new(gate + GATE * side, back),
+            ]
+        })
+        .into();
+    let count = road.len();
+    let beside = (count * 5 / 9..count * 5 / 6).filter_map(|i| {
+        let way = (road.get(i + 1)? - road[i]).normalize_or_zero();
+        let out = way.perp();
+        let side = if (light - road[i]).dot(out) > 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        Some(road[i] + out * side * 5.2)
+    });
+    fences.push(beside.step_by(3).collect());
+    let posts = [-1.0, 1.0].map(|side| Stand {
+        fixture: Fixture::GatePost,
+        at: Vec2::new(gate + (GATE - 0.2) * side, back),
+        way: Vec2::X,
+        variant: 0,
+    });
+    (fences, posts.into())
+}
+
+/// Lanterns along the road, by turns on its left and right, on the pier, and
+/// by the parking.
+fn lit(road: &[Vec2], to_pier: f32, light: Vec2, door: Vec2) -> Vec<Stand> {
+    let lantern = |at: Vec2, way: Vec2| Stand {
+        fixture: Fixture::SeaLantern,
+        at,
+        way,
+        variant: 0,
+    };
+    let mut stands = Vec::new();
+    let count = (to_pier / LANTERNS) as usize;
+    for i in 1..count {
+        let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+        if let Some((at, way)) = along(road, i as f32 * LANTERNS) {
+            stands.push(lantern(at + way.perp() * side * 4.3, -way.perp() * side));
         }
-        let craggy = 0.13 * r * ground.n(q + shift, 0.45 * r, 13.0) + 0.7 * ground.n(q, 2.3, 15.0);
-        let cap = self.top + q.dot(self.lean) + craggy - 0.16 * r * rr.min(1.2).powi(4);
-        let cap = cap.max(WATER_LEVEL + 0.8);
-        // A shelf at the water, cut by the waves, then the drop.
-        let ledge = WATER_LEVEL + 0.35 + 0.5 * ground.n(q + shift, 2.6, 14.0);
-        let face = smoothstep(1.0, 1.0 + 2.8 / r, rr);
-        let drop = smoothstep(1.3, 1.6, rr);
-        cap.lerp(ledge, face).lerp(floor, drop)
     }
+    let mut away = to_pier + 12.0;
+    while let Some((at, way)) = along(road, away) {
+        stands.push(lantern(at + way.perp() * 3.25, -way.perp()));
+        away += PIER_LANTERNS;
+    }
+    let side = door.perp();
+    for side in [side, -side] {
+        stands.push(lantern(light + door * 16.0 + side * 5.0, -side));
+    }
+    stands
+}
+
+/// The keeper's pickup where it is parked, and what they left about it.
+fn keepers(parking: Vec2, light: Vec2, door: Vec2) -> Vec<Stand> {
+    let side = door.perp();
+    let stand = |fixture, at, way, variant| Stand {
+        fixture,
+        at,
+        way,
+        variant,
+    };
+    vec![
+        stand(
+            Fixture::ParkedCar,
+            parking,
+            facing(side + door * 0.12).normalize(),
+            PICKUP,
+        ),
+        stand(Fixture::Barrel, light + side * 6.2 + door * 1.0, Vec2::X, 0),
+        stand(Fixture::Barrel, light + side * 6.9 + door * 1.6, Vec2::Y, 0),
+        stand(Fixture::Crate, light + side * 6.0 + door * 2.6, door, 1),
+        stand(
+            Fixture::TownBench,
+            light - side * 4.6 + door * 3.6,
+            facing(door),
+            0,
+        ),
+    ]
 }
 
 /// The buildings round the lighthouse, the wall along the brow before it,
@@ -350,17 +383,18 @@ impl Stack {
 fn stands(ground: &Ground, light: Vec2, door: Vec2, seed: u32) -> Vec<Stand> {
     let buoy = ground.cove + (ground.head - ground.cove).signum() * 12.0;
     let inland = Vec2::NEG_Y;
-    let side = facing(door).perp();
+    // Behind the lighthouse, off the road that comes to its door.
+    let store = inland * 13.0 - Vec2::X * door.x.signum() * 9.0;
     let mut stands = vec![
         Stand {
             fixture: Fixture::OilStore,
-            at: light + side * 11.0 + inland * 8.0,
-            way: facing((light - (light + side * 11.0 + inland * 8.0)).normalize()),
+            at: light + store,
+            way: facing(-store.normalize()),
             variant: seed,
         },
         Stand {
             fixture: Fixture::SignalMast,
-            at: light - side * 12.0 + inland * 4.0,
+            at: light - Vec2::X * door.x.signum() * 13.0 - inland,
             way: Vec2::X,
             variant: seed,
         },
@@ -375,7 +409,7 @@ fn stands(ground: &Ground, light: Vec2, door: Vec2, seed: u32) -> Vec<Stand> {
     let x = ground.head + 9.0;
     stands.push(Stand {
         fixture: Fixture::FogHorn,
-        at: Vec2::new(x, ground.coast(x) - 6.5),
+        at: Vec2::new(x, ground.coast(x) - 9.5),
         way: facing(Vec2::Y),
         variant: seed,
     });
@@ -385,7 +419,7 @@ fn stands(ground: &Ground, light: Vec2, door: Vec2, seed: u32) -> Vec<Stand> {
         if (x - (ground.head + 9.0)).abs() < 3.5 {
             continue;
         }
-        let brow = ground.coast(x) - 3.8;
+        let brow = ground.coast(x) - 7.0;
         let ahead = ground.coast(x + 1.0) - ground.coast(x - 1.0);
         stands.push(Stand {
             fixture: Fixture::SeaWall,

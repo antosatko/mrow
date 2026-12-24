@@ -62,6 +62,7 @@ pub fn submersion(tuning: &CarTuning, body_center_y: f32, water: f32) -> f32 {
 pub(super) fn find_water_line(
     physics: Res<Time<Physics>>,
     terrain: Res<Terrain>,
+    surf: Option<Res<crate::reefs::ReefSurf>>,
     mut cars: Query<(&Position, &mut WaterLine)>,
 ) {
     if physics.is_paused() {
@@ -69,6 +70,13 @@ pub(super) fn find_water_line(
     }
     for (position, mut line) in &mut cars {
         let (height, current) = terrain.height.water_over(position.0.xz());
+        // Waves lift only the sea.
+        let height = match &surf {
+            Some(surf) if height <= crate::terrain::WATER_LEVEL => {
+                height + surf.lift(position.0.xz())
+            }
+            _ => height,
+        };
         line.set_if_neq(WaterLine { height, current });
     }
 }

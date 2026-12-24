@@ -52,6 +52,9 @@ lacy foam near the shore and on the highest crests. Vertex green marks murky mar
 no foam; red marks rivers and lakes ([rivers.md](rivers.md)). It blends with premultiplied alpha, so only light the
 water passes shows through.
 
+Over the Reefs the disc is left out and the same material draws a mesh with
+real waves ([reefs.md](reefs.md)).
+
 From Medium reflections up, water also mirrors what is on the screen: the
 camera's `ScreenSpaceTransmission` has Bevy draw water after copying the
 picture without it, and `sea.wesl` marches the mirrored ray through the depth

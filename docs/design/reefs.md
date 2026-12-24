@@ -1,10 +1,10 @@
 # The Reefs
 
 `gameplay/terrain/reefs/`, `gameplay/reefs.rs`. A short stretch of rocky
-coast: cliffs, stacks and skerries, a lighthouse on a headland, and close
-by it a cove with an earth pier that ends in a harpoon gun. Two wrecks lie
-within a few hundred metres of the shore. It is
-as rare a find as the Spires; `tp reefs`, `tp lighthouse` and `tp harpoon`
+coast: cliffs, caves, stacks, arches, basalt and reefs in the surf, a lighthouse on a
+headland, and close by it a cove with an earth pier that ends in a harpoon gun.
+Two wrecks lie within a few hundred metres of the shore. It is as rare a find
+as the Spires; `tp reefs`, `tp lighthouse` and `tp harpoon`
 lead there.
 
 ## Where they are (`reefs/mod.rs`)
@@ -19,12 +19,60 @@ A `Reef` holds everything in its own frame: X along the shore, Z out to sea.
 
 ## Ground and layout
 
-`ground.rs` shapes the coast: cliffs, the headland, the cove's beach and the
-sea floor. `layout.rs` adds what stands on it, all as part of the height
-field: the pier (66 to 101 m), stacks with stumps about them, skerries, and
-the path from the lighthouse to the pier. It also places the outbuildings,
-which are fixtures ([fixtures.md](fixtures.md)), and picks where the wrecks
-lie. Trees keep off the rocks and the brow, and are few within the Reefs.
+`ground.rs` shapes the coast as part of the height field: the plateau, the
+headland, the cove's beach, narrow clefts and the sea floor, and what covers
+them (`Cover`): shingle, a wet strip and a line of weed on the beach, bare rock
+by the brow, gravel on the pier. The cliff's step in the height field stands
+back (`behind`) from the shore line, so that the face of rock can stand before
+it. `layout.rs` adds the pier (66 to 101 m), the lighthouse's
+fenced yard of trodden earth with the keeper's pickup, and the lanterns. The
+buildings, lanterns and pickup are fixtures ([fixtures.md](fixtures.md)),
+which `scatter.rs` must list (`reef_stand`) to let them stand there; the
+fences are built in `furnishings.rs`. It also picks where the wrecks lie. Trees keep off
+the brow, and are few within the Reefs.
+
+## Road (`reefs/road.rs`)
+
+A dirt road comes off the land, where lorries turn round in a loop, and runs
+from the lighthouse's door down the cove and along the pier. `Road::carve`
+levels the ground and presses in two wheel ruts, and `Road::wear` says where
+it is bare earth, churned or grown over.
+
+## Rock
+
+`rocks.rs` says which rocks stand where, and keeps the gun's view of the wrecks
+and the water round the pier clear. There are three kinds:
+
+- Crags (`crag.rs`) are solids meshed like the rocks of the Spires
+  (`terrain/solids/`): the cliff's face in stretches with sea caves, stacks,
+  arches (one off the headland), the blowhole's shelf, and the ribs of the
+  reefs. All are weathered by one bed of stone that dips the same way
+  everywhere (`DIP`), which `rock.wesl` also colours them by.
+- Basalt (`basalt.rs`) is fields of columns, each a prism cut to fit its
+  neighbours: a causeway from the cove out to sea that can be driven on, a wall
+  against the cliff before the lighthouse, and stacks.
+- Boulders (`boulders.rs`) lie under the cliffs, on the beach and along the
+  pier's flanks.
+
+`gameplay/reefs/rocks.rs` builds them near the car on the async pool, coarse
+and then fine; the fine mesh is the collider. Loading and teleports wait for
+those by the car. `rock.wesl` draws them with the ground's textures and the
+belts of a rocky shore above the water: weed, barnacles, black lichen, orange
+lichen, turf.
+
+## Waves (`surf.rs`)
+
+`Surf` works out once how many seconds a wave needs from the open sea to each
+spot: waves slow down over shallows and go round rocks, so their crests bend
+toward the shore. With the waves' height there, that gives how far the sea is
+lifted anywhere at any time. The same sums are done in three places that must
+agree: `Surf::lift` (cars float on it), `surf_lift` in `environment/sea.wesl`,
+and the wet marks in `rock.wesl`. They go by the shaders' clock.
+
+The sea over the Reefs is a mesh of its own (`gameplay/reefs/surf.rs`), and the
+disc of the sea leaves that part out. Each place where waves strike rock
+squarely (`Strike`) throws up spray as a crest comes in, and good waves drive
+the blowhole on the far side of the cove. Storms raise the waves.
 
 ## Lighthouse (`reefs/lighthouse.rs`)
 

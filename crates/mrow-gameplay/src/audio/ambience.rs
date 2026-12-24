@@ -147,13 +147,19 @@ pub(super) fn drive(
                 Sfx::Frogs => biomes[Biome::SWAMP] * warm,
                 Sfx::Water if terrain.height.near_water(at.xz(), BANK) => 1.0,
                 // Tight walls keep the sea out, and make the wind sing.
-                Sfx::Surf => around.share * (1.5 - 0.7 * around.closed + 0.8 * look.storm),
+                Sfx::Surf => {
+                    let spires = around.share * (1.5 - 0.7 * around.closed + 0.8 * look.storm);
+                    spires.max(biomes[Biome::REEFS] * (1.5 + 0.8 * look.storm))
+                }
                 Sfx::Howl => {
                     let high = smoothstep(8.0, 60.0, at.y - WATER_LEVEL);
                     let sung = 0.45 + 1.1 * around.closed + 0.6 * high + 0.8 * look.storm;
                     around.share * sung
                 }
-                Sfx::Seabirds => around.share * calm * (2.0 - around.closed),
+                Sfx::Seabirds => {
+                    let spires = around.share * (2.0 - around.closed);
+                    spires.max(biomes[Biome::REEFS] * 1.8) * calm
+                }
                 Sfx::Drips => around.share * around.closed * 2.0,
                 Sfx::Pier => around.pier * 1.6,
                 _ => 0.0,

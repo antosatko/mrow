@@ -17,15 +17,22 @@
 //! current (the UVs, in metres per second) and is a little brown; blue is how
 //! much of it is white water. Green is murk: marsh pools absorb fast in
 //! brown, with calm water and no foam.
+//! Over the Reefs the sea has a mesh of its own, known by its second pair of
+//! texture coordinates, and the plain disc is left out there. Its vertices
+//! carry the swell of `terrain/reefs/surf.rs`: in `uv` how many seconds a
+//! wave needs to get there and how high it is, in `uv_b` how far the shore is
+//! and how much waves break, in the normal the way they run. It rises and
+//! falls (`surf_lift`), and foams where the waves break.
 //! Output is premultiplied alpha: what shows through is only the light the
 //! water lets pass.
 
 import bevy_pbr::render::{
+    mesh_functions,
     pbr_fragment::pbr_input_from_standard_material,
-    forward_io::{VertexOutput, FragmentOutput},
+    forward_io::{Vertex, VertexOutput, FragmentOutput, decompress_vertex},
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     mesh_view_bindings::{view, globals},
-    view_transformations::{depth_ndc_to_view_z, position_world_to_ndc},
+    view_transformations::{depth_ndc_to_view_z, position_world_to_clip, position_world_to_ndc},
 };
 @if(!CONTACT_SHADOWS)
 import bevy_pbr::render::{
@@ -46,6 +53,11 @@ import bevy_pbr::{render::utils::interleaved_gradient_noise, ssr::raymarch};
 struct Water {
     // x, y: distances where the water starts to fade out and is gone.
     fade: vec4<f32>,
+    // The sea the Reefs draw themselves: its middle, and the way out to sea.
+    reef: vec4<f32>,
+    // x, y: half its size along the shore and out, 0 for none; z: how much
+    // higher than usual its waves run.
+    surf: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> water: Water;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var waves: texture_2d<f32>;
@@ -57,6 +69,8 @@ const ABSORPTION: vec3<f32> = vec3(0.45, 0.10, 0.06);
 const SCATTER: vec3<f32> = vec3(0.015, 0.06, 0.07);
 // What sunlight coming through the crests of waves adds to it.
 const CREST: vec3<f32> = vec3(0.02, 0.085, 0.075);
+// And what water full of air bubbles does, about breaking waves.
+const AERATED: vec3<f32> = vec3(0.07, 0.24, 0.23);
 // The same for murky marsh water, stained brown by peat and silt: opaque
 // within half a metre.
 const MURKY_ABSORPTION: vec3<f32> = vec3(4.0, 4.6, 6.5);
@@ -67,6 +81,11 @@ const INLAND_SCATTER: vec3<f32> = vec3(0.022, 0.05, 0.036);
 const FOAM_DEPTH: f32 = 0.5;
 // Seconds the waves of a current are carried along before they start afresh.
 const CARRY: f32 = 3.0;
+
+// Seconds from wave to wave over the Reefs, and the part of them after which
+// the crest passes, as in `terrain/reefs/surf.rs`.
+const PERIOD: f32 = 6.0;
+const CRESTED: f32 = 0.42;
 
 // Integer hash of a lattice point: exact at any distance from the origin,
 // unlike sin()-based hashes, which turn blocky far out.
@@ -133,6 +152,53 @@ fn carried_layer(p: vec2<f32>, t: f32, size: f32, angle: f32, speed: f32, curren
     let first = wave_layer(p - current * (phase.x - 0.5) * CARRY + start.x * vec2(0.37, 0.61), t, size, angle, speed);
     let second = wave_layer(p - current * (phase.y - 0.5) * CARRY + start.y * vec2(0.37, 0.61) + inland * size * 0.43, t, size, angle, speed);
     return mix(first, second, abs(phase.x * 2.0 - 1.0));
+}
+
+// How big a wave is: some come in greater than the rest.
+fn wave_size(index: f32) -> f32 {
+    return 0.72 + 0.28 * sin(index * 2.1 + 2.0 * sin(index * 0.7));
+}
+
+// How far a wave has risen, 0 to 1, a part `turn` of a period after its
+// trough: steep before and long behind where it breaks.
+fn surf_bump(turn: f32, breaking: f32) -> f32 {
+    let rise = sin(pow(turn, mix(1.0, 0.8, breaking)) * 3.14159265);
+    return pow(rise * rise, mix(1.2, 2.6, breaking));
+}
+
+// How far the swell lifts the sea; the twin of `Surf::lift`.
+fn surf_lift(late: f32, high: f32, breaking: f32) -> f32 {
+    let turns = (globals.time - late) / PERIOD;
+    let bump = surf_bump(fract(turns), breaking);
+    return high * water.surf.z * (2.0 * wave_size(floor(turns)) * bump - 0.6);
+}
+
+@vertex
+fn vertex(packed: Vertex) -> VertexOutput {
+    var out: VertexOutput;
+    let in = decompress_vertex(packed, packed.instance_index);
+    let world_from_local = mesh_functions::get_world_from_local(packed.instance_index);
+    var world = mesh_functions::mesh_position_local_to_world(world_from_local, vec4(in.position, 1.0));
+@if(VERTEX_UVS_B)
+    world.y += surf_lift(in.uv.x, in.uv.y, in.uv_b.y);
+    out.world_position = world;
+    out.position = position_world_to_clip(world.xyz);
+@if(VERTEX_NORMALS)
+    out.world_normal = mesh_functions::mesh_normal_local_to_world(in.normal, packed.instance_index);
+@if(VERTEX_UVS_A)
+    out.uv = in.uv;
+@if(VERTEX_UVS_B)
+    out.uv_b = in.uv_b;
+@if(VERTEX_TANGENTS)
+    out.world_tangent = mesh_functions::mesh_tangent_local_to_world(world_from_local, in.tangent, packed.instance_index);
+@if(VERTEX_COLORS)
+    out.color = in.color;
+@if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    out.instance_index = packed.instance_index;
+@if(VISIBILITY_RANGE_DITHER)
+    out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(
+        packed.instance_index, world_from_local[3]);
+    return out;
 }
 
 // What a ray from `start` along `direction` meets of the picture without
@@ -233,12 +299,22 @@ fn water_light(in: PbrInput) -> vec4<f32> {
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
     let p = in.world_position.xz;
+@if(!VERTEX_UVS_B) {
+    if water.surf.x > 0.0 {
+        let off = p - water.reef.xy;
+        let out_ = water.reef.zw;
+        let along = vec2(dot(off, vec2(-out_.y, out_.x)), dot(off, out_));
+        if all(abs(along) < water.surf.xy) {
+            discard;
+        }
+    }
+}
     // Vertex green: how murky the water is (marsh pools), which also stills it.
     let murk = in.color.g;
     let inland = in.color.r;
     let white = in.color.b;
     var current = vec2(0.0);
-@if(VERTEX_UVS_A)
+@if(VERTEX_UVS_A && !VERTEX_UVS_B)
     current = in.uv;
     let swift = length(current);
     let t = globals.time;
@@ -263,7 +339,33 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         + swell(p, t, vec2(-0.5, 1.0), 14.0, 0.03)) * (1.0 - inland)
         + chop * (broad.xy * 0.3 * (1.0 - 0.7 * inland) + middle.xy * 0.26 + fine.xy * 0.2 * detail) * mix(0.55, 1.2, gust)) * still;
     let height = broad.z * 0.55 + middle.z * 0.45;
-    var normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+    var tilt = slope;
+    // The swell of the Reefs: its slope, how far it has risen, and the
+    // seconds since the last crest passed.
+    var risen = 0.0;
+    var breaking = 0.0;
+    var since = PERIOD;
+    var offshore = 100.0;
+    var greatness = 0.0;
+@if(VERTEX_UVS_B) {
+    // Lighting takes the surface as level: the normal carries the way.
+    pbr_input.world_normal = vec3(0.0, 1.0, 0.0);
+    let packed = in.world_normal;
+    let slowness = clamp(0.25 * length(packed.xz) / max(packed.y, 0.05), 0.0, 0.8);
+    let way = packed.xz / max(length(packed.xz), 1e-3);
+    offshore = in.uv_b.x;
+    breaking = in.uv_b.y;
+    let turns = (t - in.uv.x) / PERIOD;
+    let turn = fract(turns);
+    greatness = wave_size(floor(turns));
+    risen = surf_bump(turn, breaking) * greatness * min(in.uv.y / 0.42, 1.6);
+    let step = 0.01;
+    let rise = surf_bump(min(turn + step, 1.0), breaking) - surf_bump(max(turn - step, 0.0), breaking);
+    let climb = rise / (2.0 * step * PERIOD) * 2.0 * greatness * in.uv.y * water.surf.z;
+    tilt -= way * climb * slowness;
+    since = fract(turns - CRESTED) * PERIOD;
+}
+    var normal = normalize(vec3(-tilt.x, 1.0, -tilt.y));
     // Seen at a low angle, the backs of waves would mirror what is below the
     // horizon. Real ones hide behind the next wave, which mirrors the sky.
     let to_eye = normalize(view.world_position - in.world_position.xyz);
@@ -296,18 +398,56 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let lapping = shore * (0.2 + lace) * mix(1.0, clamp(0.15 + 0.2 * swift, 0.0, 0.7), inland);
     let foam = clamp(lapping + caps * lace + rapids, 0.0, 1.0) * (1.0 - murk);
 
+    // Surf: a white roller on the crest, the torn sheet it leaves behind,
+    // foam that the waves keep washing about the rocks, and long streaks of
+    // it drifting off. `air` is what is beaten under: milky green water.
+    var surf_foam = 0.0;
+    var white_shade = 1.0;
+    var air = 0.0;
+@if(VERTEX_UVS_B) {
+    let swirl = vec2(value_noise(p / 5.1 + t * 0.07), value_noise(p / 5.1 - t * 0.06 + 19.0)) - 0.5;
+    let q = p + swirl * 3.2;
+    let coarse_lace = wave_layer(q, t, 9.7, 0.6, 0.12).w;
+    let fine_lace = wave_layer(q, t, 4.1, 2.1, 0.18).w;
+    let cells = value_noise(q * 0.55 + t * 0.05) * 0.5 + value_noise(q * 1.7 - t * 0.09) * 0.3
+        + value_noise(q * 5.3) * 0.2;
+    let web = clamp(max(coarse_lace, fine_lace * 0.9) * 0.55 + cells * 0.62, 0.0, 1.0);
+    let force = breaking * min(in.uv.y / 0.5, 1.3) * mix(0.75, 1.15, greatness) * min(water.surf.z, 1.4);
+    let ragged = value_noise(p * 0.33 + 3.0) * 0.6 + value_noise(p * 1.3) * 0.4;
+    // Seconds since the crest, less where it has yet to come; torn along its
+    // front, which is steep, and thinning to lace behind.
+    let past = (fract((t - in.uv.x) / PERIOD) - CRESTED) * PERIOD + (ragged - 0.5) * 0.9 + (web - 0.5) * 0.5;
+    let front = smoothstep(-0.75, -0.35, past);
+    let thick = front * exp(-max(past, 0.0) * 1.15) * smoothstep(0.12, 0.62, force + 0.5 * (ragged - 0.5));
+    let grain = value_noise(q * 3.1 + vec2(t * 0.6, -t * 0.4)) * 0.55 + value_noise(q * 8.7 - t * 0.8) * 0.45;
+    let torn_web = clamp(web * 0.7 + grain * 0.45, 0.0, 1.0);
+    let roller = smoothstep(1.0 - thick * 0.96, 1.22 - thick * 0.96, torn_web);
+    // How much of the water is covered where: the web closes as it grows.
+    let sheet = force * exp(-since * 0.55) * 0.85;
+    let near = smoothstep(10.0, 0.5, offshore + 3.0 * (ragged - 0.5));
+    let wash = near * (0.30 + 0.50 * exp(-since * 0.45)) * clamp(in.uv.y / 0.35, 0.25, 1.0);
+    let drifting = smoothstep(34.0, 6.0, offshore) * 0.20 * smoothstep(0.35, 0.7, value_noise(p / 11.0 + t * 0.02));
+    let covered = max(max(sheet, wash), drifting);
+    let edge = 1.0 - covered;
+    surf_foam = clamp(max(roller, smoothstep(edge, edge + 0.24, web + 0.08) * min(0.25 + covered * 1.3, 1.0)), 0.0, 1.0);
+    white_shade = mix(1.0, 0.62 + 0.45 * torn_web, 0.85);
+    air = clamp(max(sheet, wash) * 1.1 + thick * 0.8, 0.0, 1.0);
+    // Light comes through the thin crest of a wave that stands up.
+    air = max(air, 0.55 * smoothstep(0.45, 1.0, risen) * breaking);
+}
+    let foam_all = max(foam, surf_foam);
     let n_dot_v = clamp(dot(normal, to_eye), 0.0, 1.0);
     let fresnel = 0.02 + 0.98 * pow(1.0 - n_dot_v, 5.0);
 
     pbr_input.N = normal;
-    pbr_input.material.base_color = vec4(mix(mix(mix(SCATTER, INLAND_SCATTER, inland) + CREST * smoothstep(-0.5, 1.0, height) * (1.0 - 0.8 * inland), MURKY_SCATTER, murk) * (1.0 - passes), vec3(0.85), foam), 1.0);
+    pbr_input.material.base_color = vec4(mix(mix(mix(SCATTER, INLAND_SCATTER, inland) + CREST * smoothstep(-0.5, 1.0, height) * (1.0 - 0.8 * inland), MURKY_SCATTER, murk) * (1.0 - passes) + AERATED * air, vec3(0.85) * white_shade, foam_all), 1.0);
     let far_roughness = mix(pbr_input.material.perceptual_roughness, 0.22, 1.0 - detail);
-    pbr_input.material.perceptual_roughness = mix(far_roughness, 0.8, foam);
+    pbr_input.material.perceptual_roughness = mix(far_roughness, 0.8, foam_all);
     pbr_input.material.specular_transmission = 0.0;
     var mirrored_light = vec3(0.0);
 @if(DEPTH_PREPASS && VIEW_TRANSMISSION_TEXTURE) {
     let seen = mirrored_picture(in.world_position.xyz, reflect(-to_eye, normal), in.position.xy);
-    let sure = seen.w * (1.0 - foam);
+    let sure = seen.w * (1.0 - foam_all);
     mirrored_light = seen.rgb * sure * fresnel;
     pbr_input.specular_occlusion = 1.0 - sure;
 }
@@ -326,7 +466,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let away = length(p - view.world_position.xz);
         shown *= 1.0 - clamp((away - water.fade.x) / (water.fade.y - water.fade.x), 0.0, 1.0);
     }
-    let alpha = max(1.0 - (1.0 - fresnel) * passes, foam) * shown;
+    let alpha = max(1.0 - (1.0 - fresnel) * passes * (1.0 - 0.55 * air), foam_all) * shown;
     lit = vec4(lit.rgb * shown, alpha);
 
     var out: FragmentOutput;

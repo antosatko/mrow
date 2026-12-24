@@ -102,7 +102,7 @@ use imposters::Detail;
 use lod::GroundLevel;
 use mesh::ChunkData;
 use mrow_core::state::AppState;
-pub(crate) use reefs::{Reef, Wreck as ReefWreck};
+pub(crate) use reefs::{Part as ReefPart, Reef, Wreck as ReefWreck, size as wave_size, wave_at};
 pub(crate) use scatter::{PropAssets, body_collider, spawn_prop};
 pub(crate) use shatter::{Smashed, Sturdy, Triangle, mesh_of, sturdiness, triangles};
 pub(crate) use spires::{

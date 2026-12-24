@@ -8,18 +8,28 @@
 //! alone like the Spires (`spires/`). A coast is composed in its own frame,
 //! where X runs along the shore and Z out to sea, the shore line near Z = 0.
 
+mod basalt;
+mod boulders;
+mod crag;
 mod ground;
 mod layout;
+mod road;
+mod rocks;
+mod surf;
 
 use std::sync::{Arc, OnceLock};
 
 use bevy::prelude::*;
 
-use super::{SplitMix, WATER_LEVEL, once_map::OnceMap, smoothstep};
-use ground::Ground;
+use super::{SplitMix, WATER_LEVEL, once_map::OnceMap, smoothstep, solids::surface::Shape};
+use ground::{Cover, Ground};
 use layout::Layout;
+use rocks::Rocks;
+use surf::Surf;
 
 pub(crate) use layout::{Stand, Wreck};
+pub(crate) use rocks::Part;
+pub(crate) use surf::{Strike, Water, size, wave_at};
 
 /// Side of the cells holding at most one coast, in metres. The grid is half
 /// a cell off that of the Spires.
@@ -123,6 +133,9 @@ pub struct Reef {
     /// The frame's Z in the world.
     out: Vec2,
     body: OnceLock<Body>,
+    /// Asked for only where they are shown.
+    rocks: OnceLock<Rocks>,
+    surf: OnceLock<Surf>,
 }
 
 struct Body {
@@ -137,6 +150,8 @@ impl Reef {
             center,
             out,
             body: OnceLock::new(),
+            rocks: OnceLock::new(),
+            surf: OnceLock::new(),
         }
     }
 
@@ -145,6 +160,31 @@ impl Reef {
             let ground = Ground::new(self.seed);
             let layout = Layout::new(self.seed, &ground);
             Body { ground, layout }
+        })
+    }
+
+    fn rocks(&self) -> &Rocks {
+        self.rocks.get_or_init(|| {
+            let body = self.body();
+            Rocks::new(self.seed, &body.ground, &body.layout)
+        })
+    }
+
+    fn surf(&self) -> &Surf {
+        self.surf.get_or_init(|| {
+            let Body { ground, layout } = self.body();
+            let rocks = self.rocks();
+            let hulls: Vec<_> = (layout.wrecks.iter())
+                .map(|(wreck, at, bow)| {
+                    let half = *bow * wreck.half();
+                    (*at - half, *at + half)
+                })
+                .collect();
+            Surf::new(
+                |at| ground.at(at, ground::LAND, layout),
+                |at| rocks.stand_at(at, ground),
+                &hulls,
+            )
         })
     }
 
@@ -159,7 +199,7 @@ impl Reef {
     }
 
     /// A way in the frame, in the world.
-    fn turned(&self, way: Vec2) -> Vec2 {
+    pub(crate) fn turned(&self, way: Vec2) -> Vec2 {
         self.out.perp() * way.x + self.out * way.y
     }
 
@@ -211,15 +251,10 @@ impl Reef {
         land.lerp(land.max(ground::BROW) + DIVIDE, share)
     }
 
-    /// How worn the ground is at world `at` by the earth pier and the paths.
-    pub(super) fn trodden(&self, at: Vec2) -> f32 {
-        let body = self.body();
-        body.layout.trodden(self.to_local(at), &body.ground)
-    }
-
-    /// How much the shore at world `at` is the cove's sand, 0 to 1.
-    pub(super) fn sandy(&self, at: Vec2) -> f32 {
-        self.body().ground.in_cove(self.to_local(at).x)
+    /// What the Reefs lay over the ground at world `at`, `y` high.
+    pub(super) fn cover(&self, at: Vec2, y: f32) -> Cover {
+        let Body { ground, layout } = self.body();
+        ground.cover(self.to_local(at), y, layout)
     }
 
     /// Whether trees and rocks may stand at world `at`.
@@ -237,9 +272,94 @@ impl Reef {
         (inland > 25.0 || self.share(at) < 0.5) && lot < 0.05 + 0.95 * few * few
     }
 
+    /// Every rock that is built on its own, with its bounds in the frame.
+    pub(crate) fn parts(&self) -> Vec<(Part, Vec2, Vec2)> {
+        self.rocks().parts(&self.body().ground)
+    }
+
+    /// The surface of a rock, in the world but about `middle` of the frame:
+    /// fine enough to stand beside, or coarse. Its `uvs` say how open the
+    /// air before it is, and how many seconds after they left the open sea
+    /// waves wash it, 0 where none do.
+    pub(crate) fn rock(&self, part: Part, middle: Vec2, fine: bool) -> Shape {
+        let mut shape = self.rocks().mesh(part, &self.body().ground, fine);
+        let surf = self.surf();
+        for i in 0..shape.positions.len() {
+            let (p, n) = (shape.positions[i], shape.normals[i]);
+            // The shader takes the whole part for the look: loose stones
+            // have 1, and no turf.
+            if !matches!(part, Part::Basalt(_)) {
+                let loose = f32::from(u8::from(matches!(part, Part::Heap(_))));
+                shape.uvs[i].x = shape.uvs[i].x.clamp(0.02, 0.98) + loose;
+            }
+            if p.y < WATER_LEVEL + 7.0 {
+                let washed = surf.at(p.xz() + n.xz() * 2.6);
+                shape.uvs[i].y = washed.map_or(0.0, |swell| swell.late().max(0.01));
+            }
+            let at = self.turned(p.xz() - middle);
+            shape.positions[i] = Vec3::new(at.x, p.y, at.y);
+            let way = self.turned(n.xz());
+            shape.normals[i] = Vec3::new(way.x, n.y, way.y);
+        }
+        // The frame is a mirror image of the world.
+        for corners in shape.indices.chunks_exact_mut(3) {
+            corners.swap(1, 2);
+        }
+        shape
+    }
+
+    /// Upright to the beds of the rock, in the world.
+    pub(crate) fn dip(&self) -> Vec3 {
+        let dip = crag::dip();
+        let way = self.turned(dip.xz());
+        Vec3::new(way.x, dip.y, way.y)
+    }
+
+    /// The sea over the Reefs in tiles, in the frame.
+    pub(crate) fn water(&self) -> Vec<Water> {
+        self.surf().water()
+    }
+
+    /// Where waves strike rock: in the frame, the hardest first.
+    pub(crate) fn strikes(&self) -> &[Strike] {
+        &self.surf().strikes
+    }
+
+    /// How far the waves lift the sea at world `at` at time `now`.
+    pub(crate) fn lift(&self, at: Vec2, now: f32) -> f32 {
+        self.surf().lift(self.to_local(at), now)
+    }
+
+    /// The part of the sea the Reefs draw themselves: its middle in the
+    /// world, and half its size along the frame's axes.
+    pub(crate) fn sea(&self) -> (Vec2, Vec2) {
+        let (middle, half) = Surf::bounds();
+        (self.to_world(middle), half)
+    }
+
+    /// The frame's Z in the world: out to sea.
+    pub(crate) fn out(&self) -> Vec2 {
+        self.out
+    }
+
+    /// The blowhole's mouth in the world, and how many seconds after they
+    /// left the open sea waves reach it.
+    pub(crate) fn blowhole(&self) -> Option<(Vec3, f32)> {
+        let hole = self.rocks().blowhole?;
+        let late = self.surf().at(hole.at + Vec2::Y * 14.0)?.late();
+        Some((self.to_world(hole.at).extend(hole.top).xzy(), late + 1.2))
+    }
+
     /// What stands on the Reefs, in the frame.
     pub(crate) fn stands(&self) -> &[Stand] {
         &self.body().layout.stands
+    }
+
+    /// The fences of the Reefs, each from post to post, in the world.
+    pub(super) fn fences(&self) -> Vec<Vec<Vec2>> {
+        (self.body().layout.fences.iter())
+            .map(|fence| fence.iter().map(|at| self.to_world(*at)).collect())
+            .collect()
     }
 
     /// The lighthouse's foot in the world, and its door's way.

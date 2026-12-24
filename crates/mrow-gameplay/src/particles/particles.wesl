@@ -218,15 +218,21 @@ fn puff(in: Corner, water: bool) -> vec4<f32> {
     let end = mix(textureSampleLevel(ends, smooth_, here, 0.0), textureSampleLevel(ends, smooth_, next, 0.0), share);
     let sun = in.sun.xyz;
     let facing = sun * sun;
-    let lit = facing.x * select(side.g, side.r, sun.x > 0.0)
+    var lit = facing.x * select(side.g, side.r, sun.x > 0.0)
         + facing.y * select(side.a, side.b, sun.y > 0.0)
         + facing.z * select(end.g, end.r, sun.z > 0.0);
     // Thin smoke before the sun lights up.
     let through = max(-sun.z, 0.0);
     let onward = 1.0 + 2.2 * through * through * through * through * (1.0 - end.b * 0.6);
     let below = light.sky.rgb * 0.35 + sunshine * 0.10;
-    let around = light.sky.rgb * (side.b * 0.6 + (side.r + side.g) * 0.15 + end.r * 0.25) + below * side.a * 0.5;
-    // Drops pass light on, so that spray has no dark side.
+    var around = light.sky.rgb * (side.b * 0.6 + (side.r + side.g) * 0.15 + end.r * 0.25) + below * side.a * 0.5;
+    // Drops pass light on, so that spray has no dark side; those flung out of
+    // the puff have no light baked for them.
+    if water {
+        let within = smoothstep(0.05, 0.45, end.b);
+        lit = mix(0.62, max(lit, 0.4), within);
+        around = mix(light.sky.rgb * 0.8, around, within);
+    }
     let bright = select(1.0, 1.35, water);
     let color = in.tint.rgb * bright * (sunshine * lit * onward + around + in.shine * (0.4 + 0.6 * end.r));
     let shown = smoothstep(0.0, 0.05, t) * (1.0 - t * t);
@@ -333,7 +339,7 @@ fn ring(in: Corner) -> vec4<f32> {
 fn drops(in: Corner) -> vec4<f32> {
     let t = in.look.y;
     let seed = in.look.z * 311.0;
-    var color = vec3(0.0);
+    var color = vec3(0.8);
     var cover = 0.0;
     // Two layers, coarse and fine, each flying apart at its own pace.
     for (var layer = 0; layer < 2; layer++) {

@@ -21,7 +21,7 @@ use crate::GameplaySet;
 pub(crate) use air::daylight;
 pub(crate) use clouds::CloudsReady;
 pub(crate) use lightning::Lightning;
-pub(crate) use sea::{RiverWater, SeaMaterial};
+pub(crate) use sea::{RiverWater, Sea, SeaMaterial, Waves, surf_material};
 pub(crate) use sky::Sun;
 
 pub(crate) use mist::{MistBeam, MistLamp};

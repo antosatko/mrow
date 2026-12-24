@@ -230,6 +230,16 @@ impl Yard<'_> {
     }
 }
 
+impl Yard<'_> {
+    /// The fences by the lighthouse and the road of the Reefs.
+    fn reefs(&mut self) {
+        let reef = (self.height.biomes).reef_near(self.coord.center(), CHUNK_SIZE);
+        for fence in reef.iter().flat_map(|reef| reef.fences()) {
+            self.fence_along(&fence);
+        }
+    }
+}
+
 /// Everything put up on the chunk at `coord`.
 pub(super) fn placed(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<PropPlacement> {
     let mut yard = Yard {
@@ -245,5 +255,6 @@ pub(super) fn placed(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Ve
     yard.fields(seed);
     yard.lines(seed);
     yard.rests();
+    yard.reefs();
     yard.props
 }

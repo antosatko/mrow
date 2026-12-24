@@ -36,13 +36,66 @@ pub(crate) struct SeaExtension {
     /// where it is gone, in `xy`; zero for no fade.
     #[uniform(100)]
     fade: Vec4,
+    /// The sea the Reefs draw themselves, which the disc leaves out: its
+    /// middle, and the way out to sea.
+    #[uniform(100)]
+    reef: Vec4,
+    /// Half its size along the shore and out in `xy`, 0 for none; how much
+    /// higher than usual its waves run in `z`.
+    #[uniform(100)]
+    surf: Vec4,
     /// A repeating tile of waves (`tools/pack_surfaces.py`).
     #[texture(101)]
     #[sampler(102)]
     waves: Handle<Image>,
 }
 
+impl SeaExtension {
+    fn new(waves: Handle<Image>) -> Self {
+        Self {
+            fade: Vec4::ZERO,
+            reef: Vec4::ZERO,
+            surf: Vec4::ZERO,
+            waves,
+        }
+    }
+
+    /// Leaves out the sea about `middle`, `half` its size along the shore
+    /// and `out` to sea; a size of 0 leaves out nothing.
+    pub(crate) fn leave_out(&mut self, middle: Vec2, out: Vec2, half: Vec2) {
+        self.reef = middle.extend(out.x).extend(out.y);
+        self.surf = half.extend(1.0).extend(0.0);
+    }
+
+    pub(crate) fn leaves_out(&self) -> bool {
+        self.surf.x > 0.0
+    }
+
+    /// Water over the Reefs, whose waves run `gain` times as high as usual,
+    /// faded out between `range.x` and `range.y`.
+    pub(crate) fn set_surf(&mut self, gain: f32, range: Vec2) {
+        self.fade = range.extend(0.0).extend(0.0);
+        self.surf.z = gain;
+    }
+
+    pub(crate) fn surf(&self) -> (f32, Vec2) {
+        (self.surf.z, self.fade.xy())
+    }
+}
+
+/// The sea's material for a mesh of its own, over the Reefs.
+pub(crate) fn surf_material(waves: &Waves) -> SeaMaterial {
+    SeaMaterial {
+        base: water_base(SEA_ORDER),
+        extension: SeaExtension::new(waves.0.clone()),
+    }
+}
+
 impl MaterialExtension for SeaExtension {
+    fn vertex_shader() -> ShaderRef {
+        SHADER.into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }
@@ -133,10 +186,7 @@ fn setup_river_water(
     commands.insert_resource(Waves(waves.clone()));
     commands.insert_resource(RiverWater(materials.add(SeaMaterial {
         base: water_base(RIVER_ORDER),
-        extension: SeaExtension {
-            fade: Vec4::ZERO,
-            waves,
-        },
+        extension: SeaExtension::new(waves),
     })));
 }
 
@@ -160,10 +210,7 @@ pub(crate) fn spawn_sea(
         Mesh3d(meshes.add(disc(range.x / range.y))),
         MeshMaterial3d(materials.add(SeaMaterial {
             base: water_base(SEA_ORDER),
-            extension: SeaExtension {
-                fade: Vec4::ZERO,
-                waves: waves.0.clone(),
-            },
+            extension: SeaExtension::new(waves.0.clone()),
         })),
         Transform::from_xyz(0.0, WATER_LEVEL, 0.0).with_scale(Vec3::new(range.y, 1.0, range.y)),
         DespawnOnExit::<AppState>(AppState::InGame),

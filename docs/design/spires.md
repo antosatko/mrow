@@ -33,7 +33,7 @@ road in reach has no spur.
 ## Rock and water
 
 Rocks are solids given by distance (`rock.rs`), meshed with surface nets
-(`surface.rs`) at a fine and a coarse size. `gameplay/spires.rs` builds the
+(`terrain/solids/surface.rs`) at a fine and a coarse size. `gameplay/spires.rs` builds the
 pieces near the camera on the async pool, at most three at once. The fine
 mesh waits for the coarse one, and is the collider. Loading and teleports wait
 until the pieces around the car stand. A rock's entity is at the rock's own
