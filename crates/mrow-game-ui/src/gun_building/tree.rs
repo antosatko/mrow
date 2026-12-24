@@ -74,6 +74,36 @@ pub(crate) fn with_fitted(
     trial.build.fit(gun.kind, path, upgrade).then_some(trial)
 }
 
+/// What hangs at `from` and beyond, as paths from there, each after what it
+/// hangs on.
+pub(crate) fn branch(nodes: &[TreeNode], from: &[u8]) -> Vec<(SocketPath, Upgrade)> {
+    nodes
+        .iter()
+        .filter_map(|node| match (&node.place, node.fitted) {
+            (Place::Socket(path), Some(Part::Upgrade(upgrade))) => {
+                Some((path.strip_prefix(from)?.to_vec(), upgrade))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The gun with what hangs at `from` moved to `to`, in place of what is there.
+pub(crate) fn with_moved(
+    gun: &MountedTurret,
+    nodes: &[TreeNode],
+    from: &[u8],
+    to: &[u8],
+) -> MountedTurret {
+    let mut trial = gun.clone();
+    trial.build.remove(from);
+    trial.build.remove(to);
+    for (path, upgrade) in branch(nodes, from) {
+        trial.build.fit(gun.kind, &[to, &path].concat(), upgrade);
+    }
+    trial
+}
+
 /// The car's nodes, each after its parent. `gun` is none in modes without.
 pub(crate) fn nodes(
     gun: Option<&MountedTurret>,

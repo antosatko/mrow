@@ -23,7 +23,7 @@ use mrow_gameplay::{
     vehicle::WeaponTuning,
     weapons::{Armory, Loadout, Socket, TurretKind, Upgrade},
 };
-use tree::{Part, Place, TreeNode, takes, with_fitted};
+use tree::{Part, Place, TreeNode, takes, with_fitted, with_moved};
 
 /// Cards authored in the tray: every upgrade, every utility and every gun.
 pub(crate) const TRAY: usize = Upgrade::ALL.len() + Utility::ALL.len() + TurretKind::ALL.len();
@@ -68,6 +68,8 @@ pub(crate) struct GunBuildingViewModel {
     hovered: Option<BuildButton>,
     /// The part being dragged or held.
     carried: Option<Part>,
+    /// The node a part is being dragged off.
+    lifted: Option<usize>,
     tray: Vec<TrayCard>,
     subject: Subject,
     /// The selected node holds something that can be taken out.
@@ -207,13 +209,25 @@ pub(crate) fn sync_gun_building_view_model(
     {
         selection.held = None;
     }
-    let dragged = drag
-        .item
-        .and_then(|item| buttons.get(item).ok())
-        .and_then(|button| view_model.part(*button));
+    let source = drag.item.and_then(|item| buttons.get(item).ok()).copied();
+    let dragged = source.and_then(|button| view_model.part(button));
     let carried = dragged.or(selection.held);
     let gun = mode.has_weapons().then_some(&loadout.gun);
-    let nodes = tree::nodes(gun, &utilities, carried);
+    let mut nodes = tree::nodes(gun, &utilities, carried);
+    let lifted = match source {
+        Some(BuildButton::Node(index)) if index < nodes.len() => Some(index),
+        _ => None,
+    };
+    let from = lifted.and_then(|index| match &nodes[index].place {
+        Place::Socket(path) => Some(path.clone()),
+        _ => None,
+    });
+    // A part cannot hang on itself.
+    if let Some(from) = &from {
+        for node in &mut nodes {
+            node.accepts &= !matches!(&node.place, Place::Socket(path) if path.starts_with(from));
+        }
+    }
     let selected = selection
         .selected
         .as_ref()
@@ -249,7 +263,12 @@ pub(crate) fn sync_gun_building_view_model(
         (Some(gun), Some(Part::Upgrade(upgrade)), Some(Place::Socket(path)))
             if takes(gun, path, upgrade) =>
         {
-            with_fitted(gun, path, upgrade).map(|gun| gun.energy_per_shot().ceil() as u32)
+            match &from {
+                Some(from) if path.starts_with(from) => None,
+                Some(from) => Some(with_moved(gun, &nodes, from, path)),
+                None => with_fitted(gun, path, upgrade),
+            }
+            .map(|gun| gun.energy_per_shot().ceil() as u32)
         }
         _ => None,
     };
@@ -260,6 +279,7 @@ pub(crate) fn sync_gun_building_view_model(
         selected,
         hovered,
         carried,
+        lifted,
         subject,
         energy: gun.map_or(0, |gun| gun.energy_per_shot().ceil() as u32),
         energy_after,

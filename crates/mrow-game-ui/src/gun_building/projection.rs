@@ -126,9 +126,13 @@ fn node_color(node: &TreeNode, theme: &CarbonTheme) -> Color {
 }
 
 /// `color` as it is on `node`: while a part is carried, places it cannot go
-/// step back.
+/// step back. The part itself does not.
 fn step_back(vm: &GunBuildingViewModel, node: &TreeNode, color: Color) -> Color {
-    if vm.carried.is_some() && !node.accepts {
+    let lifted = vm.lifted.and_then(|index| vm.nodes.get(index));
+    if vm.carried.is_some()
+        && !node.accepts
+        && lifted.is_none_or(|lifted| lifted.place != node.place)
+    {
         color.with_alpha(color.alpha() * 0.3)
     } else {
         color

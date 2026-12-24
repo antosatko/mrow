@@ -129,6 +129,8 @@ can be picked in either order, or the part dragged onto its place:
 
 - Selecting a place lists only the parts that fit it.
 - Holding or dragging a part lights the places that take it and dims the rest.
+- A part dragged from one socket to another takes all that hangs on it along.
+  Dropping leaves the selection, so the tray keeps its parts for the next drag.
 - Remove, or dragging a part to the tray, returns it and everything on it to
   the stash. A utility comes off its slot the same way.
 - The player's other guns lie in the tray too; picking one puts it on the car.

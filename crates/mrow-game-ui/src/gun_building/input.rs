@@ -6,7 +6,7 @@ use mrow_ui::CarbonItemDropped;
 
 use super::{
     BuildButton, BuildPart, GunBuildingSelection, GunBuildingViewModel,
-    tree::{Part, Place, TreeNode},
+    tree::{Part, Place, TreeNode, branch},
 };
 use mrow_gameplay::{
     utilities::{SlotRequest, SlotRequests},
@@ -143,13 +143,10 @@ pub(crate) fn drop_part(
     let Some(part) = vm.part(*button) else {
         return;
     };
+    selection.held = None;
     // Where it is dragged from, if from the tree.
     let taken = match button {
         BuildButton::Node(index) => vm.nodes.get(*index).map(|node| &node.place),
-        _ => None,
-    };
-    let from = match taken {
-        Some(Place::Socket(path)) => Some(path),
         _ => None,
     };
     match *target {
@@ -158,28 +155,36 @@ pub(crate) fn drop_part(
                 take_out(place, &mut builds, &mut slots);
             }
         }
+        // The selection stays, so the tray keeps its parts for the next drag.
         BuildPart::Card(index) => {
             let Some(node) = vm.nodes.get(index).filter(|node| has_place(vm, node, part)) else {
                 return;
             };
-            if let Some(from) = from {
-                // A part cannot hang on itself.
-                if matches!(&node.place, Place::Socket(path) if path.starts_with(from)) {
-                    return;
+            match (taken, &node.place) {
+                (Some(Place::Socket(from)), Place::Socket(to)) => {
+                    // A part cannot hang on itself.
+                    if !to.starts_with(from) {
+                        move_branch(vm, from, to, &mut builds);
+                    }
                 }
-                // The place may hang on what is dragged away from below it;
-                // clearing it first keeps `from` valid only outside it.
-                if matches!(&node.place, Place::Socket(path) if from.starts_with(path)) {
-                    fit(node, part, &mut builds, &mut slots);
-                    selection.selected = Some(node.place.clone());
-                    return;
-                }
-                builds.0.push(BuildRequest::Remove { path: from.clone() });
+                _ => fit(node, part, &mut builds, &mut slots),
             }
-            fit(node, part, &mut builds, &mut slots);
-            selection.selected = Some(node.place.clone());
-            selection.held = None;
         }
         _ => {}
+    }
+}
+
+/// Asks for the part at `from`, and all that hangs on it, to go to `to`.
+/// What finds no socket there stays in the stash.
+fn move_branch(vm: &GunBuildingViewModel, from: &[u8], to: &[u8], builds: &mut BuildRequests) {
+    builds.0.push(BuildRequest::Remove {
+        path: from.to_vec(),
+    });
+    builds.0.push(BuildRequest::Remove { path: to.to_vec() });
+    for (path, upgrade) in branch(&vm.nodes, from) {
+        builds.0.push(BuildRequest::Fit {
+            path: [to, &path].concat(),
+            upgrade,
+        });
     }
 }
