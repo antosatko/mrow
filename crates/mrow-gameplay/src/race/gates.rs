@@ -1,11 +1,22 @@
 //! How a race's gates look: an arch over the course, lit while it is the
 //! next one, with a beam over it that shows from afar, and a chequered
-//! banner on the finish. Only the next two gates are shown.
+//! banner on the finish. Only the next two gates are shown. The arch is put
+//! together from the parts in `props/race-gate.glb`, or from plain blocks
+//! without it.
+
+use std::f32::consts::PI;
 
 use bevy::{light::NotShadowCaster, prelude::*};
 use mrow_core::state::AppState;
 
 use super::{Gate, Race, RacePart};
+use crate::assets::{asset_exists, model_material, model_mesh};
+
+/// Its meshes are in the order of `GateModel`'s fields.
+const MODEL: &str = "props/race-gate.glb";
+/// Length of the model's spans and banners, in metres; they are stretched a
+/// little to fill a gate.
+const SPAN: f32 = 2.7;
 
 /// Height of an arch, and the beam over the next gate, in metres.
 const HEIGHT: f32 = 5.6;
@@ -16,8 +27,23 @@ const OPEN_REACH: f32 = 8.0;
 /// Squares along the finish banner.
 const SQUARES: usize = 12;
 
+/// The parts of the arch's model (`tools/blender_stunts.py`): what lights up
+/// is drawn with the materials of `GateAssets`.
+struct GateModel {
+    /// Stands on its foot, the course towards +X.
+    post: Handle<Mesh>,
+    post_light: Handle<Mesh>,
+    /// A stretch of the beam at its height, and the board lit under it or
+    /// the banner that hangs there on the finish.
+    span: Handle<Mesh>,
+    span_light: Handle<Mesh>,
+    banner: Handle<Mesh>,
+    material: Handle<StandardMaterial>,
+}
+
 #[derive(Resource)]
 pub(super) struct GateAssets {
+    model: Option<GateModel>,
     block: Handle<Mesh>,
     beam: Handle<Mesh>,
     next: Handle<StandardMaterial>,
@@ -42,6 +68,7 @@ pub(super) fn setup_gate_assets(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     let mut paint = |color: Color, glow: f32| {
         materials.add(StandardMaterial {
@@ -65,7 +92,16 @@ pub(super) fn setup_gate_assets(
         fog_enabled: false,
         ..default()
     });
+    let part = |mesh| model_mesh(&server, MODEL, mesh);
     commands.insert_resource(GateAssets {
+        model: asset_exists(MODEL).then(|| GateModel {
+            post: part(0),
+            post_light: part(1),
+            span: part(2),
+            span_light: part(3),
+            banner: part(4),
+            material: model_material(&server, MODEL),
+        }),
         block: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
         beam: meshes.add(Cylinder::new(0.5, BEAM)),
         next,
@@ -105,6 +141,72 @@ fn spawn_gate(
             DespawnOnExit::<AppState>(AppState::InGame),
         ))
         .id();
+    let lights = match &assets.model {
+        Some(model) => raise_model(commands, model, &assets.later, arch, finish, reach),
+        None => raise_blocks(commands, assets, arch, finish, reach),
+    };
+    for light in lights {
+        commands.entity(light).insert(GateLight(number));
+    }
+    commands.spawn((
+        GateBeam(number),
+        Mesh3d(assets.beam.clone()),
+        MeshMaterial3d(assets.light.clone()),
+        Transform::from_xyz(0.0, HEIGHT + BEAM * 0.5, 0.0),
+        Visibility::Hidden,
+        NotShadowCaster,
+        ChildOf(arch),
+    ));
+}
+
+/// Puts the model's parts together as `arch`, and gives those that light up.
+fn raise_model(
+    commands: &mut Commands,
+    model: &GateModel,
+    unlit: &Handle<StandardMaterial>,
+    arch: Entity,
+    finish: bool,
+    reach: f32,
+) -> Vec<Entity> {
+    let mut part = |mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>, at: Transform| {
+        commands
+            .spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                at,
+                ChildOf(arch),
+            ))
+            .id()
+    };
+    let mut lights = Vec::new();
+    for (side, turn) in [(-reach, 0.0), (reach, PI)] {
+        let at = Transform::from_xyz(side, 0.0, 0.0).with_rotation(Quat::from_rotation_y(turn));
+        part(&model.post, &model.material, at);
+        lights.push(part(&model.post_light, unlit, at));
+    }
+    let count = (reach * 2.0 / SPAN).round();
+    let length = reach * 2.0 / count;
+    for index in 0..count as usize {
+        let at = Transform::from_xyz(length * (index as f32 + 0.5) - reach, 0.0, 0.0)
+            .with_scale(Vec3::new(length / SPAN, 1.0, 1.0));
+        part(&model.span, &model.material, at);
+        if finish {
+            part(&model.banner, &model.material, at);
+        } else {
+            lights.push(part(&model.span_light, unlit, at));
+        }
+    }
+    lights
+}
+
+/// The same from plain blocks.
+fn raise_blocks(
+    commands: &mut Commands,
+    assets: &GateAssets,
+    arch: Entity,
+    finish: bool,
+    reach: f32,
+) -> Vec<Entity> {
     let mut block = |material: &Handle<StandardMaterial>, at: Vec3, size: Vec3| {
         commands
             .spawn((
@@ -139,18 +241,7 @@ fn spawn_gate(
         let size = Vec3::new(reach * 2.0, 0.6, 0.15);
         lights.push(block(&assets.later, at, size));
     }
-    for light in lights {
-        commands.entity(light).insert(GateLight(number));
-    }
-    commands.spawn((
-        GateBeam(number),
-        Mesh3d(assets.beam.clone()),
-        MeshMaterial3d(assets.light.clone()),
-        Transform::from_xyz(0.0, HEIGHT + BEAM * 0.5, 0.0),
-        Visibility::Hidden,
-        NotShadowCaster,
-        ChildOf(arch),
-    ));
+    lights
 }
 
 /// Shows the next two gates and lights the first of them.

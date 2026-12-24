@@ -4,7 +4,8 @@
 //! fast car leaves it high and nose up. Where they stand comes from the
 //! terrain's roads (`terrain/roads/ramps.rs`); each is built when the chunk
 //! under its foot loads, as a child of that chunk, so it streams with it.
-//! The cab is `props/semi-truck.glb` when present, else a plain box.
+//! The ramp and trailer are `props/ramp-truck.glb` and the cab
+//! `props/semi-truck.glb` when present, else plain shapes.
 
 use avian3d::prelude::*;
 use bevy::{
@@ -14,7 +15,7 @@ use bevy::{
 use mrow_core::state::AppState;
 
 use crate::{
-    assets::asset_exists,
+    assets::{asset_exists, model_material, model_mesh},
     terrain::{ChunkCoord, DistanceFade, Ramp, TRUCK_WIDTH, Terrain, TerrainChunk},
 };
 
@@ -41,6 +42,9 @@ const CAB_HALF: Vec3 = Vec3::new(1.35, 1.8, 3.04);
 /// How far the cab's rear reaches under the trailer's front.
 const CAB_OVERLAP: f32 = 1.5;
 const CAB_MODEL: &str = "props/semi-truck.glb";
+/// The ramp and trailer in the truck's frame. `tools/blender_stunts.py`
+/// repeats the measures above.
+const RAMP_MODEL: &str = "props/ramp-truck.glb";
 
 pub struct RampTrucksPlugin;
 
@@ -67,6 +71,8 @@ struct TruckAssets {
     rubber: Handle<StandardMaterial>,
     /// The cab model's mesh and material, or `None` to draw a box.
     cab: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
+    /// The ramp and trailer model's, or `None` to draw plain shapes.
+    body: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
 }
 
 fn setup_truck_assets(
@@ -84,22 +90,14 @@ fn setup_truck_assets(
         .with_inserted_indices(Indices::U32(triangles.iter().flatten().copied().collect()))
         .with_duplicated_vertices()
         .with_computed_flat_normals();
-    let cab = asset_exists(CAB_MODEL).then(|| {
-        (
-            asset_server.load(
-                GltfAssetLabel::Primitive {
-                    mesh: 0,
-                    primitive: 0,
-                }
-                .from_asset(CAB_MODEL),
-            ),
-            asset_server.load(
-                // The `std` sub-label is the material as a StandardMaterial;
-                // the bare label is a glTF material.
-                format!("{CAB_MODEL}#Material0/std"),
-            ),
-        )
-    });
+    let model = |path: &str| {
+        asset_exists(path).then(|| {
+            (
+                model_mesh(&asset_server, path, 0),
+                model_material(&asset_server, path),
+            )
+        })
+    };
     commands.insert_resource(TruckAssets {
         ramp: meshes.add(ramp),
         // Without the internal-edge fix a car catches on the seams between
@@ -127,7 +125,8 @@ fn setup_truck_assets(
             perceptual_roughness: 0.9,
             ..default()
         }),
-        cab,
+        cab: model(CAB_MODEL),
+        body: model(RAMP_MODEL),
     });
 }
 
@@ -234,14 +233,19 @@ fn spawn_truck(
             ChildOf(chunk),
         ))
         .id();
+    let (mesh, material) = match &assets.body {
+        Some((mesh, material)) => (mesh, material),
+        None => (&assets.ramp, &assets.paint),
+    };
     commands.spawn((
-        Mesh3d(assets.ramp.clone()),
-        MeshMaterial3d(assets.paint.clone()),
+        Mesh3d(mesh.clone()),
+        MeshMaterial3d(material.clone()),
         assets.ramp_shape.clone(),
         DistanceFade,
         Transform::default(),
         ChildOf(root),
     ));
+    let plain = assets.body.is_none();
     // The trailer's bed, on its wheels.
     let length = TRAILER.0 - TRAILER.1;
     let middle = (TRAILER.0 + TRAILER.1) / 2.0;
@@ -251,9 +255,10 @@ fn spawn_truck(
         root,
         Vec3::new(TRUCK_WIDTH - 0.2, 0.45, length),
         Vec3::new(0.0, DECK - 0.225, middle),
-        &assets.steel,
+        plain.then_some(&assets.steel),
     );
-    for z in [TRAILER.0 - 1.2, TRAILER.0 - 2.5] {
+    let axles = [TRAILER.0 - 1.2, TRAILER.0 - 2.5];
+    for z in axles.into_iter().filter(|_| plain) {
         for side in [-1.0, 1.0] {
             commands.spawn((
                 Mesh3d(assets.wheel.clone()),
@@ -292,20 +297,20 @@ fn spawn_truck(
             root,
             CAB_HALF * 2.0,
             Vec3::new(0.0, CAB_HALF.y, cab_z),
-            &assets.steel,
+            Some(&assets.steel),
         ),
     }
 }
 
-/// A box of `size` centred at `center` in the truck's frame, drawn and
-/// solid.
+/// A solid box of `size` centred at `center` in the truck's frame, drawn in
+/// `material` if given.
 fn solid(
     commands: &mut Commands,
     assets: &TruckAssets,
     root: Entity,
     size: Vec3,
     center: Vec3,
-    material: &Handle<StandardMaterial>,
+    material: Option<&Handle<StandardMaterial>>,
 ) {
     let body = commands
         .spawn((
@@ -315,6 +320,9 @@ fn solid(
             ChildOf(root),
         ))
         .id();
+    let Some(material) = material else {
+        return;
+    };
     commands.spawn((
         Mesh3d(assets.block.clone()),
         MeshMaterial3d(material.clone()),

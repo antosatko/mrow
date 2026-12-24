@@ -12,7 +12,7 @@ pub(crate) type Part = (Handle<Mesh>, Handle<StandardMaterial>, Transform);
 
 /// The optional models named `name`: the first variant, then numbered ones
 /// while they exist.
-fn model_paths(name: &str) -> Vec<String> {
+pub(crate) fn model_paths(name: &str) -> Vec<String> {
     std::iter::once(format!("props/{name}.glb"))
         .chain((1..).map(|n| format!("props/{name}-{n}.glb")))
         .take_while(|path| crate::assets::asset_exists(path))

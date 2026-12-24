@@ -188,26 +188,28 @@ impl Round {
     }
 }
 
-/// Size of a round's mesh: thickness and length.
-fn round_size(look: RoundLook, speed: f32) -> (f32, f32) {
-    match look {
+/// Thickness and length of a round that is a streak; none for those with a
+/// shape of their own.
+fn streak(look: RoundLook, speed: f32) -> Option<(f32, f32)> {
+    Some(match look {
         // Stretched by speed, like a streak in a long exposure.
         RoundLook::Tracer { bright: true } => (0.06, (speed * 0.008).clamp(0.5, 4.0)),
         RoundLook::Tracer { bright: false } => (0.035, (speed * 0.005).clamp(0.3, 2.5)),
         RoundLook::Shell => (0.14, 1.6),
         RoundLook::Pellet => (0.035, 0.6),
-        RoundLook::MortarShell => (0.13, 0.6),
-        RoundLook::Bomblet => (0.12, 0.2),
-    }
+        RoundLook::MortarShell | RoundLook::Bomblet => return None,
+    })
 }
 
-/// Where and how a round's mesh sits at `position`.
+/// Where and how a round sits at `position`.
 pub(super) fn place(round: &Round, position: Vec3) -> Transform {
-    let (thickness, length) = round_size(round.look, round.velocity.length());
-    let size = round.effects.size;
+    let scale = streak(round.look, round.velocity.length())
+        .map_or(Vec3::ONE, |(thickness, length)| {
+            Vec3::new(thickness, thickness, length * 0.5)
+        });
     Transform::from_translation(position)
         .looking_to(round.velocity.normalize_or(Vec3::NEG_Z), Vec3::Y)
-        .with_scale(Vec3::new(thickness, thickness, length * 0.5) * size)
+        .with_scale(scale * round.effects.size)
 }
 
 pub(super) fn launch(
@@ -216,19 +218,21 @@ pub(super) fn launch(
     round: Round,
     origin: Vec3,
 ) -> Entity {
-    let material = match round.look {
-        RoundLook::Tracer { bright: true } => assets.tracer_bright.clone(),
-        RoundLook::Tracer { bright: false } => assets.tracer.clone(),
-        RoundLook::Shell => assets.shell_glow.clone(),
-        RoundLook::Pellet => assets.pellet.clone(),
-        RoundLook::MortarShell | RoundLook::Bomblet => assets.mortar_shell.clone(),
+    let streak = |material: &Handle<StandardMaterial>| (assets.sphere.clone(), material.clone());
+    let (mesh, material) = match round.look {
+        RoundLook::Tracer { bright: true } => streak(&assets.tracer_bright),
+        RoundLook::Tracer { bright: false } => streak(&assets.tracer),
+        RoundLook::Shell => streak(&assets.shell_glow),
+        RoundLook::Pellet => streak(&assets.pellet),
+        RoundLook::MortarShell => assets.mortar_shell.clone(),
+        RoundLook::Bomblet => assets.bomblet.clone(),
     };
     commands
         .spawn((
             Name::new("Round"),
             place(&round, origin),
             round,
-            Mesh3d(assets.sphere.clone()),
+            Mesh3d(mesh),
             MeshMaterial3d(material),
             DespawnOnExit::<AppState>(AppState::InGame),
         ))

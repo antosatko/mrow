@@ -161,7 +161,13 @@ impl Plugin for GameplayPlugin {
         )
         .add_systems(
             Update,
-            world::finish_loading.run_if(in_state(AppState::Loading)),
+            (
+                world::spawn_start_area.run_if(|state: Res<State<AppState>>| {
+                    matches!(state.get(), AppState::Loading | AppState::InGame)
+                }),
+                world::finish_loading.run_if(in_state(AppState::Loading)),
+            )
+                .chain(),
         )
         .add_systems(
             OnEnter(AppState::InGame),

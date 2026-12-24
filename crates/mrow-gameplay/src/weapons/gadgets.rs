@@ -73,14 +73,16 @@ pub(super) fn use_gadgets(
                     .spatial
                     .cast_ray(behind, Dir3::NEG_Y, 60.0, true, &filter)
                     .map_or(ground, |hit| behind.y - hit.distance);
+                let (body, paint) = assets.mine.clone();
+                let (lamp, glow) = assets.mine_lamp.clone();
                 commands.spawn((
                     Name::new("Mine"),
                     Mine { age: 0.0 },
-                    Transform::from_xyz(behind.x, y + 0.1, behind.z)
-                        .with_scale(Vec3::new(0.3, 0.14, 0.3)),
-                    Mesh3d(assets.sphere.clone()),
-                    MeshMaterial3d(assets.shell_glow.clone()),
+                    Transform::from_xyz(behind.x, y + 0.1, behind.z),
+                    Mesh3d(body),
+                    MeshMaterial3d(paint),
                     DespawnOnExit::<AppState>(AppState::InGame),
+                    children![(Mesh3d(lamp), MeshMaterial3d(glow))],
                 ));
             }
             Utility::Pulse => {

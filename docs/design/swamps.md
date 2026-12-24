@@ -31,8 +31,8 @@ own banks. About a third of a swamp lies under pool water.
 - **Dead trees** (`terrain/swamp.rs`): bare, leaning trunks on mounds and
   banks out of the water near pools. They are trees with `DEAD` set in
   their variant, so they topple, burn and get imposters as trees do; their
-  looks follow the living trees' in `PropAssets` (primitives, or
-  `props/dead_tree.glb` and its variants, see `assets/worlds/README.md`).
+  looks follow the living trees' in `PropAssets` (`props/dead_tree.glb`
+  and its variants, or primitives, see `assets/worlds/README.md`).
 - **Reeds** (`PropKind::Reeds`, looks in `breakables.rs`): clumps of blades
   and cattails at the water's edge, in the shallows or just above them.
   The car breaks them into a few stalks for almost no speed.

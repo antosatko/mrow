@@ -372,7 +372,7 @@ pub fn setup_prop_assets(
     mut materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
 ) {
-    let breakables = Breakables::new(&mut meshes, &mut materials);
+    let breakables = Breakables::new(&mut meshes, &mut materials, &asset_server);
     // Plants are coloured by vertex.
     let foliage = materials.add(StandardMaterial {
         perceptual_roughness: 0.9,
@@ -479,7 +479,7 @@ pub fn spawn_prop(
             PropKind::Fence => Vec3::new(prop.scale, 1.0, 1.0),
             _ => Vec3::splat(prop.scale),
         });
-    let made = assets.breakables.look(prop.kind);
+    let made = assets.breakables.look(prop.kind, prop.variant);
     let root = commands
         .spawn((
             transform,
@@ -511,11 +511,11 @@ pub fn spawn_prop(
         CollisionEventsEnabled,
         CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
     ));
-    if let Some((mesh, ..)) = made {
+    if let Some(((mesh, material), ..)) = made {
         commands.spawn((
             Mesh3d(mesh),
             super::DistanceFade,
-            MeshMaterial3d(assets.breakables.material.clone()),
+            MeshMaterial3d(material),
             ChildOf(root),
         ));
         return;

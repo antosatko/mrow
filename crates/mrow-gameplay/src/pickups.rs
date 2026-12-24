@@ -10,13 +10,19 @@ use bevy::prelude::*;
 
 use crate::{
     GameplaySet,
+    assets::{model_material, model_mesh},
     car::Car,
     notifications::GameNotice,
-    terrain::{CHUNK_SIZE, ChunkCoord, Terrain, TerrainChunk, TerrainHeight, WATER_LEVEL},
+    terrain::{
+        CHUNK_SIZE, ChunkCoord, Terrain, TerrainChunk, TerrainHeight, WATER_LEVEL, model_paths,
+    },
     weapons::{Armory, Upgrade},
 };
 use mrow_core::state::AppState;
 
+/// The crates' models, `props/upgrade-crate.glb` and its variants, which only
+/// differ in looks: the case, then the parts that shine. Boxes without them.
+const MODEL: &str = "upgrade-crate";
 /// Chance that a chunk has a crate.
 const CHANCE: f32 = 0.025;
 /// How close the car must get to take a crate, in metres.
@@ -35,12 +41,18 @@ struct Pickup {
     rest: f32,
 }
 
+/// One kind of crate.
+#[derive(Debug)]
+struct CrateLook {
+    case: Handle<Mesh>,
+    material: Handle<StandardMaterial>,
+    band: Handle<Mesh>,
+}
+
 #[derive(Resource, Debug)]
 struct PickupAssets {
-    crate_mesh: Handle<Mesh>,
-    band_mesh: Handle<Mesh>,
+    looks: Vec<CrateLook>,
     beam_mesh: Handle<Mesh>,
-    crate_material: Handle<StandardMaterial>,
     band_material: Handle<StandardMaterial>,
     beam_material: Handle<StandardMaterial>,
 }
@@ -103,18 +115,32 @@ fn setup_pickup_assets(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
     let accent = Color::srgb(1.0, 0.62, 0.15);
+    let mut looks: Vec<CrateLook> = model_paths(MODEL)
+        .iter()
+        .map(|path| CrateLook {
+            case: model_mesh(&server, path, 0),
+            material: model_material(&server, path),
+            band: model_mesh(&server, path, 1),
+        })
+        .collect();
+    if looks.is_empty() {
+        looks.push(CrateLook {
+            case: meshes.add(Cuboid::new(0.9, 0.9, 0.9)),
+            material: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.16, 0.17, 0.19),
+                metallic: 0.7,
+                perceptual_roughness: 0.45,
+                ..default()
+            }),
+            band: meshes.add(Cuboid::new(0.95, 0.16, 0.95)),
+        });
+    }
     commands.insert_resource(PickupAssets {
-        crate_mesh: meshes.add(Cuboid::new(0.9, 0.9, 0.9)),
-        band_mesh: meshes.add(Cuboid::new(0.95, 0.16, 0.95)),
+        looks,
         beam_mesh: meshes.add(Cylinder::new(0.07, 40.0)),
-        crate_material: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.16, 0.17, 0.19),
-            metallic: 0.7,
-            perceptual_roughness: 0.45,
-            ..default()
-        }),
         band_material: materials.add(StandardMaterial {
             base_color: accent,
             emissive: LinearRgba::from(accent) * 8.0,
@@ -145,6 +171,8 @@ fn spawn_pickups(
         let Some((rest, upgrade)) = placement(&terrain.height, terrain.seed, *coord) else {
             continue;
         };
+        let pick = hash(terrain.seed, *coord, 4) as usize % assets.looks.len();
+        let look = &assets.looks[pick];
         commands.spawn((
             Name::new("Upgrade crate"),
             Pickup {
@@ -157,11 +185,11 @@ fn spawn_pickups(
             ChildOf(chunk),
             children![
                 (
-                    Mesh3d(assets.crate_mesh.clone()),
-                    MeshMaterial3d(assets.crate_material.clone()),
+                    Mesh3d(look.case.clone()),
+                    MeshMaterial3d(look.material.clone()),
                 ),
                 (
-                    Mesh3d(assets.band_mesh.clone()),
+                    Mesh3d(look.band.clone()),
                     MeshMaterial3d(assets.band_material.clone()),
                 ),
                 (

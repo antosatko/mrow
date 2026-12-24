@@ -34,6 +34,10 @@ and one place further back when pressed again there. Places are only noted on
 the ground, and on a road only near its middle and short of the next gate, so
 flying or cutting ahead and resetting gains nothing.
 
+Gates (`race/gates.rs`) are put together from the parts in
+`props/race-gate.glb`, as many spans as the gate is wide; the next one's
+lights glow.
+
 The way is shown by the road's own arrows, a large arrow on the HUD
 (`Race::way`, `ui/way_arrow.rs`: always across country, on a road only when
 the car is off it; it is drawn on the interface so motion blur and TAA leave

@@ -149,8 +149,9 @@ one per 5 km² of land. It stands on the right-hand shoulder facing a
 random way along the road. Its ramp starts flush with the road and rises
 over 16 m to a 4.4 m lip as `(e^(2.6 t) - 1) / (e^2.6 - 1)`, from about 3°
 to about 38°, onto a flatbed trailer, ending over the cab
-(`props/semi-truck.glb`, or a box without it). The ramp's mesh and
-trimesh collider come from the same curve. Trucks are built with the chunk
+(`props/semi-truck.glb`, or a box without it). The ramp's trimesh collider
+comes from that curve; `props/ramp-truck.glb` draws ramp and trailer to the
+same measures, and plain shapes stand in without it. Trucks are built with the chunk
 under the ramp's foot, like bridges. `tp ramp` puts the car 120 m short of
 the nearest one, lined up with it.
 

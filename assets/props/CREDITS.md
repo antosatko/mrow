@@ -19,6 +19,10 @@ the sources are:
 | `trains/*.glb` | Modelled for this game after the Czechoslovak armoured trains of the 1930s, textures below | CC0 textures | `tools/blender_armoured_train.py` |
 | `weapons/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_guns.py` |
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_farm.py` |
+| `props/dead_tree*.glb`, `field-fence*.glb`, `bale.glb`, `haystack.glb`, `potato-pile.glb`, `picnic-table.glb`, `reeds*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_fields.py` |
+| `props/ramp-truck.glb`, `race-gate.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_stunts.py` |
+| `props/upgrade-crate.glb` and variants, `weapons/mine.glb`, `mortar-shell.glb`, `bomblet.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_supplies.py` |
+| `worlds/start.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_start.py` |
 | `props/lodge.glb`, `radio-mast.glb`, `hunting-stand.glb`, `lookout.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_landmarks.py` |
 | `props/lighthouse.glb`, `oil-store.glb`, `fog-horn.glb`, `signal-mast.glb`, `old-buoy.glb`, `sea-wall.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_lighthouse.py` |
 | `props/harpoon.glb` | Modelled for this game after old whaling harpoon guns, textures below | CC0 textures | `tools/blender_harpoon.py` |

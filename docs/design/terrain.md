@@ -81,7 +81,8 @@ Nearly half have a wooden fence beside them.
 ## Things people put up
 
 `furnishings.rs` says where fences, bales, haystacks, potato piles, and picnic
-tables stand; `breakables.rs` has their meshes (vertex colours, one material).
+tables stand; `breakables.rs` has their looks (models with variants, or
+primitives) and colliders.
 They are standing props (`debris.rs`) like trees: a car, an enemy, or a weapon
 breaks them, and all but potato piles burn. They cost little speed and no
 durability. Bales roll away whole and fences fall over; the rest is replaced by loose pieces
@@ -284,7 +285,8 @@ variant. Chunks and the loading screen wait for the bake.
   from `tools/blender_rocks.py` (Poly Haven scans).
 - Road furniture and farm kit exist only as models
   ([fixtures.md](fixtures.md)).
-- `assets/worlds/start.glb` is placed at the origin; an Empty with the
+- `assets/worlds/start.glb` comes with the chunk at the origin, on its ground,
+  outside races and where nothing else takes up the spot; an Empty with the
   `CarSpawn` component chooses where a new game's car starts.
 
 See [assets/worlds/README.md](../../assets/worlds/README.md) for authoring.

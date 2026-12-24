@@ -2,6 +2,8 @@
 //! optional Blender start area, waits for the nearby terrain, then enters
 //! play.
 
+use std::f32::consts::TAU;
+
 use bevy::{
     ecs::system::SystemParam,
     gltf::GltfAssetLabel,
@@ -17,7 +19,9 @@ use crate::{
     pickups::FoundPickups,
     race::{RaceCar, RaceStart},
     shops::{Scrap, SoldWares},
-    terrain::{READY_RADIUS, Terrain, TerrainChunks, TerrainFocus},
+    terrain::{
+        ChunkCoord, READY_RADIUS, Terrain, TerrainChunk, TerrainChunks, TerrainFocus, TerrainHeight,
+    },
     utilities::{StarterUtility, Utilities},
     vehicle::VehicleBuild,
     weapons::Armory,
@@ -25,7 +29,8 @@ use crate::{
 };
 use mrow_core::{state::AppState, storage::Storage};
 
-/// The optional Blender-authored start area, placed at the world origin.
+/// The optional Blender-authored start area, placed on the ground at the
+/// world origin.
 pub const START_AREA_PATH: &str = "worlds/start.glb";
 
 /// Place this component on a Blender Empty in `worlds/start.glb` to choose
@@ -40,9 +45,13 @@ pub struct CarSpawn;
 #[derive(Resource, Debug, Default)]
 pub(crate) struct ChosenSeed(pub Option<u32>);
 
-/// Whether the start area has finished spawning (or there is none).
+/// Whether loading need not wait for the start area: it has finished
+/// spawning, or it is not where the game starts.
 #[derive(Resource, Debug, Default)]
 pub(crate) struct StartAreaReady(bool);
+
+/// Within this distance of the origin the start area may stand.
+const START_AREA_REACH: f32 = 20.0;
 
 /// What the player has gathered on a drive, apart from the gun, and the
 /// weather it has come to.
@@ -109,7 +118,6 @@ pub(crate) fn begin_loading(
     mut commands: Commands,
     storage: Res<Storage>,
     start_mode: Res<GameStartMode>,
-    asset_server: Res<AssetServer>,
     mut focus: ResMut<TerrainFocus>,
     mut telemetry: ResMut<CarTelemetry>,
     mut build: ResMut<VehicleBuild>,
@@ -196,19 +204,51 @@ pub(crate) fn begin_loading(
     };
     focus.0 = pose.position;
 
-    let has_start_area = asset_exists(START_AREA_PATH);
-    commands.insert_resource(StartAreaReady(!has_start_area));
-    if has_start_area {
-        commands
-            .spawn((
-                Name::new("Start area"),
-                WorldAssetRoot(
-                    asset_server.load(GltfAssetLabel::Scene(0).from_asset(START_AREA_PATH)),
-                ),
-                DespawnOnExit::<AppState>(AppState::InGame),
-            ))
-            .observe(start_area_ready);
+    let waits = *start_mode == GameStartMode::NewGame && !mode.is_race();
+    commands.insert_resource(StartAreaReady(!waits));
+}
+
+/// Builds the start area with the chunk at the origin, so that it stands on
+/// the ground there and streams with it. Races do without: their course may
+/// lead over it.
+pub(crate) fn spawn_start_area(
+    mut commands: Commands,
+    chunks: Query<(Entity, &TerrainChunk), Added<TerrainChunk>>,
+    terrain: Res<Terrain>,
+    mode: Res<GameMode>,
+    asset_server: Res<AssetServer>,
+    mut ready: ResMut<StartAreaReady>,
+) {
+    let home = ChunkCoord::containing(Vec3::ZERO);
+    let Some((chunk, _)) = chunks.iter().find(|(_, chunk)| chunk.0 == home) else {
+        return;
+    };
+    if mode.is_race() || !asset_exists(START_AREA_PATH) || !start_is_open(&terrain.height) {
+        ready.0 = true;
+        return;
     }
+    let center = home.center();
+    let ground = terrain.height.height(0.0, 0.0);
+    commands
+        .spawn((
+            Name::new("Start area"),
+            WorldAssetRoot(asset_server.load(GltfAssetLabel::Scene(0).from_asset(START_AREA_PATH))),
+            Transform::from_xyz(-center.x, ground, -center.y),
+            ChildOf(chunk),
+        ))
+        .observe(start_area_ready);
+}
+
+/// Whether no road, railway, water or town takes up the ground the start
+/// area needs.
+fn start_is_open(height: &TerrainHeight) -> bool {
+    let rings = [0.0, 0.5, 1.0].map(|share| share * START_AREA_REACH);
+    rings.into_iter().all(|ring| {
+        (0..12).all(|step| {
+            let at = Vec2::from_angle(step as f32 / 12.0 * TAU) * ring;
+            !height.on_road(at) && !height.on_site(at, 2.0) && !height.near_water(at, 1.0)
+        })
+    })
 }
 
 /// Uses an authored `CarSpawn` for a new game once the start area exists.
@@ -217,14 +257,17 @@ fn start_area_ready(
     mut ready: ResMut<StartAreaReady>,
     start_mode: Res<GameStartMode>,
     mode: Res<GameMode>,
-    spawns: Query<&GlobalTransform, With<CarSpawn>>,
+    spawns: Query<Entity, With<CarSpawn>>,
+    places: TransformHelper,
     mut pose: ResMut<StartPose>,
 ) {
     ready.0 = true;
     if *start_mode != GameStartMode::NewGame || mode.is_race() {
         return;
     }
-    if let Some(spawn) = spawns.iter().next() {
+    // Its `GlobalTransform` is not worked out yet.
+    let spawn = spawns.iter().next();
+    if let Some(Ok(spawn)) = spawn.map(|spawn| places.compute_global_transform(spawn)) {
         let (_, rotation, translation) = spawn.to_scale_rotation_translation();
         *pose = StartPose {
             position: translation,

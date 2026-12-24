@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use super::projectile::ShotRng;
 use crate::{
+    assets::{asset_exists, model_material, model_mesh},
     audio::{Sfx, SoundCue},
     particles::{self, Burst as _},
     terrain::{PropKind, Terrain},
@@ -14,6 +15,9 @@ use crate::{
 use mrow_core::state::AppState;
 
 pub(super) use crate::particles::Surface;
+
+/// What something is drawn with.
+type Look = (Handle<Mesh>, Handle<StandardMaterial>);
 
 /// Shared meshes and materials for rounds and effects.
 #[derive(Resource, Debug)]
@@ -26,7 +30,12 @@ pub(crate) struct WeaponAssets {
     pub tracer_bright: Handle<StandardMaterial>,
     pub shell_glow: Handle<StandardMaterial>,
     pub pellet: Handle<StandardMaterial>,
-    pub mortar_shell: Handle<StandardMaterial>,
+    /// A mortar shell and a bomblet, nose towards -Z.
+    pub mortar_shell: Look,
+    pub bomblet: Look,
+    /// A mine lying on the ground, its middle 0.1 m up, and its lamp.
+    pub mine: Look,
+    pub mine_lamp: Look,
     pub(super) wood: Handle<StandardMaterial>,
     pub(super) stone: Handle<StandardMaterial>,
     pub(super) earth: Handle<StandardMaterial>,
@@ -55,9 +64,35 @@ pub(super) fn setup_weapon_assets(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    server: Res<AssetServer>,
 ) {
+    let sphere = meshes.add(Sphere::new(1.0));
+    let olive = materials.add(solid(Color::srgb(0.2, 0.24, 0.18), 0.7));
+    let red = materials.add(glowing(Color::srgb(1.0, 0.16, 0.08), 12.0));
+    // Mesh `mesh` of a model, or without it a ball stretched to `size`. Only
+    // the first has the model's own material.
+    let mut look = |name: &str, mesh: usize, material: &Handle<_>, size: Vec3| {
+        let path = format!("weapons/{name}.glb");
+        if !asset_exists(&path) {
+            let ball = Mesh::from(Sphere::new(1.0)).scaled_by(size);
+            return (meshes.add(ball), material.clone());
+        }
+        let material = match mesh {
+            0 => model_material(&server, &path),
+            _ => material.clone(),
+        };
+        (model_mesh(&server, &path, mesh), material)
+    };
+    let mortar_shell = look("mortar-shell", 0, &olive, Vec3::new(0.13, 0.13, 0.3));
+    let bomblet = look("bomblet", 0, &olive, Vec3::new(0.12, 0.12, 0.1));
+    let mine = look("mine", 0, &olive, Vec3::new(0.3, 0.1, 0.3));
+    let mine_lamp = look("mine", 1, &red, Vec3::new(0.1, 0.14, 0.1));
     commands.insert_resource(WeaponAssets {
-        sphere: meshes.add(Sphere::new(1.0)),
+        sphere,
+        mortar_shell,
+        bomblet,
+        mine,
+        mine_lamp,
         chip: meshes.add(Cuboid::new(0.07, 0.05, 0.09)),
         brass_mesh: meshes.add(Cylinder::new(0.022, 0.11)),
         hull_mesh: meshes.add(Cylinder::new(0.035, 0.12)),
@@ -65,7 +100,6 @@ pub(super) fn setup_weapon_assets(
         tracer_bright: materials.add(glowing(Color::srgb(1.0, 0.3, 0.12), 25.0)),
         shell_glow: materials.add(glowing(Color::srgb(1.0, 0.6, 0.25), 15.0)),
         pellet: materials.add(glowing(Color::srgb(1.0, 0.85, 0.55), 6.0)),
-        mortar_shell: materials.add(solid(Color::srgb(0.2, 0.24, 0.18), 0.7)),
         wood: materials.add(solid(Color::srgb(0.55, 0.38, 0.2), 0.9)),
         stone: materials.add(solid(Color::srgb(0.5, 0.5, 0.52), 0.9)),
         earth: materials.add(solid(Color::srgb(0.33, 0.25, 0.16), 1.0)),

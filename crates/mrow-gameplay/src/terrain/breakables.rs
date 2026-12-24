@@ -1,7 +1,9 @@
 //! The props people put up: fences, bales, haystacks, potato piles, and
 //! picnic tables, and the swamp's reed clumps (`swamp.rs`), which break
-//! alike. How each looks, and how all but bales (which roll away whole) and
-//! fences (which fall over) fly into pieces when something breaks them.
+//! alike. How each looks (`props/<name>.glb` and its variants, built by
+//! `tools/blender_fields.py`, or the shapes made here), and how all but
+//! bales (which roll away whole) and fences (which fall over) fly into
+//! pieces when something breaks them.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -12,9 +14,13 @@ use mrow_core::state::AppState;
 use super::{
     DistanceFade, PropKind, SplitMix,
     debris::{Debris, StandingProp},
+    prop_models::model_paths,
     scatter::PropAssets,
 };
-use crate::layers::GameLayer;
+use crate::{
+    assets::{model_material, model_mesh},
+    layers::GameLayer,
+};
 
 /// The length of fence the mesh is modelled at, along local X.
 pub(super) const PANEL: f32 = 3.0;
@@ -25,19 +31,22 @@ const POTATO: [f32; 3] = [0.58, 0.46, 0.31];
 const REED: [f32; 3] = [0.38, 0.46, 0.2];
 const CATTAIL: [f32; 3] = [0.3, 0.19, 0.1];
 
-/// Meshes, coloured by vertex, and the one material they share.
+type Look = (Handle<Mesh>, Handle<StandardMaterial>);
+
+/// What each kind is drawn with, one look per variant, and what their pieces
+/// are: meshes coloured by vertex, and the one material those share.
 pub(super) struct Breakables {
-    fence: Handle<Mesh>,
-    bale: Handle<Mesh>,
-    haystack: Handle<Mesh>,
-    potatoes: Handle<Mesh>,
-    table: Handle<Mesh>,
-    reeds: Handle<Mesh>,
+    fence: Vec<Look>,
+    bale: Vec<Look>,
+    haystack: Vec<Look>,
+    potatoes: Vec<Look>,
+    table: Vec<Look>,
+    reeds: Vec<Look>,
     /// What the pieces are scaled from, each a metre across.
     plank: Handle<Mesh>,
     clump: Handle<Mesh>,
     potato: Handle<Mesh>,
-    pub material: Handle<StandardMaterial>,
+    material: Handle<StandardMaterial>,
 }
 
 /// A piece of something broken, so that its many pieces do not count as as
@@ -46,48 +55,62 @@ pub(super) struct Breakables {
 pub(crate) struct Fragment;
 
 impl Breakables {
-    pub fn new(meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) -> Self {
+    pub fn new(
+        meshes: &mut Assets<Mesh>,
+        materials: &mut Assets<StandardMaterial>,
+        server: &AssetServer,
+    ) -> Self {
+        let material = materials.add(StandardMaterial {
+            perceptual_roughness: 0.95,
+            ..default()
+        });
+        let mut looks = |name: &str, made: fn() -> Mesh| {
+            let mut looks: Vec<Look> = model_paths(name)
+                .iter()
+                .map(|path| (model_mesh(server, path, 0), model_material(server, path)))
+                .collect();
+            if looks.is_empty() {
+                looks.push((meshes.add(made()), material.clone()));
+            }
+            looks
+        };
         Self {
-            fence: meshes.add(fence()),
-            bale: meshes.add(bale()),
-            haystack: meshes.add(haystack()),
-            potatoes: meshes.add(potatoes()),
-            table: meshes.add(table()),
-            reeds: meshes.add(reeds()),
+            fence: looks("field-fence", fence),
+            bale: looks("bale", bale),
+            haystack: looks("haystack", haystack),
+            potatoes: looks("potato-pile", potatoes),
+            table: looks("picnic-table", table),
+            reeds: looks("reeds", reeds),
             plank: meshes.add(tinted(Cuboid::from_length(1.0).into(), WOOD)),
             clump: meshes.add(clump()),
             potato: meshes.add(tinted(ball(0.5), POTATO)),
-            material: materials.add(StandardMaterial {
-                perceptual_roughness: 0.95,
-                ..default()
-            }),
+            material,
         }
     }
 
-    /// The mesh of a standing prop, and its collider and where that sits.
-    pub fn look(&self, kind: PropKind) -> Option<(Handle<Mesh>, Collider, Transform)> {
+    /// What a standing prop is drawn with, and its collider and where that
+    /// sits.
+    pub fn look(&self, kind: PropKind, variant: u32) -> Option<(Look, Collider, Transform)> {
         let up = |y: f32| Transform::from_xyz(0.0, y, 0.0);
-        Some(match kind {
-            PropKind::Fence => (
-                self.fence.clone(),
-                Collider::cuboid(PANEL, 1.1, 0.2),
-                up(0.55),
-            ),
+        let (looks, collider, place) = match kind {
+            PropKind::Fence => (&self.fence, Collider::cuboid(PANEL, 1.1, 0.2), up(0.55)),
             PropKind::Bale => (
-                self.bale.clone(),
+                &self.bale,
                 Collider::cylinder(0.75, 1.3),
                 up(0.72).with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
             ),
-            PropKind::Haystack => (self.haystack.clone(), Collider::cylinder(1.2, 2.4), up(1.2)),
-            PropKind::Potatoes => (self.potatoes.clone(), Collider::cylinder(1.1, 0.8), up(0.4)),
-            PropKind::Table => (self.table.clone(), Collider::cuboid(1.9, 0.8, 1.7), up(0.4)),
-            PropKind::Reeds => (self.reeds.clone(), Collider::cylinder(0.6, 1.6), up(0.8)),
+            PropKind::Haystack => (&self.haystack, Collider::cylinder(1.2, 2.4), up(1.2)),
+            PropKind::Potatoes => (&self.potatoes, Collider::cylinder(1.1, 0.8), up(0.4)),
+            PropKind::Table => (&self.table, Collider::cuboid(1.9, 0.8, 1.7), up(0.4)),
+            PropKind::Reeds => (&self.reeds, Collider::cylinder(0.6, 1.6), up(0.8)),
             PropKind::Tree
             | PropKind::Bush
             | PropKind::Rock
             | PropKind::Rail
             | PropKind::Fixture(_) => return None,
-        })
+        };
+        let look = looks[variant as usize % looks.len()].clone();
+        Some((look, collider, place))
     }
 }
 
