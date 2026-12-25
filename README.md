@@ -48,6 +48,9 @@ rim, the pedals, the right paddle fires and the left one is the handbrake.
 
 ## Building
 
+SDL is built from source along with the game, which takes CMake and a C
+compiler.
+
 ```sh
 cargo run    # for development
 cargo play   # fully optimised

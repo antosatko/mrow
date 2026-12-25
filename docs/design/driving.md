@@ -103,11 +103,13 @@ counter-steering is immediate, and releasing recentres quickly. The input
 scales the lock, which narrows with speed (`steer_limit`). Reset car puts the car upright above the ground where it is.
 All input is ignored while an overlay is open.
 
-**Controllers and wheels** (`controls/pad.rs`) are experimental: they have
-only been tried with virtual devices, and the keybinds menu says so. Each
-`InputAction` has one input on a pad and one on a wheel (`PadBinds`), and
-`Pads` holds how far each is pressed, so pedals, triggers and sticks are
-analogue.
+**Controllers and wheels** are read through SDL, not Bevy's gilrs, which
+`app/mod.rs` turns off. Controllers are Bevy `Gamepad`s made by
+`bevy_sdl_gamepad`. Wheels are read straight from SDL's joysticks by
+`controls/wheel.rs`; a `Gamepad` SDL also makes of one is ignored. `controls/pad.rs` turns
+both into how far each `InputAction` is pressed (`Pads`), so pedals, triggers
+and sticks are analogue. Each action has one input on a pad and one on a wheel
+(`PadBinds`). The keybinds menu calls all this experimental.
 
 - A pad's stick has a small dead zone, a curve that is finer near the middle,
   and the same speed-dependent lock as the keys. It moves the wheels at a
@@ -116,12 +118,15 @@ analogue.
 - A steering wheel is passed on as it is: linear, unsmoothed, with no dead
   zone and the full lock at any speed. Holding the brake pedal after stopping
   keeps the car still; pressing it again reverses.
-- Pedals often count backwards, so each one's resting end is learnt from its
-  first reading, and it does nothing before that. Which axis is which is known
-  for the common makes (`pedals`) and can be bound for the rest.
-- A wheel binds only what is in reach with both hands on the rim. Aiming,
-  free look, the free camera and the console stay with mouse and keyboard.
-  There is no force feedback.
+- Which axis is which pedal, and which way it counts, is known per maker and
+  system (`wheel::Layout`): Logitech's drivers order the axes differently on
+  Windows and Linux. A pedal does nothing until it first moves. Where the
+  direction is not known, it is learnt from where the pedal rests; binding a
+  pedal in the menu records it, and the Reverse the pedals setting turns all
+  of them round.
+- A wheel binds only what is in reach with both hands on the rim. Free look,
+  the free camera and the console stay with mouse and keyboard, and the gun
+  aims itself ([weapons.md](weapons.md#auto-aim-with-a-wheel-weaponsautoaimrs)).
 
 ## Camera (`gameplay/camera.rs`)
 

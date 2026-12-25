@@ -15,6 +15,7 @@
 
 mod names;
 pub(crate) mod pad;
+pub(crate) mod wheel;
 
 use bevy::{ecs::system::SystemParam, input_focus::InputFocus, prelude::*, text::EditableText};
 use mrow_core::storage::{DataFile, Storage};

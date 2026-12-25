@@ -8,6 +8,7 @@ mod wine;
 
 use bevy::{
     feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
+    gilrs::GilrsPlugin,
     log::LogPlugin,
     prelude::*,
     tasks::{IoTaskPool, TaskPoolBuilder, available_parallelism},
@@ -52,6 +53,9 @@ pub fn run() {
         // (`mrow_gameplay::systems::exit_on_window_close`).
         .add_plugins(
             DefaultPlugins
+                .build()
+                // SDL reads controllers and wheels (`controls/pad.rs`).
+                .disable::<GilrsPlugin>()
                 .set(memory::render_plugin())
                 .set(WindowPlugin {
                     primary_window: Some(Window {
