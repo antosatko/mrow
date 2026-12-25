@@ -1731,6 +1731,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "bevy_sdl_gamepad"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d2e2b1ea980a296994c1c1df8e11143a21df65c772efa119584a6c6f1dc066c"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_input",
+ "bevy_log",
+ "bevy_math",
+ "bevy_platform",
+ "bevy_time",
+ "sdl3-sys",
+]
+
+[[package]]
 name = "bevy_shader"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2496,6 +2512,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b76efc7832e7f5d7c01ab24ca5cd8041a47dd58e2f6054bfb53a815a2b4bf6f"
 dependencies = [
  "error-code",
+]
+
+[[package]]
+name = "cmake"
+version = "0.1.58"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
@@ -4287,9 +4312,11 @@ dependencies = [
  "avian3d",
  "bevy",
  "bevy_grass",
+ "bevy_sdl_gamepad",
  "mrow-core",
  "mrow-texture",
  "noise",
+ "sdl3-sys",
  "serde",
  "wgpu-types",
 ]
@@ -5654,6 +5681,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpkg-config"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f68021f55790e02c96e9400cf0efb213796842e7d7ce4cc5d33c6d45fd176e0"
+
+[[package]]
 name = "rstar"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5758,6 +5791,25 @@ dependencies = [
  "memmap2",
  "smithay-client-toolkit",
  "tiny-skia",
+]
+
+[[package]]
+name = "sdl3-src"
+version = "3.4.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cbd7913d7516da9b6b06701ef3b0b6f0aaba998d3ab8845c87cddd649ba30bd"
+
+[[package]]
+name = "sdl3-sys"
+version = "0.7.4+SDL-3.4.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc59faf6b7d40cad5afe0c52d75a5d0b32dd147fa1dede33dc938fa34c892aec"
+dependencies = [
+ "cc",
+ "cmake",
+ "pkg-config",
+ "rpkg-config",
+ "sdl3-src",
 ]
 
 [[package]]

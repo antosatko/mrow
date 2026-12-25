@@ -44,9 +44,15 @@ Controllers and steering wheels work too, as an experiment. On a controller:
 left stick steers, `RT` / `LT` accelerate and brake, `A` handbrake, right
 stick looks, `RB` fires, `LB` aims, `X` / `B` front and back utility, `Y`
 shop or repair, `View` gun and utilities, `Menu` game menu. On a wheel: the
-rim, the pedals, the right paddle fires and the left one is the handbrake.
+rim, the pedals, the right paddle fires and the left one is the handbrake. The
+gun aims itself, and the wheel pushes back if its driver allows it. Settings,
+Controls has the strength, and switches for pedals or a force that work the
+wrong way round.
 
 ## Building
+
+SDL is built from source along with the game, which takes CMake and a C
+compiler.
 
 ```sh
 cargo run    # for development

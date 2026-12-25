@@ -82,6 +82,14 @@ pub struct PlayerSettings {
     pub camera_follow: bool,
     /// Aiming starts and ends with a press each. Off: it lasts while held.
     pub aim_toggle: bool,
+    /// How hard a wheel pushes back and a controller rumbles, in percent.
+    pub feedback: f32,
+    /// For a wheel whose motor pushes the wrong way.
+    pub reverse_feedback: bool,
+    /// For pedals that read as pressed while they are up.
+    pub reverse_pedals: bool,
+    /// Whoever drives with a wheel has their gun aimed for them.
+    pub auto_aim: bool,
     pub graphics: GraphicsSettings,
     /// Master volume of every sound, in percent.
     pub volume: f32,
@@ -105,6 +113,10 @@ impl Default for PlayerSettings {
             mouse_sensitivity: 1.0,
             camera_follow: false,
             aim_toggle: false,
+            feedback: 60.0,
+            reverse_feedback: false,
+            reverse_pedals: false,
+            auto_aim: true,
             graphics: GraphicsSettings::default(),
             volume: 80.0,
             sounds_volume: 100.0,

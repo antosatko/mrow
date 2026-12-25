@@ -41,6 +41,7 @@ pub(crate) enum NumberSetting {
     #[default]
     CameraDistance,
     MouseSensitivity,
+    Feedback,
     Volume,
     SoundsVolume,
     MusicVolume,
@@ -67,6 +68,7 @@ impl NumberSetting {
                 "settings.mouse_sensitivity",
                 "settings.mouse_sensitivity_tip",
             ),
+            Self::Feedback => ("settings.feedback", "settings.feedback_tip"),
             Self::Volume => ("settings.volume", "settings.volume_tip"),
             Self::SoundsVolume => ("settings.sounds_volume", "settings.sounds_volume_tip"),
             Self::MusicVolume => ("settings.music_volume", "settings.music_volume_tip"),
@@ -90,9 +92,11 @@ impl NumberSetting {
         match self {
             Self::CameraDistance => (CAMERA_DISTANCE_RANGE, 0.5, 1),
             Self::MouseSensitivity => (MOUSE_SENSITIVITY_RANGE, 0.1, 1),
-            Self::Volume | Self::SoundsVolume | Self::MusicVolume | Self::InterfaceVolume => {
-                (VOLUME_RANGE, 5.0, 0)
-            }
+            Self::Feedback
+            | Self::Volume
+            | Self::SoundsVolume
+            | Self::MusicVolume
+            | Self::InterfaceVolume => (VOLUME_RANGE, 5.0, 0),
             Self::ViewDistance => (VIEW_DISTANCE_RANGE, 1.0, 0),
             Self::GrassDistance => (GRASS_DISTANCE_RANGE, 25.0, 0),
             Self::GrassDensity => (GRASS_DENSITY_RANGE, 10.0, 0),
@@ -123,6 +127,7 @@ impl NumberSetting {
         match self {
             Self::CameraDistance => &mut settings.camera_distance,
             Self::MouseSensitivity => &mut settings.mouse_sensitivity,
+            Self::Feedback => &mut settings.feedback,
             Self::Volume => &mut settings.volume,
             Self::SoundsVolume => &mut settings.sounds_volume,
             Self::MusicVolume => &mut settings.music_volume,
@@ -150,6 +155,9 @@ pub(crate) enum ToggleSetting {
     ShowHud,
     CameraFollow,
     AimToggle,
+    AutoAim,
+    ReverseFeedback,
+    ReversePedals,
     Bloom,
     Grass,
     GrassShadows,
@@ -166,6 +174,9 @@ impl ToggleSetting {
             Self::ShowHud => ("settings.show_hud", "settings.show_hud_tip"),
             Self::CameraFollow => ("settings.camera_follow", "settings.camera_follow_tip"),
             Self::AimToggle => ("settings.aim_toggle", "settings.aim_toggle_tip"),
+            Self::AutoAim => ("settings.auto_aim", "settings.auto_aim_tip"),
+            Self::ReverseFeedback => ("settings.reverse_feedback", "settings.reverse_feedback_tip"),
+            Self::ReversePedals => ("settings.reverse_pedals", "settings.reverse_pedals_tip"),
             Self::Bloom => ("settings.bloom", "settings.bloom_tip"),
             Self::Grass => ("settings.grass", "settings.grass_tip"),
             Self::GrassShadows => ("settings.grass_shadows", "settings.grass_shadows_tip"),
@@ -183,6 +194,9 @@ impl ToggleSetting {
             Self::ShowHud => settings.show_hud,
             Self::CameraFollow => settings.camera_follow,
             Self::AimToggle => settings.aim_toggle,
+            Self::AutoAim => settings.auto_aim,
+            Self::ReverseFeedback => settings.reverse_feedback,
+            Self::ReversePedals => settings.reverse_pedals,
             Self::Bloom => graphics.bloom,
             Self::Grass => graphics.grass,
             Self::GrassShadows => graphics.grass_shadows,
@@ -206,6 +220,9 @@ impl ToggleSetting {
             Self::ShowHud => settings.show_hud = on,
             Self::CameraFollow => settings.camera_follow = on,
             Self::AimToggle => settings.aim_toggle = on,
+            Self::AutoAim => settings.auto_aim = on,
+            Self::ReverseFeedback => settings.reverse_feedback = on,
+            Self::ReversePedals => settings.reverse_pedals = on,
             Self::Bloom => graphics.bloom = on,
             Self::Grass => graphics.grass = on,
             Self::GrassShadows => graphics.grass_shadows = on,
