@@ -107,6 +107,8 @@ pub struct Event {
     /// Nothing has been looked for yet on this drive, so the scene may be
     /// set right around the car.
     settled: bool,
+    /// The ghost has just died or been freed, and lets the fireflies go.
+    released: bool,
     /// Where the lost parts lie, and whether the freed ghost is about: for
     /// scripts and the HUD.
     sites: Option<[Vec3; 4]>,
@@ -284,6 +286,7 @@ fn obey(
                 ending: Some(Ending::Helped),
                 ..default()
             };
+            event.released = event.act != Act::Quiet;
             event.enter(Act::Quiet);
         }
     }
@@ -314,6 +317,14 @@ fn direct(
     let event = event.into_inner();
     event.clock += time.delta_secs();
     let away = car.xz().distance(event.spot.xz());
+    if std::mem::take(&mut event.released) {
+        gathering.release(event.spot, tonight);
+    } else if !event.settled
+        && story.ending == Some(Ending::Beaten)
+        && let Some(grave) = story.grave
+    {
+        gathering.shun(grave.spot, grave.night);
+    }
     if let Some(errand) = &story.errand
         && errand.spot.distance(car) < BEACON
     {

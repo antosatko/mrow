@@ -59,6 +59,8 @@ pub struct Gathering {
     waiting: bool,
     /// Something holds them there just now, day or night (`keep`).
     kept: bool,
+    /// A spot nothing draws them to any more, and the night that ended.
+    shunned: Option<(Vec3, u32)>,
     /// The spots of tonight's regions near the car, once found.
     regions: HashMap<IVec2, Region>,
     night: u32,
@@ -107,6 +109,30 @@ impl Gathering {
         }
     }
 
+    /// Scatters those over `spot`, and has none gather there again (`shun`).
+    pub(crate) fn release(&mut self, spot: Vec3, tonight: u32) {
+        self.shun(spot, tonight);
+        if let Some(swarm) = &mut self.swarm
+            && swarm.anchor.distance(spot) <= 1.0
+        {
+            swarm.part(self.drawn);
+        }
+    }
+
+    /// Has none gather over `spot` on this drive unless they are called, nor
+    /// on `night` anywhere near it, where they would show up all at once.
+    pub(crate) fn shun(&mut self, spot: Vec3, night: u32) {
+        self.shunned = Some((spot, night));
+    }
+
+    /// Whether they keep away from `spot` tonight.
+    fn shuns(&self, spot: Vec3) -> bool {
+        self.shunned.is_some_and(|(shunned, night)| {
+            let near = if night == self.night { LEFT } else { 1.0 };
+            shunned.distance(spot) < near
+        })
+    }
+
     pub(super) fn swarm(&mut self) -> Option<&mut Swarm> {
         self.swarm.as_mut()
     }
@@ -130,6 +156,13 @@ pub(super) fn gather(
     let gathering = gathering.into_inner();
     let kept = std::mem::take(&mut gathering.kept);
     let dark = if kept { 1.0 } else { dark };
+    if let Some(parting) = (gathering.swarm.as_ref()).and_then(|swarm| swarm.parting.as_ref()) {
+        gathering.drawn = parting.drawn();
+        if gathering.drawn <= 0.0 {
+            gathering.swarm = None;
+        }
+        return;
+    }
     if let Some(swarm) = &gathering.swarm {
         let step = time.delta_secs() / DRAWING;
         gathering.drawn += (dark - gathering.drawn).clamp(-step, step);
@@ -166,10 +199,11 @@ pub(super) fn gather(
             {
                 *known = Region::Found(spot);
             }
-            if let Region::Found(Some(spot)) = known
+            if let Region::Found(Some(spot)) = *known
                 && spot.xz().distance(car) < NOTICED
+                && !gathering.shuns(spot)
             {
-                gathering.swarm = Some(swarm(&terrain.height, *spot));
+                gathering.swarm = Some(swarm(&terrain.height, spot));
                 // They came before the player did.
                 gathering.drawn = dark;
                 return;
@@ -308,5 +342,6 @@ fn swarm(height: &TerrainHeight, spot: Vec3) -> Swarm {
         anchor: spot,
         flies,
         closing: true,
+        parting: None,
     }
 }

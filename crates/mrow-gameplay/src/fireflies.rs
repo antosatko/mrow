@@ -1,12 +1,14 @@
 //! Fireflies over the swamps by night: how each one drifts, blinks and keeps
 //! clear of the car, and how they are drawn, as glints of the particle sheet.
 //! Those that live there are in `fireflies/haunts.rs`, the swarm that now and
-//! then draws together over one spot in `fireflies/gathering.rs`, and the few
-//! real lights they share in `fireflies/lights.rs`.
+//! then draws together over one spot in `fireflies/gathering.rs`, how that
+//! scatters in `fireflies/parting.rs`, and the few real lights they share in
+//! `fireflies/lights.rs`.
 
 mod gathering;
 mod haunts;
 mod lights;
+mod parting;
 
 use avian3d::prelude::{LinearVelocity, Physics, PhysicsTime};
 use bevy::prelude::*;
@@ -26,6 +28,7 @@ use crate::{
 pub use gathering::Gathering;
 use haunts::Haunts;
 use lights::Shine;
+use parting::Parting;
 
 /// How dark it is, as `Day::night`, when the first come out and when all are.
 const DUSK: (f32, f32) = (0.5, 0.95);
@@ -193,6 +196,8 @@ struct Swarm {
     flies: Vec<Fly>,
     /// Whether they come from all around as they come out.
     closing: bool,
+    /// They scatter for good.
+    parting: Option<Parting>,
 }
 
 /// The car, as fireflies see it.
@@ -232,15 +237,23 @@ impl Swarm {
         glints: &mut Vec<Glint>,
     ) -> Shine {
         let mut shine = Shine::default();
+        if let Some(parting) = &mut self.parting {
+            parting.clock += dt;
+        }
+        let share = self.parting.as_ref().map_or(share, |parting| parting.share);
         for fly in &mut self.flies {
             let out = smoothstep(fly.shy, fly.shy + 0.2, share);
             if out <= 0.0 {
                 fly.placed = false;
                 continue;
             }
-            let (goal, shown) = fly.goal(now, out, self.closing);
+            let (mut goal, mut shown) = fly.goal(now, out, self.closing);
+            if let Some(parting) = &self.parting {
+                goal += parting.flight(fly.home, fly.seed);
+                shown *= parting.left(fly.seed);
+            }
             // One that has just set out anew starts from its home.
-            if !fly.placed || shown <= 0.01 {
+            if !fly.placed || (shown <= 0.01 && self.parting.is_none()) {
                 (fly.at, fly.velocity, fly.placed) = (goal, Vec3::ZERO, true);
             }
             let mut gain = (goal - fly.at) * PULL - fly.velocity * SLOWED;

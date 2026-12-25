@@ -466,6 +466,7 @@ pub(super) fn hurt(
                 });
             }
             event.enter(Act::Left);
+            event.released = true;
             event.talk.say(&[Line::Beaten]);
             notices.write(GameNotice::GhostBeaten);
         }

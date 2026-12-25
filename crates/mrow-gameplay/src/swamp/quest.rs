@@ -285,6 +285,7 @@ pub(super) fn hand_over(
         story.grave = None;
         story.ending = Some(Ending::Helped);
         event.enter(Act::Left);
+        event.released = true;
         event.talk.say(&[Line::Engine, Line::Freed]);
         notices.write(GameNotice::GhostFreed);
         return;

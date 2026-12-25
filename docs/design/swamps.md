@@ -94,6 +94,11 @@ spot has a 45% chance each night, set by the world's seed and the night, so it
 is there before the player comes. They draw together as the last daylight goes
 and part at dawn; rain does not keep them away. Nothing else points to it.
 
+`release()` scatters a gathering for good (`fireflies/parting.rs`): from the
+middle outward they fly off to all sides and up and go out within 14 s. None
+gather at that spot again on this drive, nor within 700 m of it that night,
+unless `call()` brings them.
+
 A spot is wet mud at the edge of a marsh pool or on a bank in it, off the
 road, with land about it that is nearly flat, has no deep water and no site
 for `ROOM` (32 m). Of up to 48, the one nearest a road that

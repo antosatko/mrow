@@ -16,7 +16,8 @@ what a save keeps. The HUD side is `ui/ghost_hud.rs`.
 | Left | The ghost is gone and the wreck still there | When the car leaves |
 
 From Hooked on, `Gathering::keep` holds the fireflies where they are, so dawn
-cuts nothing short, and marks the body during the errand. An act is not saved:
+cuts nothing short, and marks the body during the errand. Once the ghost is
+beaten or freed they scatter; where it was only scared off, they stay. An act is not saved:
 a drive loaded amid the talk or the fight finds the ghost lying in wait again.
 
 - **Cables** (`cables.rs`) pull along the ground at the centre of mass, so they

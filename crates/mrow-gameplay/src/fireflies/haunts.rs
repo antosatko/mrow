@@ -147,5 +147,6 @@ fn clump(height: &TerrainHeight, seed: u32, cell: IVec2) -> Option<Swarm> {
         anchor,
         flies,
         closing: false,
+        parting: None,
     })
 }
