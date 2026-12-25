@@ -54,11 +54,11 @@ class Part:
             mesh.polygons.foreach_set("material_index", slots)
         self.palette, self.names = palette, names
 
-    def _add(self, bm, surface, bevel=0.0, segments=2, smooth=40, matrix=None, round_=None, cuts=()):
+    def _add(self, bm, surface, bevel=0.0, segments=2, smooth=40, matrix=None, round_=None, cuts=(), within=None):
         """Takes `bm` as one solid. `round_` is its radius if it is turned
         about Z, which wraps its texture round it. `cuts` are solids (bmesh,
         in the same frame) taken out of it before bevelling, leaving "dark"
-        walls."""
+        walls, and only what lies `within` another such solid is kept."""
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         mesh = bpy.data.meshes.new(self.name)
         bm.to_mesh(mesh)
@@ -71,6 +71,8 @@ class Part:
             face.material_index = self.names.index(surface)
         bpy.context.view_layer.objects.active = obj
         obj.select_set(True)
+        if within is not None:
+            carve(obj, within, self.names.index("dark"), "INTERSECT")
         for cut in cuts:
             carve(obj, cut, self.names.index("dark"))
         if bevel > 0:
@@ -363,9 +365,9 @@ def solid(outline, axis, low, high):
     return bm
 
 
-def carve(obj, cut, slot):
-    """Takes the bmesh `cut` out of `obj`, the active object. The walls it
-    leaves take the material of `slot`."""
+def carve(obj, cut, slot, operation="DIFFERENCE"):
+    """Takes the bmesh `cut` out of `obj`, the active object, or keeps only
+    what is inside it. The walls it leaves take the material of `slot`."""
     walls = BVHTree.FromBMesh(cut)
     mesh = bpy.data.meshes.new("cut")
     cut.to_mesh(mesh)
@@ -378,7 +380,7 @@ def carve(obj, cut, slot):
             name = f"cut-{index}"
             obj.data.materials[index] = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mod = obj.modifiers.new("cut", "BOOLEAN")
-    mod.operation, mod.solver, mod.object = "DIFFERENCE", "EXACT", tool
+    mod.operation, mod.solver, mod.object = operation, "EXACT", tool
     bpy.ops.object.modifier_apply(modifier=mod.name)
     bpy.data.objects.remove(tool)
     for face in obj.data.polygons:
@@ -402,6 +404,17 @@ def finish_tiled(part, folder, size=512, occlusion=0.8, ground=0.0):
         if index in used:
             obj.data.materials[index] = surfaces.tiled(name, part.palette[name], folder, size)
     shade(obj.data, occlusion, ground)
+    return obj
+
+
+def finish_glow(part, colour, emission, strength, image=None):
+    """The part as an object that shines by itself; `emission` is its light's
+    colour (sRGB), and `image` as in `surfaces.glowing`."""
+    obj = part.join()
+    mesh = obj.data
+    mesh.materials.clear()
+    mesh.materials.append(surfaces.glowing("glow", colour, emission, strength, image))
+    mesh.polygons.foreach_set("material_index", [0] * len(mesh.polygons))
     return obj
 
 
