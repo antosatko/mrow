@@ -8,6 +8,7 @@ use bevy_remote::{RemoteMethodSystemId, RemoteMethods};
 use mrow_core::state::AppState;
 use mrow_gameplay::{
     GameMode, GameStartMode, Gathering, SaveSlot, Siege, Story, SwampEvent,
+    audio::Score,
     bosses::BossFight,
     camera::{Freecam, GameplayCamera},
     car::{Car, CarDamage, CarTelemetry, heading},
@@ -319,6 +320,7 @@ fn state(world: &mut World, _: &Value) -> Answer {
         answer["fireflies"] = json!({"at": list(spot), "drawn": short(gathering.drawn())});
     }
     let (event, story) = (world.resource::<SwampEvent>(), world.resource::<Story>());
+    answer["music"] = json!(world.resource::<Score>().0.id());
     answer["ghost"] = json!({
         "act": event.act().key(),
         "line": event.line().map(|line| line.key()),
