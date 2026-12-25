@@ -45,6 +45,7 @@ This file holds the rules every change follows. Feature designs live in
 
 | File | Read when changing |
 | --- | --- |
+| [characters.md](docs/design/characters.md) | Lore, or anything that names, voices or adds a character: the premise and the groups |
 | [driving.md](docs/design/driving.md) | Car physics, controls, camera, HUD |
 | [vehicles.md](docs/design/vehicles.md) | Vehicle models, stat budgets, garage, game modes and zen, durability, wreck screen |
 | [racing.md](docs/design/racing.md) | Race challenges, courses and gates, medals and records, rivals |
