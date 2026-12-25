@@ -21,6 +21,7 @@ the sources are:
 | `weapons/*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_guns.py` |
 | `props/tractor.glb`, `trailer.glb`, `hay-wagon.glb`, `silo.glb`, `windmill.glb`, `farm-stand.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_farm.py` |
 | `props/dead_tree*.glb`, `field-fence*.glb`, `bale.glb`, `haystack.glb`, `potato-pile.glb`, `picnic-table.glb`, `reeds*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_fields.py` |
+| `props/lily-pads*.glb`, `sedge*.glb`, `marsh-plants*.glb`, `glow-plants*.glb`, `mossy-log*.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_swamp_plants.py` |
 | `props/ramp-truck.glb`, `race-gate.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_stunts.py` |
 | `props/upgrade-crate.glb` and variants, `weapons/mine.glb`, `mortar-shell.glb`, `bomblet.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_supplies.py` |
 | `worlds/start.glb` | Modelled for this game, textures below | CC0 textures | `tools/blender_start.py` |
