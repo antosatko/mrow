@@ -5,7 +5,11 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{Fight, GLOW, LUMENS, Role, Stage, WAKING, Woken, hunt::Hunt, voyage};
+use super::{
+    Fight, GLOW, LUMENS, Role, Stage, WAKING, Woken,
+    hunt::{Eyes, Hunt},
+    voyage,
+};
 use crate::{
     audio::{Sfx, SoundCue},
     bosses::{Plated, PlatedDamage},
@@ -17,7 +21,7 @@ use crate::{
         hitboxes::{End, ShipPart},
         mounts::{MachineGun, Turntable},
     },
-    weapons::{ShotRng, WeaponAssets, explosion},
+    weapons::{Shootable, ShotRng, WeaponAssets, explosion},
 };
 
 /// What it takes to shoot out a gun, a machine gun and the searchlight, and
@@ -46,6 +50,11 @@ const SCATTER: (f32, f32) = (7.0, 17.0);
 const HOPES: f32 = 13.0;
 /// How far a gunboat's own guns reach out for a player nobody sees.
 const BOAT_REACH: f32 = 130.0;
+/// How near a helicopter or the car may come before the machine guns shoot
+/// at it whoever is hunting whom, and how fast their rounds fly.
+const AIR: f32 = 145.0;
+const BESIDE: f32 = 90.0;
+const ROUND: f32 = 360.0;
 /// Reach of the machine guns, and the seconds one ship's fire before the next
 /// one's take over.
 const REACH: f32 = 200.0;
@@ -198,6 +207,8 @@ pub(super) fn attack(
     fight: Res<Fight>,
     hunt: Res<Hunt>,
     cars: Query<(&Transform, &LinearVelocity), With<Car>>,
+    flyers: Query<(&GlobalTransform, &LinearVelocity), With<Shootable>>,
+    eyes: Eyes,
     mut ships: Query<(&mut Woken, &Plated, &GlobalTransform)>,
     mut tables: Query<&mut Turntable>,
     mut guns: Query<(&mut Gun, &mut Transform, &GlobalTransform), Without<Car>>,
@@ -225,6 +236,7 @@ pub(super) fn attack(
         for mut table in &mut tables {
             if up
                 && !peace
+                && !table.light
                 && table.ship == ship.look
                 && !ship.broken.contains(&ShipPart::Turret(table.end))
             {
@@ -233,6 +245,15 @@ pub(super) fn attack(
         }
         let big = ship.ship.big();
         let share = hull.health / ship.whole;
+        // Whatever comes close: from the air first, then over land.
+        let own = place.translation() + Vec3::Y * 4.0;
+        let flyer = (flyers.iter())
+            .map(|(at, drive)| (at.translation(), drive.0))
+            .find(|(at, _)| at.distance(own) < AIR)
+            .map(|(at, drive)| at + drive * at.distance(own) / ROUND);
+        let body = car.translation + Vec3::Y * 0.4;
+        let beside = || (body.distance(own) < BESIDE && eyes.clear(body, own)).then_some(body);
+        let close = (up && !peace).then(|| flyer.or_else(beside)).flatten();
         for (mut gun, mount) in &mut small {
             let Ok(table) = tables.get(mount.parent()) else {
                 continue;
@@ -240,14 +261,17 @@ pub(super) fn attack(
             if table.ship != ship.look {
                 continue;
             }
+            if ship.broken.contains(&ShipPart::MachineGun(table.end)) {
+                gun.target = None;
+                continue;
+            }
             let shoots = up
                 && !peace
                 && hunt.chasing
-                && !ship.broken.contains(&ShipPart::MachineGun(table.end))
                 && ship.turn == turn
                 && to.length() < REACH
                 && (!big || share < CORNERED);
-            gun.target = shoots.then_some(car.translation + Vec3::Y * 0.4);
+            gun.target = close.or(shoots.then_some(body));
         }
         if !up {
             continue;

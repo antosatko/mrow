@@ -555,7 +555,8 @@ fn fit_out(
             "turret-fore" | "turret-aft" | "gun-fore" | "gun-aft" | "mg-fore" | "mg-aft" => {
                 let turn = trained.map_or(0.0, |trained| trained.0);
                 place.rotation = Quat::from_rotation_y(turn);
-                let table = Turntable::new(ready.entity, turn, aft);
+                let mut table = Turntable::new(ready.entity, turn, aft);
+                table.light = name.starts_with("mg");
                 commands.entity(part).insert(table);
             }
             "guns-fore" | "guns-aft" | "barrel-fore" | "barrel-aft" => {

@@ -28,7 +28,7 @@ use super::{Ship, Wrecked, hitboxes::ShipPart, lights::Lights};
 use crate::{
     GameplaySet,
     audio::{Movement, Score, Sfx, SoundCue},
-    bosses::{Boss, BossFight, Plated},
+    bosses::{Boss, BossFight, Plated, Truce},
     camera::CameraShake,
     car::Car,
     environment::MistLamp,
@@ -164,7 +164,7 @@ pub(super) fn plugin(app: &mut App) {
                 (rouse, unfold).chain(),
                 (hunt::notice, hunt::throw_flares),
                 (crew::command, crew::drift, crew::toll),
-                (home::sail_home, voyage::sail).chain(),
+                (home::sail_home, voyage::sail, home::show_lanterns).chain(),
                 hunt::look_about,
                 (battle::hurt, battle::attack, battle::smoulder).chain(),
                 voyage::sink,
@@ -320,6 +320,7 @@ fn unfold(
     server: Res<AssetServer>,
     cars: Query<&Transform, With<Car>>,
     woken: Query<(&Woken, &Plated, &GlobalTransform)>,
+    hulls: Query<(Entity, Has<Truce>), With<Woken>>,
     mut commands: Commands,
 ) {
     let (Some(coast), Ok(car)) = (fight.coast, cars.single()) else {
@@ -328,6 +329,15 @@ fn unfold(
     let dt = time.delta_secs();
     fight.clock += dt;
     fight.mourning = (fight.mourning - dt).max(0.0);
+    // Whether she sinks or goes home is not for a helicopter to decide.
+    let truce = fight.mourning > 0.0 || !matches!(fight.stage, Stage::Muster | Stage::Fog);
+    for (hull, held) in &hulls {
+        if truce && !held {
+            commands.entity(hull).insert(Truce);
+        } else if held && !truce {
+            commands.entity(hull).remove::<Truce>();
+        }
+    }
     let player = car.translation;
     let gun = night.coasts.gun(coast);
     let near = [gun.map(|gun| gun.translation), night.coasts.light(coast)]

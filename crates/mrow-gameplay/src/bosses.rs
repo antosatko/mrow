@@ -13,6 +13,10 @@ pub(crate) struct Plated {
     pub health: f32,
 }
 
+/// On one the friendly helicopter leaves alone for now.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct Truce;
+
 /// Weapon damage to one of them, and which collider it struck.
 #[derive(Message, Clone, Copy, Debug)]
 pub(crate) struct PlatedDamage {

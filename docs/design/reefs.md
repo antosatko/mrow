@@ -118,6 +118,10 @@ basalt and the land behind the brow. The pier has none.
   where it came from. The beam follows slowly enough to outrun. Having lost the car she
   shells where it was for a while and searches wider and wider. With the
   lamp shot out she throws star shells instead, and hunts by their light.
+- **Close in**. Their machine guns do not wait for the lamp: they shoot at a
+  friendly helicopter or the car as soon as it is near and in the open. Shot
+  out one by one, they leave the helicopter free to work. It holds its fire while they
+  mourn and on the last run (`Truce`).
 - **Who they are** (`crew.rs`). The captain is slow, and when she has lost the
   player she sails to a place that sees behind their cover, so no hiding
   place lasts. The gunboat that lay nearer to her is loyal and keeps between

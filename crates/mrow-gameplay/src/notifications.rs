@@ -54,6 +54,8 @@ pub enum GameNotice {
     Answered,
     /// They are shot down, so the next to hear it is a friend.
     SkyWon,
+    /// The friendly one was shot up and had to leave.
+    DrivenOff,
     /// The friend is on the way.
     FriendCalled,
     /// A gas station repaired the car.

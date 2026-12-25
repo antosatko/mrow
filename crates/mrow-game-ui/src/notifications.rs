@@ -146,6 +146,7 @@ fn describe(notice: GameNotice, context: &ReferenceText) -> (CarbonStatus, Carbo
         ),
         GameNotice::Transmitter => (Warning, line("transmitter", &[])),
         GameNotice::Answered => (Danger, line("answered", &[])),
+        GameNotice::DrivenOff => (Warning, line("driven_off", &[])),
         GameNotice::SkyWon => (Positive, line("sky_won", &[])),
         GameNotice::FriendCalled => (Positive, line("friend_called", &[])),
         GameNotice::Repaired => (Positive, line("repaired", &[])),

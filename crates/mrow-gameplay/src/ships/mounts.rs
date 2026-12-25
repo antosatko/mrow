@@ -10,9 +10,11 @@ use bevy::prelude::*;
 use super::{RAISED, Trained, Wrecked, guns::Gun, hitboxes::End};
 use crate::weapons::{ShotRng, WeaponAssets, shoot as shoot_round};
 
-/// How fast turntables turn and machine guns tilt, in radians per second.
+/// How fast turrets and machine guns turn, and machine guns tilt, in radians
+/// per second.
 const TURNING: f32 = 0.5;
-const TILTING: f32 = 0.8;
+const SWIVELS: f32 = 1.4;
+const TILTING: f32 = 1.2;
 /// How far down and up machine guns tilt.
 const TILT: (f32, f32) = (-0.35, 1.1);
 /// How far off (radians) one may still point to shoot.
@@ -29,6 +31,8 @@ pub(super) struct Turntable {
     /// Where it should point, and points.
     pub wanted: f32,
     at: f32,
+    /// Whether it carries a machine gun, which turns it itself and faster.
+    pub light: bool,
 }
 
 impl Turntable {
@@ -38,6 +42,7 @@ impl Turntable {
             end: if aft { End::Aft } else { End::Fore },
             wanted: at,
             at,
+            light: false,
         }
     }
 }
@@ -86,8 +91,9 @@ pub(super) fn train(
 }
 
 pub(super) fn turn(time: Res<Time>, mut tables: Query<(&mut Turntable, &mut Transform)>) {
-    let step = TURNING * time.delta_secs();
     for (mut table, mut place) in &mut tables {
+        let speed = if table.light { SWIVELS } else { TURNING };
+        let step = speed * time.delta_secs();
         let off = (table.wanted - table.at + PI).rem_euclid(TAU) - PI;
         if off.abs() < 1e-4 {
             continue;

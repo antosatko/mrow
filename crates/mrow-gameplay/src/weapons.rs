@@ -36,7 +36,7 @@ use bevy::prelude::*;
 
 pub(crate) use effects::{WeaponAssets, explosion};
 pub(crate) use firing::PlayerShot;
-pub(crate) use hostile::{EnemyArmament, EnemyGunner, SeaMine, hostile_build, shoot};
+pub(crate) use hostile::{EnemyArmament, EnemyGunner, SeaMine, Shootable, hostile_build, shoot};
 pub(crate) use model::spawn_display_gun;
 pub(crate) use naval::{Bombard, Caliber};
 pub(crate) use projectile::ShotRng;

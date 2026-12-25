@@ -17,7 +17,7 @@ use bevy::{prelude::*, world_serialization::WorldInstanceReady};
 use super::{Aim, Caller, Hunter, Look, Spoils, clang, heading, sees, short};
 use crate::{
     audio::{Drone, Sfx, SoundCue},
-    bosses::{Boss, BossFight, Plated, PlatedDamage},
+    bosses::{Boss, BossFight, Plated, PlatedDamage, Truce},
     camera::CameraShake,
     car::Car,
     enemies::Enemy,
@@ -28,7 +28,7 @@ use crate::{
     railways::shove,
     terrain::{Terrain, WATER_LEVEL},
     transmitter::Transmitter,
-    weapons::{Caliber, ShotRng, WeaponAssets, explosion},
+    weapons::{Caliber, Shootable, ShotRng, WeaponAssets, explosion},
     weather::Weather,
 };
 
@@ -37,6 +37,8 @@ const AFAR: f32 = 430.0;
 const HIGH: f32 = 70.0;
 const HEALTH: f32 = 1_800.0;
 const SCRAP: u32 = 300;
+/// The damage a friend takes before it has to break off.
+const ENDURES: f32 = 2_800.0;
 /// Seconds a friend stays; the boss stays until the end.
 const STAYS: f32 = 75.0;
 
@@ -201,7 +203,7 @@ pub(super) fn mark(
             Option<&LinearVelocity>,
             Has<Hunter>,
         ),
-        (With<Plated>, Without<StationClock>),
+        (With<Plated>, Without<StationClock>, Without<Truce>),
     >,
     mut helis: Query<&mut Heli>,
 ) {
@@ -504,6 +506,7 @@ pub(super) fn hurt(
     time: Res<Time>,
     mut damage: MessageReader<PlatedDamage>,
     mut helis: Query<(Entity, &mut Heli, Option<&mut Plated>, &GlobalTransform)>,
+    friends: Query<(Entity, &Shootable)>,
     drones: Query<(Entity, &ChildOf), With<Drone>>,
     assets: Res<WeaponAssets>,
     mut rng: ResMut<ShotRng>,
@@ -543,12 +546,25 @@ pub(super) fn hurt(
             }
         }
     }
-    let dt = time.delta_secs();
-    for (_, heli, hull, place) in &helis {
-        if heli.friend() {
-            continue;
+    for (entity, friend) in &friends {
+        if friend.taken >= ENDURES
+            && let Ok((_, mut heli, ..)) = helis.get_mut(entity)
+            && heli.task != Task::Leaving
+        {
+            heli.task = Task::Leaving;
+            info!(
+                "The friendly helicopter is driven off after {:.0} s",
+                heli.clock
+            );
+            spoils.notices.write(GameNotice::DrivenOff);
         }
-        let health = hull.map_or(0.0, |hull| hull.health / HEALTH);
+    }
+    let dt = time.delta_secs();
+    for (entity, heli, hull, place) in &helis {
+        let health = match friends.get(entity) {
+            Ok((_, friend)) => 1.0 - (friend.taken / ENDURES).min(1.0),
+            Err(_) => hull.map_or(0.0, |hull| hull.health / HEALTH),
+        };
         let down = matches!(heli.task, Task::Falling(Some(_)));
         if health > 0.5 && !down {
             continue;

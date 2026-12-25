@@ -53,8 +53,10 @@ The boss is after the player and stays until one of them is beaten or the
 player gets far away. Below half health it runs in more often. It shows in
 `BossFight`.
 
-The friend stays `STAYS` seconds. It has no `Plated` and no collisions, so
-nothing hits it. `heli::mark` picks whom it is after: the raider or tank
+The friend stays `STAYS` seconds. It has no `Plated` and no collisions;
+only enemy rounds aimed up at it hit it (`Shootable`), such as those of the wrecks'
+machine guns ([reefs.md](reefs.md)). After `ENDURES` damage it has to leave. `heli::mark` picks whom it is after: the raider or tank
 nearest the player, or any part of a boss whose fight is on, never a train
 left alone. A boss counts from farther off than raiders do, and its own hull
-does not block the view of it (`hunters::sees`). Its rounds are the player's own kind (`weapons/support.rs`).
+does not block the view of it (`hunters::sees`). Its rounds hit what the player's
+own would, with damage of their own (`weapons/support.rs`).

@@ -112,6 +112,14 @@ pub(super) fn turret(mounted: &MountedTurret) -> Turret {
     turret
 }
 
+/// Something on the player's side up in the air, `radius` big, that enemy
+/// rounds can hit, and the weapon damage they have done it.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct Shootable {
+    pub radius: f32,
+    pub taken: f32,
+}
+
 /// Launches a hostile round.
 pub(super) fn launch(commands: &mut Commands, assets: &WeaponAssets, round: Round, origin: Vec3) {
     let entity = projectile::launch(commands, assets, round, origin);
@@ -246,6 +254,7 @@ pub(super) fn fly_hostile_rounds(
     spatial: SpatialQuery,
     mut hits: MessageWriter<CarHit>,
     mut rounds: Query<(Entity, &mut Round, &mut Transform), With<Hostile>>,
+    mut flyers: Query<(&GlobalTransform, &mut Shootable)>,
 ) {
     let dt = time.delta_secs();
     for (entity, mut round, mut transform) in &mut rounds {
@@ -272,6 +281,27 @@ pub(super) fn fly_hostile_rounds(
         let Ok(direction) = Dir3::new(travel) else {
             continue;
         };
+        let struck = flyers.iter_mut().find(|(place, flyer)| {
+            let to = place.translation() - start;
+            let along = to.dot(*direction).clamp(0.0, travel.length());
+            to.distance(direction * along) < flyer.radius
+        });
+        if let Some((place, mut flyer)) = struck {
+            flyer.taken += round.damage;
+            commands.entity(entity).despawn();
+            let at = place.translation() - direction * flyer.radius * 0.6;
+            let back = -*direction;
+            effects::impact(
+                &mut commands,
+                &assets,
+                &mut rng,
+                at,
+                back,
+                Surface::Stone,
+                0.8,
+            );
+            continue;
+        }
         let Some((distance, normal, on_car)) = cast(&spatial, start, direction, travel.length())
         else {
             *transform = projectile::place(&round, start + travel);

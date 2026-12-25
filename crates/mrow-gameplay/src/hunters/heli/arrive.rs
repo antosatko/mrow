@@ -15,7 +15,7 @@ use crate::{
     enemies::EnemyOrders,
     environment::MistBeam,
     terrain::{Terrain, WATER_LEVEL},
-    weapons::ShotRng,
+    weapons::{Shootable, ShotRng},
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -82,7 +82,7 @@ pub(in crate::hunters) fn arrive(
         ),
     ));
     match caller {
-        // Nothing can hit it, and it stands in nobody's way.
+        // Nothing touches it but rounds (`Shootable`), and it stands in nobody's way.
         Caller::Friend => {
             body.insert((
                 Hunter {
@@ -91,6 +91,10 @@ pub(in crate::hunters) fn arrive(
                     music: Movement::Heli,
                 },
                 CollisionLayers::NONE,
+                Shootable {
+                    radius: 2.6,
+                    taken: 0.0,
+                },
             ));
         }
         Caller::Boss => {

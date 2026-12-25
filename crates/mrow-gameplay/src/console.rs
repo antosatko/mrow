@@ -29,7 +29,6 @@ use crate::{
     camera::{Freecam, FreecamRequest},
     car::{Car, CarDamage, heading, upright},
     enemies::{Enemy, EnemyOrders},
-    hunters::Caller,
     particles::Demo,
     ships::{Raft, RaftOrder, RaftTask},
     shops::Scrap,
@@ -430,7 +429,7 @@ impl Game<'_, '_> {
             Command::Enemies(_)
             | Command::Spawn(_)
             | Command::SpawnTank
-            | Command::SpawnHeli
+            | Command::SpawnHeli(_)
             | Command::Siege
             | Command::Kill(_)
                 if !self.mode.has_enemies() =>
@@ -461,8 +460,8 @@ impl Game<'_, '_> {
                 self.orders.tank = true;
                 ConsoleOutcome::Spawning(1)
             }
-            Command::SpawnHeli => {
-                self.orders.called = Some(Caller::Boss);
+            Command::SpawnHeli(caller) => {
+                self.orders.called = Some(caller);
                 ConsoleOutcome::Spawning(1)
             }
             Command::Weather(kind) => {

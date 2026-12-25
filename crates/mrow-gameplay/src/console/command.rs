@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::{
     audio::{Movement, Sfx},
+    hunters::Caller,
     particles::Show,
     ships::{Fitting, RaftTask},
     terrain::{Biome, LandmarkKind, MAP_SPAN, Sight, SiteKind, TownKind, Trade},
@@ -279,7 +280,7 @@ pub(super) enum Command {
     Spawn(usize),
     /// Send a tank, or a helicopter.
     SpawnTank,
-    SpawnHeli,
+    SpawnHeli(Caller),
     /// Raiders attack the town the car is in.
     Siege,
     /// Wrecks every enemy, or only does each this much damage.
@@ -428,7 +429,8 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
         } as u32),
         CommandName::Spawn => match first {
             Some("tank") => Command::SpawnTank,
-            Some("heli") => Command::SpawnHeli,
+            Some("heli") => Command::SpawnHeli(Caller::Boss),
+            Some("ally") => Command::SpawnHeli(Caller::Friend),
             _ => Command::Spawn(count(first, MAX_SPAWN)?),
         },
         CommandName::Siege => Command::Siege,
