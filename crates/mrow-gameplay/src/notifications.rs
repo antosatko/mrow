@@ -79,6 +79,8 @@ pub enum GameNotice {
     LostPart(crate::swamp::LostPart),
     /// The raider with the ghost's engine is dead.
     VranaDown,
+    /// The ghost has told who has its engine, and the hunt is on.
+    VranaHunt,
     /// The engine is in the car.
     StolenEngine,
     /// The ghost has all of it back, and looks after the player by night.

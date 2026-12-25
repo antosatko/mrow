@@ -10,7 +10,10 @@ use bevy::{
 };
 use mrow_core::state::AppState;
 
-use super::story::{Grudge, Story};
+use super::{
+    Event,
+    story::{Grudge, Story},
+};
 use crate::{
     assets::{model_material, model_mesh},
     audio::{Sfx, SoundCue},
@@ -73,19 +76,24 @@ fn find(height: &TerrainHeight, from: Vec2, spot: Vec2) -> Found {
     })
 }
 
+/// Looks for the raider's place and leads there, once the ghost has told all
+/// of it: a way that shows up before that means nothing to the player.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn seek(
     terrain: Res<Terrain>,
+    event: Res<Event>,
     cars: Query<&Transform, With<Car>>,
     mut story: ResMut<Story>,
     mut lair: ResMut<Lair>,
     mut navigation: ResMut<Navigation>,
     mut guide: ResMut<Guide>,
+    mut notices: MessageWriter<GameNotice>,
 ) {
     let (Ok(car), Some(errand)) = (cars.single(), &story.errand) else {
         lair.0 = None;
         return;
     };
-    if errand.grudge != Grudge::Told {
+    if errand.grudge != Grudge::Told || event.talk.line().is_some() {
         return;
     }
     let (from, spot) = (car.translation.xz(), errand.spot.xz());
@@ -104,6 +112,7 @@ pub(super) fn seek(
     if let Some(errand) = &mut story.errand {
         errand.grudge = Grudge::Hunted { region, at };
     }
+    notices.write(GameNotice::VranaHunt);
     if !way.is_empty() {
         guide.lead(way);
         *navigation = Navigation::following(Goal::Grudge);

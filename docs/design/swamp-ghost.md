@@ -38,7 +38,8 @@ a drive loaded amid the talk or the fight finds the ghost lying in wait again.
   gives them back near the ghost.
 - `grudge.rs`: the raider Vrana (`enemies/named.rs`) holds out at the nearest
   farm, gas station or gun shop by road that is 700 m or more from the body.
-  The guide leads there (`Goal::Grudge`, also on its key). Vrana is there again
+  The search waits until the ghost has said its last line, then a notice names
+  the hunt and the way shows; the HUD's errand line waits likewise. The guide leads there (`Goal::Grudge`, also on its key). Vrana is there again
   whenever the player comes back, until dead; then the engine lies there.
 
 ## The blessing (`blessing.rs`)

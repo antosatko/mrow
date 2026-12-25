@@ -178,6 +178,7 @@ fn describe(notice: GameNotice, context: &ReferenceText) -> (CarbonStatus, Carbo
                 line("lost_part", &[("part", CarbonInline::text(name))]),
             )
         }
+        GameNotice::VranaHunt => (Neutral, line("vrana_hunt", &[])),
         GameNotice::VranaDown => (Positive, line("vrana_down", &[])),
         GameNotice::StolenEngine => (Positive, line("stolen_engine", &[])),
         GameNotice::GhostFreed => (Positive, line("ghost_freed", &[])),

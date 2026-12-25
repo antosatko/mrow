@@ -4,7 +4,7 @@
 //! `screens/ghost_hud.rs`.
 
 use bevy::prelude::*;
-use mrow_gameplay::{Act, Fate, Grudge, Story, SwampEvent, car::Car, ui_stack::UiStack};
+use mrow_gameplay::{Act, Fate, GhostLine, Grudge, Story, SwampEvent, car::Car, ui_stack::UiStack};
 use mrow_ui::{CarbonInline, CarbonStrings};
 
 use crate::strings::number;
@@ -94,6 +94,15 @@ fn errand(
     strings: &CarbonStrings,
 ) -> Option<String> {
     let errand = story.errand.as_ref()?;
+    // It says itself what there is to do before the HUD counts it out.
+    let telling = match errand.grudge {
+        Grudge::Untold => event.line() == Some(GhostLine::Thanks),
+        Grudge::Told => event.line().is_some(),
+        _ => false,
+    };
+    if telling {
+        return None;
+    }
     let toward = |at: Vec2| {
         let way = at - car.translation.xz();
         let turn = car.forward().xz().angle_to(way).to_degrees();

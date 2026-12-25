@@ -753,6 +753,7 @@
     "ghost_beaten": "The ghost fades. Its wreck lies open.",
     "ghost_hook": "You have the ghost's winch. Fit it at the front of your car.",
     "lost_part": "You found the ghost's {part}.",
+    "vrana_hunt": "Find the raider Vrana and take back the ghost's engine.",
     "vrana_down": "Vrana is dead. The stolen engine lies by the wreck.",
     "stolen_engine": "You have the stolen engine. Bring it back to the swamp.",
     "ghost_freed": "The ghost is free. From dusk to dawn it rides with you.",
