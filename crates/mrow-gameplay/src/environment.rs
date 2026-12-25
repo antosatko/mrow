@@ -6,6 +6,7 @@
 
 mod air;
 mod clouds;
+mod ground_fog;
 mod lens;
 mod lightning;
 mod mist;
@@ -36,6 +37,7 @@ impl Plugin for EnvironmentPlugin {
             rain::plugin,
             lens::plugin,
             mist::plugin,
+            ground_fog::plugin,
         ))
         .init_resource::<lightning::Lightning>()
         .init_resource::<air::LandMist>()
@@ -48,7 +50,7 @@ impl Plugin for EnvironmentPlugin {
             (
                 (sky::spawn_sky, sea::spawn_sea, clouds::spawn_clouds).chain(),
                 rain::spawn_rain,
-                mist::spawn_mist,
+                (mist::spawn_mist, ground_fog::spawn_fog),
                 lightning::reset_lightning,
             ),
         )
@@ -63,7 +65,7 @@ impl Plugin for EnvironmentPlugin {
                     (air::breathe_mist, air::shade_the_day).chain(),
                     air::wet_the_ground,
                     rain::fall,
-                    mist::lay_mist,
+                    (mist::lay_mist, ground_fog::lay_fog),
                     lens::wet_the_lens,
                 )
                     .after(lightning::strike),

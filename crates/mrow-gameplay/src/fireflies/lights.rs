@@ -1,12 +1,14 @@
 //! The light fireflies give: a few real lights, shared by the clumps nearest
-//! the eye and the gathering, and the glow of the mist about each.
+//! the eye and the gathering, and the glow of the mist about each. Where fog
+//! is drawn on the pools (`environment/ground_fog.rs`), they light it up.
 
-use bevy::prelude::*;
+use bevy::{core_pipeline::prepass::DepthPrepass, prelude::*};
 use mrow_core::state::AppState;
 
 use crate::{
     camera::GameplayCamera,
-    particles::{Glint, Particles},
+    environment::MistLamp,
+    particles::{Glint, Look, Particles},
     tuning::tune,
 };
 
@@ -64,6 +66,7 @@ impl Shine {
     /// The glow of the mist about it.
     fn mist(&self, size: f32, glow: f32) -> Glint {
         Glint {
+            look: Look::Glint,
             at: self.middle(),
             size,
             tint: self.tint(),
@@ -106,6 +109,10 @@ pub(super) fn spawn_lamps(mut commands: Commands) {
                 },
                 ..default()
             },
+            MistLamp {
+                tint: LinearRgba::BLACK,
+                strength: 0.0,
+            },
             Visibility::Hidden,
             DespawnOnExit::<AppState>(AppState::InGame),
         ));
@@ -115,20 +122,31 @@ pub(super) fn spawn_lamps(mut commands: Commands) {
 pub(super) fn shine(
     mut shines: ResMut<Shines>,
     mut particles: ResMut<Particles>,
-    cameras: Query<&GlobalTransform, With<GameplayCamera>>,
-    mut lamps: Query<(&Lamp, &mut PointLight, &mut Transform, &mut Visibility)>,
+    cameras: Query<(&GlobalTransform, Has<DepthPrepass>), With<GameplayCamera>>,
+    mut lamps: Query<(
+        &Lamp,
+        &mut PointLight,
+        &mut MistLamp,
+        &mut Transform,
+        &mut Visibility,
+    )>,
 ) {
-    let Ok(camera) = cameras.single() else {
+    let Ok((camera, fogged)) = cameras.single() else {
         return;
     };
     let eye = camera.translation();
     let gain = LUMENS * tune("firefly-light", 1.0);
-    let mist = tune("firefly-mist", 1.0);
+    // Fog that is drawn shows their light itself.
+    let mist = if fogged {
+        0.0
+    } else {
+        tune("firefly-mist", 1.0)
+    };
     let glints = particles.glints();
 
     let gathering = shines.gathering;
     let strong = gathering.bright.min(GATHERED_MOST);
-    if strong > 0.0 {
+    if strong * mist > 0.0 {
         glints.push(gathering.mist(17.0, GATHERED_MIST * strong * mist));
     }
 
@@ -140,7 +158,7 @@ pub(super) fn shine(
     near.sort_unstable_by(|a, b| away(a).total_cmp(&away(b)));
     let edge = near.get(CLUMPS).map_or(NEAR, away);
 
-    for (lamp, mut light, mut place, mut visibility) in &mut lamps {
+    for (lamp, mut light, mut glow, mut place, mut visibility) in &mut lamps {
         let (at, tint, lumens) = if lamp.0 < GATHERED {
             // One low, over the mud, and one high in the swarm.
             let up = if lamp.0 == 0 { -1.2 } else { 2.5 };
@@ -153,12 +171,16 @@ pub(super) fn shine(
         } else if let Some(shine) = near.get(lamp.0 - GATHERED) {
             let share = ((edge - away(shine)) / HANDOVER).clamp(0.0, 1.0);
             let strong = shine.bright.min(CLUMP_MOST) * share;
-            glints.push(shine.mist(5.0, CLUMP_MIST * strong * mist));
+            if mist > 0.0 {
+                glints.push(shine.mist(5.0, CLUMP_MIST * strong * mist));
+            }
             // Higher than they are, or it would only light a spot.
             (shine.middle() + Vec3::Y * LIFT, shine.tint(), strong)
         } else {
             (Vec3::ZERO, Vec3::ONE, 0.0)
         };
+        glow.strength = lumens;
+        glow.tint = LinearRgba::rgb(tint.x, tint.y, tint.z);
         let lumens = lumens * gain;
         if lumens <= 0.0 {
             visibility.set_if_neq(Visibility::Hidden);

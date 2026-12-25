@@ -304,6 +304,7 @@ fn swarm(height: &TerrainHeight, spot: Vec3) -> Swarm {
         flies.push(fly);
     }
     Swarm {
+        surface: height.water(spot.xz()).surface,
         anchor: spot,
         flies,
         closing: true,

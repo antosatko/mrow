@@ -143,6 +143,7 @@ fn clump(height: &TerrainHeight, seed: u32, cell: IVec2) -> Option<Swarm> {
         flies.push(Fly::new(home, ground + 0.25 - anchor.y, green, &mut rng));
     }
     (!flies.is_empty()).then_some(Swarm {
+        surface: height.water(middle).surface,
         anchor,
         flies,
         closing: false,

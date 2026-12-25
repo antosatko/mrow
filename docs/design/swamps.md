@@ -40,6 +40,12 @@ own banks. About a third of a swamp lies under pool water.
   share of swamp under the car and adds a pale grey-green fog on top of
   the weather's, dimmed under clouds. It is distance fog, so it thickens
   the air rather than lying on the ground.
+- **Ground fog** (`environment/ground_fog.rs`): lies on the marsh pools near
+  the camera, thick by night, thin by day and in rain. A full-screen pass
+  walks each line of sight through it against the depth prepass, only over the
+  pools it crosses, and the nearest `MistLamp`s light it from within: the
+  fireflies' lights carry one each. Without a depth prepass (Low settings)
+  there is none. `tune` lists `ground-fog` and `ground-fog-glow`.
 
 ## Fireflies (`gameplay/fireflies.rs`)
 
@@ -54,11 +60,13 @@ and outside swamps there are none and nothing runs.
   path 0.8 s ahead, moves out of it, and drifts back afterwards; none comes
   nearer to the car's middle than `SHELL`.
 - They are drawn as `Glint`s of the particle sheet ([particles.md](particles.md)),
-  in its one draw call.
+  in its one draw call. Each is also mirrored: a `Mirror` quad lies on the
+  water where the eye would see it, and the depth test hides it wherever
+  ground lies above the water.
 - Six real lights without shadows (`fireflies/lights.rs`) light ground, water
   and reeds: four pass between the clumps nearest the camera, two belong to
-  the gathering. Each has a wide, faint glint about it, the mist it lights up,
-  as strong as the air is thick.
+  the gathering. They light up the ground fog; where that is not drawn, each
+  has a wide, faint glint about it instead, as strong as the air is thick.
 - A `Swarm`'s flies are placed relative to its anchor, so a swarm whose anchor
   moves takes them along.
 
@@ -81,4 +89,4 @@ swarm while any are there, `drawn()` how far they have come together, and
 `call()` has them gather near a point. Scripts find it as `fireflies` in
 `mrow.state`. The console's `fireflies` brings one about near the car, at once
 by night (`hour 23`), else at nightfall. `tune` lists `fireflies`,
-`firefly-light` and `firefly-mist`.
+`firefly-light`, `firefly-mirror` and `firefly-mist`.

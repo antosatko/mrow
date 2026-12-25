@@ -227,7 +227,7 @@ pub(super) fn show(
             data.push(glint.at.extend(glint.size));
             data.push(Vec4::ZERO);
             data.push(glint.tint.extend(glint.core));
-            let look = Look::Glint as u32 as f32;
+            let look = glint.look as u32 as f32;
             data.push(Vec4::new(look, 0.0, glint.floor, glint.glow));
             continue;
         };

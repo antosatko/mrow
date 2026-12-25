@@ -17,7 +17,7 @@ use crate::{
     camera::GameplayCamera,
     car::Car,
     mode::with_enemies,
-    particles::{Glint, Particles},
+    particles::{Glint, Look, Particles},
     terrain::{SplitMix, smoothstep},
     tuning::tune,
     weather::Weather,
@@ -50,6 +50,10 @@ const FLIGHT: f32 = 9.0;
 /// Radius of one with its halo, and how brightly it glows.
 const SIZE: f32 = 0.34;
 const GLOW: f32 = 3.4;
+/// How far from the eye their mirror images are drawn, in metres, and how
+/// bright those are as a share of the light.
+const MIRRORED: f32 = 70.0;
+const MIRROR: f32 = 0.27;
 /// Their light: most are amber, many some shade of green, and a few pale blue
 /// or silver.
 const AMBER: Vec3 = Vec3::new(1.0, 0.62, 0.16);
@@ -184,6 +188,8 @@ impl Fly {
 /// that moves takes them along.
 struct Swarm {
     anchor: Vec3,
+    /// Height of the water about it.
+    surface: f32,
     flies: Vec<Fly>,
     /// Whether they come from all around as they come out.
     closing: bool,
@@ -221,6 +227,7 @@ impl Swarm {
         (now, dt): (f32, f32),
         share: f32,
         car: Option<Threat>,
+        eye: Vec3,
         seen: impl Fn(Vec3) -> f32,
         glints: &mut Vec<Glint>,
     ) -> Shine {
@@ -257,7 +264,22 @@ impl Swarm {
             // Its ember and the others' flashes keep the light from flickering.
             let steady = 0.35 * out * shown * seen(at);
             shine.add(at, bright + steady, self.anchor.y + fly.floor, fly.tint);
+            let mirrored = MIRROR
+                * tune("firefly-mirror", 1.0)
+                * smoothstep(MIRRORED, MIRRORED * 0.4, at.distance(eye));
+            if mirrored * bright > 0.004 {
+                glints.push(Glint {
+                    look: Look::Mirror,
+                    at,
+                    size: SIZE,
+                    tint: fly.tint,
+                    core: 1.0,
+                    glow: GLOW * bright * mirrored,
+                    floor: self.surface,
+                });
+            }
             glints.push(Glint {
+                look: Look::Glint,
                 at,
                 size: SIZE,
                 tint: fly.tint,
@@ -301,12 +323,12 @@ fn fly(
     let share = abroad(&weather) * most;
     let seen = |at: Vec3| smoothstep(SEEN.1, SEEN.0, at.distance(eye));
     for swarm in haunts.swarms() {
-        let shine = swarm.fly(step, share, car, seen, glints);
+        let shine = swarm.fly(step, share, car, eye, seen, glints);
         shines.haunts.push(shine);
     }
     let share = gathering.drawn() * most;
     if let Some(swarm) = gathering.swarm() {
         // Seen from as far as the air lets them.
-        shines.gathering = swarm.fly(step, share, car, |_| 1.0, glints);
+        shines.gathering = swarm.fly(step, share, car, eye, |_| 1.0, glints);
     }
 }

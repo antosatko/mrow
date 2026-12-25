@@ -131,20 +131,23 @@ impl Material for MistMaterial {
 #[derive(Component)]
 pub(super) struct Mist;
 
+/// One triangle over the whole screen.
+pub(super) fn whole_view() -> Mesh {
+    let corners = vec![[-1.0, -1.0, 0.0], [3.0, -1.0, 0.0], [-1.0, 3.0, 0.0]];
+    Mesh::new(PrimitiveTopology::TriangleList, default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
+        .with_inserted_indices(Indices::U32(vec![0, 1, 2]))
+}
+
 pub(super) fn spawn_mist(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<MistMaterial>>,
 ) {
-    // One triangle over the whole screen.
-    let corners = vec![[-1.0, -1.0, 0.0], [3.0, -1.0, 0.0], [-1.0, 3.0, 0.0]];
-    let mesh = Mesh::new(PrimitiveTopology::TriangleList, default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, corners)
-        .with_inserted_indices(Indices::U32(vec![0, 1, 2]));
     commands.spawn((
         Name::new("Mist"),
         Mist,
-        Mesh3d(meshes.add(mesh)),
+        Mesh3d(meshes.add(whole_view())),
         MeshMaterial3d(materials.add(MistMaterial { mist: default() })),
         // Drawn through loading, so its shader is compiled before it is
         // needed.
@@ -231,7 +234,7 @@ pub(super) fn lay_mist(
 }
 
 /// Lights within `LIT` of `eye`, the nearest first.
-fn nearest<'a, T: Component>(
+pub(super) fn nearest<'a, T: Component>(
     eye: Vec3,
     lights: &'a Query<(&T, &GlobalTransform)>,
 ) -> Vec<(&'a T, &'a GlobalTransform)> {

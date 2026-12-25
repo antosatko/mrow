@@ -52,6 +52,8 @@ pub(crate) enum Look {
     Spray = 9,
     /// A small steady light and its halo (`Glint`).
     Glint = 10,
+    /// A glint mirrored in still water.
+    Mirror = 11,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -106,6 +108,8 @@ impl Particle {
 /// lists it anew each frame (`Particles::glints`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Glint {
+    /// `Glint` or `Mirror`.
+    pub look: Look,
     pub at: Vec3,
     /// Radius of its halo, in metres.
     pub size: f32,
@@ -114,7 +118,8 @@ pub(crate) struct Glint {
     /// one, which is as strong as the air is thick.
     pub core: f32,
     pub glow: f32,
-    /// Height of the ground, into which that glow fades.
+    /// Height of the ground, into which that glow fades, or of the water that
+    /// mirrors the light.
     pub floor: f32,
 }
 
