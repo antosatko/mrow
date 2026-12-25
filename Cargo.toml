@@ -58,7 +58,7 @@ mrow-texture = { path = "crates/mrow-texture" }
 
 [package]
 name = "mrow"
-version = "0.3.1"
+version = "0.4.0-pre1"
 edition = "2024"
 
 [dependencies]
