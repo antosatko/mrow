@@ -13,6 +13,10 @@ pub(super) struct OverlayRoot(pub(super) UiLayer);
 #[derive(Component, Default, Clone)]
 pub(super) struct HudRoot;
 
+/// Holds the toasts, hidden while a photo is taken.
+#[derive(Component, Default, Clone)]
+pub(super) struct ToastRoot;
+
 /// The UI scale slider in Settings, in percent.
 #[derive(Component, Default, Clone)]
 pub(super) struct UiScaleSlider;

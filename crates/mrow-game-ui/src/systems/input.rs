@@ -52,6 +52,15 @@ pub fn handle_ui_input(
         }
     }
 
+    // The journal key does the same with the journal.
+    if input.just_pressed(InputAction::Journal) && mode.has_journal() {
+        if ui.contains(UiLayer::Journal) {
+            ui.remove(UiLayer::Journal);
+        } else if ui.is_empty() {
+            ui.push(UiLayer::Journal);
+        }
+    }
+
     // At a farm or town, the interact key opens its shop, and at a forecast
     // station the forecast, and closes it again. (At a gas station it repairs
     // the car, which needs no window.)
