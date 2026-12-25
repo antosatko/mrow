@@ -315,27 +315,28 @@ def swamp_night():
     return ring_mix(long, (bed_of("howl", 0.5, 2 + 9 * e, long, 45, 600), 0, 0.5), (bed_of("leaves", 0.45, 0.5 + e, long, 150, 2200), 0, 0.22), (bed_of("water", 0.6, 1 + 3 * e, long, 200, 5000), 0, 0.3), (bed_of("drips", 0.75, 3 + 4 * e, long, 300, 7000), 0, 0.4), *parts)
 
 
-# The notes that fireflies blink in: D, E, F, A, C.
-GLINTS = (12, 14, 15, 19, 7, 22, 24, 10)
-
-
 def glint(k, long=1.4):
     """One firefly's light: a plucked string without its pluck."""
     return tone("strum short", k, long, 0.035, long * 0.8, 3000)
 
 
 def firefly_shimmer():
-    long = 16
+    """Few lights, each a string heard backwards: it swells out of nothing and
+    is gone. Two notes at a time lie too close together, and the air between
+    them is not quite still."""
+    long = 24
     rng = np.random.default_rng(21)
     parts = []
-    for n in range(46):
-        k, when, gain, where = GLINTS[int(rng.integers(0, 8))], rng.uniform(0, long), rng.uniform(0.25, 1), rng.uniform(-0.9, 0.9)
-        parts += [(glint(k), when, gain * pan(where)), (glint(k), when + 0.31, 0.35 * gain * pan(-where))]
+    for n, k in enumerate((0, 7, 1, 12, 8, 0, 13, 7, 6, 12, 1)):
+        when, where, gain = long / 11 * (n + rng.uniform(0, 0.6)), rng.uniform(-0.9, 0.9), rng.uniform(0.45, 1)
+        swell = tone("strum short", k, 2.6, 0.4, 1.6, 1500)[::-1]
+        parts += [(swell, when, gain * pan(where)), (tone("strum short", k - 0.22, 2.6, 0.4, 1.6, 1200)[::-1], when + 0.5, 0.5 * gain * pan(-where))]
     u = np.arange(long * R) / R
-    wings = bed_of("fan", 1.6, 1 + 2 * kit.side(), 5, 350, 3000)
-    wings = np.resize(wings, long * R) * (0.6 + 0.4 * np.sin(2 * np.pi * 27 * u)) * (0.6 + 0.4 * np.sin(2 * np.pi * u * (3 if kit.side() else 2) / 8))
-    air = sum(pad(name, k, long, 2500) for name, k in (("violins", 12), ("violins", 7), ("violas", 0)))
-    return space(ring_mix(long, *parts, (wings / np.abs(wings).max(), 0, 0.16), (air / np.abs(air).max(), 0, 0.3)), 3.2, 0.5, 5200, tail=False)
+    drift = lambda turns, at: 0.5 + 0.5 * np.sin(2 * np.pi * (turns * u / long + at))
+    air = sum(pad(name, k, long, 1100) * drift(turns, at + 0.2 * kit.side()) for name, k, turns, at in (("violas", 0, 2, 0), ("violas", 0.16, 3, 0.3), ("violins", 7, 1, 0.5), ("violins", 8, 2, 0.6)))
+    breath = bed_of("howl", 1.9, 2 + 3 * kit.side(), 12, 350, 1800)
+    breath = np.resize(breath, long * R) * drift(3, 0.25 * kit.side())
+    return space(ring_mix(long, *parts, (air / np.abs(air).max(), 0, 0.3), (breath / np.abs(breath).max(), 0, 0.22)), 4.5, 0.62, 2600, tail=False)
 
 
 def mushroom_glow():
@@ -439,12 +440,12 @@ def rescue(i):
 # Each: how many, how loud, and what share lies above 2 kHz.
 EFFECTS = {
     "hook-launch": (3, -13, 0.08, launch), "hook-caught": (2, -10, 0.08, caught), "cable-snap": (2, -12, 0.09, snap), "hook-turret-break": (2, -12, 0.08, turret_break),
-    "ghost-voice": (4, -17, 0.05, ghost_voice), "ghost-anger": (2, -13, 0.06, ghost_anger), "ghost-misfire": (3, -12, 0.06, misfire), "ghost-stall": (1, -16, 0.05, stall), "ghost-start": (1, -16, 0.05, restart),
+    **{f"ghost-{word}": (1, -17, 0.05, lambda _, line=line: ghost_voice(line)) for line, word in enumerate(("plea", "ask", "mourn", "hum"))}, "ghost-anger": (2, -13, 0.06, ghost_anger), "ghost-misfire": (3, -12, 0.06, misfire), "ghost-stall": (1, -16, 0.05, stall), "ghost-start": (1, -16, 0.05, restart),
     "ghost-shed": (2, -14, 0.08, shed), "ghost-arrive": (1, -15, 0.04, arrive), "ghost-flee": (1, -14, 0.05, flee), "ghost-defeat": (1, -12, 0.05, defeat), "ghost-peace": (1, -17, 0.04, peace),
     "part-found": (1, -18, 0.05, part_found), "part-fitted": (1, -17, 0.07, part_fitted), "body-loot": (1, -16, 0.06, body_loot),
     "blessing-dusk": (1, -18, 0.03, dusk), "blessing-dawn": (1, -19, 0.03, dawn), "ghost-rescue": (1, -11, 0.06, rescue),
 }  # fmt: skip
-LOOPS = {"cable-strain": (-20, 0.06, strain), "mushroom-glow": (-27, 0.0, mushroom_glow), "swamp-night": (-28, 0.04, lambda: wide(swamp_night)), "firefly-shimmer": (-30, 0.02, lambda: wide(firefly_shimmer))}
+LOOPS = {"cable-strain": (-20, 0.06, strain), "mushroom-glow": (-27, 0.0, mushroom_glow), "swamp-night": (-28, 0.04, lambda: wide(swamp_night)), "firefly-shimmer": (-35, 0.0, lambda: wide(firefly_shimmer))}
 
 
 if __name__ == "__main__":
