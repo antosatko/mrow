@@ -7,6 +7,7 @@ pub(super) mod gameplay;
 pub(super) mod garage;
 pub(super) mod gun_building;
 mod hud;
+pub(super) mod journal;
 pub(super) mod keybinds;
 pub(super) mod loading;
 pub(super) mod menu;

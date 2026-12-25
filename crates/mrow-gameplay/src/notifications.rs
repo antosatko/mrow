@@ -63,6 +63,8 @@ pub enum GameNotice {
     /// A fitted upgrade made a turret's shot cost more than the reactor
     /// holds.
     OverBudget { energy: u32, budget: u32 },
+    /// What a photo brought the journal.
+    Photo(crate::journal::PhotoOutcome),
     /// Occasional praise for something done well. `line` picks one of the
     /// feat's wordings.
     Praise {

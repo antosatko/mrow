@@ -364,6 +364,8 @@
     "use-back": "Use back utility",
     "interact": "Trade or repair",
     "navigate": "Find the way to a place",
+    "take-photo": "Take a photo (Zen)",
+    "journal": "Journal (Zen)",
     "gun-building": "Gun and utilities",
     "console": "Developer console",
     "back": "Close window",
@@ -454,6 +456,7 @@
     "save": "Save game",
     "load": "Load game",
     "settings": "Settings",
+    "journal": "Journal",
     "exit_main": "Exit to main menu"
   },
   "saves": {
@@ -513,7 +516,7 @@
     "hint": {
       "survival": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-fire-main} fire · {key-aim} aim · {key-gun-building} build · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera",
       "race": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-use-front} / {key-use-back} utilities · {key-reset-car} reset · {key-camera-view} camera",
-      "zen": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-gun-building} utilities · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera"
+      "zen": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-gun-building} utilities · {key-navigate} guide · {key-take-photo} photo · {key-journal} journal · {key-reset-car} reset · {key-camera-view} camera"
     },
     "durability": "Durability",
     "energy": "Energy",
@@ -670,6 +673,13 @@
     "save_failed": "Could not save the game. See the log.",
     "car_reset": "Car back on its wheels.",
     "repaired": "Good as new.",
+    "photo": {
+      "new": "In your journal: {subject}.",
+      "new_more": "In your journal: {subject}, and {more} more.",
+      "again": "New picture: {subject}.",
+      "nothing": "Nothing for the journal in this one.",
+      "failed": "That photo did not come out."
+    },
     "delivered": "Delivered, {whole}% whole. +{scrap} scrap.",
     "cargo_lost": {
       "glass": "The glass is all in pieces. Nobody will pay for it.",
@@ -1077,6 +1087,162 @@
     "quake-shell": {
       "name": "Quake shell",
       "description": "Shells burst with a shockwave {em: 16 m} wide."
+    }
+  },
+  "journal": {
+    "title": "Journal",
+    "help": [
+      "Photos of what you come across go in here. {key-take-photo} takes one while you drive or fly the free camera.",
+      "Get near enough, and have nothing in the way. One photo can fill several entries.",
+      "A new photo of the same thing replaces the old one. The journal is yours in every Zen drive."
+    ],
+    "how": "{key-take-photo} takes a photo.",
+    "not_found": "Not found yet",
+    "no_picture": "This picture is lost. Take a new one any time.",
+    "category": {
+      "places": "Places",
+      "ways": "Roads and rails",
+      "sky": "Sky",
+      "land": "Land",
+      "coast": "Rare coasts"
+    },
+    "subject": {
+      "lodge": {
+        "name": "Forest lodge",
+        "hint": "In the corner of a wood, its door to the open land."
+      },
+      "radio-mast": {
+        "name": "Radio mast",
+        "hint": "On the highest hill around, red and thin against the sky."
+      },
+      "hunting-stand": {
+        "name": "Hunting stand",
+        "hint": "At the edge of a wood, looking out over a meadow."
+      },
+      "lookout": {
+        "name": "Fire lookout",
+        "hint": "A tower on a wooded hilltop."
+      },
+      "forecast-station": {
+        "name": "Forecast station",
+        "hint": "At the end of a winding road up a big mountain."
+      },
+      "farm": {
+        "name": "Farm",
+        "hint": "A barn and a silo beside the road."
+      },
+      "gas-station": {
+        "name": "Gas station",
+        "hint": "A few pumps under a roof, somewhere along the road."
+      },
+      "warehouse": {
+        "name": "Warehouse",
+        "hint": "A hall with loading docks and stacks of containers."
+      },
+      "river-city": {
+        "name": "River city",
+        "hint": "A tall old town with a quay along the water."
+      },
+      "market-town": {
+        "name": "Market town",
+        "hint": "Low houses around a broad market place."
+      },
+      "train": {
+        "name": "Train",
+        "hint": "They run between the towns. Wait beside the track for a while."
+      },
+      "rail-station": {
+        "name": "Railway station",
+        "hint": "Just outside a town, with a clock in its gable."
+      },
+      "level-crossing": {
+        "name": "Level crossing",
+        "hint": "Where a road runs over the rails."
+      },
+      "ramp-truck": {
+        "name": "Ramp truck",
+        "hint": "Parked beside a long, straight road."
+      },
+      "rest-site": {
+        "name": "Rest site",
+        "hint": "A lay-by with picnic tables, often where the view is good."
+      },
+      "low-sun": {
+        "name": "Low sun",
+        "hint": "Look toward the sun early or late in the day."
+      },
+      "moon": {
+        "name": "Moon",
+        "hint": "Look up on a clear night."
+      },
+      "fog": {
+        "name": "Fog",
+        "hint": "Some mornings the land is gone. Any view will do."
+      },
+      "rain": {
+        "name": "Rain",
+        "hint": "Under grey clouds, down in the valleys."
+      },
+      "storm": {
+        "name": "Thunderstorm",
+        "hint": "When the sky turns black and starts to flash."
+      },
+      "snow": {
+        "name": "Snowfall",
+        "hint": "When it rains in the valleys, look in the mountains."
+      },
+      "forest": {
+        "name": "Deep forest",
+        "hint": "Where the trees stand close on all sides."
+      },
+      "scrubland": {
+        "name": "Scrubland",
+        "hint": "Dry, stony ground with few trees."
+      },
+      "farmland": {
+        "name": "Farmland",
+        "hint": "Large fields between grassy hills."
+      },
+      "swamp": {
+        "name": "Swamp",
+        "hint": "Flat land of mud, reeds and dark pools."
+      },
+      "river": {
+        "name": "River",
+        "hint": "Follow the valleys down."
+      },
+      "lake": {
+        "name": "Lake",
+        "hint": "Still water in a hollow of the land."
+      },
+      "peaks": {
+        "name": "High peaks",
+        "hint": "Above the last trees, where the snow stays."
+      },
+      "spires": {
+        "name": "The Spires",
+        "hint": "A sea road between pillars of rock. They are far apart, and rare."
+      },
+      "waterfall": {
+        "name": "Waterfall",
+        "hint": "Water falls from some of the rocks of the Spires."
+      },
+      "ships": {
+        "name": "Ships at anchor",
+        "hint": "Off a pier on the shore of the Spires."
+      },
+      "reefs": {
+        "name": "The Reefs",
+        "hint": "A rare coast of cliffs, arches and rocks in the surf."
+      },
+      "lighthouse": {
+        "name": "Lighthouse",
+        "hint": "On a headland of the Reefs. It is lit at night."
+      },
+      "wrecks": {
+        "name": "Wrecks",
+        "hint": "Look out to sea from the pier of the Reefs."
+      }
     }
   },
   "weather": {

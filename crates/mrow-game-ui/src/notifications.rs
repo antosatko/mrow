@@ -11,6 +11,7 @@ use mrow_ui::{
 use crate::strings::number;
 use mrow_gameplay::{
     SaveSlot,
+    journal::PhotoOutcome,
     notifications::{GameNotice, SaveOutcome},
 };
 
@@ -149,6 +150,24 @@ fn describe(notice: GameNotice, context: &ReferenceText) -> (CarbonStatus, Carbo
         GameNotice::DrivenOff => (Warning, line("driven_off", &[])),
         GameNotice::SkyWon => (Positive, line("sky_won", &[])),
         GameNotice::FriendCalled => (Positive, line("friend_called", &[])),
+        GameNotice::Photo(outcome) => {
+            let name = |subject| {
+                CarbonInline::text(crate::journal::subject_name(context.strings, subject))
+            };
+            let text = match outcome {
+                PhotoOutcome::New { subject, more: 0 } => {
+                    line("photo.new", &[("subject", name(subject))])
+                }
+                PhotoOutcome::New { subject, more } => line(
+                    "photo.new_more",
+                    &[("subject", name(subject)), ("more", number(more))],
+                ),
+                PhotoOutcome::Again(subject) => line("photo.again", &[("subject", name(subject))]),
+                PhotoOutcome::Nothing => line("photo.nothing", &[]),
+                PhotoOutcome::Failed => line("photo.failed", &[]),
+            };
+            (Neutral, text)
+        }
         GameNotice::Repaired => (Positive, line("repaired", &[])),
         GameNotice::Found(upgrade) => {
             let name = crate::gun_building::upgrade_name(context.strings, upgrade);

@@ -1,6 +1,6 @@
 //! BSN scene for in-game UI: HUD, game menu, pause, settings, keybinds,
-//! save and load windows, gun building, the shop, the developer console, the
-//! end of the game, and toasts.
+//! save and load windows, gun building, the shop, the journal, the developer
+//! console, the end of the game, and toasts.
 
 use bevy::{
     camera::Hdr, core_pipeline::tonemapping::Tonemapping, prelude::*, ui_widgets::Activate,
@@ -33,6 +33,10 @@ fn scene(mode: GameMode) -> impl SceneList {
         bsn_list! { @super::gun_building::gun_building_panel(mode.has_weapons()) },
     );
     let shop = when(mode.has_trade(), bsn_list! { @super::shop::shop_panel() });
+    let journal = when(
+        mode.has_journal(),
+        bsn_list! { @super::journal::journal_panel() },
+    );
     let over = if mode.is_race() {
         when(true, bsn_list! { @super::races::result_screen() })
     } else {
@@ -69,6 +73,8 @@ fn scene(mode: GameMode) -> impl SceneList {
         --
         @super::forecast::forecast_panel()
         --
+        {journal}
+        --
         @super::console::console_panel()
         --
         @game_menu_modal(mode)
@@ -90,6 +96,10 @@ fn game_menu_modal(mode: GameMode) -> impl Scene {
             @open_button("game_menu.load", UiLayer::LoadGame)
         },
     );
+    let journal = when(
+        mode.has_journal(),
+        bsn_list! { @open_button("game_menu.journal", UiLayer::Journal) },
+    );
     let race = when(
         mode.is_race(),
         bsn_list! {
@@ -107,6 +117,8 @@ fn game_menu_modal(mode: GameMode) -> impl Scene {
             @game_menu_action("game_menu.continue", GameMenuAction::Continue, CarbonButtonTone::Primary)
             --
             {race}
+            --
+            {journal}
             --
             {saves}
             --

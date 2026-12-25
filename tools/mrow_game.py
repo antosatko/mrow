@@ -176,8 +176,9 @@ def start(*arguments, wait=300, **named):
 
 
 def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
-          save=None, idle=900, play=True, private=False):
-    """Starts a game with scratch data and waits until it can be played."""
+          save=None, idle=900, play=True, private=False, keep=False):
+    """Starts a game with scratch data and waits until it can be played. `keep`
+    leaves what the last game of this name saved, except its settings."""
     binary = pathlib.Path(binary or BINARY).resolve()
     if not binary.exists():
         raise GameError(f"{binary} is not built: tools/mrow.py build")
@@ -190,8 +191,9 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     folder = PLAY / name
     if any(game["name"] == name and running(game) for game in games()):
         raise GameError(f"{name} is already running")
-    shutil.rmtree(folder / "data", ignore_errors=True)
-    (folder / "data" / "saves").mkdir(parents=True)
+    if not keep:
+        shutil.rmtree(folder / "data", ignore_errors=True)
+    (folder / "data" / "saves").mkdir(parents=True, exist_ok=True)
     chosen = SETTINGS | (settings or {})
     (folder / "data" / "settings.txt").write_text(
         "".join(f"{key}={value}\n" for key, value in chosen.items()))

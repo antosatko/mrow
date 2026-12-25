@@ -9,6 +9,7 @@ mod garage;
 mod glossary;
 mod gun_building;
 mod hud;
+mod journal;
 mod keybinds;
 mod minimap;
 mod notifications;
@@ -65,6 +66,8 @@ impl Plugin for UiPlugin {
             .init_resource::<gun_building::GunBuildingViewModel>()
             .init_resource::<shop::ShopViewModel>()
             .init_resource::<forecast::ForecastViewModel>()
+            .init_resource::<journal::ShownEntry>()
+            .init_resource::<journal::JournalViewModel>()
             .init_resource::<utility_hud::UtilityHudViewModel>()
             .init_resource::<weapon_hud::HitMarker>()
             .init_resource::<weapon_hud::WeaponHudViewModel>()
@@ -294,6 +297,9 @@ impl Plugin for UiPlugin {
                         shop::shop_projection,
                         forecast::sync_forecast_view_model,
                         forecast::forecast_projection,
+                        journal::show_focused_entry,
+                        journal::sync_journal_view_model,
+                        journal::journal_projection,
                     )
                         .chain(),
                     notifications::collect_notifications,
@@ -341,6 +347,8 @@ mod tests {
         assert_parameters_are_valid(screens::setting_controls::setting_controls_projection);
         assert_parameters_are_valid(screens::settings::settings_tabs_projection);
         assert_parameters_are_valid(garage::garage_projection);
+        assert_parameters_are_valid(journal::journal_projection);
+        assert_parameters_are_valid(systems::hud_visibility_projection);
         assert_parameters_are_valid(races::races_projection);
         assert_parameters_are_valid(race_hud::race_hud_projection);
         assert_parameters_are_valid(minimap::minimap_projection);

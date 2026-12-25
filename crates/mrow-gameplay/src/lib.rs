@@ -15,6 +15,7 @@ mod enemies;
 mod environment;
 pub mod graphics;
 mod hunters;
+pub mod journal;
 mod lamps;
 pub mod layers;
 pub mod loading;
@@ -123,7 +124,11 @@ impl Plugin for GameplayPlugin {
                 reefs::ReefsPlugin,
                 ships::ShipsPlugin,
             ),
-            (console::ConsolePlugin, controls::pad::plugin),
+            (
+                console::ConsolePlugin,
+                controls::pad::plugin,
+                journal::plugin,
+            ),
             (
                 enemies::EnemiesPlugin,
                 hunters::HuntersPlugin,
