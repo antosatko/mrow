@@ -363,6 +363,8 @@
     "use-front": "Use front or side utility",
     "use-back": "Use back utility",
     "interact": "Trade or repair",
+    "accept": "Accept (say yes)",
+    "decline": "Decline (say no)",
     "navigate": "Find the way to a place",
     "take-photo": "Take a photo (Zen)",
     "journal": "Journal (Zen)",
@@ -507,7 +509,55 @@
   "boss": {
     "wrecks": "The drowned flotilla",
     "legion": "The Legion's armoured train",
-    "helicopter": "The Legion's gunship"
+    "helicopter": "The Legion's gunship",
+    "ghost": "The ghost of the swamp"
+  },
+  "ghost": {
+    "hooked": "HOOKED",
+    "hooked_hint": "Shoot the turrets in the bushes to get free",
+    "accept": "{key-accept}   Help it",
+    "decline": "{key-decline}   Refuse",
+    "line": {
+      "stay": "You stopped. Nobody ever stops.",
+      "cold": "Do not pull so hard. I only want to talk.",
+      "offer": "I came apart when I fell in here. Will you look for my parts?",
+      "thanks": "They glow where they lie. The mushrooms like them.",
+      "refused": "Then you can stay here too.",
+      "scared": "No. Not again. Leave me alone.",
+      "fled": "Go on, then. Everybody drives away.",
+      "beaten": "It is so quiet now.",
+      "robbed": "That is all I have left!",
+      "wheel": "My wheel. I can feel the ground again.",
+      "door": "My door. It was so cold without it.",
+      "headlight": "My light. So that is what you look like.",
+      "bonnet": "My bonnet. Now it does not rain in.",
+      "whole": "But it is still so quiet in here.",
+      "grudge": "Vrana pushed me off the road and took my engine. I hear it at night, far away.",
+      "hunt": "Bring it home. Then I can go.",
+      "engine": "There. Listen. It still knows me.",
+      "freed": "I can leave now. But I will drive with you a while, when it is dark.",
+      "spared": "Not you too."
+    },
+    "part": {
+      "wheel": "wheel",
+      "door": "door",
+      "headlight": "headlight",
+      "bonnet": "bonnet"
+    },
+    "side": {
+      "ahead": "ahead",
+      "left": "to the left",
+      "right": "to the right",
+      "behind": "behind you"
+    },
+    "errand": {
+      "parts": "The ghost's parts: {have} of {all}. The nearest glow is {distance} m {side}",
+      "return": "The ghost's parts: {have} of {all}. Bring them back: {distance} m {side}",
+      "told": "The ghost listens for its engine...",
+      "hunt": "Vrana has the ghost's engine: {distance} m {side}",
+      "fallen": "Take the ghost's engine: {distance} m {side}",
+      "engine": "Bring the ghost its engine: {distance} m {side}"
+    }
   },
   "hud": {
     "kmh": "km/h",
@@ -522,6 +572,7 @@
     "energy": "Energy",
     "guide": {
       "delivery": "delivery",
+      "grudge": "raider Vrana",
       "guns": "gun shop",
       "farm": "farm",
       "gas": "gas station",
@@ -560,6 +611,8 @@
       "lighthouse_off": "{key-interact}   Put out the lighthouse",
       "mast": "{key-interact}   Take a transmitter part",
       "repair_kit": "{key-interact}   Take the engineers' repair kit",
+      "wreck": "{key-interact}   Take the hook from the wreck",
+      "wreck_watched": "{key-interact}   Take the hook from the wreck. The ghost is watching.",
       "mast_bare": "This mast has no more parts",
       "harpoon": "{key-interact}   Man the harpoon",
       "harpoon_manned": "{key-fire-main} fire   {key-aim} aim   {key-interact} leave"
@@ -696,6 +749,14 @@
     "wagon_mended": "The engineers got a wagon going again. Knock out their workshop, or finish off every gun on the train.",
     "disarmed": "The train has given up. Its engineers have a repair kit: pull up beside the workshop wagon.",
     "repair_kit": "You have the engineers' repair kit. Fit it at the back of your car.",
+    "ghost_fled": "The hooks are gone. Something in the mud goes quiet.",
+    "ghost_beaten": "The ghost fades. Its wreck lies open.",
+    "ghost_hook": "You have the ghost's winch. Fit it at the front of your car.",
+    "lost_part": "You found the ghost's {part}.",
+    "vrana_down": "Vrana is dead. The stolen engine lies by the wreck.",
+    "stolen_engine": "You have the stolen engine. Bring it back to the swamp.",
+    "ghost_freed": "The ghost is free. From dusk to dawn it rides with you.",
+    "spared": "The ghost took that blow for you. It will not be back before tomorrow night.",
     "dark": "The light is out. Something stirs in the water off the pier.",
     "last_run": "She has stopped looking for you. Her lamp is on the dark lighthouse.",
     "laid": "They lie still, for tonight.",
@@ -893,6 +954,10 @@
     "drowned-lamp": {
       "name": "Drowned lamp",
       "description": "Hides the car in its cold light: raiders {good: lose sight of you} from {em: 30 m} for {em: 8 s}."
+    },
+    "winch": {
+      "name": "Ghost's winch",
+      "description": "Hold to hook what you aim at, up to {em: 48 m} away. {good: Pulls the car} up slopes, and {good: drags raiders} to you."
     },
     "repair-kit": {
       "name": "Repair kit",
@@ -1256,17 +1321,37 @@
     "clock": "It is {time}",
     "set_time": "Move the time on to",
     "set_weather": "Change the weather to",
-    "hour": { "dawn": "Dawn", "noon": "Noon", "dusk": "Dusk", "midnight": "Midnight" },
+    "hour": {
+      "dawn": "Dawn",
+      "noon": "Noon",
+      "dusk": "Dusk",
+      "midnight": "Midnight"
+    },
     "intro": "What is on its way:",
     "now": "Now, for {time} more",
     "later": "In {time}",
     "minutes": "{count} min",
     "seconds": "{count} s",
-    "clear": { "name": "Clear sky", "advice": "Dry ground and a long view." },
-    "cloudy": { "name": "Clouds", "advice": "Grey but dry." },
-    "fog": { "name": "Fog", "advice": "You will not see far. Neither will raiders." },
-    "rain": { "name": "Rain", "advice": "Less grip. Snow in the mountains. Raiders see and hear less." },
-    "storm": { "name": "Thunderstorm", "advice": "Slippery, with lightning. Raiders barely hear you." }
+    "clear": {
+      "name": "Clear sky",
+      "advice": "Dry ground and a long view."
+    },
+    "cloudy": {
+      "name": "Clouds",
+      "advice": "Grey but dry."
+    },
+    "fog": {
+      "name": "Fog",
+      "advice": "You will not see far. Neither will raiders."
+    },
+    "rain": {
+      "name": "Rain",
+      "advice": "Less grip. Snow in the mountains. Raiders see and hear less."
+    },
+    "storm": {
+      "name": "Thunderstorm",
+      "advice": "Slippery, with lightning. Raiders barely hear you."
+    }
   },
   "console": {
     "title": "Developer console",
@@ -1285,7 +1370,7 @@
       "seed": "seed or seed <number> - shows this world's seed, or starts a new drive in another world. The new drive replaces the autosave.",
       "speed": "speed <km/h> - sets the car going forward at that speed.",
       "time": "time or time <scale> - slows or speeds up the game: 0.3 is slow motion, 1 or nothing is normal.",
-      "repair": "repair - restores the car's durability.",
+      "repair": "repair [percent] - restores the car's durability, or sets it to that much of the whole.",
       "car": "car <name> - swaps the car you drive for another, with its points spread evenly: {cars}.",
       "god": "god, god on, or god off - nothing damages the car.",
       "give": "give <upgrade> <count> or give all <count> - adds gun upgrades to the stash. Part of a name is enough.",
@@ -1302,6 +1387,7 @@
       "hear": "hear <sound> or hear calm, watch, fleet, or deep - plays a sound file by its name, as in hear thunder, or changes what the score plays once you close the console.",
       "fx": "fx <effect> - shows an effect ahead of the car once you close the console: gun, cannon, rail, arc, explosion, bomblet, shockwave, fire, dirt, wood, stone, splash, waterfall, dust, burnout, spray, engine, or rocket.",
       "fireflies": "fireflies - has fireflies gather over a spot in the swamp you are in. Survival only, and only after dark: try hour 23.",
+      "ghost": "ghost forget|hook|free|parts|engine|bless - moves the ghost of the swamp on: forgets all of it, fires the hooks, breaks the turrets, puts the lost parts or the engine in your car, or sets the ghost free.",
       "raft": "raft, raft gun, raft mine, or raft back - sends out the raft of the nearest President Masaryk, empty, with a machine gun, or with a mine, or calls it back.",
       "stop": "stop - stops a tp started with & that is still searching.",
       "clear": "clear - empties this log."
@@ -1344,6 +1430,7 @@
     "heard": "Listen.",
     "effect": "Close the console and look ahead of the car.",
     "fireflies": "Fireflies gather {distance} m from here once it is dark, {turn} degrees to the {side} of where the car points.",
+    "ghost": "Done, as far as the ghost is there for it.",
     "fireflies_left": "left",
     "fireflies_right": "right",
     "no_gathering": "Fireflies only gather in Survival.",
