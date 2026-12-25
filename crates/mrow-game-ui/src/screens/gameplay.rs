@@ -113,8 +113,6 @@ fn game_menu_modal(mode: GameMode) -> impl Scene {
             @open_button("game_menu.settings", UiLayer::Settings)
             --
             @game_menu_action("game_menu.exit_main", GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
-            --
-            @game_menu_action("game_menu.exit_desktop", GameMenuAction::ExitToDesktop, CarbonButtonTone::Danger)
         })
     }
 }
@@ -132,7 +130,6 @@ enum GameMenuAction {
     Continue,
     ExitToRaces,
     ExitToMain,
-    ExitToDesktop,
 }
 
 fn game_menu_action(
@@ -152,7 +149,6 @@ fn game_menu_action(
                 GameMenuAction::Continue => None,
                 GameMenuAction::ExitToRaces => Some(ExitTarget::Races),
                 GameMenuAction::ExitToMain => Some(ExitTarget::MainMenu),
-                GameMenuAction::ExitToDesktop => Some(ExitTarget::Desktop),
             };
         })
 

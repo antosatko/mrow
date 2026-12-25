@@ -454,8 +454,7 @@
     "save": "Save game",
     "load": "Load game",
     "settings": "Settings",
-    "exit_main": "Exit to main menu",
-    "exit_desktop": "Exit to desktop"
+    "exit_main": "Exit to main menu"
   },
   "saves": {
     "load_title": "Load game",

@@ -20,7 +20,7 @@ documents the widget library.
   `LoadingProgress`; the steps' shares of the bar follow how long they take,
   and the bar creeps on within a step that has nothing to count.
 - **In game**: Escape opens the game menu (Continue, Save, Load, Settings,
-  exit to menu or desktop); Pause opens the pause window; Back closes the
+  exit to the main menu, which is where the game is quit); Pause opens the pause window; Back closes the
   topmost window. The gun-building key opens and closes the vehicle
   designer ([gun-building.md](gun-building.md)). Every overlay pauses physics. Losing window focus during
   play opens the pause window.
