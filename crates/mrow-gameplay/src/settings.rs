@@ -88,6 +88,8 @@ pub struct PlayerSettings {
     pub reverse_feedback: bool,
     /// For pedals that read as pressed while they are up.
     pub reverse_pedals: bool,
+    /// Whoever drives with a wheel has their gun aimed for them.
+    pub auto_aim: bool,
     pub graphics: GraphicsSettings,
     /// Master volume of every sound, in percent.
     pub volume: f32,
@@ -114,6 +116,7 @@ impl Default for PlayerSettings {
             feedback: 60.0,
             reverse_feedback: false,
             reverse_pedals: false,
+            auto_aim: true,
             graphics: GraphicsSettings::default(),
             volume: 80.0,
             sounds_volume: 100.0,

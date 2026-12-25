@@ -198,6 +198,8 @@ fn settings_contents() -> impl SceneList {
                 --
                 @number_setting(NumberSetting::Feedback)
                 --
+                @toggle_setting(ToggleSetting::AutoAim)
+                --
                 @toggle_setting(ToggleSetting::ReversePedals)
                 --
                 @toggle_setting(ToggleSetting::ReverseFeedback)

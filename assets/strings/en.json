@@ -241,6 +241,11 @@
     "reverse_feedback_tip": "For a steering wheel that pulls itself to one side instead of straightening out.",
     "reverse_pedals": "Reverse the pedals",
     "reverse_pedals_tip": "For a steering wheel whose pedals count as pressed while you leave them alone.",
+    "auto_aim": "Auto aim with a wheel",
+    "auto_aim_tip": [
+      "{em: On:} while you drive with a steering wheel, the gun turns to the nearest enemy by itself. You still fire.",
+      "{em: Off:} it points where the camera looks."
+    ],
     "view_distance": "View distance (chunks)",
     "view_distance_tip": [
       "How many 64 m chunks of land show in each direction.",
