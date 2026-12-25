@@ -19,7 +19,7 @@ It appears 110 to 240 m off where `woodiness` is high, and picks goals in the
 woods. Its engine and tracks (`Drone`s) carry far, so the player hears it
 before seeing it: it wears fir boughs over its paint.
 
-Its crew sees little: only the way the turret looks, less far among trees and at
+It sees little: only the way the turret looks, less far among trees and at
 night, though it hears an engine close by and feels being shot at.
 It hunts on for `MEMORY` seconds after it lost the player, still from the
 woods. The gun fires `Bombard` shells, the coaxial gun ordinary hostile
