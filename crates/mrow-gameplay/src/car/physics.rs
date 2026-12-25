@@ -335,6 +335,7 @@ pub(super) fn drive(
             let footing = footings
                 .get(hit.entity)
                 .map_or(Footing::PAVED, |chunk| chunk.at(contact.xz()));
+            let eased = footing.eased(tuning.off_road);
             let forward = (wheel_forward - normal * wheel_forward.dot(normal)).normalize_or_zero();
             let right = forward.cross(normal).normalize_or_zero();
             let forward_speed = point_velocity.dot(forward);
@@ -377,8 +378,8 @@ pub(super) fn drive(
                     brake: controls.brake,
                     locked,
                     grip,
-                    traction: slope_traction(normal, tuning.slope_grip) * footing.grip(wet),
-                    drag: footing.drag,
+                    traction: slope_traction(normal, tuning.slope_grip) * eased.grip(wet),
+                    drag: eased.drag,
                     slip_stiffness: tuning.mass * 0.25 / dt,
                     hold,
                 },

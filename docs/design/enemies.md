@@ -11,7 +11,7 @@ as theirs. AI cars get more tire friction and full grip front and rear, so
 they hold their line instead of sliding; they take no landing damage and do
 not shake the camera. Their wheels carry `AiWheel`, which keeps them out of
 the player's telemetry, praise, skid marks and dust. A truck takes about
-twice the damage of a hatchback.
+twice the damage of a hatchback, a buggy three quarters of it.
 
 ## Guards (`enemies/guards.rs`)
 

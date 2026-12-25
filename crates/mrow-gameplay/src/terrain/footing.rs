@@ -29,6 +29,16 @@ impl Footing {
         self.grip * (1.0 - self.wet_loss * wet)
     }
 
+    /// How this ground drives for a car that is `off_road` (0 to 1) at home
+    /// on it: that share of the grip it lacks and the drag it adds is gone.
+    pub fn eased(self, off_road: f32) -> Self {
+        Self {
+            grip: self.grip + (1.0 - self.grip).max(0.0) * off_road,
+            drag: self.drag - (self.drag - 1.0).max(0.0) * off_road,
+            ..self
+        }
+    }
+
     /// The footing of ground made of `weights` of each kind (summing to 1).
     pub fn blend(weights: &[f32; KINDS]) -> Self {
         let mut blended = Self {

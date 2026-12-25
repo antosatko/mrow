@@ -143,6 +143,7 @@ pub(crate) const fn model_label(model: VehicleModel) -> &'static str {
         VehicleModel::Hatchback => "garage.model.hatchback",
         VehicleModel::Rally => "garage.model.rally",
         VehicleModel::Truck => "garage.model.truck",
+        VehicleModel::Buggy => "garage.model.buggy",
     }
 }
 
@@ -151,6 +152,7 @@ const fn model_description(model: VehicleModel) -> &'static str {
         VehicleModel::Hatchback => "garage.description.hatchback",
         VehicleModel::Rally => "garage.description.rally",
         VehicleModel::Truck => "garage.description.truck",
+        VehicleModel::Buggy => "garage.description.buggy",
     }
 }
 

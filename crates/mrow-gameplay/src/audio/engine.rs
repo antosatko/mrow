@@ -33,7 +33,7 @@ use crate::{
     vehicle::{VehicleBuild, VehicleModel},
 };
 pub(super) use ships::{drive_ships, start_ships};
-use voice::{Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, TRUCK, Voice};
+use voice::{BUGGY, Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, TRUCK, Voice};
 
 /// Top of each gear as a share of top speed. The last is never reached, so
 /// the engine does not scream at top speed.
@@ -359,6 +359,7 @@ pub(super) fn start_player(
         return;
     };
     let (engine, sound) = Engine::new(character, layers, 1);
+        VehicleModel::Buggy => BUGGY,
     commands.spawn((
         AudioPlayer(sounds.add(sound)),
         PlaybackSettings::ONCE,

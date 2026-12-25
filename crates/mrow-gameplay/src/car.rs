@@ -76,6 +76,8 @@ pub struct CarTuning {
     pub slope_grip: f32,
     /// Damage the car takes before it is wrecked.
     pub durability: f32,
+    /// See `VehicleSpec::off_road`.
+    pub off_road: f32,
 }
 
 impl Default for CarTuning {
@@ -87,13 +89,16 @@ impl Default for CarTuning {
 impl CarTuning {
     /// Zen mode's extras on top of a maxed build: more downforce and grip,
     /// and slopes that stay climbable, for carefree exploring.
+    /// `slope_grip` in Zen.
+    pub(crate) const ZEN_SLOPE_GRIP: f32 = 0.65;
+
     pub fn zen(self) -> Self {
         Self {
             downforce: self.downforce * 1.6,
             friction: self.friction * 1.15,
             front_grip: 1.0,
             rear_grip: 1.0,
-            slope_grip: 0.65,
+            slope_grip: Self::ZEN_SLOPE_GRIP,
             ..self
         }
     }
@@ -138,6 +143,7 @@ const BASE_TUNING: CarTuning = CarTuning {
     slope_grip: 0.3,
     durability: 100.0,
 };
+    off_road: 0.0,
 
 #[derive(Component, Debug, Default)]
 #[require(WaterLine)]
@@ -315,6 +321,9 @@ const BODY_ROUNDING: f32 = 0.15;
 
 /// Height to drop a car from above the ground at `position`.
 const DROP_HEIGHT: f32 = 1.2;
+/// Width of a tyre outside the body, in metres.
+const TYRE_WIDTH: f32 = 0.3;
+
 /// How far over the land a saved car may be (m).
 const HIGHEST: f32 = 150.0;
 
@@ -424,6 +433,20 @@ fn build_car(commands: &mut Commands, car: Entity, tuning: &CarTuning, ai: bool)
                 before: (tuning.rest_length, 0.0),
                 contact: Vec3::ZERO,
                 normal: Vec3::Y,
+    // Wheels standing outside the body weigh on how it turns. Left out, their
+    // grip would swing the light body to and fro instead of holding it.
+    if tuning.axle.x > tuning.body_half_size.x {
+        let reach = Vec3::new(
+            tuning.axle.x + TYRE_WIDTH / 2.0,
+            tuning.body_half_size.y,
+            tuning.body_half_size.z,
+        );
+        let shape = Collider::cuboid(reach.x * 2.0, reach.y * 2.0, reach.z * 2.0);
+        commands.entity(car).insert((
+            AngularInertia::from_shape(&shape, tuning.mass),
+            NoAutoAngularInertia,
+        ));
+    }
                 slip: 0.0,
                 in_water: false,
                 footing: Footing::PAVED,

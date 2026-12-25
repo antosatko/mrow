@@ -587,12 +587,14 @@
     "model": {
       "hatchback": "Hatchback",
       "rally": "Rally",
-      "truck": "Truck"
+      "truck": "Truck",
+      "buggy": "Buggy"
     },
     "description": {
       "hatchback": "{good: Light and nimble, with a sharp aim.} {bad: Fragile.}",
       "rally": "{good: Fast, grippy, biggest budget.} {bad: Keep it off the rocks.}",
-      "truck": "{good: Shrugs off crashes.} {bad: Heavy and slow.}"
+      "truck": "{good: Shrugs off crashes.} {bad: Heavy and slow.}",
+      "buggy": "{good: Quick, and at home off the road.} {bad: A few hits wreck it.}"
     },
     "points": "{left} of {budget} points left",
     "stat": {
