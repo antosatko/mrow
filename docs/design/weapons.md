@@ -51,6 +51,15 @@ frame, so a tilted car does not skew the shot. Guns whose shells fall solve
 the ballistic arc (`firing::elevation`). Weapon systems run in `GameplaySet::Simulation` and
 stop while physics time is paused.
 
+## Auto aim with a wheel (`weapons/autoaim.rs`)
+
+Whoever drives with a steering wheel has no hand for the camera, so
+`auto_aim` replaces the crosshair's point in `WeaponControls` with the nearest
+enemy in range and in sight, led by its speed. It keeps to one enemy until
+another is clearly nearer. The player still fires. The `auto_aim` setting
+turns it off; with other devices it does nothing. The mortar locks the same
+enemy, seen or not.
+
 ## Mortar auto aim (`weapons/mortar.rs`)
 
 `MortarLock` holds the enemy nearest the crosshair within a cone, hills and

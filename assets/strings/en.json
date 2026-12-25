@@ -232,6 +232,20 @@
     ],
     "mouse_sensitivity": "Camera sensitivity",
     "mouse_sensitivity_tip": "How fast the mouse or right stick turns the camera.",
+    "feedback": "Force feedback (%)",
+    "feedback_tip": [
+      "How hard a steering wheel pushes back and a controller rumbles.",
+      "{em: 0} turns it off."
+    ],
+    "reverse_feedback": "Reverse the wheel's force",
+    "reverse_feedback_tip": "For a steering wheel that pulls itself to one side instead of straightening out.",
+    "reverse_pedals": "Reverse the pedals",
+    "reverse_pedals_tip": "For a steering wheel whose pedals count as pressed while you leave them alone.",
+    "auto_aim": "Auto aim with a wheel",
+    "auto_aim_tip": [
+      "{em: On:} while you drive with a steering wheel, the gun turns to the nearest enemy by itself. You still fire.",
+      "{em: Off:} it points where the camera looks."
+    ],
     "view_distance": "View distance (chunks)",
     "view_distance_tip": [
       "How many 64 m chunks of land show in each direction.",
@@ -1371,7 +1385,7 @@
       "seed": "seed or seed <number> - shows this world's seed, or starts a new drive in another world. The new drive replaces the autosave.",
       "speed": "speed <km/h> - sets the car going forward at that speed.",
       "time": "time or time <scale> - slows or speeds up the game: 0.3 is slow motion, 1 or nothing is normal.",
-      "repair": "repair [percent] - restores the car's durability, or sets it to that much of the whole.",
+      "repair": "repair or repair <percent> - restores the car's durability, or sets it to that much of the whole.",
       "car": "car <name> - swaps the car you drive for another, with its points spread evenly: {cars}.",
       "god": "god, god on, or god off - nothing damages the car.",
       "give": "give <upgrade> <count> or give all <count> - adds gun upgrades to the stash. Part of a name is enough.",

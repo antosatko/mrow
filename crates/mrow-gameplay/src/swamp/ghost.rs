@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     audio::{GhostMotor, Sfx, SoundCue},
-    bosses::{Boss, BossFight, Plated, PlatedDamage},
+    bosses::{Boss, BossFight, Plated, PlatedDamage, Truce},
     camera::CameraShake,
     car::{Car, CarHit},
     notifications::GameNotice,
@@ -201,15 +201,16 @@ pub(super) fn come(
 
 /// What the acts ask of it: to speak up once it is there, and to fight.
 pub(super) fn act(
+    mut commands: Commands,
     mut event: ResMut<Event>,
     mut fight: ResMut<BossFight>,
     cars: Query<&Transform, With<Car>>,
-    mut ghosts: Query<(&mut Ghost, &mut Plated)>,
+    mut ghosts: Query<(Entity, &mut Ghost, &mut Plated)>,
 ) {
     let mut left = None;
-    if let (Ok(car), Some((mut ghost, mut hull))) = (
+    if let (Ok(car), Some((entity, mut ghost, mut hull))) = (
         cars.single(),
-        ghosts.iter_mut().find(|(ghost, _)| !ghost.leaves()),
+        ghosts.iter_mut().find(|(_, ghost, _)| !ghost.leaves()),
     ) {
         match event.act {
             Act::Hooked
@@ -223,6 +224,8 @@ pub(super) fn act(
                 let most = if angry { RAGING } else { HEALTH };
                 if ghost.mood == Mood::Calm {
                     ghost.mood = Mood::Circling(REST * 0.6);
+                    // Now the helicopter and auto aim may take it on.
+                    commands.entity(entity).remove::<Truce>();
                 }
                 hull.health = hull.health.min(most);
                 left = Some(hull.health.max(0.0) / most);

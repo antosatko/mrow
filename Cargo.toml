@@ -20,6 +20,12 @@ directories = "6.0.0"
 # Rigid-body physics: the car's body, wheel ray casts, and terrain colliders.
 avian3d = "0.8.0"
 bevy_grass = "0.20.6"
+# Controllers, through SDL instead of Bevy's gilrs. Builds SDL from source
+# and links it in, which needs CMake and a C compiler.
+bevy_sdl_gamepad = "0.1.0"
+# SDL itself, for steering wheels and their force feedback, which the crate
+# above leaves out. Same version as its own.
+sdl3-sys = { version = "0.7.2", default-features = false }
 # Seeded gradient noise for the endless terrain height field.
 noise = "0.9.0"
 # Blender-authored components in glTF (optional props and landmarks).
@@ -52,7 +58,7 @@ mrow-texture = { path = "crates/mrow-texture" }
 
 [package]
 name = "mrow"
-version = "0.3.1"
+version = "0.4.0-pre1"
 edition = "2024"
 
 [dependencies]

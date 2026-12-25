@@ -5,7 +5,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{WeaponControls, model::MortarMarker, projectile::Round};
+use super::{WeaponControls, autoaim::AutoAim, model::MortarMarker, projectile::Round};
 use crate::{camera::GameplayCamera, enemies::Enemy};
 
 /// How far an enemy can be locked, in metres.
@@ -46,10 +46,19 @@ pub(super) struct Track {
 
 pub(super) fn lock_mortar(
     controls: Res<WeaponControls>,
+    auto: Res<AutoAim>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
     enemies: Query<(Entity, &Transform), With<Enemy>>,
     mut lock: ResMut<MortarLock>,
 ) {
+    // With auto aim on, its enemy wherever the camera looks.
+    if let Some((enemy, transform)) = auto.target.and_then(|target| enemies.get(target).ok()) {
+        lock.0 = Some(Lock {
+            enemy,
+            point: transform.translation,
+        });
+        return;
+    }
     let held = lock.0.map(|lock| lock.enemy);
     // No aim means a window is open.
     let camera = cameras.single().ok().filter(|_| controls.aim.is_some());

@@ -9,6 +9,7 @@
 //! models in `weapons/model.rs`, and flashes,
 //! smoke, brass and beams in `weapons/effects.rs` and `weapons/fx.rs`.
 
+mod autoaim;
 mod burn;
 mod effects;
 mod firing;
@@ -312,6 +313,7 @@ impl Plugin for WeaponsPlugin {
             .init_resource::<projectile::ShotRng>()
             .init_resource::<GunGauge>()
             .init_resource::<mortar::MortarLock>()
+            .init_resource::<autoaim::AutoAim>()
             .add_message::<burn::Kindle>()
             .add_message::<WeaponHit>()
             .add_message::<naval::Bombard>()
@@ -320,7 +322,10 @@ impl Plugin for WeaponsPlugin {
             .add_systems(OnEnter(AppState::InGame), arm_vehicle)
             .add_systems(
                 Update,
-                (read_weapon_controls, switch_gun)
+                (
+                    (read_weapon_controls, autoaim::auto_aim).chain(),
+                    switch_gun,
+                )
                     .in_set(GameplaySet::Input)
                     .run_if(with_weapons)
                     .run_if(in_state(AppState::InGame)),
