@@ -87,6 +87,10 @@ for playing it on Windows, where it draws with DirectX 12 rather than Vulkan.
 See [DESIGN.md](DESIGN.md). Crates by layer: `mrow-core` ← `mrow-ui` /
 `mrow-gameplay` ← `mrow-game-ui` ← the `mrow` binary.
 
+`website/` is the game's website: static files with no build step, so open
+`website/index.html`. `tools/blender_website.py` renders its pictures. Keep
+`assets/audio/` out of it; its sound is synthesised in `website/js/audio.js`.
+
 ## Tech stack
 
 - [Bevy 0.20](https://bevy.org/), [Avian 0.8](https://github.com/Jondolf/avian) physics,

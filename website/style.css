@@ -1,10 +1,5 @@
 /* Colours come from the game: the ghost's verdigris, its rust, headlight
    cream, fireflies, and each car's own paint. */
-@font-face { font-family: "Fira Compressed"; font-weight: 900; src: url(fonts/FiraSansCompressed-Heavy.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "Fira Compressed"; font-weight: 900; font-style: italic; src: url(fonts/FiraSansCompressed-HeavyItalic.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "Fira Sans"; font-weight: 400; src: url(fonts/FiraSans-Regular.woff2) format("woff2"); font-display: swap; }
-@font-face { font-family: "Fira Sans"; font-weight: 500; src: url(fonts/FiraSans-Medium.woff2) format("woff2"); font-display: swap; }
-
 :root {
   --ink: #10211d; --night: #060d10; --verdigris: #8dbfb0; --rust: #7a3219; --lamp: #fff1c9; --fly: #d8f26a; --cable: #8fe3ff;
   --gut: clamp(1.1rem, 4vw, 4rem);
@@ -104,7 +99,7 @@ code { font: inherit; font-weight: 500; }
 #car-name { font-size: min(var(--fit, 20.5vw), 25rem); line-height: 0.76; text-align: center; color: var(--paint); font-style: italic; transition: color 0.5s; white-space: nowrap; }
 #turntable { width: min(100%, 1050px); margin: clamp(-13rem, -11.5vw, -2.4rem) auto 0; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 #turntable:active { cursor: grabbing; }
-#turntable img { width: 100%; height: auto; aspect-ratio: 16 / 9; pointer-events: none; }
+#turntable img { width: 100%; height: auto; aspect-ratio: 16 / 9; pointer-events: none; -webkit-mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent), linear-gradient(#000 80%, transparent 98%); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent) intersect, linear-gradient(#000 80%, transparent 98%); }
 .bench { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem clamp(2rem, 6vw, 6rem); max-width: 1300px; margin: 1rem auto 0; }
 #car-line { font-size: 1.35rem; line-height: 1.35; margin: 1.6rem 0 0.4rem; min-height: 4.1em; }
 .acts { display: flex; flex-wrap: wrap; gap: 0.9rem 0.7rem; margin-top: 1.4rem; }
@@ -153,7 +148,7 @@ code { font: inherit; font-weight: 500; }
 /* The swamp */
 #swamp { height: 100svh; min-height: 620px; max-height: 1200px; overflow: hidden; background: #0a1414; }
 #swamp-stage { --night: 1; --ghost: 0; position: absolute; inset: 0; touch-action: pan-y; }
-#swamp-stage img, #swamp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+#swamp-stage img, #swamp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 43% 50%; pointer-events: none; }
 #swamp-stage .n { opacity: var(--night); }
 #swamp-stage .g { opacity: var(--ghost); }
 #swamp h2 { position: absolute; left: var(--gut); top: clamp(4.6rem, 11vh, 7rem); max-width: 9ch; font-size: clamp(3.4rem, 8.6vw, 8.4rem); color: var(--fly); pointer-events: none; }
@@ -173,9 +168,9 @@ code { font: inherit; font-weight: 500; }
 
 /* Getting it */
 #get { min-height: 100svh; display: grid; align-items: end; overflow: hidden; }
-#get > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 45% 50%; }
-.offer { position: relative; padding: 16rem var(--gut) 3.4rem; background: linear-gradient(transparent, rgb(20 10 6 / 0.88) 62%); }
-.offer h2 { max-width: 11ch; }
+#get > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 20% 50%; }
+.offer { position: relative; align-self: stretch; margin-left: 42%; padding: 6rem var(--gut) 3rem 14%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; background: linear-gradient(90deg, transparent, rgb(28 15 9 / 0.86) 24%); }
+.offer h2 { max-width: 11ch; font-size: clamp(3.2rem, 7vw, 7rem); }
 .offer p { margin-top: 1rem; }
 .download { display: inline-block; --face: var(--fly); font: 900 clamp(1.8rem, 3.4vw, 2.8rem)/1 var(--tight); padding: 1.1rem 1.7rem 1.2rem; margin: 1.8rem 0 0.6rem; text-decoration: none; }
 #hands { background: var(--verdigris); color: var(--ink); padding: clamp(3.5rem, 7vw, 6rem) var(--gut); }
@@ -202,7 +197,9 @@ footer { background: var(--ink); padding: 2.6rem var(--gut) 3rem; font-size: 0.9
   .prey, .wade { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .wade { gap: 0.7rem; padding-bottom: 1.2rem; }
   .hour, .hour input { width: 100%; }
-  #get > img { object-position: 38% 50%; }
+  #get > img { height: 26rem; object-position: 34% 50%; }
+  #get { background: #1c0f09; }
+  .offer { margin: 0; padding: 20rem var(--gut) 3rem; background: linear-gradient(transparent 10rem, #1c0f09 26rem); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

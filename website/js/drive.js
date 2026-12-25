@@ -550,7 +550,6 @@
   new ResizeObserver(resize).observe(canvas);
 
   window.Drive = {
-    jump(k, h) { car.x = k * STRETCH + 130; car.y = height(car.x) + 1; car.vx = 12; hour = h; camera.y = car.y; return kindAt(k); }, // TEST
     use(name) { model = name; picture(name); picture(`${name}-wheel`); car.vy = 2; },
     another() { begin(Math.floor(Math.random() * 4294967295)); touched = true; car.vx = 5; },
     // A photograph: the middle of the view, 16 to 9, and what it shows.

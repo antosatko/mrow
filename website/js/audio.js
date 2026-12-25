@@ -81,7 +81,7 @@
     room.buffer = tail;
     room.connect(gain(0.5, master));
 
-    bus = { sfx: gain(0.9, master), music: gain(0.5, master), engine: gain(0.5, master) };
+    bus = { sfx: gain(0.9, master), music: gain(0.7, master), engine: gain(0.5, master) };
     bus.music.connect(gain(0.9, room));
     bus.sfx.connect(gain(0.35, room));
     for (const name of ["wind", "swamp", "hunt"]) beds[name] = gain(0, master);
@@ -216,18 +216,18 @@
       osc("sine", 62, hit(0.4, 0.09, out, t, 0.01), t, t + 0.2);
     } else if (hunter === "train") {
       const k = beat % 9;
-      if (k === 0 || k === 2) noise(filter("bandpass", 480, 3, hit(0.8, 0.12, out, t)), t, 0.3);
-      if (beat % 4 === 0) noise(filter("bandpass", 900, 0.8, hit(0.3, 0.32, out, t, 0.05)), t, 0.6);
-      if (beat % 70 === 8) for (const f of [311, 370, 466]) osc("sawtooth", f, filter("lowpass", 1300, 1, hit(0.07, 1.8, out, t, 0.1)), t, t + 2.4);
+      if (k === 0 || k === 2) noise(filter("bandpass", 480, 1.6, hit(1.7, 0.14, out, t)), t, 0.3);
+      if (beat % 4 === 0) noise(filter("bandpass", 900, 0.8, hit(0.7, 0.34, out, t, 0.05)), t, 0.6);
+      if (beat % 70 === 8) for (const f of [311, 370, 466]) osc("sawtooth", f, filter("lowpass", 1300, 1, hit(0.14, 1.8, out, t, 0.1)), t, t + 2.4);
     } else if (hunter === "wreck") {
       if (beat % 26 === 1) {
         const g = gain(0, out);
-        g.gain.linearRampToValueAtTime(0.3, t + 1.3);
+        g.gain.linearRampToValueAtTime(0.75, t + 1.3);
         g.gain.linearRampToValueAtTime(0, t + 3.4);
         noise(filter("lowpass", 760, 0.4, g), t, 3.6);
       }
       if (beat % 60 === 20) {
-        const o = osc("sawtooth", 74, filter("bandpass", 310, 6, hit(0.6, 2.6, out, t, 0.5)), t, t + 3.4);
+        const o = osc("sawtooth", 74, filter("bandpass", 310, 5, hit(1.3, 2.6, out, t, 0.5)), t, t + 3.4);
         o.frequency.linearRampToValueAtTime(58, t + 3);
       }
     }

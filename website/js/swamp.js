@@ -21,7 +21,7 @@
     canvas.width = W * dots;
     canvas.height = H * dots;
     const k = Math.max(W / 1920, H / 1080);
-    box = { w: 1920 * k, h: 1080 * k, x: (W - 1920 * k) * 0.5, y: (H - 1080 * k) * 0.5 };
+    box = { w: 1920 * k, h: 1080 * k, x: (W - 1920 * k) * 0.43, y: (H - 1080 * k) * 0.5 };
     turrets.forEach((t, i) => {
       const [x, y] = spot(SPOTS[i]);
       t.style.left = `${clamp(x, 34, W - 34)}px`;
