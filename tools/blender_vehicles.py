@@ -21,6 +21,7 @@ from pathlib import Path
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from blender_buggy import buggy  # noqa: E402
 from blender_bodywork import Glasshouse, Shell, alloy, curve, disc, flare  # noqa: E402
 from blender_kit import Part, arguments, export, finish_baked, reset, solid  # noqa: E402
 from blender_surfaces import Surface  # noqa: E402
@@ -502,6 +503,7 @@ VEHICLES = {
     "hatchback": (hatchback, 0.31, 0.2, 0.01),
     "rally": (rally, 0.32, 0.24, 0.075),
     "truck": (truck, 0.38, 0.28, 0.0),
+    "buggy": (lambda: buggy(PALETTE, lacquer, HUB - 0.05), 0.4, 0.3, 0.0),
 }
 
 
