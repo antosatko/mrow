@@ -171,8 +171,8 @@ def ghost_wreck(folder):
 def overgrow(part, pose):
     """Mud pushed up round the car and what has grown through it."""
     rnd = part.random
-    # A bank of mud ahead of the nose and along the low side.
-    for x, y, size, flat in ((-0.4, 1.95, 0.7, 0.17), (0.4, 2.0, 0.6, 0.15), (-0.9, 1.4, 0.6, 0.16), (-1.0, 0.4, 0.5, 0.12), (0.95, 1.2, 0.55, 0.13), (-0.95, -1.3, 0.6, 0.14), (0.8, -1.9, 0.5, 0.12)):
+    # A bank of mud round the nose.
+    for x, y, size, flat in ((-0.4, 1.95, 0.7, 0.17), (0.4, 2.0, 0.6, 0.15), (-0.9, 1.4, 0.6, 0.16), (0.95, 1.2, 0.55, 0.15)):
         part.ball("earth", (x, y, -0.05), size, 8, 16, flat)
         for vertex in part.pieces[-1].data.vertices:
             vertex.co += Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.035
