@@ -1,6 +1,7 @@
 //! The land around the player, heard when the car is slow or still: birds,
 //! insects, frogs, leaves and water, by the biome, the height and the
-//! weather. The Spires are loud enough to be heard at speed.
+//! weather, and the swamps' own night with its fireflies. The Spires are loud
+//! enough to be heard at speed.
 
 use bevy::prelude::*;
 use mrow_core::state::AppState;
@@ -14,6 +15,7 @@ use super::{
 use crate::{
     camera::GameplayCamera,
     car::{Car, CarTelemetry},
+    fireflies::Gathering,
     terrain::{Biome, SNOW_LINE, Terrain, WATER_LEVEL, smoothstep},
     weather::Weather,
 };
@@ -30,6 +32,9 @@ const LEFT_SPIRES: f32 = 0.8;
 const LEFT_NEAR: f32 = 0.6;
 /// How near water is heard (m).
 const BANK: f32 = 22.0;
+/// Distances (m) from gathered fireflies at which their shimmer is at its
+/// loudest and is gone.
+const SHIMMER: (f32, f32) = (10.0, 80.0);
 /// How far a loop's level moves toward its target per second.
 const FADE: f32 = 0.7;
 
@@ -42,7 +47,7 @@ pub(super) struct Surrounding {
     target: f32,
 }
 
-const SOUNDS: [Sfx; 10] = [
+const SOUNDS: [Sfx; 12] = [
     Sfx::Leaves,
     Sfx::Birds,
     Sfx::Insects,
@@ -53,6 +58,8 @@ const SOUNDS: [Sfx; 10] = [
     Sfx::Seabirds,
     Sfx::Drips,
     Sfx::Pier,
+    Sfx::SwampNight,
+    Sfx::FireflyShimmer,
 ];
 
 pub(super) fn start(
@@ -83,12 +90,14 @@ pub(super) fn start(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn drive(
     mix: Mix,
     terrain: Res<Terrain>,
     weather: Res<Weather>,
     telemetry: Res<CarTelemetry>,
     around: Res<Surroundings>,
+    gathering: Res<Gathering>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
     mut wait: Local<f32>,
     mut loops: Query<(&mut Surrounding, &mut LoopLevel, &mut AudioSink)>,
@@ -162,6 +171,11 @@ pub(super) fn drive(
                 }
                 Sfx::Drips => around.share * around.closed * 2.0,
                 Sfx::Pier => around.pier * 1.6,
+                Sfx::SwampNight => biomes[Biome::SWAMP] * weather.day().night,
+                Sfx::FireflyShimmer => gathering.spot().map_or(0.0, |spot| {
+                    let near = 1.0 - smoothstep(SHIMMER.0, SHIMMER.1, spot.distance(at));
+                    near * gathering.drawn()
+                }),
                 _ => 0.0,
             };
         }
