@@ -63,7 +63,7 @@ fn sample() -> SaveData {
         transmitter: Transmitter {
             masts: [(-640, 1210), (77, 3)].into_iter().collect(),
             won: true,
-            wait: 121.5,
+            wait: 61.5,
             clear: false,
         },
         weather: WeatherClock {

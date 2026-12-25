@@ -873,7 +873,7 @@
     },
     "transmitter": {
       "name": "Transmitter",
-      "description": "Calls a gunship. {bad: The first one hunts you.} Shoot it down, and those after it {good: fight for you}. Recharges in {em: 5 min}."
+      "description": "Calls a gunship. {bad: The first one hunts you.} Shoot it down, and those after it {good: fight for you}. Recharges in {em: 2 min}."
     },
     "repair-kit": {
       "name": "Repair kit",

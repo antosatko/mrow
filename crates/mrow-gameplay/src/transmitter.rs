@@ -27,7 +27,7 @@ use crate::{
 
 /// Pieces it takes, and seconds between two calls.
 pub const PIECES: usize = 3;
-pub(crate) const RECHARGE: f32 = 300.0;
+pub(crate) const RECHARGE: f32 = 120.0;
 /// How near a mast's middle the car must be (m), and how slow (m/s).
 const REACH: f32 = 11.0;
 const SLOW: f32 = 4.0;
