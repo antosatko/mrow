@@ -6,6 +6,7 @@
 mod contacts;
 mod damage;
 mod effects;
+mod feel;
 mod input;
 mod lights;
 mod physics;
@@ -258,7 +259,10 @@ impl Plugin for CarPlugin {
             .add_message::<CarHit>()
             .add_message::<CarSkipped>()
             .add_systems(Startup, (effects::setup_effects, lights::setup_lights))
-            .add_systems(OnExit(AppState::InGame), effects::clear_effects)
+            .add_systems(
+                OnExit(AppState::InGame),
+                (effects::clear_effects, feel::let_go),
+            )
             .init_resource::<CarTelemetry>()
             .add_systems(OnEnter(AppState::InGame), spawn_car)
             .add_systems(
@@ -298,6 +302,7 @@ impl Plugin for CarPlugin {
                     effects::splash,
                     effects::engine_smoke,
                     effects::knock_sparks,
+                    feel::feel,
                 )
                     .in_set(GameplaySet::Simulation)
                     .run_if(in_state(AppState::InGame)),

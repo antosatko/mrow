@@ -128,6 +128,27 @@ and sticks are analogue. Each action has one input on a pad and one on a wheel
   the free camera and the console stay with mouse and keyboard, and the gun
   aims itself ([weapons.md](weapons.md#auto-aim-with-a-wheel-weaponsautoaimrs)).
 
+**Force feedback.** `car/feel.rs` works out what the rim does (`WheelForce`)
+and `controls/wheel/force.rs` plays it as three endless SDL effects: a push, a
+shake and a drag.
+
+- The rim is pulled to where the front of the car is going, not to its
+  middle, so in a slide it turns into the countersteer. Cornering adds a pull
+  back to straight. The pull grows with speed, fades on slippery ground and
+  past the tyres' peak slip, and is gone in the air. The wheel's own
+  centring spring is switched off.
+- Collisions are told from sudden changes of the car's speed and throw the
+  rim; enemy hits do so less. High speed, rough ground, sliding tyres, blasts,
+  landings and the gun (`CameraShake`) shake it.
+- A controller in use rumbles for the same events, but not for speed or the
+  road.
+- `feedback` in the settings scales all of it. Whether a positive push turns
+  left is SDL's convention and has not been seen on every driver, hence the
+  Reverse the wheel's force setting.
+- On Linux the kernel's driver must know the wheel: an Xbox G923 works out of
+  the box, the PlayStation one needs `new-lg4ff`. On Windows, Logitech's
+  G HUB brings the driver.
+
 ## Camera (`gameplay/camera.rs`)
 
 Chase, far chase, and hood views (Change camera cycles them). The chase view's

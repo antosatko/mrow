@@ -160,6 +160,11 @@ impl CameraShake {
         self.trauma = (self.trauma + trauma).min(1.0);
     }
 
+    /// How strongly blasts, landings and the gun are felt now, from 0 to 1.
+    pub(crate) fn felt(&self) -> f32 {
+        (self.trauma * self.trauma).max(self.kick * 0.5)
+    }
+
     /// Pushes the camera back for a moment (`0..=1`), as recoil.
     pub fn kick(&mut self, amount: f32) {
         self.kick = (self.kick + amount).min(1.0);
