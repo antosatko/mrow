@@ -1,5 +1,6 @@
 //! What moves on the armoured train besides its wheels: turrets, machine
-//! guns and the mortar, which aim at the player and fire; its searchlights;
+//! guns and the mortar, which aim at the player and fire, the machine guns
+//! first at a friend of theirs in the air close by; its searchlights;
 //! and the flaps over the mortar and the engine's vents.
 
 use std::f32::consts::{PI, TAU};
@@ -12,7 +13,7 @@ use crate::{
     car::Car,
     environment::MistBeam,
     particles::{self, Burst as _},
-    weapons::{Bombard, Caliber, ShotRng, WeaponAssets, shoot as shoot_round},
+    weapons::{Bombard, Caliber, Shootable, ShotRng, WeaponAssets, shoot as shoot_round},
     weather::Weather,
 };
 
@@ -21,6 +22,10 @@ use avian3d::prelude::LinearVelocity;
 /// How far turrets, machine guns and the mortar shoot (m).
 const FAR: f32 = 260.0;
 const CLOSE: f32 = 125.0;
+/// How near the player's helicopter draws their fire (m), and how fast their
+/// rounds are taken to fly when they lead it (m/s).
+const AIR: f32 = 115.0;
+const ROUND: f32 = 300.0;
 /// Seconds between two shots of a turret, and of the mortar.
 const EVERY: (f32, f32) = (3.0, 8.0);
 /// How far ahead of its pivot a turret's muzzle is (`tools/blender_soviet.py`).
@@ -38,6 +43,8 @@ const TURNS: usize = 3;
 const TRAVERSE: f32 = 0.9;
 const TILTING: f32 = 0.9;
 const TILT: (f32, f32) = (-0.3, 0.6);
+/// How far up machine guns go.
+const STEEP: f32 = 1.2;
 const TRUE: f32 = 0.12;
 /// The engine's vents stand shut and then open for so many seconds.
 const VENTS: (f32, f32) = (9.0, 6.0);
@@ -54,8 +61,23 @@ pub(super) struct Look;
 #[derive(Component)]
 pub(super) struct Mount {
     wagon: Entity,
+    /// Of machine guns, which also shoot at what flies.
+    small: bool,
     at: f32,
     off: f32,
+}
+
+/// What a machine gun at `from` shoots at: the player's helicopter, led, if
+/// it is near, or else the player.
+fn mark(
+    from: Vec3,
+    player: Vec3,
+    flyers: &Query<(&GlobalTransform, &LinearVelocity), With<Shootable>>,
+) -> Vec3 {
+    (flyers.iter())
+        .map(|(at, drive)| (at.translation(), drive.0))
+        .find(|(at, _)| at.distance(from) < AIR)
+        .map_or(player, |(at, drive)| at + drive * at.distance(from) / ROUND)
 }
 
 /// Barrels in a mount, or the mortar.
@@ -138,6 +160,7 @@ pub(super) fn fit(
                 let ahead = place.rotation * Vec3::NEG_Z;
                 part.insert(Mount {
                     wagon,
+                    small: name.starts_with("mg-"),
                     at: (-ahead.x).atan2(-ahead.z),
                     off: PI,
                 });
@@ -174,11 +197,12 @@ pub(super) fn fit(
     }
 }
 
-/// Turns every mount to the player, and lights the searchlights by night.
+/// Turns every mount to its mark, and lights the searchlights by night.
 pub(super) fn aim(
     time: Res<Time>,
     weather: Res<Weather>,
     cars: Query<&Transform, (With<Car>, Without<Mount>)>,
+    flyers: Query<(&GlobalTransform, &LinearVelocity), With<Shootable>>,
     wagons: Query<(&Wagon, &GlobalTransform)>,
     mut mounts: Query<(&mut Mount, &mut Transform)>,
     mut lamps: Query<(&mut SpotLight, &mut MistBeam, &ChildOf)>,
@@ -194,7 +218,13 @@ pub(super) fn aim(
         if wagon.broken {
             continue;
         }
-        let to = frame.affine().inverse().transform_point3(car.translation) - place.translation;
+        let to = if mount.small {
+            let from = frame.transform_point(place.translation);
+            mark(from, car.translation, &flyers)
+        } else {
+            car.translation
+        };
+        let to = frame.affine().inverse().transform_point3(to) - place.translation;
         let off = ((-to.x).atan2(-to.z) - mount.at + PI).rem_euclid(TAU) - PI;
         mount.off = off;
         mount.at += off.clamp(-step, step);
@@ -220,6 +250,7 @@ pub(super) fn shoot(
     raid: Res<Raid>,
     assets: Res<WeaponAssets>,
     cars: Query<(&Transform, &LinearVelocity), (With<Car>, Without<Barrel>)>,
+    flyers: Query<(&GlobalTransform, &LinearVelocity), With<Shootable>>,
     wagons: Query<&Wagon>,
     mounts: Query<&Mount>,
     flaps: Query<&Flap>,
@@ -245,7 +276,11 @@ pub(super) fn shoot(
         if wagon.broken {
             continue;
         }
-        let to = player - global.translation();
+        let from = global.translation();
+        let to = match barrel.kind {
+            BarrelKind::MachineGuns => mark(from, player, &flyers),
+            _ => player,
+        } - from;
         let far = to.length();
         let aligned = (barrel.mount.and_then(|mount| mounts.get(mount).ok()))
             .is_none_or(|mount| mount.off.abs() < TRUE);
@@ -256,7 +291,7 @@ pub(super) fn shoot(
         }
         match barrel.kind {
             BarrelKind::MachineGuns => {
-                barrel.wanted = to.y.atan2(to.xz().length()).clamp(TILT.0, TILT.1);
+                barrel.wanted = to.y.atan2(to.xz().length()).clamp(TILT.0, STEEP);
                 if far > CLOSE || !aligned || barrel.due > 0.0 || wagon.index % TURNS != turn {
                     continue;
                 }

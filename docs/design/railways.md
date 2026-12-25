@@ -82,7 +82,7 @@ goes on down the railway; from the end of a railway it goes back the way it
 came, so a station with a line to one side only will do (`railways/route.rs`).
 Left alone it drives by. Once shot at it slows down, trains its turrets,
 mortar and machine guns on the player (`armoured/guns.rs`), and counts as a
-boss. Its two turret cars carry a T-34's turret and, tougher, a KV-1's.
+boss. Its machine guns turn on the player's helicopter first when it is near. Its two turret cars carry a T-34's turret and, tougher, a KV-1's.
 
 Every other train on those lines panics (`trains::Cleared`): it leaves its
 timetable, whistles and flees from the station, or before the armoured train
