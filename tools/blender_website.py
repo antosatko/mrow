@@ -450,8 +450,15 @@ def swamp(mode):
     for name, x, y, size in trees:
         place(f"props/{name}", (x, y, height(x, y) - 0.1), rng.uniform(0, 360), size)
     for name, x, y, size in (("glow-mushrooms", -2.9, -1.7, 0.9), ("glow-mushrooms-1", 3.9, -1.6, 0.9), ("glow-mushrooms-3", -4.6, 1.6, 1), ("glow-mushrooms-2", 4.6, 2.4, 1), ("glow-mushrooms-1", -1.6, 3.3, 1), ("glow-mushrooms-2", -6.6, 4.4, 1.2)):
-        _, made = place(f"props/{name}", (x, y, height(x, y) - 0.02), rng.uniform(0, 360), size, skip=("glow",) if mode == "day" else ())
-        if mode != "day":
+        _, made = place(f"props/{name}", (x, y, height(x, y) - 0.02), rng.uniform(0, 360), size)
+        if mode == "day":
+            # By day the caps are pale flesh and do not shine.
+            for o in made:
+                if o.name.startswith("glow"):
+                    o.data = o.data.copy()
+                    o.data.materials.clear()
+                    o.data.materials.append(plain("cap", (0.42, 0.55, 0.48), 0.5))
+        else:
             light("POINT", (x, y, height(x, y) + 0.55), power=5, colour=(0.2, 1, 0.75), size=0.25)
     turrets = [(-4.3, -1.0), (5.3, -0.6), (-5.2, 5.2), (5.6, 5.6)]
     for x, y in turrets:
