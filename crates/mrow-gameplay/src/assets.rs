@@ -16,11 +16,20 @@ pub(crate) fn model_mesh(server: &AssetServer, path: &str, mesh: usize) -> Handl
     server.load(GltfAssetLabel::Primitive { mesh, primitive: 0 }.from_asset(path.to_owned()))
 }
 
-/// The one material of the model at `path`. The loader keeps each glTF
-/// material as a `StandardMaterial` under its label plus `/std`.
+/// The one material of the model at `path`.
 pub(crate) fn model_material(server: &AssetServer, path: &str) -> Handle<StandardMaterial> {
+    model_paint(server, path, 0)
+}
+
+/// Material `index` of the model at `path`. The loader keeps each glTF
+/// material as a `StandardMaterial` under its label plus `/std`.
+pub(crate) fn model_paint(
+    server: &AssetServer,
+    path: &str,
+    index: usize,
+) -> Handle<StandardMaterial> {
     let label = GltfAssetLabel::Material {
-        index: 0,
+        index,
         is_scale_inverted: false,
     };
     server.load(format!("{path}#{label}/std"))

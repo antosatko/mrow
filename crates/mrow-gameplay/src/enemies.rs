@@ -12,6 +12,8 @@ mod drive;
 pub(crate) use drive::knock_props;
 mod guards;
 mod gunner;
+mod named;
+pub(crate) use named::Fallen;
 mod route;
 mod siege;
 pub use siege::{Front, Siege};
@@ -209,6 +211,7 @@ impl Plugin for EnemiesPlugin {
             .init_resource::<EnemyOrders>()
             .init_resource::<Siege>()
             .add_message::<EnemyDamage>()
+            .add_message::<Fallen>()
             .add_systems(
                 OnEnter(AppState::InGame),
                 |mut danger: ResMut<Danger>,
@@ -228,6 +231,7 @@ impl Plugin for EnemiesPlugin {
                         guards::post_guards,
                         siege::lay_siege,
                         send_ordered_enemies,
+                        (named::send, named::paint),
                         guards::rouse,
                     )
                         .chain(),
@@ -237,6 +241,7 @@ impl Plugin for EnemiesPlugin {
                     gunner::aim_enemies,
                     wreck_ordered_enemies,
                     damage_enemies,
+                    named::fall,
                     expire_wrecks,
                     ambush::play_music,
                 )
@@ -298,7 +303,12 @@ fn toughness(model: VehicleModel) -> f32 {
     }
 }
 
-fn spawn_raider(commands: &mut Commands, rng: &mut EnemyRng, threat: usize, raider: Raider) {
+fn spawn_raider(
+    commands: &mut Commands,
+    rng: &mut EnemyRng,
+    threat: usize,
+    raider: Raider,
+) -> Entity {
     let Raider {
         model,
         at,
@@ -356,6 +366,7 @@ fn spawn_raider(commands: &mut Commands, rng: &mut EnemyRng, threat: usize, raid
         EnemyGunner::default(),
         EnemyArmament(MountedTurret { kind, build }),
     ));
+    body
 }
 
 /// Sends the enemies asked for, one a frame, from round the

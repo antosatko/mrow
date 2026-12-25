@@ -16,6 +16,7 @@ use crate::{
     pickups::FoundPickups,
     railways::{RaidSnapshot, SavedRaid},
     shops::{Scrap, SoldWares},
+    swamp::Story,
     terrain::Terrain,
     transmitter::Transmitter,
     utilities::{Utilities, Utility, UtilitySlot},
@@ -78,6 +79,8 @@ pub(crate) struct SaveData {
     pub(crate) raid: Option<SavedRaid>,
     pub(crate) deliveries: Deliveries,
     pub(crate) transmitter: Transmitter,
+    /// The ghost in the swamp.
+    pub(crate) story: Story,
     pub(crate) weather: WeatherClock,
     pub(crate) mode: GameMode,
     pub(crate) rules: DriveRules,
@@ -121,6 +124,7 @@ pub(crate) struct GameSnapshot<'w, 's> {
     raid: RaidSnapshot<'w, 's>,
     deliveries: Res<'w, Deliveries>,
     transmitter: Res<'w, Transmitter>,
+    story: Res<'w, Story>,
     weather: Res<'w, Weather>,
     mode: Res<'w, GameMode>,
     rules: Res<'w, DriveRules>,
@@ -182,6 +186,7 @@ impl GameSnapshot<'_, '_> {
             raid: self.raid.saved(),
             deliveries: self.deliveries.clone(),
             transmitter: self.transmitter.clone(),
+            story: *self.story,
             weather: self.weather.clock,
             mode: *self.mode,
             rules: *self.rules,
@@ -345,7 +350,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{sacked}{rescued}{rested}{raid}{}{}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{sacked}{rescued}{rested}{raid}{}{}{}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -360,6 +365,7 @@ fn serialize_save(save: &SaveData) -> String {
         save.weather.skipped,
         save.deliveries.text(),
         save.transmitter.text(),
+        save.story.text(),
     )
 }
 
@@ -380,6 +386,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
     let mut raid = None;
     let mut deliveries = Deliveries::default();
     let mut transmitter = Transmitter::default();
+    let mut story = Story::default();
     let mut weather = WeatherClock::default();
     let mut armory = Armory::default();
     let mut found = FoundPickups::default();
@@ -524,6 +531,9 @@ fn parse_save(content: &str) -> Option<SaveData> {
                     let z = parts.next()?.parse().ok()?;
                     visits.rested.insert((x, z));
                 }
+                "ghost" | "grave" | "spared" | "errand" | "grudge" => {
+                    story.parse(key, &mut parts)?;
+                }
                 "jobs" => deliveries.parse_jobs(&mut parts)?,
                 "haul" => deliveries.parse_haul(&mut parts)?,
                 "blown" => {
@@ -599,6 +609,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
         raid,
         deliveries,
         transmitter,
+        story,
         weather,
         mode,
         rules,

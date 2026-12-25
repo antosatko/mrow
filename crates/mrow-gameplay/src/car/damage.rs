@@ -9,6 +9,7 @@ use super::CarTuning;
 use crate::{
     GameMode,
     console::Cheats,
+    swamp::blessing::{Blessing, LEAVES, Spared},
     utilities::{Utility, UtilitySlots},
 };
 
@@ -111,9 +112,11 @@ pub(super) fn apply_hits(
     mode: Res<GameMode>,
     cheats: Res<Cheats>,
     slots: Res<UtilitySlots>,
+    (mut blessing, mut spared): (ResMut<Blessing>, MessageWriter<Spared>),
 ) {
-    // Nothing hurts the car behind a shield, or with the console's `god` on.
-    if !mode.takes_damage() || cheats.god || slots.working(Utility::Shield) {
+    // Nothing hurts the car behind a shield, just after the ghost saved it, or
+    // with the console's `god` on.
+    if !mode.takes_damage() || cheats.god || slots.working(Utility::Shield) || blessing.shields() {
         hits.clear();
         return;
     }
@@ -123,8 +126,13 @@ pub(super) fn apply_hits(
         return;
     }
     // Tougher cars shrug off a share of every hit, not only have more of it.
-    let toughness = (tuning.durability / 100.0).sqrt();
+    let toughness = (tuning.durability / 100.0).sqrt() * blessing.boon();
     damage.current = (damage.current - blow / toughness).max(0.0);
+    if damage.wrecked() && blessing.rescue() {
+        damage.current = damage.max * LEAVES;
+        spared.write(Spared);
+        return;
+    }
     if damage.wrecked() {
         info!("The car is wrecked");
         wrecked.write(CarWrecked);

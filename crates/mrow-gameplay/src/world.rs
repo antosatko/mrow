@@ -20,6 +20,7 @@ use crate::{
     race::{RaceCar, RaceStart},
     railways::Returning,
     shops::{Scrap, SoldWares},
+    swamp::Story,
     terrain::{ChunkCoord, READY_RADIUS, Terrain, TerrainChunk, TerrainChunks, TerrainFocus},
     transmitter::Transmitter,
     utilities::{StarterUtility, Utilities},
@@ -65,6 +66,7 @@ pub(crate) struct Belongings<'w> {
     train: ResMut<'w, Returning>,
     deliveries: ResMut<'w, Deliveries>,
     transmitter: ResMut<'w, Transmitter>,
+    story: ResMut<'w, Story>,
     weather: ResMut<'w, Weather>,
 }
 
@@ -121,6 +123,7 @@ impl Belongings<'_> {
         *self.transmitter = saved
             .map(|save| save.transmitter.clone())
             .unwrap_or_default();
+        *self.story = saved.map(|save| save.story).unwrap_or_default();
         self.train.0 = saved.and_then(|save| save.raid);
         let clock = saved.map(|save| save.weather).unwrap_or_default();
         *self.weather = Weather::start(clock, seed, game.rules.weather);

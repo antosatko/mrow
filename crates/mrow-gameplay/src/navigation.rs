@@ -20,6 +20,7 @@ use crate::{
     deliveries::Deliveries,
     mode::racing,
     shops::{self, SoldWares},
+    swamp::{Grudge, Story},
     terrain::{SiteKind, SiteMap, SummitMap, Terrain},
     ui_stack::UiStack,
     utilities::Utilities,
@@ -59,6 +60,8 @@ pub enum Goal {
     Nearest(SiteKind),
     /// Where the cargo on board goes.
     Delivery,
+    /// Where the raider with the ghost's engine holds out (`swamp.rs`).
+    Grudge,
 }
 
 /// Where the player wants to go and what the guide is doing about it.
@@ -224,12 +227,20 @@ fn start_guide(
     }
 }
 
+/// The region of the raider the ghost has a grudge against.
+fn grudge(story: &Story) -> Option<IVec2> {
+    match story.errand?.grudge {
+        Grudge::Hunted { region, .. } => Some(region),
+        _ => None,
+    }
+}
+
 /// Each press goes on to the next kind of place, then off. The cargo's place
-/// comes first.
+/// comes first, then that of the ghost's grudge.
 fn choose_target(
     input: ActionInput,
     ui: Res<UiStack>,
-    deliveries: Res<Deliveries>,
+    (deliveries, story): (Res<Deliveries>, Res<Story>),
     mut navigation: ResMut<Navigation>,
     mut guide: ResMut<Guide>,
 ) {
@@ -238,7 +249,8 @@ fn choose_target(
     }
     let target = match navigation.target {
         None if deliveries.haul.is_some() => Some(Goal::Delivery),
-        None | Some(Goal::Delivery) => Some(Goal::Nearest(SiteKind::Warehouse)),
+        None | Some(Goal::Delivery) if grudge(&story).is_some() => Some(Goal::Grudge),
+        None | Some(Goal::Delivery | Goal::Grudge) => Some(Goal::Nearest(SiteKind::Warehouse)),
         Some(Goal::Nearest(kind)) => match kind {
             SiteKind::Warehouse | SiteKind::Town => Some(SiteKind::Farm),
             SiteKind::Farm => Some(SiteKind::GasStation),
@@ -268,7 +280,7 @@ fn search_way(
     sold: Res<SoldWares>,
     utilities: Res<Utilities>,
     loadout: Res<Loadout>,
-    (visits, weather, deliveries): (Res<Visits>, Res<Weather>, Res<Deliveries>),
+    (visits, weather, deliveries, story): (Res<Visits>, Res<Weather>, Res<Deliveries>, Res<Story>),
     cars: Query<&Transform, With<Car>>,
     mut navigation: ResMut<Navigation>,
     mut guide: ResMut<Guide>,
@@ -307,7 +319,10 @@ fn search_way(
     let height = terrain.height.clone();
     let trade = mode.has_trade();
     let (visits, today) = (visits.clone(), weather.today());
-    let cargo = deliveries.haul.map(|haul| haul.job.region);
+    let wanted = match goal {
+        Goal::Grudge => grudge(&story),
+        _ => deliveries.haul.map(|haul| haul.job.region),
+    };
     let (sold, utilities, loadout) = (sold.clone(), utilities.clone(), loadout.clone());
     guide.search = Some(AsyncComputeTaskPool::get().spawn(async move {
         let here = height
@@ -322,7 +337,7 @@ fn search_way(
             goal == Goal::Nearest(SiteKind::Station),
             |region, site| {
                 let Goal::Nearest(kind) = goal else {
-                    return cargo == Some(region) && site.kind != SiteKind::Station;
+                    return wanted == Some(region) && site.kind != SiteKind::Station;
                 };
                 site.kind.trades_as() == kind
                     && here != Some(region)
