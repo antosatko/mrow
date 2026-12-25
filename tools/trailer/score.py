@@ -1,6 +1,7 @@
-"""The trailer's own music, played on the recorded notes `fight_music.py`
-uses: 100 to the minute, 45 bars of 2.4 s, in D minor until the title turns
-it to D major. Every bar is 72 frames of the picture (`cut.py`).
+"""The trailer's own music: dark synthwave on the recordings that
+`samples.py` fetches, played by `studio.py`. 100 to the minute, 45 bars of
+2.4 s, in D minor until the title turns to D major. Every bar is 72 frames of
+the picture (`cut.py`).
 
     blender -b --factory-startup -P tools/trailer/score.py -- [out.wav]
 """
@@ -8,452 +9,352 @@ it to D major. Every bar is 72 frames of the picture (`cut.py`).
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np  # noqa: E402
-from fight_music import CRASH, SNARE, R, Song, aud, big, eq, files, kettle, one  # noqa: E402
+from studio import R, blow, chorus, cut, echo, kit, layer, machine, note, pad, riser, room, save, slammed, tone  # noqa: E402
 
-B = 0.6
+B, BARS = 0.6, 45
 BAR = 4 * B
-BARS = 45
-# The theme: a fifth up, a sigh, and on. Half tones from D4, beats.
-THEME = [
-    ((0, 1.5), (7, 0.5), (8, 1), (7, 1)), ((3, 2), (5, 1), (2, 1)), ((0, 1.5), (7, 0.5), (10, 1), (12, 1)), ((7, 4),),
-    ((12, 1.5), (10, 0.5), (8, 1), (7, 1)), ((5, 1.5), (7, 0.5), (8, 2)), ((7, 1), (5, 1), (3, 1), (2, 1)), ((0, 4),),
-]
-MAJOR = [((0, 1.5), (7, 0.5), (9, 1), (7, 1)), ((12, 3), (14, 1)), ((16, 1.5), (14, 0.5), (12, 1), (9, 1)), ((12, 4),)]
-CHORD = {"Dm": (-24, (0, 3, 7)), "Bb": (-28, (-4, 0, 3)), "F": (-21, (-2, 3, 7)), "C": (-26, (-2, 2, 5)), "Gm": (-19, (-4, 0, 5)), "A": (-29, (-1, 2, 7)), "D": (-24, (0, 4, 7)), "G": (-19, (-3, 0, 5)), "Ds": (-24, (0, 5, 7))}
+S = B / 4
+# Roots two octaves down, and the chord above, in half tones from D4.
+CHORD = {
+    "Dm": (-24, (0, 3, 7, 14)), "Bb": (-28, (-4, 0, 3, 10)), "F": (-21, (-2, 3, 7, 12)), "C": (-26, (-2, 2, 5, 10)),
+    "Gm": (-31, (-4, 0, 5, 8)), "A": (-29, (-1, 2, 7, 10)), "D": (-24, (0, 4, 7, 14)), "Ds": (-24, (0, 5, 7, 12)),
+}  # fmt: skip
+HOOK = [
+    ((7, 1.5), (12, 0.5), (10, 1), (7, 1)), ((8, 1.5), (10, 0.5), (7, 1), (3, 1)),
+    ((7, 1.5), (12, 0.5), (15, 1), (14, 1)), ((14, 1.5), (10, 0.5), (12, 2)),
+]  # fmt: skip
+TITLE = [((12, 1.5), (15, 0.5), (14, 1), (12, 1)), ((14, 1.5), (17, 0.5), (14, 1), (10, 1)), ((16, 1.5), (14, 0.5), (12, 1), (19, 1)), ((16, 4),)]
 
 
-def sweep(seconds, low, high, up=True, seed=3):
-    """Air that rises to a blow, or falls away from one."""
-    n = int(seconds * R)
-    noise = np.random.default_rng(seed).standard_normal((n, 2)).astype(np.float32)
-    out, size = np.zeros((n, 2), np.float32), 4096
-    f = np.fft.rfftfreq(size, 1 / R)
-    window = np.hanning(size)[:, None]
-    for a in range(0, n - size, size // 4):
-        p = a / n if up else 1 - a / n
-        centre = low * (high / low) ** p
-        gain = np.exp(-((np.log(np.maximum(f, 1) / centre)) ** 2) / 0.5)
-        out[a : a + size] += np.fft.irfft(np.fft.rfft(noise[a : a + size] * window, axis=0) * gain[:, None], size, axis=0) * window
-    t = np.linspace(0, 1, n)[:, None]
-    out *= t**2.6 if up else (1 - t) ** 2.6
-    return out / np.abs(out).max()
-
-
-def drop(seconds=2.6, start=82, end=29, drive=1.6):
-    """A falling blow under everything."""
-    t = np.arange(int(seconds * R)) / R
-    f = end + (start - end) * np.exp(-t * 7)
-    x = np.tanh(np.sin(2 * np.pi * np.cumsum(f) / R) * drive) * np.exp(-t * 2.0 / seconds * 1.6) * np.minimum(t / 0.004, 1) * np.minimum((seconds - t) / 0.2, 1)
-    return np.repeat(x[:, None], 2, 1).astype(np.float32)
-
-
-def saw(k, seconds, open_=(200, 2600), voices=5, seed=1, rise=0.03):
-    """A thick, slowly opening buzz beneath the brass."""
-    n = int(seconds * R)
-    t = np.arange(n) / R
-    rng = np.random.default_rng(seed)
-    f = 293.66 * 2 ** (k / 12)
-    x = np.zeros((n, 2), np.float32)
-    top = int(min(3200 / f, 60))
-    cut = open_[0] + (open_[1] - open_[0]) * np.minimum(t / (0.25 * seconds), 1) * np.exp(-t / seconds * 2)
-    for v in range(voices):
-        d = 2 ** (rng.normal(0, 0.11) / 12)
-        pan = rng.uniform(0.25, 0.75)
-        phase = 2 * np.pi * f * d * t + rng.uniform(0, 6.28)
-        y = sum(np.sin(h * phase) / h * np.exp(-((h * f) / cut) ** 2) for h in range(1, top + 1))
-        x += np.stack([y * (1 - pan), y * pan], 1).astype(np.float32)
-    e = np.minimum(t / rise, 1) * np.minimum((seconds - t) / (0.35 * seconds), 1)
-    x = np.tanh(x * e[:, None] * 0.9)
-    return x / (np.abs(x).max() + 1e-9)
-
-
-class Trailer:
+class Score:
     def __init__(self):
-        self.s = Song(BARS * BAR, tail=3)
+        self.n = int((BARS * BAR + 0.6) * R)
+        self.bus = {k: np.zeros((self.n, 2), np.float32) for k in ("drums", "bass", "arp", "pad", "lead", "air", "guitar")}
+        self.kicks, self.made, self.turn = [], {}, 0
+        clap, deep, crack = machine("Clap01"), machine("Kick06"), machine("Snare14")
+        self.kick = [layer((cut(x, 0.4, 0.2), 0.62), (deep, 0.55)) for x in kit("kick")]
+        self.snare = []
+        for x in kit("snare"):
+            dry = layer((cut(x, 0.45, 0.25), 0.62), (crack, 0.3), (cut(clap, 0.3, 0.1), 0.22))
+            self.snare.append(layer((dry, 0.85), (slammed(dry), 0.8)))
+        self.hat = [cut(x, 0.16, 0.1) for x in kit("hat")]
+        self.open = [cut(x, 0.24, 0.08) for x in kit("open")]
+        self.crash = [cut(x, 3.6, 2.5) for x in kit("crash")]
+        self.toms = [[layer((cut(x, 0.7, 0.4), 0.7), (slammed(x, 0.3), 0.5)) for x in kit(f"tom{i}")[-4:]] for i in (1, 2, 3, 3)]
 
-    def at(self, bar, beat=0.0):
-        return (bar * 4 + beat) * B
+    def put(self, bus, x, bar, beat=0.0, gain=1.0, pan=0.0):
+        if isinstance(x, list):
+            self.turn += 1
+            x = x[self.turn % len(x)]
+        i = int((bar * BAR + beat * B) * R)
+        a, m = max(-i, 0), min(len(x), self.n - i)
+        if m > a:
+            self.bus[bus][i + a : i + m] += x[a:m] * gain * np.array([min(1, 1 - pan), min(1, 1 + pan)], np.float32)
 
-    # Voices
+    def once(self, key, make):
+        if key not in self.made:
+            self.made[key] = make()
+        return self.made[key]
 
-    def tune(self, who, bar, bars, up=0, g=0.5, pan=0.0, theme=THEME, first=0, sing=True, held=0.95, players=1):
-        for j in range(bars):
-            beat = 0.0
-            for k, long in theme[(first + j) % len(theme)]:
-                w = self.at(bar + j, beat)
-                if sing:
-                    self.s.sing(who, k + up, w, long * B * held, g, pan, 0.10, 0.35, 0.25)
-                else:
-                    self.s.note(who, k + up, w, long * B * held, g, pan, players)
-                beat += long
+    # Parts
 
-    def pad(self, names, chord, bar, bars=1.0, g=0.3, up=0, rise=0.5, fall=0.9, swell=0.2):
-        root, ks = CHORD[chord]
-        for i, k in enumerate(ks):
-            self.s.sing(names[i % len(names)], k + up, self.at(bar), bars * BAR, g, (-0.45, 0.4, 0.0)[i % 3], rise, fall, swell)
+    def beat(self, bar, kicks=(0, 1, 2, 3), snares=(1, 3), hats=True, gain=1.0, fill=False):
+        for q in kicks:
+            self.put("drums", self.kick, bar, q, 0.95 * gain)
+            self.kicks.append(bar * BAR + q * B)
+        for q in snares:
+            self.put("drums", self.snare, bar, q, 0.72 * gain)
+        for i in range(16 if hats else 0):
+            q = i / 4
+            if i % 4 == 2:
+                self.put("drums", self.open, bar, q, 0.5 * gain, 0.15)
+            else:
+                self.put("drums", self.hat, bar, q, (0.55, 0.3, 0, 0.36)[i % 4] * gain, -0.2 if i % 2 else 0.1)
+        for i in range(8 if fill else 0):
+            self.put("drums", self.toms[i // 2], bar, 2 + i / 4, 0.75 * gain, (-0.5, -0.2, 0.2, 0.5)[i // 2])
 
-    def bass(self, chord, bar, beats=4, beat=0.0, g=0.5, who="cellos"):
-        self.s.sing(who, CHORD[chord][0] if CHORD[chord][0] > -27 else CHORD[chord][0] + 12, self.at(bar, beat), beats * B, g, 0.1, 0.12, 0.5)
+    def bass(self, chord, bar, open_=1.0, gain=1.0, step=1, shape=(0, 0, 0, 12), beats=(0, 4), fifth=None):
+        """Rolling sixteenths; `open_` opens the filter."""
+        root = CHORD[chord][0] if fifth is None else fifth
+        for i in range(int(beats[0] * 4), int(beats[1] * 4), step):
+            up = shape[i // step % len(shape)]
+            hard = i % 4 == 0
+            long = S * step * 0.84
+            x = self.once(("bass", root + up, open_, hard, step), lambda: layer(
+                (note("lately-bass", root + up, long, 0, 0, 0.03, 0, 2600 * open_ * (1.3 if hard else 1), 420 * open_ + 120, 0.09), 1.0),
+                (note("synth-bass-1", root + up, long, 0, 0, 0.03, 0, 1500 * open_, 300, 0.08), 0.55)))  # fmt: skip
+            self.put("bass", x, bar, i / 4, gain * (0.95 if hard else 0.74))
 
-    def strike(self, chord, bar, beat, long=0.4, g=0.8, high=True):
-        """Brass all together."""
-        root, ks = CHORD[chord]
-        w = self.at(bar, beat)
-        low = root if root > -27 else root + 12
-        self.s.note("tuba", low, w, long, g * 0.9, 0.05)
-        self.s.note("bass bone", low + 0 if low > -27 else low + 12, w, long, g * 0.8, 0.3)
-        for i, k in enumerate(ks):
-            self.s.note("bone", k - 12, w, long, g * 0.55, (0.35, 0.5, 0.2)[i], 2)
-            self.s.note("horn", k, w, long, g * 0.5, (-0.4, -0.2, -0.5)[i], 2)
-            if high:
-                self.s.note("trumpet short" if long < 0.7 else "trumpet", k + (12 if k < 3 else 0), w, long, g * 0.36, (0.15, 0.3, 0.05)[i])
-        self.s.hit(saw(low, max(long * 1.6, 0.5), (240, 3000), 4), w, g * 0.14)
+    def arp(self, chord, bar, bright=1.0, gain=1.0, up=12, beats=(0, 4), figure=(0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 2, 3, 1, 2)):
+        ks = CHORD[chord][1]
+        for i in range(int(beats[0] * 4), int(beats[1] * 4)):
+            k = ks[figure[i % 16]] + up
+            x = self.once(("arp", k, bright), lambda: layer(
+                (note("synth-square", k, 0.13, 0, 0, 0.09, 0, 4200 * bright, 420, 0.07), 0.8),
+                (note("new-age", k, 0.13, 0, 4, 0.12, 0, 5200 * bright, 900, 0.1), 0.7)))  # fmt: skip
+            self.put("arp", x, bar, i / 4, gain * (0.42 if i % 4 else 0.56), (-0.35, 0.35)[i % 2])
 
-    def braam(self, bar, beat=0.0, k=-24, long=2.4, g=1.0):
-        w = self.at(bar, beat)
-        for d, who in ((0, "tuba"), (0, "bass bone"), (7, "bone"), (12, "bone"), (12, "horn")):
-            for n in range(2):
-                self.s.note(who, k + d + (0.12 if n else -0.05), w + 0.012 * n, long, g * 0.62, 0.35 * (n * 2 - 1), 1)
-        self.s.hit(saw(k, long * 1.35, (160, 2100), 7), w, g * 0.32)
-        self.s.hit(saw(k + 0.13, long * 1.35, (160, 1500), 5, 9), w, g * 0.2, 0.3)
-        self.blow(bar, beat, g)
+    def chord(self, name, bar, bars=1.0, bright=((0, 500), (2.4, 1400)), gain=1.0, attack=0.08, release=0.35, low=True, top=False):
+        root, ks = CHORD[name]
+        notes = [k - 12 for k in ks[:3]] + list(ks) if low else list(ks)
+        if top:
+            notes += [ks[1] + 12]
+        self.put("pad", pad(notes, bars * BAR, bright, attack, release), bar, 0, gain * 0.34)
 
-    def blow(self, bar, beat=0.0, g=1.0, long=2.6):
-        w = self.at(bar, beat)
-        self.s.hit(drop(long), w, 0.62 * g)
-        big(self.s, w, 1.1 * g)
-        self.s.hit(one("vsco/bdrum3_fff_1"), w, 0.8 * g, 0, 0.85)
+    def stab(self, name, bar, q, gain=1.0, length=0.32):
+        """Brass and strings struck together, with guitars under them."""
+        root, ks = CHORD[name]
+        for k in [k - 12 for k in ks[:3]] + list(ks[:3]):
+            x = self.once(("stab", k, length), lambda: layer((note("synth-brass-1", k, length, 0, -4, 0.14), 0.7), (note("synth-strings-1", k, length, 0, 5, 0.14), 0.5)))
+            self.put("pad", x, bar, q, 0.36 * gain)
+        self.chug(name, bar, q, length + 0.1, gain)
 
-    def cymbal(self, bar, beat=0.0, g=0.5):
-        self.s.hit(one(CRASH[bar % 3]), self.at(bar, beat), g, 0.2, 0.96, 3.2)
+    def chug(self, name, bar, q, length, gain=1.0):
+        """A power chord, a different take on either side."""
+        root = CHORD[name][0]
+        root += 12 if root < -26 else 0
+        for take, pan in ((0, -0.85), (1, 0.85)):
+            for k, g in ((root, 1.0), (root + 7, 0.75), (root + 12, 0.45)):
+                self.put("guitar", note("guitar", k, length, take, (-3, 3)[take], 0.05), bar, q, 0.5 * g * gain, pan)
 
-    def swell(self, bar, beat=0.0, g=0.5, long=2.4):
-        """A cymbal roll and rising air that end on this beat."""
-        w = self.at(bar, beat)
-        self.s.hit(sweep(long, 260, 6500), w - long, g * 0.4)
-        x = one("vsco/susp_hit_softmall_roll2_cresc")
-        n = min(int(long * R), len(x))
-        x = x[:n] * np.linspace(0, 1, n)[:, None] ** 1.8
-        self.s.hit(x.astype(np.float32), w - n / R, g)
+    def riff(self, name, bar, gain=1.0, figure=((0, 0.42), (0.75, 0.2), (1, 0.4), (1.75, 0.2), (2, 0.42), (2.75, 0.2), (3, 0.2), (3.5, 0.42))):
+        for q, long in figure:
+            self.chug(name, bar, q, long * B, gain)
 
-    def run(self, bar, chord, g=0.4, step=0.25, who=("viola", "violin", "cello"), shape=(0, 0, 7, 0, 0, 8, 7, 0), beats=4, up=0, start=0.0):
-        """Bows driving in short strokes."""
-        root, ks = CHORD[chord]
-        base = ks[0]
-        for i in range(int(beats / step)):
-            k = shape[i % len(shape)]
-            k = {0: 0, 7: ks[2] - base, 8: ks[1] - base + 12, 3: ks[1] - base, 12: 12}.get(k, k)
-            accent = 1.25 if i % 4 == 0 else 0.85
-            w = self.at(bar, start + i * step)
-            for j, name in enumerate(who):
-                octave = {"cello": -12, "viola": 0, "violin": 12}[name]
-                self.s.note(name, base + k + octave + up, w, step * B * 0.8, g * accent * (1, 0.8, 0.9)[j], (-0.25, -0.5, 0.35)[j])
+    def sing(self, tune, bar, up=0, gain=1.0, bright=3400):
+        """The tune, on brass and a square lead, the notes just touching."""
+        q = 0
+        for k, beats in [n for part in tune for n in part]:
+            long = beats * B * 0.97
+            for name, g, cents, pan in (("synth-brass-1", 0.85, -5, -0.25), ("synth-brass-1", 0.7, 6, 0.3), ("synth-square", 0.45, 0, 0)):
+                self.put("lead", note(name, k + up, long, 0, cents, 0.07, 0.14, bright * 1.7, bright * 0.8, 0.35), bar, q, 0.62 * g * gain, pan)
+            q += beats
 
-    def drums(self, bar, g=1.0, fill=False, half=False, tick=True):
-        s, w = self.s, lambda q: self.at(bar, q)
-        deep = (0, 2.5) if half else (0, 0.75, 2, 2.75, 3.5)
-        for q in deep:
-            big(s, w(q), (0.95 if q in (0, 2) else 0.6) * g)
-        for q in ((2,) if half else (1, 3)):
-            s.hit(one(SNARE[bar % 4]), w(q), 0.55 * g, 0.1, 0.78, 0.6)
-            s.hit(one("vsco/brake_fff"), w(q), 0.16 * g, 0.4, 0.6, 0.7)
-        if tick:
-            toms = files("vsco/tenor_ff_*") + files("vsco/tenorH_ff_*")
-            for i in range(16):
-                if i % 4 or half:
-                    s.hit(one(toms[(i * 5 + bar) % len(toms)]), w(i / 4), (0.34 if i % 2 == 0 else 0.22) * g, (-0.6, 0.6)[i % 2], 0.9, 0.35)
-        if fill:
-            for i in range(8):
-                s.hit(one(SNARE[i % 4]), w(2 + i / 4), (0.2 + 0.07 * i) * g, 0.15, 0.9, 0.3)
-                kettle(s, -24 + (0, 7, 12)[i % 3], w(2 + i / 4), (0.3 + 0.05 * i) * g)
+    def bell(self, k, bar, q, gain=0.3, pan=0.0, length=3.2):
+        self.put("lead", note("new-age", k, length, 0, 0, 1.6), bar, q, gain * 2.2, pan)
 
-    def pluck(self, bar, chord, g=0.4, up=0, beats=4):
-        _, ks = CHORD[chord]
-        line = (ks[0] - 12, ks[1], ks[2], ks[1] + 12, ks[2], ks[1], ks[2], ks[0])
-        for i in range(beats * 2):
-            self.s.note("strum short", line[i % 8] + up, self.at(bar, i / 2), 1.1, g * (1.15 if i % 4 == 0 else 0.85), -0.25 + 0.1 * (i % 3))
+    def roll(self, bar, q0, q1, gain=0.6):
+        q, k = q0, 0
+        while q < q1 - 1e-6:
+            u = (q - q0) / (q1 - q0)
+            self.put("drums", self.snare, bar, q, gain * (0.25 + 0.75 * u), 0.1 if k % 2 else -0.1)
+            q, k = q + (0.5 if u < 0.4 else 0.25 if u < 0.75 else 0.125), k + 1
+
+    def rise(self, bar, q, beats, gain=0.7, note=None):
+        """Ends on beat `q` of `bar`."""
+        self.put("air", riser(beats * B, None if note is None else note - 12), bar, q - beats, gain * 1.2)
+
+    def fall(self, bar, q=0.0, gain=1.0, seconds=3.0):
+        self.put("air", self.once(("blow", seconds), lambda: blow(seconds)), bar, q, gain)
+        if gain > 0.55:
+            self.put("drums", self.crash, bar, q, 0.5 * gain)
 
     # Acts
 
     def morning(self):
-        s = self.s
-        s.sing("tremolo", 12, self.at(0, 2), 6.5 * BAR / 2.4, 0.10, -0.3, 2.2, 1.5)
-        s.sing("violins", 24 - 5, self.at(1), 3 * BAR, 0.10, 0.4, 1.8, 1.0)
-        for b, c in enumerate(("Dm", "F", "Bb", "A")):
-            self.pluck(1 + b, c, 0.36 + 0.03 * b)
-            if b < 3:
-                self.pad(("violas", "cellos", "violas"), c, 1 + b, 1, 0.2 + 0.05 * b, 0, 0.7)
-                self.bass(c, 1 + b, g=0.30 + 0.05 * b)
-        self.tune("solo", 1, 3, 0, 0.42, -0.1)
-        self.swell(4, 0, 0.34)
-        for b, c in enumerate(("Bb", "Gm")):
-            bar = 4 + b
-            if b:
-                self.pluck(bar, c, 0.4)
-            self.run(bar, c, 0.30, 0.5, ("viola", "violin", "cello"), (0, 7, 8, 7))
-            self.pad(("violins", "violas", "violas"), c, bar, 1, 0.3)
-            self.bass(c, bar, g=0.5)
-            for q in range(4):
-                big(s, self.at(bar, q), 0.34 + 0.05 * (q % 2 == 0))
-                s.hit(one("vcsl/Tamb1_Hit_v2_rr1_Mid"), self.at(bar, q + 0.5), 0.10, 0.5)
-            self.tune("violins", bar, 1, 12, 0.42, -0.35, first=4 + b)
-            self.tune("horn", bar, 1, 0, 0.3, -0.2, first=4 + b, sing=False)
-        self.swell(6, 0, 0.6)
-        self.cymbal(6, 0, 0.42)
-        self.blow(6, 0, 0.5)
-        for b, c in enumerate(("F", "C")):
-            bar = 6 + b
-            self.pad(("violins", "violins", "violas"), c, bar, 1, 0.42, 0, 0.25)
-            self.pad(("violins",), c, bar, 1, 0.24, 12, 0.3)
-            self.bass(c, bar, g=0.6)
-            s.sing("cellos", CHORD[c][0] + 12, self.at(bar), BAR, 0.4, 0.2)
-            self.run(bar, c, 0.3, 0.5, ("viola", "violin"), (0, 7, 12, 7))
-            for q in (0, 2, 3):
-                kettle(s, CHORD[c][0] + (12 if CHORD[c][0] < -21 else 0), self.at(bar, q), 0.35)
-        lift = [((3, 1.5), (7, 0.5), (10, 1), (12, 1)), ((14, 2), (10, 1), (7, 1))]
-        self.tune("horn", 6, 2, 0, 0.6, -0.3, theme=lift, sing=False, players=2)
-        self.tune("trumpet", 6, 2, 0, 0.28, 0.2, theme=lift, sing=False)
-        self.tune("violins", 6, 2, 12, 0.4, 0.3, theme=lift)
-        # The evening: one chord that will not settle.
-        self.pad(("violas", "cellos", "violas"), "Ds", 8, 1.6, 0.3, 0, 0.3, 1.6)
-        s.sing("solo", 12, self.at(8), 1.6 * BAR, 0.26, -0.2, 0.3, 1.5)
-        s.sing("tremolo", 13, self.at(9), 0.95 * BAR, 0.16, 0.2, 1.4, 0.3)
-        s.hit(saw(-36, 2 * BAR, (90, 420), 5, 4, 1.8), self.at(8, 2), 0.3)
-        for q in (0, 1, 2, 2.75, 3.25):
-            s.hit(one("vsco/bdrum3_fff_1"), self.at(9, q), 0.42, 0, 0.7, 0.8)
+        self.put("pad", pad((-24, -12, -5), 2 * BAR, ((0, 120), (2.4, 320), (4.8, 520)), 1.6, 1.2), 0, 0, 0.5)
+        for i, (c, g) in enumerate((("Dm", 0.8), ("Bb", 0.9), ("F", 1.0), ("C", 1.0))):
+            self.chord(c, 1 + i, 1.0, ((0, 420 + 220 * i), (2.4, 800 + 380 * i)), g, 0.5 if i < 3 else 0.2, 0.7)
+            self.arp(c, 1 + i, 0.22 + 0.17 * i, 0.55 + 0.15 * i)
+        self.sing([HOOK[0]], 2, 0, 0.55, 1600)
+        for bar, c in ((4, "C"), (5, "Dm")):
+            self.beat(bar, snares=() if bar == 4 else (1, 3), hats=True, gain=0.72)
+            self.bass(c, bar, 0.5 + 0.2 * (bar - 4), 0.9)
+            self.arp(c, bar, 0.8, 0.9)
+        self.chord("Dm", 5, 1, ((0, 900), (2.4, 2400)), 0.9)
+        self.rise(6, 0, 4, 0.5)
+        # The sea opens.
+        self.fall(6, 0, 0.6)
+        for bar, c in ((6, "Bb"), (7, "F")):
+            self.beat(bar, gain=0.85, fill=bar == 7)
+            self.bass(c, bar, 0.9)
+            self.arp(c, bar, 1.0, 0.95)
+            self.chord(c, bar, 1, ((0, 2400), (2.4, 3400)), 1.05, top=True)
+        self.sing([HOOK[1], HOOK[2]], 6, 0, 0.95)
+        # The engine stops, and so does the beat.
+        self.chord("Gm", 8, 1, ((0, 1800), (2.4, 500)), 0.9, release=0.8)
+        self.chord("A", 9, 1, ((0, 600), (2.4, 240)), 0.75, 0.3, 1.0)
+        self.arp("Gm", 8, 0.35, 0.6)
+        self.bell(19, 8, 1, 0.12, -0.3)
+        self.bell(14, 9, 0, 0.10, 0.3)
 
     def hunted(self):
-        s = self.s
-        self.braam(10, 0, -24, 2.3, 1.05)
-        # Tank: a foundry in slow four.
-        anvils, brakes = files("vcsl/Anvil_*"), files("vcsl/BrakeDrum*")
-        for bar in (11, 12):
-            for q in range(4):
-                if bar == 12 and q == 3:
-                    break
-                w = self.at(bar, q)
-                big(s, w, 0.7 if q % 2 == 0 else 0.42)
-                s.hit(one(brakes[q % len(brakes)]), w + B / 2, 0.24, 0.5, 0.7, 0.8)
-                s.hit(one(anvils[(bar + q) % len(anvils)]), w, 0.20 if q % 2 else 0.3, -0.5, 0.62, 1.4)
-                s.note("bass bone", -24 + (0, 0, 1, 0)[q], w, 0.42, 0.55, 0.3)
-                s.note("tuba", -24 + (0, 0, 1, 0)[q], w, 0.42, 0.6, 0.0)
-            s.sing("tremolo", 12 + (bar == 12), self.at(bar), BAR * (1 if bar == 11 else 0.7), 0.2 + 0.08 * (bar == 12), -0.3, 0.5, 0.2)
-            s.sing("tremolo", 18, self.at(bar), BAR * (1 if bar == 11 else 0.7), 0.12, 0.4, 0.5, 0.2)
-        self.swell(12, 3, 0.6, 2.0)
-        self.blow(12, 3, 1.0)
-        # Helicopter: it circles.
-        for bar, c in ((13, "Dm"), (14, "Bb")):
-            self.run(bar, c, 0.36, 0.25, ("viola", "cello"), (0, 0, 7, 0, 8, 0, 7, 0))
-            self.bass(c, bar, g=0.6)
-            for i in range(16):
-                s.hit(one(files("vsco/tenorH_f_*")[i % 3]), self.at(bar, i / 4), 0.26 if i % 4 == 0 else 0.13, (-0.5, 0.5)[i % 2], 0.8, 0.3)
-            for q in (0, 1.5, 3):
-                big(s, self.at(bar, q), 0.62)
-        call = [((0, 1), (7, 0.5), (8, 1.5), (7, 1)), ((3, 1.5), (5, 0.5), (8, 2))]
-        self.tune("horn", 13, 2, 0, 0.62, -0.3, theme=call, sing=False, players=2)
-        self.tune("bone", 13, 2, -12, 0.4, 0.4, theme=call, sing=False)
-        self.swell(15, 0, 0.6)
-        # Train: everything rolls.
-        self.cymbal(15, 0, 0.45)
-        for bar, c in ((15, "Gm"), (16, "A")):
-            self.run(bar, c, 0.42, 0.25, ("viola", "violin", "cello"), (0, 7, 8, 7, 0, 7, 12, 7))
-            self.bass(c, bar, g=0.7)
-            self.drums(bar, 0.8, tick=False)
-            chug = files("vsco/snare1_f_*")
-            for i in range(16):
-                s.hit(one(chug[i % 3]), self.at(bar, i / 4), (0.3, 0.1, 0.18, 0.14)[i % 4], 0.15, 0.85, 0.2)
-            for q in (0, 1.5, 3) if bar == 15 else (0, 1.5):
-                self.strike(c, bar, q, 0.3, 0.7)
-        self.blow(16, 2, 1.0)
-        self.strike("A", 16, 2, 1.0, 0.9)
+        self.fall(10, 0, 0.9, 3.0)
+        self.rise(11, 0, 3, 0.4)
+        for bar in range(11, 17):
+            u = (bar - 11) / 5
+            cut = bar == 12
+            self.bass("Dm", bar, 0.26 + 0.5 * u, 1.0, 2 if bar < 13 else 1, (0, 0, 0, 0, 0, 0, 1, 0) if bar < 13 else (0, 0, 12, 0, 0, 1, 0, 3), (0, 3 if cut else 4))
+            self.beat(bar, ((0, 2), (0, 2), (0, 1, 2, 3), (0, 1, 2, 3), (0, 1, 2, 3), (0, 1, 2))[bar - 11] if not cut else (0, 2), () if bar < 15 else ((1, 3) if bar == 15 else (1,)), bar >= 13, 0.8)
+        for bar, c in ((13, "Dm"), (14, "Bb"), (15, "Gm"), (16, "A")):
+            self.chord(c, bar, 1 if bar < 16 else 0.5, ((0, 350 + 250 * (bar - 13)), (2.4, 800 + 420 * (bar - 13))), 0.8, 0.3)
+            if bar >= 14:
+                self.arp(c, bar, 0.3 + 0.2 * (bar - 14), 0.7, 0, (0, 4 if bar < 16 else 2))
+        # The guns of the tank and the train, on their frames.
+        self.fall(12, 3, 1.0)
+        self.stab("Dm", 11, 0, 1.0, 0.5)
+        self.stab("Bb", 13, 0, 0.9, 0.5)
+        self.fall(16, 2, 0.9)
+        self.stab("A", 16, 2, 1.0, 0.5)
 
     def arming(self):
-        s = self.s
-        # Two beats for every gun.
-        for k in range(4):
-            bar, q = 17 + k // 2, (k % 2) * 2
-            self.blow(bar, q, 0.6 + 0.08 * k, 1.0)
-            self.strike(("Dm", "Dm", "Bb", "A")[k], bar, q, 0.22, 0.6 + 0.08 * k, high=k > 1)
-            s.hit(one(files("vcsl/Anvil_*")[k]), self.at(bar, q), 0.3, 0.4, 0.9, 1.0)
-            self.run(bar, ("Dm", "Dm", "Bb", "A")[k], 0.18 + 0.07 * k, 0.25, ("viola", "cello") if k < 2 else ("viola", "violin", "cello"), (0, 0, 7, 0), 2, start=q)
-        for i in range(24):
-            s.hit(one(SNARE[i % 4]), self.at(18, 1 + i / 8), 0.06 + 0.018 * i, 0.1, 0.95, 0.2)
-        self.swell(19, 0, 0.95, 4.2)
+        for j, c in enumerate(("Dm", "Dm", "Bb", "A")):
+            bar, q = 17 + j // 2, (j % 2) * 2
+            self.stab(c, bar, q, 1.0, 0.45)
+            self.put("drums", self.kick, bar, q, 0.95)
+            self.put("drums", self.snare, bar, q + 1, 0.6)
+            self.bass(c, bar, 0.4 + 0.2 * j, 0.95, 1, (0, 0, 12, 0), (q, q + 2 if j < 3 else q + 1))
+            self.arp(c, bar, 0.4 + 0.25 * j, 0.7, 12, (q, q + 2 if j < 3 else q + 1))
+        self.roll(18, 1, 3.5, 0.6)
+        self.rise(19, -0.5, 6, 0.85, 0)
 
     def war(self):
-        s = self.s
-        plan = "Dm Dm Bb F C".split()  # 19 to 23
-        self.blow(19, 0, 1.2)
-        self.cymbal(19, 0, 0.7)
-        for j, c in enumerate(plan[:3]):
-            bar = 19 + j
-            self.drums(bar, 1.0, fill=j == 2)
-            self.run(bar, c, 0.46, 0.25, shape=(0, 0, 7, 0, 8, 0, 7, 12))
-            self.bass(c, bar, g=0.7)
-            for q in (0, 1.5, 3):
-                self.strike(c, bar, q, 0.26, 0.55, high=False)
-        self.tune("horn", 19, 3, 0, 0.72, -0.35, sing=False, players=2)
-        self.tune("bone", 19, 3, -12, 0.6, 0.4, sing=False, players=2)
-        self.tune("trumpet", 19, 3, 0, 0.42, 0.15, sing=False)
-        self.cymbal(21, 0, 0.7)
-        self.blow(21, 0, 1.1)
-        # In the air: the drums fall away and the strings hold it up.
-        self.cymbal(22, 0, 0.4)
-        s.hit(sweep(2.2, 200, 4000, False), self.at(22), 0.3)
-        for bar, c in ((22, "F"), (23, "C")):
-            self.pad(("violins", "violins", "violas"), c, bar, 1, 0.48, 0, 0.3, 1.0)
-            self.pad(("violins",), c, bar, 1, 0.34, 12, 0.4, 1.0)
-            self.bass(c, bar, g=0.6)
-            self.pluck(bar, c, 0.3, 12)
-        air = [((10, 3), (12, 1)), ((14, 2), (12, 1), (10, 1))]
-        self.tune("solo", 22, 2, 12, 0.5, -0.1, theme=air)
-        self.tune("horn", 22, 2, 0, 0.42, -0.3, theme=air, sing=False, players=2)
-        self.swell(24, 0, 0.8)
-        # The woods.
-        for bar, c in ((24, "Dm"), (25, "Bb")):
-            self.drums(bar, 1.05, fill=bar == 25)
-            self.run(bar, c, 0.48, 0.25, shape=(0, 1, 0, 7, 0, 1, 0, 8) if c == "Dm" else (0, 0, 7, 0, 8, 0, 7, 12))
-            self.bass(c, bar, g=0.7)
-            for q in (0, 0.75, 1.5, 2.5):
-                self.strike(c, bar, q, 0.24, 0.62)
-        self.blow(24, 0, 1.0)
-        self.tune("trumpet", 24, 2, 0, 0.5, 0.2, theme=[((12, 0.75), (13, 0.75), (12, 1), (7, 1.5)), ((8, 0.75), (10, 0.75), (12, 1), (15, 1.5))], sing=False)
-        # Over the train: up by steps, a held breath, and down.
-        self.cymbal(26, 0, 0.6)
-        for q, c in enumerate(("Bb", "Bb", "C", "C")):
-            self.strike(c, 26, q, 0.4, 0.6 + 0.07 * q)
-            self.run(26, c, 0.44, 0.25, shape=(0, 7, 8, 12), beats=1, start=q, up=0 if q < 2 else 0)
-        self.drums(26, 1.0, fill=True)
-        self.pad(("violins", "violins", "violins"), "D", 27, 0.96, 0.42, 12, 0.06, 0.5)
-        s.sing("solo", 31, self.at(27), 0.95 * BAR, 0.28, 0, 0.1, 0.3)
-        s.hit(sweep(2.2, 300, 5000, False, 8), self.at(27), 0.32)
-        s.hit(saw(-24, 2.2, (100, 700), 5, 6, 0.6), self.at(27), 0.2)
-        self.swell(28, 0, 1.0, 2.2)
-        self.blow(28, 0, 1.3)
-        self.cymbal(28, 0, 0.8)
-        self.strike("D", 28, 0, 1.8, 1.0)
-        self.drums(28, 1.0, fill=True)
-        self.run(28, "D", 0.45, 0.25, shape=(0, 7, 8, 12))
-        # The wrecks and the race.
-        for bar, c in ((29, "Dm"), (30, "Gm"), (31, "A")):
-            self.drums(bar, 1.1, fill=bar == 31)
-            self.run(bar, c, 0.5, 0.25, shape=(0, 7, 8, 7, 12, 7, 8, 7))
-            self.bass(c, bar, g=0.75)
-            for q in (0, 1.5, 3) if bar < 31 else (0, 1, 2, 3):
-                self.strike(c, bar, q, 0.28, 0.7)
-        end = [((12, 1.5), (10, 0.5), (8, 1), (7, 1)), ((5, 1), (7, 1), (8, 1), (12, 1)), ((14, 1), (11, 1), (14, 1), (19, 1))]
-        for who, up, g, pan in (("trumpet", 0, 0.55, 0.2), ("horn", 0, 0.6, -0.35), ("bone", -12, 0.55, 0.4)):
-            self.tune(who, 29, 3, up, g, pan, theme=end, sing=False, players=2)
-        self.cymbal(29, 0, 0.7)
-        self.blow(29, 0, 1.0)
-        self.cymbal(31, 0, 0.6)
-        self.blow(32, 0, 1.25, 3.4)
-        self.strike("Dm", 32, 0, 0.3, 1.0)
+        full = ("Dm", "Bb", "F")
+        self.fall(19, 0, 0.9)
+        for i, c in enumerate(full):
+            bar = 19 + i
+            self.beat(bar, gain=1.0, fill=i == 2)
+            self.bass(c, bar, 1.25, 1.05)
+            self.arp(c, bar, 1.25, 1.0)
+            self.chord(c, bar, 1, ((0, 2600), (2.4, 3600)), 0.95, 0.02, 0.2)
+        for bar, c in ((19, "Dm"), (20, "Bb"), (21, "F"), (24, "Dm"), (25, "C"), (26, "Bb"), (28, "Dm"), (29, "Bb"), (30, "F"), (31, "A")):
+            self.riff(c, bar, 0.8 if bar < 28 else 1.0)
+        self.sing(HOOK[:3], 19, 0, 1.05, 4200)
+        self.fall(21, 1, 0.9)
+        # In the air: half the pace, twice the room.
+        self.fall(22, 0, 0.8)
+        for bar, c in ((22, "Gm"), (23, "Bb")):
+            self.beat(bar, (0,), (2,), False, 0.8)
+            self.chord(c, bar, 1, ((0, 700), (2.4, 2600 if bar == 23 else 1200)), 1.15, 0.1, 0.4, top=True)
+            self.bass(c, bar, 0.35, 0.8, 4, (0,))
+        self.sing([((15, 3), (14, 1)), ((12, 2), (10, 1), (15, 1))], 22, 0, 0.7, 2200)
+        self.roll(23, 2.5, 4, 0.55)
+        self.rise(24, 0, 4, 0.7)
+        for bar, c in ((24, "Dm"), (25, "C"), (26, "Bb")):
+            self.beat(bar, gain=1.0, fill=bar == 25)
+            self.bass(c, bar, 1.3 + 0.1 * (bar - 24), 1.05, shape=(0, 0, 12, 0, 0, 7, 0, 12))
+            self.arp(c, bar, 1.4, 1.0)
+            self.chord(c, bar, 1, ((0, 2400), (2.4, 4200)), 0.95, 0.02, 0.2)
+        self.sing([((19, 1.5), (17, 0.5), (15, 1), (14, 1)), ((14, 1.5), (15, 0.5), (17, 2)), ((15, 1), (17, 1), (19, 2))], 24, 0, 0.95, 4200)
+        self.rise(27, 0, 4, 0.7, 0)
+        # Over the train nothing plays but light, and a heart.
+        self.put("pad", pad((0, 7, 14, 19), BAR * 0.95, ((0, 3000), (0.6, 1100), (2.3, 2600)), 0.01, 0.05), 27, 0, 0.24)
+        for q in (0, 2):
+            self.put("drums", self.kick, 27, q, 0.4)
+            self.put("drums", self.kick, 27, q + 0.4, 0.28)
+        self.bell(26, 27, 1, 0.12, 0.3)
+        self.rise(28, 0, 2, 0.8, 12)
+        self.fall(28, 0, 1.15)
+        for bar, c in ((28, "Dm"), (29, "Bb"), (30, "F"), (31, "A")):
+            self.beat(bar, gain=1.05, fill=bar in (29, 31))
+            self.bass(c, bar, 1.5, 1.1, shape=(0, 0, 0, 12) if bar < 31 else (0, 0, 12, 0))
+            self.arp(c, bar, 1.5, 1.05)
+            self.chord(c, bar, 1, ((0, 3000), (2.4, 4400)), 1.0, 0.02, 0.2, top=True)
+        self.sing([HOOK[0], HOOK[1], HOOK[2], ((14, 1), (15, 1), (14, 1), (11, 1))], 28, 0, 1.1, 4800)
+        for bar, q in ((29, 0), (30, 0), (31, 0)):
+            self.fall(bar, q, 0.5)
+        # Cut off; the room answers.
+        self.fall(32, 0, 1.0, 3.0)
+        self.stab("Dm", 32, 0, 1.2, 0.4)
 
     def ghost(self):
-        s = self.s
-        # A mouth organ limps through the theme, alone in the reeds.
-        s.sing("tremolo", 12, self.at(32, 2.5), 3.4 * BAR, 0.12, -0.4, 2.0, 1.4)
-        s.sing("tremolo", 15, self.at(33, 2), 2.8 * BAR, 0.08, 0.4, 2.0, 1.2)
-        s.sing("cellos", -24, self.at(33), 3.4 * BAR, 0.3, 0, 1.5, 1.2)
-        lonely = [((0, 1.75), (7, 0.5), (8, 1), (7, 0.75)), ((3, 2.2), (5, 0.8), (2, 1)), ((0, 1.75), (7, 0.5), (8, 1.75))]
-        self.tune("harmonica", 33, 3, 0, 0.30, 0.1, theme=lonely, sing=False)
-        for bar in (33, 34, 35):
-            s.note("strum short", -12, self.at(bar), 1.5, 0.28, -0.4)
-            s.note("strum short", 0, self.at(bar, 2), 1.2, 0.2, -0.3)
-            s.hit(one("vsco/bdrum3_fff_1"), self.at(bar), 0.3, 0, 0.62, 1.0)
-        s.sing("tremolo", 13, self.at(35, 2), 1.4 * BAR, 0.24, 0.2, 1.4, 0.15)
-        s.sing("tremolo", 19, self.at(36), 0.95 * BAR, 0.24, -0.2, 1.4, 0.15)
-        for i, q in enumerate((0, 1, 2, 2.5, 3, 3.25, 3.5, 3.75)):
-            s.hit(one("vsco/bdrum3_fff_1"), self.at(36, q), 0.35 + 0.06 * i, 0, 0.75, 0.6)
-        self.swell(37, 0, 1.0, 3.0)
-        self.braam(37, 0, -24, 1.5, 1.15)
-        self.braam(37, 2, -23, 1.2, 1.1)
+        for bar, c in ((33, "Dm"), (34, "Gm"), (35, "Bb"), (36, "A")):
+            self.chord(c, bar, 1, ((0, 260), (1.2, 520), (2.4, 300)), 0.62, 0.9, 1.2)
+        for bar, q, k, p in ((33, 0, 19, -0.5), (33, 1.5, 14, 0.4), (33, 3, 15, 0.1), (34, 1, 20, -0.3), (34, 2.5, 17, 0.5), (35, 0.5, 22, -0.4), (35, 2, 19, 0.3), (35, 3.5, 15, -0.1), (36, 1, 14, 0.4)):
+            self.bell(k, bar, q, 0.15, p)
+        self.bass("Dm", 36, 0.3, 0.7, 2, (0,), (1.67, 4))
+        # The lamps come on behind the wreck.
+        self.fall(36, 1.67, 0.7)
+        self.bass("Dm", 37, 1.1, 1.1, 1, (0, 0, 1, 0), (0, 3.75))
+        self.chord("Ds", 37, 0.93, ((0, 500), (2.2, 5200)), 1.0, 0.3, 0.05)
+        self.roll(37, 1, 3.75, 0.65)
+        self.rise(38, -0.25, 5, 0.9, 0)
 
     def storm(self):
-        s = self.s
-        for bar, chords in ((38, "Dm Dm Bb Bb".split()), (39, "C C A A".split())):
-            self.drums(bar, 1.15, fill=bar == 39)
-            for q, c in enumerate(chords):
-                self.strike(c, bar, q, 0.34, 0.85)
-                self.run(bar, c, 0.52, 0.25, shape=(0, 7, 8, 12), beats=1, start=q)
-                big(s, self.at(bar, q + 0.5), 0.6)
-            self.bass(chords[0], bar, 2, 0, 0.8)
-            self.bass(chords[2], bar, 2, 2, 0.8)
-        peak = [((12, 1), (15, 1), (12, 1), (15, 1)), ((14, 1), (17, 1), (19, 1), (23, 1))]
-        for who, up, g, pan in (("trumpet", 0, 0.6, 0.2), ("horn", -12, 0.7, -0.35), ("violins", 0, 0.5, -0.2)):
-            self.tune(who, 38, 2, up, g, pan, theme=peak, sing=who == "violins", players=2)
-        self.cymbal(38, 0, 0.7)
-        self.swell(40, 0, 1.1, 2.4)
+        order = ("Dm", "Dm", "Bb", "Bb", "Gm", "Gm", "A", "A")
+        for i, c in enumerate(order):
+            bar, q = 38 + i // 4, i % 4
+            self.stab(c, bar, q, 1.25, 0.3)
+            self.put("drums", self.kick, bar, q, 1.0)
+            self.kicks.append(bar * BAR + q * B)
+            self.put("drums", self.snare, bar, q + 0.5, 0.65)
+            self.bass(c, bar, 1.4, 1.1, 1, (0, 0, 12, 0), (q, q + 1))
+            self.arp(c, bar, 1.5, 0.9, 12, (q, q + 1))
+        self.roll(39, 1, 3.75, 0.7)
+        self.rise(40, -0.25, 7, 0.9, 0)
 
     def title(self):
-        s = self.s
-        self.blow(40, 0, 1.5, 4.0)
-        self.cymbal(40, 0, 0.9)
-        s.hit(one("vsco/gong_hit_ff"), self.at(40), 0.45, 0, 0.8, 5)
-        for j, c in enumerate(("D", "G", "A", "D")):
-            bar = 40 + j
-            last = j == 3
-            self.pad(("violins", "violins", "violas"), c, bar, 1 if not last else 0.9, 0.5 if not last else 0.36, 0, 0.12 if j == 0 else 0.25, 0.9 if not last else 2.2)
-            self.pad(("violins",), c, bar, 1 if not last else 0.9, 0.36 if not last else 0.24, 12, 0.15, 0.9 if not last else 2.2)
-            self.bass(c, bar, g=0.75 if not last else 0.5)
-            self.bass(c, bar, g=0.6 if not last else 0.35, who="tuba")
-            root, ks = CHORD[c]
-            for i, k in enumerate(ks):
-                s.note("bone", k - 12, self.at(bar), 2.2, 0.42 if not last else 0.24, 0.4, 2)
+        self.fall(40, 0, 1.25, 3.0)
+        for i, c in enumerate(("Bb", "C", "D", "D")):
+            bar = 40 + i
+            last = i == 3
+            self.chord(c, bar, 1, ((0, 3600), (2.4, 4600 if not last else 500)), 1.15 if not last else 0.95, 0.01, 0.25 if not last else 1.2, top=True)
+            self.bass(c, bar, 1.3 if not last else 0.5, 1.05, beats=(0, 4 if not last else 1))
+            self.arp(c, bar, 1.4 - 0.3 * i, 1.0 - 0.12 * i)
             if not last:
-                for q in (0, 1.5, 2, 3):
-                    kettle(s, root + (12 if root < -21 else 0), self.at(bar, q), 0.5)
-                    big(s, self.at(bar, q), 0.7 if q in (0, 2) else 0.4)
-                self.run(bar, c, 0.34, 0.25, ("viola", "violin"), (0, 7, 8, 7, 12, 7, 8, 7))
-        for who, up, g, pan in (("horn", 0, 0.75, -0.35), ("trumpet", 0, 0.55, 0.2), ("violins", 12, 0.45, 0), ("bone", -12, 0.5, 0.4)):
-            self.tune(who, 40, 4, up, g, pan, theme=MAJOR, sing=who == "violins", players=2)
-        self.cymbal(42, 0, 0.5)
-        self.blow(43, 0, 0.7, 3)
+                self.beat(bar, (0, 1, 2, 3), (1, 3), True, 1.05, fill=i == 2)
+            self.chug(c, bar, 0, BAR * 0.97 if not last else 2.0, 0.85)
+        self.put("drums", self.kick, 43, 0, 1.0)
+        self.put("drums", self.snare, 43, 0, 0.6)
+        self.fall(43, 0, 0.7)
+        self.sing(TITLE, 40, 0, 1.15, 4600)
+        self.sing(TITLE, 40, -12, 0.45, 2600)
 
     def cat(self):
-        s = self.s
-        for i, k in enumerate((0, 7, 9, 7)):
-            s.note("strum short", k, self.at(44, i * 0.5), 1.0, 0.42, -0.2)
-        s.note("strum short", 12, self.at(44, 2.5), 2.0, 0.45, 0.2)
-        s.note("strum short", 0, self.at(44, 2.5), 2.0, 0.4, -0.2)
+        toy = lambda k, long: layer((note("new-age", k, long, 0, 0, 0.5), 0.8), (note("synth-square", k, min(long, 0.12), 0, 0, 0.08, 0, 3500, 600, 0.06), 0.4))
+        for i, k in enumerate((7, 12, 10, 7)):
+            self.put("arp", toy(k + 12, 0.25), 44, i * 0.5, 0.6, (-0.2, 0.2)[i % 2])
+        self.put("arp", toy(24, 0.7), 44, 2.5, 0.6)
+        self.put("bass", note("lately-bass", -12, 0.5, 0, 0, 0.3), 44, 2.5, 0.5)
 
-    def write(self, path):
-        x = self.s.dry
-        n = int(2.6 * R)
-        rng = np.random.default_rng(8)
-        t = np.arange(n) / R
-        hall = (rng.standard_normal((n, 2)) * (10 ** (-3 * t / 2.4) * np.minimum(t / 0.02, 1))[:, None]).astype(np.float32)
-        hall = eq(hall, (20, -40), (170, -16), (400, 0), (4500, -1), (9000, -9), (16000, -20))
-        hall = np.roll(hall, int(0.022 * R), 0)
-        hall /= np.sqrt((hall**2).sum(0))
-        size = len(x) + n
-        wet = np.fft.irfft(np.fft.rfft(x, size, axis=0) * np.fft.rfft(hall, size, axis=0), size, axis=0).astype(np.float32)[: len(x)]
-        x = x + 0.24 * wet
-        x = eq(x, (18, -40), (30, 0), (55, 2.5), (110, 1.5), (220, -1.5), (400, -2.5), (900, -1), (2500, 1.5), (5000, 3.5), (9000, 5), (16000, 4))
-        # Gentle glue: the quiet stays quiet.
-        w = int(0.05 * R)
-        level = (x**2).mean(1)
-        c = np.cumsum(np.pad(level, (w, w), mode="edge"))
-        level = np.sqrt((c[2 * w :] - c[: -2 * w]) / (2 * w))[: len(x)] + 1e-6
-        x *= 0.17 / np.sqrt((x**2).mean())
-        level *= 0.17 / np.sqrt((level**2).mean())
-        x *= (np.minimum(1, 0.22 / level) ** 0.42)[:, None].astype(np.float32)
+    def mix(self):
+        b, t = self.bus, np.arange(self.n) / R
+        # Everything leans away from the kick.
+        dip = np.ones(self.n, np.float32)
+        for k in self.kicks:
+            i, m = int(k * R), int(0.36 * R)
+            u = np.arange(m) / R
+            shape = (1 - np.exp(-((u / 0.15) ** 2)) * np.minimum(u / 0.004, 1)).astype(np.float32)
+            j = min(m, self.n - i)
+            dip[i : i + j] = np.minimum(dip[i : i + j], shape[:j])
+        lean = lambda x, much: x * (1 - much * (1 - dip))[:, None]
+        drums = np.tanh(b["drums"] * 1.15) * 0.9
+        bass = tone(np.tanh(lean(b["bass"], 0.72) * 1.5) * 0.62, (20, -30), (35, 0), (90, 1), (250, -2), (900, 0), (6000, 0), (16000, -8))
+        pads = chorus(tone(lean(b["pad"], 0.62), (20, -40), (110, -14), (220, 0), (420, -2), (3000, 1), (12000, 2)))
+        arps = lean(b["arp"], 0.35)
+        arps = arps + 0.55 * echo(arps, B * 0.75)
+        guitars = tone(np.tanh(lean(b["guitar"], 0.3)), (20, -60), (80, -14), (140, 0), (400, -2), (1800, 0), (4500, -2), (7000, -14), (20000, -50))
+        lead_ = tone(lean(b["lead"], 0.22), (20, -40), (180, -10), (320, 0), (2800, 1), (9000, 0))
+        lead_ = chorus(lead_) + 0.5 * echo(lead_, B * 0.75, 0.42)
+        wet = room(0.30 * pads + 0.34 * lead_ + 0.26 * arps + 0.14 * guitars + 0.5 * b["air"] + 0.10 * tone(drums, (20, -60), (250, -20), (700, 0)))
+        x = 0.80 * drums + 0.80 * bass + 1.7 * pads + 0.78 * arps + 0.80 * lead_ + 0.85 * guitars + 0.62 * b["air"] + 0.75 * lean(wet, 0.4)
+        for name, y in (("drums", drums), ("bass", bass), ("pads", pads), ("arps", arps), ("lead", lead_), ("guitar", guitars), ("air", b["air"]), ("wet", wet)):
+            print("BUS", name, " ".join(f"{10 * np.log10((y[int(q * BAR * R) : int((q + 1) * BAR * R)] ** 2).mean() + 1e-9):.0f}" for q in range(BARS)))
+        # The lowest octave stays in the middle.
+        mid = tone(x.mean(1, keepdims=True).repeat(2, 1), (20, 0), (90, 0), (150, -40), (20000, -80))
+        x = mid + tone(x, (20, -80), (90, -40), (150, 0), (20000, 0))
+        x = tone(x, (18, -40), (30, 0), (60, 1), (200, -1), (380, -2), (1000, 0), (3500, 0.5), (9000, 2), (16000, 2))
+        w = int(0.06 * R)
+        c = np.cumsum(np.pad((x**2).mean(1).astype(np.float64), (w, w), mode="edge"))
+        level = np.sqrt(np.maximum(c[2 * w :] - c[: -2 * w], 0) / (2 * w))[: self.n] + 1e-6
+        x = x * (np.minimum(1, 0.26 / level) ** 0.4)[:, None].astype(np.float32)
+        x *= 0.95 / np.percentile(np.abs(x), 99.95)
         a = np.abs(x)
-        x = np.where(a > 0.72, np.sign(x) * (0.72 + 0.23 * np.tanh((a - 0.72) / 0.23)), x)
-        aud.Sound.buffer(np.ascontiguousarray(x.astype(np.float32)), R).write(str(path), R, 2, aud.FORMAT_FLOAT32, aud.CONTAINER_WAV, aud.CODEC_PCM)
-        for bar in range(0, BARS):
-            p = x[int(bar * BAR * R) : int((bar + 1) * BAR * R)]
-            print("BAR", bar, round(float(10 * np.log10((p**2).mean() + 1e-12)), 1), round(float(np.abs(p).max()), 2))
+        x = np.where(a > 0.7, np.sign(x) * (0.7 + 0.25 * np.tanh((a - 0.7) / 0.25)), x)
+        return x * np.clip((t[-1] - t) / 0.3, 0, 1)[:, None].astype(np.float32)
 
 
 if __name__ == "__main__":
     out = sys.argv[-1] if sys.argv[-1].endswith(".wav") else str(Path.home() / ".cache/mrow-trailer/score.wav")
-    t = Trailer()
-    for act in (t.morning, t.hunted, t.arming, t.war, t.ghost, t.storm, t.title, t.cat):
+    s = Score()
+    for act in (s.morning, s.hunted, s.arming, s.war, s.ghost, s.storm, s.title, s.cat):
         act()
         print("PLAYED", act.__name__, flush=True)
-    t.write(out)
+    x = s.mix()
+    save(x, out)
+    for bar in range(BARS):
+        p = x[int(bar * BAR * R) : int((bar + 1) * BAR * R)]
+        print("BAR", bar, round(float(10 * np.log10((p**2).mean() + 1e-12)), 1), round(float(np.abs(p).max()), 2))
     print("DONE", out)

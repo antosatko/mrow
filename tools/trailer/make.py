@@ -6,14 +6,16 @@ to redo it. All of it takes about five hours on an integrated GPU.
     python3 tools/trailer/make.py [shots|sound|titles|cut ...]
 
 Needs the Blender flatpak, the Fira Sans fonts, the packed game sounds and
-the recordings that `tools/fight_music.py` names. The sounds may not be
-published as files, so neither the score nor the mix is committed.
+one bass drum of the recordings that `tools/fight_music.py` names; the rest of
+the band is fetched by `samples.py`. The game's sounds may not be published as
+files, so the mix is not committed.
 """
 
 import subprocess
 import sys
 from pathlib import Path
 
+import samples
 from cut import CACHE, EDIT, LENGTH, ffmpeg, main as cut
 
 HERE = Path(__file__).resolve().parent
@@ -57,6 +59,7 @@ def titles():
 
 def sound():
     if not (CACHE / "score.wav").exists():
+        samples.main()
         blender("score.py", CACHE / "score.wav")
     blender("mix.py")
 
