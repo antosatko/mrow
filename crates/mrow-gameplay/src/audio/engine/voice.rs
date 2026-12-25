@@ -45,6 +45,15 @@ pub const RALLY: Character = Character {
     level: 1.4,
 };
 
+/// A flat four with open pipes: the flat six's recordings, played lower and
+/// revved hard.
+pub const BUGGY: Character = Character {
+    idle: 44.0,
+    redline: 205.0,
+    level: 1.25,
+    ..RALLY
+};
+
 /// A big V8, recorded both cruising and flat out. The first loop is its idle,
 /// which belongs to both.
 pub const TRUCK: Character = Character {

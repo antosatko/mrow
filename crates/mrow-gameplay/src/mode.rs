@@ -4,7 +4,10 @@
 
 use bevy::prelude::*;
 
-use crate::{vehicle::VehicleBuild, weather::WeatherKind};
+use crate::{
+    vehicle::{VehicleBuild, VehicleModel},
+    weather::WeatherKind,
+};
 
 /// How a game plays. Picked on the mode screen and saved with the drive.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -61,6 +64,14 @@ impl GameMode {
 
     pub fn takes_damage(self) -> bool {
         self == Self::Survival
+    }
+
+    /// The car every new drive starts in, where the player has no choice.
+    pub const fn starter(self) -> Option<VehicleModel> {
+        match self {
+            Self::Survival => Some(VehicleModel::Hatchback),
+            Self::Race | Self::Zen => None,
+        }
     }
 
     /// Whether a game can be saved and continued later.
@@ -135,29 +146,43 @@ pub struct DriveRules {
 
 /// What the player set up in the garage for the next new game. Saves, zen
 /// and some races bring a build of their own.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameSetup {
-    drive: VehicleBuild,
+    /// One per mode, so a car picked for one is not taken into another.
+    survival: VehicleBuild,
+    zen: VehicleBuild,
     /// The car for races, where the points of the fighting stats stay
     /// spent as the model has them and do not show.
     race: VehicleBuild,
     pub rules: DriveRules,
 }
 
+impl Default for GameSetup {
+    fn default() -> Self {
+        let first = |mode: GameMode| VehicleBuild::stock(mode.starter().unwrap_or_default());
+        Self {
+            survival: first(GameMode::Survival),
+            zen: first(GameMode::Zen),
+            race: first(GameMode::Race),
+            rules: DriveRules::default(),
+        }
+    }
+}
+
 impl GameSetup {
     pub fn build(&self, mode: GameMode) -> &VehicleBuild {
-        if mode.is_race() {
-            &self.race
-        } else {
-            &self.drive
+        match mode {
+            GameMode::Survival => &self.survival,
+            GameMode::Race => &self.race,
+            GameMode::Zen => &self.zen,
         }
     }
 
     pub fn build_mut(&mut self, mode: GameMode) -> &mut VehicleBuild {
-        if mode.is_race() {
-            &mut self.race
-        } else {
-            &mut self.drive
+        match mode {
+            GameMode::Survival => &mut self.survival,
+            GameMode::Race => &mut self.race,
+            GameMode::Zen => &mut self.zen,
         }
     }
 }

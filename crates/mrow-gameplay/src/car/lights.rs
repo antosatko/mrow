@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 
-use super::{AiCar, Car};
+use super::{AiCar, Car, CarMake};
 use crate::{
     graphics::Quality,
     lamps::{LampGlass, LampLevel},
@@ -71,6 +71,10 @@ const fn lenses(model: VehicleModel) -> (&'static [Lens], &'static [Lens]) {
             },
             const { &[lens(0.835, 0.23, 2.49, 0.075, 0.11)] },
         ),
+        VehicleModel::Buggy => (
+            const { &[lens(0.2, 0.1, -1.575, 0.115, 0.115)] },
+            const { &[lens(0.41, 0.08, 1.497, 0.085, 0.075)] },
+        ),
     }
 }
 
@@ -95,17 +99,14 @@ pub(super) fn setup_lights(
 
 /// Fits lights to new cars.
 pub(super) fn fit_lights(
-    cars: Query<Entity, Or<(Added<Car>, Added<AiCar>)>>,
+    cars: Query<(Entity, Option<&CarMake>), Or<(Added<Car>, Added<AiCar>)>>,
     build: Res<VehicleBuild>,
     assets: Res<LightAssets>,
     mut commands: Commands,
 ) {
-    if cars.is_empty() {
-        return;
-    }
-    let (heads, tails) = lenses(build.model);
-    let front = heads[0].at;
-    for car in &cars {
+    for (car, make) in &cars {
+        let (heads, tails) = lenses(make.map_or(build.model, |make| make.model));
+        let front = heads[0].at;
         let ahead = Quat::from_rotation_y(std::f32::consts::PI);
         for (lenses, material, turn, glow) in [
             (heads, &assets.head, ahead, LinearRgba::rgb(9.0, 8.4, 7.0)),

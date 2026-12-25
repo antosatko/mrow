@@ -33,7 +33,7 @@ use crate::{
     vehicle::{VehicleBuild, VehicleModel},
 };
 pub(super) use ships::{drive_ships, start_ships};
-use voice::{Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, TRUCK, Voice};
+use voice::{BUGGY, Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, TRUCK, Voice};
 
 /// Top of each gear as a share of top speed. The last is never reached, so
 /// the engine does not scream at top speed.
@@ -336,24 +336,30 @@ impl Gearbox {
     }
 }
 
+/// The player's engine, and the car it is of.
 #[derive(Component)]
-pub(super) struct PlayerEngine;
+pub(super) struct PlayerEngine(VehicleModel);
 
 pub(super) fn start_player(
     mut commands: Commands,
     cars: Query<(), With<Car>>,
-    running: Query<(), With<PlayerEngine>>,
+    running: Query<(Entity, &PlayerEngine)>,
     build: Res<VehicleBuild>,
     loops: Res<EngineLoops>,
     mut sounds: ResMut<Assets<EngineSound>>,
 ) {
-    if cars.is_empty() || !running.is_empty() {
+    if cars.is_empty() || running.iter().any(|(_, engine)| engine.0 == build.model) {
         return;
+    }
+    // The car was swapped for another.
+    for (old, _) in &running {
+        commands.entity(old).despawn();
     }
     let character = match build.model {
         VehicleModel::Hatchback => HATCHBACK,
         VehicleModel::Rally => RALLY,
         VehicleModel::Truck => TRUCK,
+        VehicleModel::Buggy => BUGGY,
     };
     let Some(layers) = loops.of(&character) else {
         return;
@@ -362,7 +368,7 @@ pub(super) fn start_player(
     commands.spawn((
         AudioPlayer(sounds.add(sound)),
         PlaybackSettings::ONCE,
-        PlayerEngine,
+        PlayerEngine(build.model),
         engine,
         DespawnOnExit(AppState::InGame),
     ));

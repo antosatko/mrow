@@ -1,7 +1,8 @@
 //! BSN scene for the garage, where a game is set up: the vehicle, turning
 //! on its stage with all that is chosen, beside a page per topic. Survival
-//! has stats, a gun, a utility and the drive's rules; a race only the stats
-//! that matter for driving and the utility it allows; zen no stats.
+//! has stats, a gun, a utility and the drive's rules, but no choice of car; a
+//! race only the stats that matter for driving and the utility it allows; zen
+//! no stats.
 
 use bevy::{picking::cursor::EntityCursor, prelude::*, window::SystemCursorIcon};
 use mrow_ui::{
@@ -77,6 +78,13 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
         "garage.start"
     };
     let models: Vec<_> = VehicleModel::ALL.into_iter().map(model_tab).collect();
+    let models = when(
+        mode.starter().is_none(),
+        bsn_list! {
+            @screen_tabs()
+            Children [ {models} ]
+        },
+    );
     let pages = [
         (GaragePage::Stats, "garage.page.stats", !mode.is_zen()),
         (GaragePage::Gun, "garage.page.gun", mode.has_weapons()),
@@ -108,8 +116,7 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
                 row_gap: px(12),
             }
             Children [
-                @screen_tabs()
-                Children [ {models} ]
+                {models}
                 --
                 @car_preview(STAGE)
                 --

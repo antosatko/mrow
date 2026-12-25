@@ -74,6 +74,8 @@ pub enum VehicleModel {
     Rally,
     /// Heavy, slow, and very tough.
     Truck,
+    /// Light, quick and at home off the road, but it breaks easily.
+    Buggy,
 }
 
 /// What a model is: its body and the range and cost of every stat.
@@ -88,6 +90,9 @@ pub struct VehicleSpec {
     /// How far a wheel is drawn moving inward per metre it rises above rest,
     /// so a hard landing tucks it behind the wing instead of through it.
     pub wheel_tuck: f32,
+    /// How much of the hold loose ground and steep slopes take from others
+    /// it keeps, and of the drag of soft ground it is spared, from 0 to 1.
+    pub off_road: f32,
     pub paint: Color,
     /// Lowest and highest level of each stat, in `Stat::ALL` order. Levels
     /// above the lowest cost one point each.
@@ -107,13 +112,14 @@ pub struct VehicleSpec {
 pub const STAT_COUNT: usize = Stat::ALL.len();
 
 impl VehicleModel {
-    pub const ALL: [Self; 3] = [Self::Hatchback, Self::Rally, Self::Truck];
+    pub const ALL: [Self; 4] = [Self::Hatchback, Self::Rally, Self::Truck, Self::Buggy];
 
     pub const fn key(self) -> &'static str {
         match self {
             Self::Hatchback => "hatchback",
             Self::Rally => "rally",
             Self::Truck => "truck",
+            Self::Buggy => "buggy",
         }
     }
 
@@ -129,6 +135,7 @@ impl VehicleModel {
                 axle: Vec2::new(0.73, 1.16),
                 wheel_radius: 0.31,
                 wheel_tuck: 0.5,
+                off_road: 0.0,
                 paint: Color::srgb(0.78, 0.16, 0.12),
                 ranges: [(3, 8), (4, 8), (4, 8), (6, 10), (2, 6), (3, 8), (5, 10)],
                 budget: 17,
@@ -143,6 +150,7 @@ impl VehicleModel {
                 axle: Vec2::new(0.87, 1.18),
                 wheel_radius: 0.32,
                 wheel_tuck: 0.5,
+                off_road: 0.0,
                 paint: Color::srgb(0.12, 0.35, 0.78),
                 ranges: [(4, 10), (4, 10), (4, 9), (3, 8), (2, 6), (3, 7), (3, 8)],
                 budget: 19,
@@ -157,6 +165,7 @@ impl VehicleModel {
                 axle: Vec2::new(0.92, 1.6),
                 wheel_radius: 0.38,
                 wheel_tuck: 0.0,
+                off_road: 0.0,
                 paint: Color::srgb(0.85, 0.62, 0.12),
                 ranges: [(4, 9), (1, 5), (3, 8), (1, 5), (6, 10), (5, 10), (1, 6)],
                 budget: 16,
@@ -164,6 +173,22 @@ impl VehicleModel {
                 gun_mount: Vec3::new(0.0, 0.91, 0.25),
                 hood_mount: Vec3::new(0.0, 0.35, -1.95),
                 back_mount: Vec3::new(0.0, 0.1, 2.5),
+            },
+            Self::Buggy => VehicleSpec {
+                mass: 720.0,
+                body_half_size: Vec3::new(0.7, 0.33, 1.7),
+                axle: Vec2::new(0.86, 1.22),
+                wheel_radius: 0.4,
+                // Nothing stands over the wheels.
+                wheel_tuck: 0.0,
+                off_road: 0.5,
+                paint: Color::srgb(0.03, 0.4, 0.42),
+                ranges: [(6, 10), (5, 9), (4, 8), (5, 9), (1, 3), (2, 6), (3, 7)],
+                budget: 16,
+                // Plate on the cage and carrier behind the engine.
+                gun_mount: Vec3::new(0.0, 0.8, 0.12),
+                hood_mount: Vec3::new(0.0, 0.15, -1.08),
+                back_mount: Vec3::new(0.0, 0.0, 1.55),
             },
         }
     }
@@ -302,6 +327,10 @@ impl VehicleBuild {
             steering: lerp(Stat::Handling, 0.95, 1.35),
             durability: lerp(Stat::Armor, 60.0, 320.0),
             downforce: base.downforce * mass_scale,
+            slope_grip: base
+                .slope_grip
+                .lerp(CarTuning::ZEN_SLOPE_GRIP, spec.off_road),
+            off_road: spec.off_road,
             ..base
         }
     }

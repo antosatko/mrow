@@ -13,12 +13,14 @@ use mrow_ui::{CarbonInline, CarbonStrings};
 
 use crate::{
     forecast::weather_name,
+    garage::model_label,
     gun_building::{upgrade_name, utility_name},
 };
 use mrow_gameplay::{
     console::{CommandName, ConsoleLog, ConsoleOutcome, ParseError, TeleportTarget},
     ui_stack::{UiLayer, UiStack},
     utilities::Utility,
+    vehicle::VehicleModel,
     weapons::Upgrade,
 };
 
@@ -113,7 +115,13 @@ fn names(upgrades: &[Upgrade]) -> String {
 fn usage(strings: &CarbonStrings, name: CommandName) -> String {
     strings.plain(
         &format!("console.commands.{}", name.id()),
-        &[("targets", text(&targets()))],
+        &[
+            ("targets", text(&targets())),
+            (
+                "cars",
+                text(&VehicleModel::ALL.map(VehicleModel::key).join(", ")),
+            ),
+        ],
     )
 }
 
@@ -212,6 +220,10 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
             plain("console.time", &[("scale", text(&scale.to_string()))])
         }
         ConsoleOutcome::Repaired => plain("console.repaired", &[]),
+        ConsoleOutcome::Swapped(model) => {
+            let car = strings.plain(model_label(*model), &[]);
+            plain("console.swapped", &[("car", text(&car))])
+        }
         ConsoleOutcome::Freecam(on) => switched(*on, "freecam"),
         ConsoleOutcome::Tuned(values) => {
             let values: Vec<_> = (values.iter())

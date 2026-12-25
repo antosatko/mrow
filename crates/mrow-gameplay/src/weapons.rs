@@ -446,8 +446,9 @@ fn refit_turrets(loadout: Res<Loadout>, mut turrets: Query<&mut Turret>) {
     }
 }
 
-/// Sets the weapons up for the vehicle at the start of play.
-fn arm_vehicle(
+/// Sets the weapons up for the vehicle at the start of play, or once it is
+/// swapped for another.
+pub(crate) fn arm_vehicle(
     build: Res<VehicleBuild>,
     mut tuning: ResMut<WeaponTuning>,
     mut energy: ResMut<WeaponEnergy>,

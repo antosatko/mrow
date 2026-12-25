@@ -586,12 +586,14 @@
     "model": {
       "hatchback": "Hatchback",
       "rally": "Rally",
-      "truck": "Truck"
+      "truck": "Truck",
+      "buggy": "Buggy"
     },
     "description": {
       "hatchback": "{good: Light and nimble, with a sharp aim.} {bad: Fragile.}",
       "rally": "{good: Fast, grippy, biggest budget.} {bad: Keep it off the rocks.}",
-      "truck": "{good: Shrugs off crashes.} {bad: Heavy and slow.}"
+      "truck": "{good: Shrugs off crashes.} {bad: Heavy and slow.}",
+      "buggy": "{good: Quick, and at home off the road.} {bad: A few hits wreck it.}"
     },
     "points": "{left} of {budget} points left",
     "stat": {
@@ -1118,6 +1120,7 @@
       "speed": "speed <km/h> - sets the car going forward at that speed.",
       "time": "time or time <scale> - slows or speeds up the game: 0.3 is slow motion, 1 or nothing is normal.",
       "repair": "repair - restores the car's durability.",
+      "car": "car <name> - swaps the car you drive for another, with its points spread evenly: {cars}.",
       "god": "god, god on, or god off - nothing damages the car.",
       "give": "give <upgrade> <count> or give all <count> - adds gun upgrades to the stash. Part of a name is enough.",
       "util": "util <name> or util all - gives you a utility and fits it. Part of a name is enough.",
@@ -1145,6 +1148,7 @@
     "speed": "Off you go at {speed} km/h.",
     "time": "The game runs at {scale} times normal speed.",
     "repaired": "The car is as good as new.",
+    "swapped": "You now drive the {car}.",
     "freecam_on": "The camera flies free. {key-accelerate}, {key-steer-left}, {key-brake}, {key-steer-right} and the mouse fly it, {key-handbrake} and {key-freecam-down} go up and down, {key-use-front} is faster, the wheel sets the speed, and {key-freecam} ends it.",
     "freecam_off": "The camera is back with the car.",
     "tuned": "Now: {values}.",

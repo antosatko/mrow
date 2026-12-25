@@ -294,6 +294,7 @@ fn toughness(model: VehicleModel) -> f32 {
         VehicleModel::Hatchback => 0.8,
         VehicleModel::Rally => 1.0,
         VehicleModel::Truck => 1.7,
+        VehicleModel::Buggy => 0.6,
     }
 }
 

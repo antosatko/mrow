@@ -2,7 +2,7 @@
 
 ## Models and builds (`gameplay/vehicle.rs`)
 
-`VehicleModel` lists the cars (Hatchback, Rally, Truck). Each `VehicleSpec`
+`VehicleModel` lists the cars (Hatchback, Rally, Truck, Buggy). Each `VehicleSpec`
 gives a body (mass, size, wheel radius, paint), a `(low, high)` level range
 per `Stat` (Power, Top speed, Grip, Handling, Armor, Energy, Gunnery, on a
 1–10 scale), a budget of upgrade points, and the positions of the gun
@@ -11,14 +11,35 @@ per `Stat` (Power, Top speed, Grip, Handling, Armor, Energy, Gunnery, on a
 `VehicleBuild::stock` spreads the budget evenly, and `tuning()` turns a build
 into the running `CarTuning` resource; `weapon_tuning()` turns Energy and
 Gunnery into `WeaponTuning`. Engine, brakes, and suspension scale
-with mass. To add a model, add a variant, its `spec`, and its strings.
+with mass. `VehicleSpec::off_road` gives back a share of the hold that loose
+ground and steep slopes take, and of the drag of soft ground; only the buggy
+has any. To add a model, add a variant, its `spec`, and its strings, and
+follow the compiler to its lamps, engine sound and toughness as a raider.
+
+The buggy is the lightest, pulls hardest, is by far the quickest through mud
+and slides back least on the steepest slopes, but even at its best it takes
+less than a plain hatchback does. Raiders drive it too, with the least health
+of all. Its engine plays the rally car's recordings lower
+(`audio/engine/voice.rs`).
 
 The garage (`AppState::Garage`, before Loading) edits the build in
 `GameSetup` for the mode about to start, showing only the stats that matter
 in it: a bar of levels per stat, with what the level comes to on this car. A
 click on a level, or the −/+ buttons, moves the stat as far as the model's
-range and the budget allow. The gun, the first utility and the drive's rules
-have pages of their own (`ui/garage.rs`), beside the car's picture. Loading a save replaces the build with the saved one.
+range and the budget allow. `GameSetup` keeps one build per mode, so a car
+picked for one is not taken into another. The gun, the first utility and the
+drive's rules have pages of their own (`ui/garage.rs`), beside the car's
+picture. Loading a save replaces the build with the saved one.
+
+A new Survival drive always starts in the car `GameMode::starter` names, the
+hatchback, and its garage offers no choice of model. There is no way yet to
+come by another, but saves with one load as they are.
+
+The console's `car <model>` swaps the car being driven (`car/swap.rs`): it
+despawns the car with all that hangs on it and spawns a stock one (maxed in
+Zen) in its place, at the same speed and share of durability. Whatever
+decorates the car must therefore follow from resources when a `Car` appears,
+not only when a drive starts. Races refuse it.
 
 ## Game modes (`gameplay/mode.rs`)
 

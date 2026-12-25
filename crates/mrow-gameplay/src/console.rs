@@ -27,7 +27,7 @@ use crate::{
     GameMode, GameStartMode, GameplaySet,
     audio::{Score, SoundCue},
     camera::{Freecam, FreecamRequest},
-    car::{Car, CarDamage, heading, upright},
+    car::{Car, CarDamage, heading, swap_car, upright},
     enemies::{Enemy, EnemyOrders},
     particles::Demo,
     ships::{Raft, RaftOrder, RaftTask},
@@ -38,6 +38,7 @@ use crate::{
     },
     tuning,
     utilities::{Utilities, Utility},
+    vehicle::VehicleModel,
     weapons::{Armory, Upgrade},
     weather::{Weather, WeatherKind},
     world::ChosenSeed,
@@ -146,6 +147,8 @@ pub enum ConsoleOutcome {
     Speed(f32),
     Time(f32),
     Repaired,
+    /// The car driven now.
+    Swapped(VehicleModel),
     /// Whether the car can now be damaged.
     God(bool),
     /// Whether enemies now arrive by themselves.
@@ -258,6 +261,7 @@ fn reset_time_scale(mut time: ResMut<Time<Virtual>>) {
 /// Everything the commands read and change.
 #[derive(SystemParam)]
 struct Game<'w, 's> {
+    commands: Commands<'w, 's>,
     terrain: Res<'w, Terrain>,
     storage: Res<'w, Storage>,
     mode: ResMut<'w, GameMode>,
@@ -322,6 +326,7 @@ impl Game<'_, '_> {
             Command::Teleport(_)
                 | Command::TeleportTo(_)
                 | Command::Speed(_)
+                | Command::Car(_)
                 | Command::Raft(_)
                 | Command::Time(_)
                 | Command::Util(_)
@@ -398,6 +403,11 @@ impl Game<'_, '_> {
             Command::Repair => {
                 self.damage.current = self.damage.max;
                 ConsoleOutcome::Repaired
+            }
+            Command::Car(_) if self.car.is_empty() => ConsoleOutcome::NoCar,
+            Command::Car(model) => {
+                self.commands.run_system_cached_with(swap_car, model);
+                ConsoleOutcome::Swapped(model)
             }
             Command::God(on) => {
                 self.cheats.god = on.unwrap_or(!self.cheats.god);
