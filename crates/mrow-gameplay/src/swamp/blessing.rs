@@ -30,6 +30,8 @@ pub(crate) struct Spared;
 /// How it stands tonight.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub(crate) struct Blessing {
+    /// Whether it was night a moment ago, once that is known.
+    night: Option<bool>,
     on: bool,
     /// It has not taken a blow yet tonight.
     ready: bool,
@@ -72,9 +74,20 @@ pub(super) fn bless(
     weather: Res<Weather>,
     story: Res<Story>,
     mut blessing: ResMut<Blessing>,
+    mut cues: MessageWriter<SoundCue>,
 ) {
+    let night = weather.day().night > DARK;
+    // Not for a drive that begins, or a ghost that is freed, by night.
+    if story.blessed() && blessing.night == Some(!night) {
+        cues.write(SoundCue::flat(if night {
+            Sfx::BlessingDusk
+        } else {
+            Sfx::BlessingDawn
+        }));
+    }
     *blessing = Blessing {
-        on: story.blessed() && weather.day().night > DARK,
+        night: Some(night),
+        on: story.blessed() && night,
         // One just done is written down by `spare`.
         ready: story.spared != Some(weather.tonight()) && blessing.safe <= 0.0,
         safe: (blessing.safe - time.delta_secs()).max(0.0),
@@ -106,7 +119,7 @@ pub(super) fn spare(
             p.flare(at, Vec3::new(0.4, 0.8, 1.0), 24.0, 1.1);
             particles::ring(p, at, 8.0);
         });
-        commands.write_message(SoundCue::flat(Sfx::Pulse));
+        commands.write_message(SoundCue::flat(Sfx::GhostRescue));
     }
     info!("The ghost took a blow for the player");
 }

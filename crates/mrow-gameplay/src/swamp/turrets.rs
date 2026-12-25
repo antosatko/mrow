@@ -244,7 +244,7 @@ pub(super) fn hurt(
         let at = place.translation + Vec3::Y * AXIS;
         commands.write_message(SoundCue::at(Sfx::HitMetal, at).gain(0.6));
         if hull.health <= 0.0 {
-            commands.write_message(SoundCue::at(Sfx::ClockBreak, at));
+            commands.write_message(SoundCue::at(Sfx::HookBreak, at));
             commands.write_message(SoundCue::flat(Sfx::Kill));
             commands.burst(move |p| particles::explosion(p, at, Vec3::Y, 1.6));
             commands.entity(hit.body).try_despawn();

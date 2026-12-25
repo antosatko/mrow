@@ -13,11 +13,10 @@ use super::{
     talk::Line,
 };
 use crate::{
-    audio::{Movement, Sfx, SoundCue},
+    audio::{GhostMotor, Sfx, SoundCue},
     bosses::{Boss, BossFight, Plated, PlatedDamage},
     camera::CameraShake,
     car::{Car, CarHit},
-    hunters::Hunter,
     notifications::GameNotice,
     particles::{self, Burst as _},
     railways::shove,
@@ -57,6 +56,10 @@ const RUSH: f32 = 21.0;
 const GAIN: f32 = 26.0;
 /// Seconds it breaks down for when it rages.
 const STALL: f32 = 3.0;
+/// Seconds its engine cranks before it catches again.
+const CRANKS: f32 = 1.8;
+/// Seconds between two misfires as it rages.
+const MISFIRES: f32 = 2.7;
 /// Seconds it stays by the player after it took a blow for them.
 const GUARDS: f32 = 3.5;
 
@@ -180,7 +183,7 @@ pub(super) fn come(
         let way = (event.spot.xz() - here).try_normalize();
         here + way.unwrap_or(car.forward().xz().normalize_or(Vec2::X)) * FROM
     };
-    summon(
+    let came = summon(
         &mut commands,
         &look,
         &mut materials,
@@ -188,21 +191,25 @@ pub(super) fn come(
         (at, here),
         Mood::Calm,
     );
+    if came && event.act == Act::Hooked {
+        commands.write_message(SoundCue::at(
+            Sfx::GhostArrive,
+            at.extend(car.translation.y).xzy(),
+        ));
+    }
 }
 
 /// What the acts ask of it: to speak up once it is there, and to fight.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn act(
-    mut commands: Commands,
     mut event: ResMut<Event>,
     mut fight: ResMut<BossFight>,
     cars: Query<&Transform, With<Car>>,
-    mut ghosts: Query<(Entity, &mut Ghost, &mut Plated)>,
+    mut ghosts: Query<(&mut Ghost, &mut Plated)>,
 ) {
     let mut left = None;
-    if let (Ok(car), Some((entity, mut ghost, mut hull))) = (
+    if let (Ok(car), Some((mut ghost, mut hull))) = (
         cars.single(),
-        ghosts.iter_mut().find(|(_, ghost, _)| !ghost.leaves()),
+        ghosts.iter_mut().find(|(ghost, _)| !ghost.leaves()),
     ) {
         match event.act {
             Act::Hooked
@@ -216,11 +223,6 @@ pub(super) fn act(
                 let most = if angry { RAGING } else { HEALTH };
                 if ghost.mood == Mood::Calm {
                     ghost.mood = Mood::Circling(REST * 0.6);
-                    commands.entity(entity).insert(Hunter {
-                        fighting: true,
-                        friend: false,
-                        music: Movement::Ambush,
-                    });
                 }
                 hull.health = hull.health.min(most);
                 left = Some(hull.health.max(0.0) / most);
@@ -254,6 +256,7 @@ pub(super) fn glide(
             &mut Rotation,
             &mut LinearVelocity,
             &mut AngularVelocity,
+            &mut GhostMotor,
         ),
         Without<Car>,
     >,
@@ -266,7 +269,7 @@ pub(super) fn glide(
         return;
     }
     let angry = event.act == Act::Fighting { angry: true };
-    for (mut ghost, mut position, mut rotation, mut velocity, mut spin) in &mut ghosts {
+    for (mut ghost, mut position, mut rotation, mut velocity, mut spin, mut motor) in &mut ghosts {
         let ghost = &mut *ghost;
         ghost.clock += dt;
         ghost.apart -= dt;
@@ -289,7 +292,7 @@ pub(super) fn glide(
                 if left <= 0.0 {
                     ghost.charges += 1;
                     ghost.mood = Mood::Charging(CHARGE);
-                    cues.write(SoundCue::at(Sfx::Growl, ghost.at).gain(0.7));
+                    cues.write(SoundCue::at(Sfx::GhostAnger, ghost.at));
                 }
                 let side = if ghost.charges % 2 == 0 { 1.0 } else { -1.0 };
                 let out = (CIRCLE - away) / CIRCLE;
@@ -304,7 +307,7 @@ pub(super) fn glide(
                     rush = way;
                 } else if left <= 0.0 || away > 12.0 {
                     ghost.mood = if angry && ghost.charges % 2 == 1 {
-                        cues.write(SoundCue::at(Sfx::Steam, ghost.at));
+                        cues.write(SoundCue::at(Sfx::GhostStall, ghost.at));
                         Mood::Stalled(STALL)
                     } else {
                         Mood::Circling(REST)
@@ -320,6 +323,9 @@ pub(super) fn glide(
                 (rush * top, false)
             }
             Mood::Stalled(left) => {
+                if left >= CRANKS && left - dt < CRANKS {
+                    cues.write(SoundCue::at(Sfx::GhostStart, ghost.at));
+                }
                 ghost.mood = if left > 0.0 {
                     Mood::Stalled(left - dt)
                 } else {
@@ -344,6 +350,25 @@ pub(super) fn glide(
         } else {
             GAIN
         };
+        let stalled = matches!(ghost.mood, Mood::Stalled(_));
+        *motor = GhostMotor {
+            speed: ghost.velocity.length() / (RUSH * 1.15),
+            throttle: if wanted.length() > ghost.velocity.length() + 1.0 {
+                1.0
+            } else {
+                0.25
+            },
+            wear: if angry {
+                (0.55 + 0.12 * ghost.shed as f32).min(1.0)
+            } else {
+                0.15
+            },
+            running: !stalled && !ghost.leaves(),
+        };
+        let beat = |clock: f32| (clock / MISFIRES).floor();
+        if angry && motor.running && beat(ghost.clock) > beat(ghost.clock - dt) {
+            cues.write(SoundCue::at(Sfx::GhostMisfire, ghost.at));
+        }
         ghost.velocity += (wanted - ghost.velocity).clamp_length_max(gain * dt);
         let look = if faces { way } else { ghost.velocity };
         if look.length_squared() > 0.25 {
@@ -421,7 +446,7 @@ pub(super) fn hurt(
         let shed = ((1.0 - hull.health / RAGING) * 4.0) as usize;
         if angry && shed > ghost.shed && hull.health > 0.0 {
             ghost.shed = shed;
-            ghost.mood = Mood::Stalled(STALL * 0.6);
+            ghost.mood = Mood::Stalled(CRANKS);
             shed_wheel(&mut commands, &server, at, ghost.velocity);
         }
         if hull.health <= 0.0 {
@@ -432,7 +457,7 @@ pub(super) fn hurt(
                 particles::steam(p, at);
             });
             commands.write_message(SoundCue::flat(Sfx::Kill));
-            commands.write_message(SoundCue::at(Sfx::ScoreWon, at));
+            commands.write_message(SoundCue::at(Sfx::GhostDefeat, at));
             if story.ending.is_none() {
                 story.ending = Some(Ending::Beaten);
                 story.grave = Some(Grave {

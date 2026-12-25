@@ -13,6 +13,7 @@ mod body;
 mod cables;
 mod ghost;
 mod grudge;
+mod music;
 mod quest;
 mod story;
 mod talk;
@@ -228,6 +229,7 @@ pub(crate) fn plugin(app: &mut App) {
                 (quest::seek, quest::place, quest::gather, quest::hand_over).chain(),
                 (grudge::seek, grudge::drop, grudge::take).chain(),
                 (blessing::bless, blessing::spare).chain(),
+                music::play,
             )
                 .chain()
                 .in_set(GameplaySet::Simulation)
@@ -445,5 +447,6 @@ mod tests {
         check(ghost::come);
         check(ghost::hurt);
         check(ghost::show);
+        check(ghost::act);
     }
 }

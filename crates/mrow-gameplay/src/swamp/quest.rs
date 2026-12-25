@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     assets::{model_material, model_mesh, model_paint},
-    audio::{Sfx, SoundCue},
+    audio::{Drone, Sfx, SoundCue},
     car::Car,
     notifications::GameNotice,
     particles::{self, Burst as _},
@@ -159,6 +159,12 @@ fn lay(
         .spawn((
             Name::new("Lost part"),
             Lying(part),
+            Drone {
+                sfx: Sfx::MushroomGlow,
+                reach: 6.0,
+                speed: 1.0,
+                level: 1.0,
+            },
             Transform::from_translation(at),
             Visibility::default(),
             DespawnOnExit::<AppState>(AppState::InGame),
@@ -232,7 +238,7 @@ pub(super) fn gather(
     errand.parts[part as usize] = Fate::Carried;
     let at = found[part as usize] + Vec3::Y * 0.6;
     commands.burst(move |p| p.flare(at, Vec3::new(0.3, 1.0, 0.85), 12.0, 0.6));
-    commands.write_message(SoundCue::flat(Sfx::Pickup));
+    commands.write_message(SoundCue::flat(Sfx::PartFound));
     notices.write(GameNotice::LostPart(part));
     info!("Found the ghost's {}", part.key());
 }
@@ -273,14 +279,13 @@ pub(super) fn hand_over(
         p.flare(at, tint, 14.0, 0.8);
         particles::arc_spark(p, at, 1.4);
     });
-    commands.write_message(SoundCue::at(Sfx::PowerUp, at));
+    commands.write_message(SoundCue::at(Sfx::PartFitted, at));
     if brings {
         story.errand = None;
         story.grave = None;
         story.ending = Some(Ending::Helped);
         event.enter(Act::Left);
         event.talk.say(&[Line::Engine, Line::Freed]);
-        commands.write_message(SoundCue::flat(Sfx::ScoreWon));
         notices.write(GameNotice::GhostFreed);
         return;
     }

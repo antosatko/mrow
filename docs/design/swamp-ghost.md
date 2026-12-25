@@ -55,6 +55,14 @@ A front utility no shop sells. Held, it hooks the ground, a prop or a raider's
 car within 48 m along the line of sight and reels in. Zen owns it and shows a
 sight for it.
 
+## Sound
+
+Each cue sits where its thing happens; what they are is in
+[audio.md](audio.md#the-swamps). `swamp/music.rs` sets the `Score` by act.
+Vrana's `GhostHunt` belongs to `enemies/ambush.rs`, and raiders cut into the
+quiet pieces of the errand and the peace. `ghost::glide` works the
+`GhostMotor`.
+
 ## Saves
 
 Additive lines: `ghost` (how it ended), `grave`, `spared` (the night), `errand`

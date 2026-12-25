@@ -106,7 +106,7 @@ pub(super) fn loot(
         return;
     }
     utilities.add(Utility::Winch);
-    cues.write(SoundCue::at(Sfx::ChestOpen, event.spot));
+    cues.write(SoundCue::at(Sfx::BodyLoot, event.spot));
     notices.write(GameNotice::GhostHook);
     story.grave = None;
     story.errand = None;

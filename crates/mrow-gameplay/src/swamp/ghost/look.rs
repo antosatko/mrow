@@ -8,9 +8,8 @@ use mrow_core::state::AppState;
 use super::{FLOATS, Ghost, HEALTH, Mood, surface};
 use crate::{
     assets::{model_mesh, model_paint},
-    audio::{Sfx, SoundCue},
+    audio::{GhostMotor, Sfx, SoundCue},
     bosses::{Plated, Truce},
-    hunters::Hunter,
     layers::GameLayer,
     particles::{self, Burst as _},
     swamp::{
@@ -94,6 +93,12 @@ pub(super) fn summon(
             RigidBody::Kinematic,
             TransformInterpolation,
             Truce,
+            GhostMotor {
+                speed: 0.0,
+                throttle: 0.0,
+                wear: 0.0,
+                running: true,
+            },
             DespawnOnExit::<AppState>(AppState::InGame),
             Ghost {
                 at,
@@ -164,7 +169,7 @@ pub(super) fn summon(
 }
 
 pub(super) fn shed_wheel(commands: &mut Commands, server: &AssetServer, at: Vec3, velocity: Vec2) {
-    commands.write_message(SoundCue::at(Sfx::ClockBreak, at));
+    commands.write_message(SoundCue::at(Sfx::GhostShed, at));
     commands.burst(move |p| particles::metal_sparks(p, at, Vec3::ZERO, 1.4));
     commands.spawn((
         Name::new("Ghost's wheel"),
@@ -210,9 +215,7 @@ pub(in crate::swamp) fn show(
             commands.entity(entity).try_despawn();
             continue;
         }
-        if ghost.leaves() {
-            commands.entity(entity).remove::<Hunter>();
-        }
+        if ghost.leaves() {}
         // Its light falters when it does.
         let falters = match ghost.mood {
             Mood::Stalled(_) => 0.35 + 0.3 * (ghost.clock * 31.0).sin(),

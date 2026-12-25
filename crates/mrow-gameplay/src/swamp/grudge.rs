@@ -200,6 +200,6 @@ pub(super) fn take(
     }
     let place = car.translation;
     commands.burst(move |p| p.flare(place, Vec3::new(0.4, 0.8, 1.0), 14.0, 0.7));
-    commands.write_message(SoundCue::flat(Sfx::Pickup));
+    commands.write_message(SoundCue::flat(Sfx::PartFound));
     notices.write(GameNotice::StolenEngine);
 }

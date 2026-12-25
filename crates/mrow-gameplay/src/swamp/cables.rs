@@ -96,7 +96,7 @@ pub(super) fn fly(
         match turret.cable {
             Cable::Loaded if event.act == Act::Hooked && event.clock >= turret.delay => {
                 turret.cable = Cable::Flying(0.0);
-                commands.write_message(SoundCue::at(Sfx::Springs, mouth));
+                commands.write_message(SoundCue::at(Sfx::HookLaunch, mouth));
                 commands.burst(move |p| particles::arc_spark(p, mouth, 0.8));
                 let look = StandardMaterial {
                     base_color: Color::BLACK,
@@ -142,8 +142,7 @@ pub(super) fn fly(
                 let point = car.transform_point(at);
                 turret.cable = Cable::Held(at, point.distance(mouth) + SLACK);
                 shake.add(0.35);
-                commands.write_message(SoundCue::flat(Sfx::HitMetal));
-                commands.write_message(SoundCue::at(Sfx::ClockBreak, point).gain(0.8));
+                commands.write_message(SoundCue::flat(Sfx::HookCaught));
                 commands.burst(move |p| {
                     particles::metal_sparks(p, point, Vec3::ZERO, 1.0);
                     p.flare(point, Vec3::new(0.3, 0.75, 1.0), 9.0, 0.35);
@@ -152,7 +151,7 @@ pub(super) fn fly(
             }
             Cable::Held(at, _) if !holds => {
                 turret.cable = Cable::Loose(car.transform_point(at), 0.0);
-                commands.write_message(SoundCue::at(Sfx::Rack, car.translation));
+                commands.write_message(SoundCue::at(Sfx::CableSnap, car.translation));
             }
             Cable::Held(..) => held += 1,
             Cable::Loose(from, age) if age < BACK => turret.cable = Cable::Loose(from, age + dt),
@@ -176,7 +175,7 @@ pub(super) fn fly(
             Creak,
             Staged,
             Drone {
-                sfx: Sfx::Hull,
+                sfx: Sfx::CableStrain,
                 reach: 14.0,
                 speed: 1.0,
                 level: 0.5,

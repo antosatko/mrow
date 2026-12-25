@@ -105,11 +105,19 @@ pub(super) fn speak(
     let talk = &mut event.talk;
     if std::mem::take(&mut talk.fresh) {
         let voice = match line {
-            Line::Refused | Line::Robbed => Sfx::Growl,
-            Line::Scared | Line::Fled | Line::Beaten => Sfx::Call,
-            _ => Sfx::Groan,
+            Line::Stay => Some(Sfx::GhostPlea),
+            Line::Cold => Some(Sfx::GhostMourn),
+            Line::Offer => Some(Sfx::GhostAsk),
+            Line::Refused | Line::Robbed => Some(Sfx::GhostAnger),
+            Line::Scared | Line::Fled => Some(Sfx::GhostFlee),
+            Line::Freed => Some(Sfx::GhostPeace),
+            // Its defeat and its rescue have sounds of their own.
+            Line::Beaten | Line::Spared => None,
+            _ => Some(Sfx::GhostHum),
         };
-        cues.write(SoundCue::flat(voice).gain(0.45));
+        if let Some(voice) = voice {
+            cues.write(SoundCue::flat(voice));
+        }
     }
     talk.stood += time.delta_secs();
     if talk.stood > STANDS && !waits {
@@ -124,7 +132,6 @@ pub(super) fn answer(
     ui: Res<UiStack>,
     mut story: ResMut<Story>,
     mut event: ResMut<Event>,
-    mut cues: MessageWriter<SoundCue>,
 ) {
     if !event.asks() || !ui.is_empty() || input.typing() {
         return;
@@ -133,7 +140,6 @@ pub(super) fn answer(
         story.errand = Some(Errand::at(event.spot));
         event.enter(Act::Errand);
         event.talk.say(&[Line::Thanks]);
-        cues.write(SoundCue::flat(Sfx::Praise));
     } else if input.just_pressed(InputAction::Decline) {
         event.enter(Act::Fighting { angry: false });
         event.talk.say(&[Line::Refused]);
