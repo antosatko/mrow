@@ -20,6 +20,8 @@ lighting and soft edges to us and draw each effect or emitter apart.
   to where it can be seen (`seen_within`).
 - `Particles::flare` adds a short light. The strongest `LAMPS` shine on the
   land through point lights that are always there, and on nearby smoke.
+- Small lights that last, such as fireflies ([swamps.md](swamps.md)), are
+  `Glint`s: their owner lists them anew each frame in `Particles::glints`.
 - The console's `fx <name>` shows an effect ahead of the car
   (`particles/demo.rs`); add new ones there. `time 0.1` slows it down, and
   `tune` lists `fx-sun`, `fx-sky` and `flares`.
