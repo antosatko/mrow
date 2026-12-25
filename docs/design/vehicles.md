@@ -29,6 +29,12 @@ click on a level, or the −/+ buttons, moves the stat as far as the model's
 range and the budget allow. The gun, the first utility and the drive's rules
 have pages of their own (`ui/garage.rs`), beside the car's picture. Loading a save replaces the build with the saved one.
 
+The console's `car <model>` swaps the car being driven (`car/swap.rs`): it
+despawns the car with all that hangs on it and spawns a stock one (maxed in
+Zen) in its place, at the same speed and share of durability. Whatever
+decorates the car must therefore follow from resources when a `Car` appears,
+not only when a drive starts. Races refuse it.
+
 ## Game modes (`gameplay/mode.rs`)
 
 `GameMode` says what each mode has (weapons, enemies, trade, damage, saving);

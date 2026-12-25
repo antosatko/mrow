@@ -11,9 +11,11 @@ mod lights;
 mod physics;
 pub mod preview;
 mod skim;
+mod swap;
 mod visual;
 
 pub use skim::{CarSkipped, SKIP_SPEED};
+pub(crate) use swap::swap_car;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -74,10 +76,10 @@ pub struct CarTuning {
     pub steering: f32,
     /// Share of grip left on the steepest slopes (`slope_traction`).
     pub slope_grip: f32,
-    /// Damage the car takes before it is wrecked.
-    pub durability: f32,
     /// See `VehicleSpec::off_road`.
     pub off_road: f32,
+    /// Damage the car takes before it is wrecked.
+    pub durability: f32,
 }
 
 impl Default for CarTuning {
@@ -87,11 +89,11 @@ impl Default for CarTuning {
 }
 
 impl CarTuning {
-    /// Zen mode's extras on top of a maxed build: more downforce and grip,
-    /// and slopes that stay climbable, for carefree exploring.
     /// `slope_grip` in Zen.
     pub(crate) const ZEN_SLOPE_GRIP: f32 = 0.65;
 
+    /// Zen mode's extras on top of a maxed build: more downforce and grip,
+    /// and slopes that stay climbable, for carefree exploring.
     pub fn zen(self) -> Self {
         Self {
             downforce: self.downforce * 1.6,
@@ -141,9 +143,9 @@ const BASE_TUNING: CarTuning = CarTuning {
     water_engine: 0.7,
     steering: 1.0,
     slope_grip: 0.3,
+    off_road: 0.0,
     durability: 100.0,
 };
-    off_road: 0.0,
 
 #[derive(Component, Debug, Default)]
 #[require(WaterLine)]
@@ -319,11 +321,11 @@ pub fn upright(yaw: f32) -> Quat {
 /// Radius of the body collider's rounded edges, in metres.
 const BODY_ROUNDING: f32 = 0.15;
 
-/// Height to drop a car from above the ground at `position`.
-const DROP_HEIGHT: f32 = 1.2;
 /// Width of a tyre outside the body, in metres.
 const TYRE_WIDTH: f32 = 0.3;
 
+/// Height to drop a car from above the ground at `position`.
+const DROP_HEIGHT: f32 = 1.2;
 /// How far over the land a saved car may be (m).
 const HIGHEST: f32 = 150.0;
 
@@ -350,23 +352,33 @@ fn spawn_car(
     mut controls: ResMut<CarControls>,
 ) {
     *controls = CarControls::default();
-    *tuning = build.tuning();
-    if mode.is_zen() {
-        *tuning = tuning.zen();
-    }
-    let tuning = *tuning;
+    *tuning = player_tuning(&build, *mode);
     let position = spawn_position(&terrain, *pose);
+    let place = Transform::from_translation(position).with_rotation(upright(pose.yaw));
+    spawn_player(&mut commands, &tuning, place);
+}
+
+/// How the player's `build` drives in `mode`.
+fn player_tuning(build: &VehicleBuild, mode: GameMode) -> CarTuning {
+    let tuning = build.tuning();
+    if mode.is_zen() { tuning.zen() } else { tuning }
+}
+
+/// Spawns the player's car at `place`. What it carries and how it looks and
+/// sounds follow from the resources once it exists.
+fn spawn_player(commands: &mut Commands, tuning: &CarTuning, place: Transform) -> Entity {
     let car = commands
         .spawn((
             Name::new("Car"),
             Car,
-            Transform::from_translation(position).with_rotation(upright(pose.yaw)),
+            place,
             CollisionLayers::new(GameLayer::Car, [GameLayer::Ground, GameLayer::Prop]),
             // Floor scrapes are dropped while driving (`contacts`).
             ActiveCollisionHooks::MODIFY_CONTACTS,
         ))
         .id();
-    build_car(&mut commands, car, &tuning, false);
+    build_car(commands, car, tuning, false);
+    car
 }
 
 /// Spawns a computer-driven car of `make` at `position`
@@ -421,18 +433,6 @@ fn build_car(commands: &mut Commands, car: Entity, tuning: &CarTuning, ai: bool)
             TransformInterpolation,
             DespawnOnExit::<AppState>(AppState::InGame),
         ));
-    for (index, mount) in tuning.wheel_mounts().into_iter().enumerate() {
-        let mut wheel = commands.spawn((
-            Name::new(format!("Wheel {index}")),
-            Wheel {
-                index,
-                front: index < 2,
-                length: tuning.rest_length,
-                grounded: false,
-                spin: 0.0,
-                before: (tuning.rest_length, 0.0),
-                contact: Vec3::ZERO,
-                normal: Vec3::Y,
     // Wheels standing outside the body weigh on how it turns. Left out, their
     // grip would swing the light body to and fro instead of holding it.
     if tuning.axle.x > tuning.body_half_size.x {
@@ -447,6 +447,18 @@ fn build_car(commands: &mut Commands, car: Entity, tuning: &CarTuning, ai: bool)
             NoAutoAngularInertia,
         ));
     }
+    for (index, mount) in tuning.wheel_mounts().into_iter().enumerate() {
+        let mut wheel = commands.spawn((
+            Name::new(format!("Wheel {index}")),
+            Wheel {
+                index,
+                front: index < 2,
+                length: tuning.rest_length,
+                grounded: false,
+                spin: 0.0,
+                before: (tuning.rest_length, 0.0),
+                contact: Vec3::ZERO,
+                normal: Vec3::Y,
                 slip: 0.0,
                 in_water: false,
                 footing: Footing::PAVED,

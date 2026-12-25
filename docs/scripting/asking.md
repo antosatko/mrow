@@ -4,6 +4,7 @@
     tools/mrow.py state car.pos            # a part of it
     tools/mrow.py do 'hour 19' 'weather storm' 'speed 90'
     tools/mrow.py do 'tp rivercity'        # comes back once it is loaded
+    tools/mrow.py do 'car buggy'           # swaps the car driven
     tools/mrow.py do 'tune'                # the renderer's numbers to try
     tools/mrow.py near crate --radius 50 --components
     tools/mrow.py perf 5                   # frame times over 5 s

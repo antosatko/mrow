@@ -10,6 +10,7 @@ use crate::{
     ships::{Fitting, RaftTask},
     terrain::{Biome, LandmarkKind, MAP_SPAN, Sight, SiteKind, TownKind, Trade},
     utilities::Utility,
+    vehicle::VehicleModel,
     weapons::Upgrade,
     weather::WeatherKind,
 };
@@ -39,6 +40,7 @@ pub enum CommandName {
     Speed,
     Time,
     Repair,
+    Car,
     God,
     Give,
     Util,
@@ -59,7 +61,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -68,6 +70,7 @@ impl CommandName {
         Self::Speed,
         Self::Time,
         Self::Repair,
+        Self::Car,
         Self::God,
         Self::Give,
         Self::Util,
@@ -98,6 +101,7 @@ impl CommandName {
             Self::Speed => "speed",
             Self::Time => "time",
             Self::Repair => "repair",
+            Self::Car => "car",
             Self::God => "god",
             Self::Give => "give",
             Self::Util => "util",
@@ -270,6 +274,8 @@ pub(super) enum Command {
     Speed(f32),
     Time(f32),
     Repair,
+    /// Swap the car driven for a stock one of this model.
+    Car(VehicleModel),
     /// `None` switches it over.
     God(Option<bool>),
     Enemies(Option<bool>),
@@ -391,6 +397,7 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
             Command::Time(scale.clamp(TIME_SCALE.0, TIME_SCALE.1))
         }
         CommandName::Repair => Command::Repair,
+        CommandName::Car => Command::Car(first.and_then(VehicleModel::from_key).ok_or_else(usage)?),
         CommandName::God => Command::God(switch()?),
         CommandName::Enemies => Command::Enemies(switch()?),
         CommandName::Give => {
