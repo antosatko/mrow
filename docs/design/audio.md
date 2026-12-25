@@ -85,9 +85,24 @@ call, a groan of the deep, or, when the car lingers, a heavy swell. The birds
 fall silent a few seconds before. Nothing hints while a fight plays, and no
 string says what it was.
 
+## The swamps
+
+By night a bed of mist, still water and a far bittern (`SwampNight`) joins
+the frogs, and a stereo shimmer (`FireflyShimmer`) grows from 80 m to 10 m
+from a gathering of fireflies, as far as it has drawn together
+(`audio/ambience.rs`). `MushroomGlow` and `CableStrain` are loops for a
+`Drone`; the strain's speed and level follow the pull.
+
+The ghost car speaks with its horn: `GhostPlea`, `GhostAsk`, `GhostMourn` and
+`GhostHum`, or `GhostAnger`. The plea is the first three notes of its theme.
+A `GhostMotor` on its entity gives it an engine (`audio/engine/ghost.rs`): the
+event's code sets the speed, throttle and wear, and stops it for a stall.
+`GhostStart` cranks for 1.8 s before the engine catches, which is when
+`running` should come back.
+
 ## The score (`audio/score.rs`)
 
-Six loops in one key and time, and five whole pieces that play alone, by one
+Six loops in one key and time, and whole pieces that play alone, by one
 source so that they cannot drift apart. `Score` holds the `Movement`, which sets their levels:
 
 | Movement | For | Plays |
@@ -102,6 +117,12 @@ source so that they cannot drift apart. `Score` holds the `Movement`, which sets
 | `Ambush` | raiders after the player | low strings and drums, with a horn call in the middle |
 | `Tank` | a tank after the player | the ambush in a foundry: steam hammer, cogs, anvil and pumping low brass |
 | `Heli` | a helicopter after the player | the ambush at a gallop, with circling strings and trumpets |
+| `Ghost` | the swamps' ghost car as it speaks | its theme: a limping waltz for mouth organ and a violin |
+| `GhostFar` | its lost parts being looked for | the same, quieter, going on where it was |
+| `GhostFight` | the fight with it | the theme at a run, on horns and strings |
+| `GhostBroken` | the fight once its wreck is robbed | the same, running down like a gramophone and cranked up again |
+| `GhostHunt` | the raider who has its engine | the theme as a chase, with a strummed lute |
+| `GhostPeace` | the ghost set free | the theme in D major |
 | `Legion` | the armoured train | a makeshift band of legionaries with what they have at hand |
 
 Layers enter on the next bar and fade out over two seconds; `Deep` and the whole
@@ -127,5 +148,6 @@ are kept out of git, because their licence does not allow publishing them as
 sound files: see `assets/audio/CREDITS.md`. They ship inside the packaged
 game. `tools/make_sounds.py` builds them from `tools/sounds/effects.py`,
 `engines.py`, `spires.py` and `score.py`, and levels each by perceived loudness. The sounds and music
-of the fights, the ambush, the tank and the helicopter come from `tools/fight_sounds.py` and `tools/fight_music.py`.
+of the fights, the ambush, the tank and the helicopter come from `tools/fight_sounds.py` and `tools/fight_music.py`,
+those of the swamps from `tools/swamp_sounds.py` and `tools/swamp_music.py`, which need the finished sounds of the others.
 To add a sound, add it there, add an `Sfx`, and its row in `FILES`.

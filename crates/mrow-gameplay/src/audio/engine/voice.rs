@@ -75,6 +75,16 @@ pub const DIESEL: Character = Character {
     level: 1.0,
 };
 
+/// The ghost car's worn six, built by `tools/swamp_sounds.py`.
+pub const GHOST: Character = Character {
+    idle: 24.0,
+    redline: 112.0,
+    stem: "engine-ghost",
+    loops: &[24.0, 50.0, 78.0, 112.0],
+    coasting: &[],
+    level: 1.0,
+};
+
 /// What the game asks of the engine right now.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Demand {

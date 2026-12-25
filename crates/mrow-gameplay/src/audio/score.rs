@@ -51,17 +51,30 @@ pub enum Movement {
     Ambush,
     Tank,
     Heli,
+    /// The ghost car of the swamps: its theme as it speaks, and the same from
+    /// far off while its parts are looked for.
+    Ghost,
+    GhostFar,
+    /// The fight with it, and with what is left of it once it is robbed.
+    GhostFight,
+    GhostBroken,
+    /// After the raider who has its engine.
+    GhostHunt,
+    GhostPeace,
 }
 
 impl Movement {
     /// Whether it plays to a fight.
     pub(crate) const fn fight(self) -> bool {
-        !matches!(self, Self::Calm | Self::Watch | Self::Rest)
+        !matches!(
+            self,
+            Self::Calm | Self::Watch | Self::Rest | Self::Ghost | Self::GhostFar | Self::GhostPeace
+        )
     }
 }
 
 impl Movement {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 17] = [
         Self::Calm,
         Self::Watch,
         Self::Fleet,
@@ -73,6 +86,12 @@ impl Movement {
         Self::Ambush,
         Self::Tank,
         Self::Heli,
+        Self::Ghost,
+        Self::GhostFar,
+        Self::GhostFight,
+        Self::GhostBroken,
+        Self::GhostHunt,
+        Self::GhostPeace,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -88,29 +107,46 @@ impl Movement {
             Self::Ambush => "ambush",
             Self::Tank => "ambush-tank",
             Self::Heli => "ambush-heli",
+            Self::Ghost => "ghost",
+            Self::GhostFar => "ghost-far",
+            Self::GhostFight => "ghost-fight",
+            Self::GhostBroken => "ghost-broken",
+            Self::GhostHunt => "ghost-hunt",
+            Self::GhostPeace => "ghost-at-peace",
         }
     }
 
     /// How loud each of `LAYERS` is.
     const fn levels(self) -> [f32; LAYERS.len()] {
         match self {
-            Self::Calm => [1.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Watch => [1.6, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Fleet => [0.7, 0.8, 1.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Deep => [0.7, 0.0, 0.9, 0.9, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Wrecks => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::WrecksFar => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.22, 0.0, 0.0, 0.0, 0.0, 0.0],
-            Self::Rest => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9],
-            Self::Legion => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.85, 0.0, 0.0, 0.0, 0.0],
-            Self::Ambush => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0],
-            Self::Tank => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.75, 0.0, 0.0],
-            Self::Heli => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0],
+            Self::Calm => layered([1.6, 0.0, 0.0, 0.0, 0.0, 0.0]),
+            Self::Watch => layered([1.6, 1.0, 0.0, 0.0, 0.0, 0.0]),
+            Self::Fleet => layered([0.7, 0.8, 1.0, 0.9, 0.0, 0.0]),
+            Self::Deep => layered([0.7, 0.0, 0.9, 0.9, 1.0, 1.0]),
+            Self::Wrecks => alone(6, 0.9),
+            Self::WrecksFar => alone(6, 0.22),
+            Self::Legion => alone(7, 0.85),
+            Self::Ambush => alone(8, 0.7),
+            Self::Tank => alone(9, 0.75),
+            Self::Heli => alone(10, 0.7),
+            Self::Rest => alone(11, 0.9),
+            Self::Ghost => alone(12, 0.75),
+            Self::GhostFar => alone(12, 0.4),
+            Self::GhostFight => alone(13, 0.85),
+            Self::GhostBroken => alone(14, 0.85),
+            Self::GhostHunt => alone(15, 0.8),
+            Self::GhostPeace => alone(16, 0.7),
         }
     }
 
     /// Whether it starts from the beginning, at once, after `before`.
     const fn strikes_up(self, before: Self) -> bool {
-        if matches!((before, self), (Self::WrecksFar, Self::Wrecks)) {
+        if matches!(
+            (before, self),
+            (Self::WrecksFar, Self::Wrecks)
+                | (Self::Ghost, Self::GhostFar)
+                | (Self::GhostFar, Self::Ghost)
+        ) {
             return false;
         }
         matches!(
@@ -122,8 +158,32 @@ impl Movement {
                 | Self::Ambush
                 | Self::Tank
                 | Self::Heli
+                | Self::Ghost
+                | Self::GhostFar
+                | Self::GhostFight
+                | Self::GhostBroken
+                | Self::GhostHunt
+                | Self::GhostPeace
         )
     }
+}
+
+/// The loops of the Spires, which play together, and nothing else.
+const fn layered(loops: [f32; 6]) -> [f32; LAYERS.len()] {
+    let mut levels = [0.0; LAYERS.len()];
+    let mut layer = 0;
+    while layer < loops.len() {
+        levels[layer] = loops[layer];
+        layer += 1;
+    }
+    levels
+}
+
+/// One whole piece of `LAYERS`, and nothing else.
+const fn alone(piece: usize, level: f32) -> [f32; LAYERS.len()] {
+    let mut levels = [0.0; LAYERS.len()];
+    levels[piece] = level;
+    levels
 }
 
 /// What the score plays to now. Whoever runs a fight sets it, and sets it
@@ -133,7 +193,7 @@ pub struct Score(pub Movement);
 
 /// The loops, each a whole number of bars long but for the whole pieces,
 /// from the wrecks' on, which have their own time.
-const LAYERS: [Sfx; 12] = [
+const LAYERS: [Sfx; 17] = [
     Sfx::ScoreBed,
     Sfx::ScorePulse,
     Sfx::ScoreDrums,
@@ -146,6 +206,11 @@ const LAYERS: [Sfx; 12] = [
     Sfx::ScoreTank,
     Sfx::ScoreHeli,
     Sfx::ScoreRest,
+    Sfx::ScoreGhost,
+    Sfx::ScoreGhostFight,
+    Sfx::ScoreGhostBroken,
+    Sfx::ScoreGhostHunt,
+    Sfx::ScoreGhostPeace,
 ];
 /// Seconds in a bar: four beats at 96 a minute, as in `tools/sounds/score.py`.
 const BAR: f64 = 2.5;

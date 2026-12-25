@@ -1,6 +1,7 @@
 //! Engines, played by `engine/voice.rs` from recorded loops: the player's car,
 //! other cars, trains and ships. The cars' are driven by a simulated gearbox.
 
+mod ghost;
 mod ships;
 mod voice;
 
@@ -32,8 +33,10 @@ use crate::{
     railways::Carriage,
     vehicle::{VehicleBuild, VehicleModel},
 };
+pub use ghost::GhostMotor;
+pub(super) use ghost::{drive_ghosts, start_ghosts};
 pub(super) use ships::{drive_ships, start_ships};
-use voice::{BUGGY, Character, DIESEL, Demand, HATCHBACK, Layer, RALLY, TRUCK, Voice};
+use voice::{BUGGY, Character, DIESEL, Demand, GHOST, HATCHBACK, Layer, RALLY, TRUCK, Voice};
 
 /// Top of each gear as a share of top speed. The last is never reached, so
 /// the engine does not scream at top speed.
@@ -69,7 +72,7 @@ impl EngineLoops {
 }
 
 pub(super) fn load_loops(mut loops: ResMut<EngineLoops>, server: Res<AssetServer>) {
-    for character in [HATCHBACK, RALLY, TRUCK, DIESEL] {
+    for character in [HATCHBACK, RALLY, TRUCK, DIESEL, GHOST] {
         let count = character.loops.len();
         let paths: Vec<_> = (0..count)
             .map(|i| format!("audio/{}-{i}.ogg", character.stem))
