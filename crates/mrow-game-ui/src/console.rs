@@ -255,6 +255,26 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
         ConsoleOutcome::Hour(None) => plain("console.hour_auto", &[]),
         ConsoleOutcome::Heard => plain("console.heard", &[]),
         ConsoleOutcome::Effect => plain("console.effect", &[]),
+        ConsoleOutcome::Fireflies { distance, turn, .. } => plain(
+            "console.fireflies",
+            &[
+                ("distance", text(&format!("{distance:.0}"))),
+                ("turn", text(&format!("{:.0}", turn.abs()))),
+                (
+                    "side",
+                    text(&plain(
+                        if *turn < 0.0 {
+                            "console.fireflies_left"
+                        } else {
+                            "console.fireflies_right"
+                        },
+                        &[],
+                    )),
+                ),
+            ],
+        ),
+        ConsoleOutcome::NoGathering => plain("console.no_gathering", &[]),
+        ConsoleOutcome::NoSwamp => plain("console.no_swamp", &[]),
         ConsoleOutcome::Raft(out) => switched(*out, "raft"),
         ConsoleOutcome::Siege => plain("console.siege", &[]),
         ConsoleOutcome::NoTown => plain("console.no_town", &[]),

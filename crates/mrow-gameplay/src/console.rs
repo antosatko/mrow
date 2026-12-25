@@ -29,6 +29,7 @@ use crate::{
     camera::{Freecam, FreecamRequest},
     car::{Car, CarDamage, heading, upright},
     enemies::{Enemy, EnemyOrders},
+    fireflies::Gathering,
     particles::Demo,
     ships::{Raft, RaftOrder, RaftTask},
     shops::Scrap,
@@ -183,6 +184,17 @@ pub enum ConsoleOutcome {
     Heard,
     /// An effect plays ahead of the car once the console closes.
     Effect,
+    /// Fireflies gather `distance` metres from the car, `turn` degrees to the
+    /// right of where it faces.
+    Fireflies {
+        at: Vec3,
+        distance: f32,
+        turn: f32,
+    },
+    /// Fireflies gather in Survival only.
+    NoGathering,
+    /// No spot near the car where they would.
+    NoSwamp,
     /// Whether a raft goes out, or comes back, once the console closes.
     Raft(bool),
     /// No ship with a raft is near.
@@ -274,6 +286,7 @@ struct Game<'w, 's> {
     score: ResMut<'w, Score>,
     cues: MessageWriter<'w, SoundCue>,
     demo: ResMut<'w, Demo>,
+    gathering: ResMut<'w, Gathering>,
     freecam: Res<'w, Freecam>,
     freecam_request: ResMut<'w, FreecamRequest>,
     time: ResMut<'w, Time<Virtual>>,
@@ -484,6 +497,22 @@ impl Game<'_, '_> {
             Command::Fx(show) => {
                 self.demo.start(show);
                 ConsoleOutcome::Effect
+            }
+            Command::Fireflies if !self.mode.has_enemies() => ConsoleOutcome::NoGathering,
+            Command::Fireflies => {
+                let Ok((car, _)) = self.car.single() else {
+                    return ConsoleOutcome::NoCar;
+                };
+                let from = car.translation.xz();
+                let Some(at) = self.gathering.call(&self.terrain, from) else {
+                    return ConsoleOutcome::NoSwamp;
+                };
+                let way = at.xz() - from;
+                ConsoleOutcome::Fireflies {
+                    at,
+                    distance: way.length(),
+                    turn: car.forward().xz().angle_to(way).to_degrees(),
+                }
             }
             Command::Tune(values) => {
                 for (name, value) in &values {
