@@ -78,6 +78,8 @@ documents the widget library.
   - `god`, `time` and `enemies` last until the drive ends and are not saved.
     `spawn` and `kill` go through `EnemyOrders`, carried out once the console
     closes, as the drive is paused until then.
+- **Journal** (Zen only): the Journal key or the game menu opens the photo
+  journal; see [journal.md](journal.md).
 - **Saves** (not in races): autosave every minute of driving, as a fight begins and ends (by
   the `Score`; none in between, so "try again" starts before the fight) and on
   leaving the game (`persistence/autosave.rs`), five manual slots with rename and

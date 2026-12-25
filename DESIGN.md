@@ -70,6 +70,7 @@ This file holds the rules every change follows. Feature designs live in
 | [vegetation.md](docs/design/vegetation.md) | Wild trees and bushes: woods and their edges, species by site, bushes, plant looks |
 | [landmarks.md](docs/design/landmarks.md) | Rare landmarks: forest lodges, radio masts, hunting stands, fire lookouts |
 | [towns.md](docs/design/towns.md) | Towns (old river cities and market towns): where they stand, how streets and houses are laid out, how they fit the world |
+| [journal.md](docs/design/journal.md) | The photo journal of Zen: its subjects, how a photo is taken and judged, where it is kept, its window |
 | [ui.md](docs/design/ui.md) | Menus, settings, keybinds, saves, toasts, windows |
 | [dev-console.md](docs/design/dev-console.md) | Command-oriented developer console shell, native scripting, safety, and script library |
 | [scripting.md](docs/design/scripting.md) | How scripts reach the running game, the WebAssembly host, what mods would need (using it: [docs/scripting.md](docs/scripting.md)) |
