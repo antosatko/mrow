@@ -52,6 +52,7 @@ use crate::{
     layers::GameLayer,
     mode::with_weapons,
     notifications::GameNotice,
+    swamp::Blessing,
     ui_stack::UiStack,
     utilities::{Utility, UtilitySlots},
     vehicle::{VehicleBuild, WeaponTuning},
@@ -498,15 +499,21 @@ fn read_weapon_controls(
     controls.set_if_neq(WeaponControls { aim, fire, steady });
 }
 
-/// Refills the reactor: faster with a battery, slower while the point
+/// Refills the reactor: faster with a battery or the ghost's blessing, slower while the point
 /// defense draws on it.
 fn recharge(
     time: Res<Time>,
     tuning: Res<WeaponTuning>,
     slots: Res<UtilitySlots>,
+    blessing: Res<Blessing>,
     mut energy: ResMut<WeaponEnergy>,
 ) {
-    let mut rate = tuning.recharge;
+    let max = tuning.energy * blessing.boon();
+    if energy.max != max {
+        energy.max = max;
+        energy.current = energy.current.min(max);
+    }
+    let mut rate = tuning.recharge * blessing.boon();
     if slots.working(Utility::Battery) {
         rate *= BATTERY;
     }

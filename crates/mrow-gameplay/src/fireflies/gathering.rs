@@ -57,6 +57,8 @@ pub struct Gathering {
     drawn: f32,
     /// Asked for by day: it waits for the night.
     waiting: bool,
+    /// Something holds them there just now, day or night (`keep`).
+    kept: bool,
     /// The spots of tonight's regions near the car, once found.
     regions: HashMap<IVec2, Region>,
     night: u32,
@@ -95,6 +97,16 @@ impl Gathering {
         Some(spot)
     }
 
+    /// Has them stay over `spot`, also by day. Lasts only while it is asked
+    /// for every frame.
+    pub(crate) fn keep(&mut self, terrain: &Terrain, spot: Vec3) {
+        self.kept = true;
+        if (self.swarm.as_ref()).is_none_or(|swarm| swarm.anchor.distance(spot) > 1.0) {
+            self.swarm = Some(swarm(&terrain.height, spot));
+            self.drawn = 1.0;
+        }
+    }
+
     pub(super) fn swarm(&mut self) -> Option<&mut Swarm> {
         self.swarm.as_mut()
     }
@@ -116,6 +128,8 @@ pub(super) fn gather(
     let dark = smoothstep(DARK.0, DARK.1, weather.day().night);
     let car = focus.0.xz();
     let gathering = gathering.into_inner();
+    let kept = std::mem::take(&mut gathering.kept);
+    let dark = if kept { 1.0 } else { dark };
     if let Some(swarm) = &gathering.swarm {
         let step = time.delta_secs() / DRAWING;
         gathering.drawn += (dark - gathering.drawn).clamp(-step, step);

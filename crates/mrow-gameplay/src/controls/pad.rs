@@ -170,6 +170,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_plugins((SdlGamepadPlugin::default(), super::wheel::plugin))
         .init_resource::<Pads>()
         .init_resource::<ActivePad>()
+        .init_resource::<super::Asked>()
         .add_systems(
             PreUpdate,
             (tune, sample)

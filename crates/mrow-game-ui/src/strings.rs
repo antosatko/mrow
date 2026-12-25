@@ -160,6 +160,8 @@ pub(super) const fn action_key(action: InputAction) -> &'static str {
         InputAction::UseFront => "action.use-front",
         InputAction::UseBack => "action.use-back",
         InputAction::Interact => "action.interact",
+        InputAction::Accept => "action.accept",
+        InputAction::Decline => "action.decline",
         InputAction::Navigate => "action.navigate",
         InputAction::TakePhoto => "action.take-photo",
         InputAction::Journal => "action.journal",

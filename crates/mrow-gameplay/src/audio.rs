@@ -27,6 +27,7 @@ pub use bank::Sfx;
 use bank::SoundBank;
 use clip::{Clip, ClipLoader, ClipSound, Knobs};
 pub(crate) use drone::Drone;
+pub use engine::GhostMotor;
 pub use score::{Movement, Score};
 
 /// Play `sfx` once, at a point in the world (heard from the camera) or, with
@@ -186,7 +187,11 @@ impl Plugin for AudioPlugin {
                     (
                         engine::start_player,
                         engine::start_rivals,
-                        (engine::start_trains, engine::start_ships),
+                        (
+                            engine::start_trains,
+                            engine::start_ships,
+                            engine::start_ghosts,
+                        ),
                         loops::start,
                         ambience::start,
                         tunnel::start,
@@ -197,7 +202,11 @@ impl Plugin for AudioPlugin {
                     (
                         engine::drive_player,
                         engine::drive_rivals,
-                        (engine::drive_trains, engine::drive_ships),
+                        (
+                            engine::drive_trains,
+                            engine::drive_ships,
+                            engine::drive_ghosts,
+                        ),
                         loops::drive,
                         ambience::drive,
                         cues::blows,

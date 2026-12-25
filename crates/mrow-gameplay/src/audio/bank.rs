@@ -98,6 +98,41 @@ pub enum Sfx {
     // The hunters: a tank and a helicopter.
     TankGun,
     RocketFire,
+    // The ghost car of the swamps.
+    /// Its turrets: a hook fired, one that has caught the car, a turret shot
+    /// to pieces, and a cable parting.
+    HookLaunch,
+    HookCaught,
+    HookBreak,
+    CableSnap,
+    GhostArrive,
+    /// Its horn, with which it speaks: it pleads, asks, mourns, or hums.
+    GhostPlea,
+    GhostAsk,
+    GhostMourn,
+    GhostHum,
+    GhostAnger,
+    /// Scared off.
+    GhostFlee,
+    /// Its engine backfiring, dying, and cranked up again. It catches 1.8 s
+    /// in.
+    GhostMisfire,
+    GhostStall,
+    GhostStart,
+    /// A panel falling off it.
+    GhostShed,
+    GhostDefeat,
+    GhostPeace,
+    /// It takes a blow meant for the player.
+    GhostRescue,
+    /// One of its parts found, and fitted.
+    PartFound,
+    PartFitted,
+    /// Its wreck looted.
+    BodyLoot,
+    /// Its blessing coming at dusk, and leaving at dawn.
+    BlessingDusk,
+    BlessingDawn,
     // Interface and rewards.
     UiClick,
     /// A round found an enemy, and an enemy wrecked.
@@ -157,11 +192,22 @@ pub enum Sfx {
     TankEngine,
     TankTracks,
     Helicopter,
+    // Loops of the swamps; the last two are in stereo.
+    /// The cables of the ghost's hooks, pulled taut.
+    CableStrain,
+    MushroomGlow,
+    SwampNight,
+    FireflyShimmer,
+    ScoreGhost,
+    ScoreGhostFight,
+    ScoreGhostBroken,
+    ScoreGhostHunt,
+    ScoreGhostPeace,
 }
 
 /// Each sound's file stem and number of variations: one file is
 /// `<stem>.ogg`, several are `<stem>-0.ogg`, `<stem>-1.ogg`, ...
-const FILES: [(Sfx, &str, usize); 110] = [
+const FILES: [(Sfx, &str, usize); 142] = [
     (Sfx::MachineGun, "machine-gun", 5),
     (Sfx::Cannon, "cannon", 3),
     (Sfx::Scattergun, "scattergun", 3),
@@ -272,6 +318,38 @@ const FILES: [(Sfx, &str, usize); 110] = [
     (Sfx::TankEngine, "tank-engine", 1),
     (Sfx::TankTracks, "tank-tracks", 1),
     (Sfx::Helicopter, "helicopter", 1),
+    (Sfx::HookLaunch, "hook-launch", 3),
+    (Sfx::HookCaught, "hook-caught", 2),
+    (Sfx::HookBreak, "hook-turret-break", 2),
+    (Sfx::CableSnap, "cable-snap", 2),
+    (Sfx::GhostArrive, "ghost-arrive", 1),
+    (Sfx::GhostPlea, "ghost-plea", 1),
+    (Sfx::GhostAsk, "ghost-ask", 1),
+    (Sfx::GhostMourn, "ghost-mourn", 1),
+    (Sfx::GhostHum, "ghost-hum", 1),
+    (Sfx::GhostAnger, "ghost-anger", 2),
+    (Sfx::GhostFlee, "ghost-flee", 1),
+    (Sfx::GhostMisfire, "ghost-misfire", 3),
+    (Sfx::GhostStall, "ghost-stall", 1),
+    (Sfx::GhostStart, "ghost-start", 1),
+    (Sfx::GhostShed, "ghost-shed", 2),
+    (Sfx::GhostDefeat, "ghost-defeat", 1),
+    (Sfx::GhostPeace, "ghost-peace", 1),
+    (Sfx::GhostRescue, "ghost-rescue", 1),
+    (Sfx::PartFound, "part-found", 1),
+    (Sfx::PartFitted, "part-fitted", 1),
+    (Sfx::BodyLoot, "body-loot", 1),
+    (Sfx::BlessingDusk, "blessing-dusk", 1),
+    (Sfx::BlessingDawn, "blessing-dawn", 1),
+    (Sfx::CableStrain, "cable-strain", 1),
+    (Sfx::MushroomGlow, "mushroom-glow", 1),
+    (Sfx::SwampNight, "swamp-night", 1),
+    (Sfx::FireflyShimmer, "firefly-shimmer", 1),
+    (Sfx::ScoreGhost, "score-ghost", 1),
+    (Sfx::ScoreGhostFight, "score-ghost-fight", 1),
+    (Sfx::ScoreGhostBroken, "score-ghost-broken", 1),
+    (Sfx::ScoreGhostHunt, "score-ghost-hunt", 1),
+    (Sfx::ScoreGhostPeace, "score-ghost-peace", 1),
 ];
 
 impl Sfx {
@@ -290,6 +368,7 @@ impl Sfx {
             Self::HitWood | Self::HitRock | Self::HitMetal | Self::HitDirt => 7,
             Self::Explosion | Self::FarBoom | Self::FarGun => 5,
             Self::Horn | Self::ShipHorn | Self::Bite | Self::Call | Self::ScoreWon => 1,
+            Self::GhostArrive | Self::GhostFlee | Self::GhostDefeat | Self::GhostPeace => 1,
             _ => 3,
         }
     }
@@ -314,12 +393,24 @@ impl Sfx {
             Self::TankGun => 75.0,
             Self::FarGun | Self::Horn | Self::PumpBlast | Self::TrainBrake => 65.0,
             Self::Swell | Self::Flare => 60.0,
+            Self::GhostArrive | Self::GhostFlee | Self::GhostDefeat | Self::GhostPeace => 60.0,
             Self::LampShutter => 90.0,
             Self::Breaker => 48.0,
             Self::Explosion | Self::Growl | Self::Lunge | Self::ClockBreak | Self::RocketFire => {
                 42.0
             }
             Self::Cannon | Self::RailFire | Self::Mortar | Self::Scattergun => 30.0,
+            Self::HookLaunch
+            | Self::HookBreak
+            | Self::GhostPlea
+            | Self::GhostAsk
+            | Self::GhostMourn
+            | Self::GhostHum
+            | Self::GhostAnger
+            | Self::GhostMisfire
+            | Self::GhostStall
+            | Self::GhostStart
+            | Self::GhostShed => 36.0,
             Self::MachineGun | Self::TreeFall | Self::ClockTick => 24.0,
             _ => 18.0,
         }
@@ -356,6 +447,19 @@ impl Sfx {
             | Self::ShipLament
             | Self::TrainWhistle
             | Self::ScoreWon
+            | Self::GhostArrive
+            | Self::GhostPlea
+            | Self::GhostAsk
+            | Self::GhostMourn
+            | Self::GhostHum
+            | Self::GhostFlee
+            | Self::GhostDefeat
+            | Self::GhostPeace
+            | Self::GhostRescue
+            | Self::PartFound
+            | Self::PartFitted
+            | Self::BlessingDusk
+            | Self::BlessingDawn
             | Self::ShipHorn => 0.0,
             Self::UiClick | Self::HitMarker | Self::MachineGun => 0.04,
             _ => 0.08,
@@ -384,6 +488,9 @@ impl Sfx {
                 | Self::Repair
                 | Self::Purchase
                 | Self::ScoreWon
+                | Self::PartFound
+                | Self::BlessingDusk
+                | Self::BlessingDawn
         )
     }
 
@@ -405,6 +512,8 @@ impl Sfx {
                 | Self::TankGun
                 | Self::TrainBlown
                 | Self::PumpBlast
+                | Self::HookCaught
+                | Self::GhostRescue
         )
     }
 }

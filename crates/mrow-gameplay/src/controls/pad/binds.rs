@@ -168,8 +168,9 @@ fn default_for(kind: PadKind, action: InputAction) -> Option<PadInput> {
     let input = match (kind, action) {
         (_, InputAction::SteerLeft) => Stick(GamepadAxis::LeftStickX, false),
         (_, InputAction::SteerRight) => Stick(GamepadAxis::LeftStickX, true),
-        (_, InputAction::Navigate) => Button(B::DPadUp),
-        (_, InputAction::ResetCar) => Button(B::DPadDown),
+        // The answers share these while a question stands (`Asked`).
+        (_, InputAction::Navigate | InputAction::Accept) => Button(B::DPadUp),
+        (_, InputAction::ResetCar | InputAction::Decline) => Button(B::DPadDown),
         (_, InputAction::Pause) => Button(B::DPadLeft),
         (PadKind::Pad, action) => Button(match action {
             InputAction::Accelerate => B::RightTrigger2,

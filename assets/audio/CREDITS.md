@@ -125,9 +125,10 @@ Public domain (CC0). Each name starts with the folder it came from.
 - SKS U_14P.wav
 - Tikka W_29P.wav
 
-## The fights, the ambush, the tank and the helicopter
+## The fights, the ambush, the tank, the helicopter and the swamps
 
-`tools/fight_sounds.py` and `tools/fight_music.py` cut these from the game's
+`tools/fight_sounds.py` and `tools/fight_music.py`, and for the swamps
+`tools/swamp_sounds.py` and `tools/swamp_music.py`, cut these from the game's
 finished sounds and the recordings below, which belong in
 `recordings/fights/` under the folder named first.
 

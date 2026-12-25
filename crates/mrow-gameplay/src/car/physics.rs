@@ -30,6 +30,7 @@ use crate::{
     deliveries::Deliveries,
     layers::GameLayer,
     railways::Carriage,
+    swamp::Blessing,
     terrain::{ChunkFooting, Footing, Terrain, smoothstep},
     utilities::{Utility, UtilitySlots},
     weather::Weather,
@@ -196,7 +197,7 @@ pub(super) fn drive(
     children: Query<&Children>,
     mode: Res<GameMode>,
     slots: Res<UtilitySlots>,
-    (weather, deliveries): (Res<Weather>, Res<Deliveries>),
+    (weather, deliveries, blessing): (Res<Weather>, Res<Deliveries>, Res<Blessing>),
     (footings, moving): (
         Query<&ChunkFooting>,
         Query<&LinearVelocity, (With<Carriage>, Without<Car>, Without<AiCar>)>,
@@ -243,6 +244,7 @@ pub(super) fn drive(
                 if slots.working(Utility::Suction) {
                     tuning.slope_grip = 1.0;
                 }
+                tuning.friction *= blessing.boon();
                 {
                     let share = damage.engine_share() * deliveries.engine_share();
                     (*controls, tuning, share)
@@ -379,7 +381,12 @@ pub(super) fn drive(
                     locked,
                     grip,
                     traction: slope_traction(normal, tuning.slope_grip) * eased.grip(wet),
-                    drag: eased.drag,
+                    // The freed ghost carries the car over mud.
+                    drag: if player && blessing.on() {
+                        eased.drag.min(1.0)
+                    } else {
+                        eased.drag
+                    },
                     slip_stiffness: tuning.mass * 0.25 / dt,
                     hold,
                 },

@@ -67,6 +67,21 @@ fn sample() -> SaveData {
             wait: 61.5,
             clear: false,
         },
+        story: {
+            let mut story = Story::default();
+            for line in [
+                "grave -310.5 2.25 1200 6",
+                "spared 9",
+                "errand 2085 1.5 -3145.25 0122",
+                "grudge hunted -3 7 -1702.5 4310.25",
+                "ghost beaten",
+            ] {
+                let mut parts = line.split_whitespace();
+                let key = parts.next().expect("a key");
+                story.parse(key, &mut parts).expect("the ghost loads");
+            }
+            story
+        },
         weather: WeatherClock {
             now: 754.25,
             heard: 1200.5,

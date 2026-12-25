@@ -42,6 +42,7 @@ mod sheet;
 mod ships;
 pub mod shops;
 mod spires;
+mod swamp;
 mod systems;
 pub mod terrain;
 mod textures;
@@ -68,6 +69,7 @@ pub use mode::{DriveRules, GameMode, GameSetup, Threat};
 pub use persistence::{
     MAX_SAVE_NAME_CHARS, SaveAction, SaveRequest, SaveSlot, SaveSlots, SaveSummary, has_saved_game,
 };
+pub use swamp::{Act, BodyPrompt, Errand, Event as SwampEvent, Fate, Grudge, LostPart, Story};
 pub use systems::{ExitRequest, ExitTarget};
 
 /// Selects whether a new gameplay session restores a save slot or starts a
@@ -115,6 +117,7 @@ impl Plugin for GameplayPlugin {
                 transmitter::plugin,
                 deliveries::plugin,
                 fireflies::plugin,
+                swamp::plugin,
             ),
             (
                 (graphics::plugin, render_scale::plugin, lamps::plugin),

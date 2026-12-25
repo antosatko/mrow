@@ -151,7 +151,7 @@ fn drone(sfx: Sfx, reach: f32) -> Drone {
 }
 
 /// `angle` as the turn that gets there the short way.
-fn short(angle: f32) -> f32 {
+pub(crate) fn short(angle: f32) -> f32 {
     (angle + PI).rem_euclid(TAU) - PI
 }
 

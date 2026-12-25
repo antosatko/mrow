@@ -8,6 +8,7 @@ use crate::{
     hunters::Caller,
     particles::Show,
     ships::{Fitting, RaftTask},
+    swamp::GhostOrder,
     terrain::{Biome, LandmarkKind, MAP_SPAN, Sight, SiteKind, TownKind, Trade},
     utilities::Utility,
     vehicle::VehicleModel,
@@ -54,6 +55,7 @@ pub enum CommandName {
     Hear,
     Fx,
     Fireflies,
+    Ghost,
     Raft,
     Freecam,
     Tune,
@@ -62,7 +64,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -85,6 +87,7 @@ impl CommandName {
         Self::Hear,
         Self::Fx,
         Self::Fireflies,
+        Self::Ghost,
         Self::Raft,
         Self::Freecam,
         Self::Tune,
@@ -117,6 +120,7 @@ impl CommandName {
             Self::Hear => "hear",
             Self::Fx => "fx",
             Self::Fireflies => "fireflies",
+            Self::Ghost => "ghost",
             Self::Raft => "raft",
             Self::Freecam => "freecam",
             Self::Tune => "tune",
@@ -276,7 +280,8 @@ pub(super) enum Command {
     /// In km/h.
     Speed(f32),
     Time(f32),
-    Repair,
+    /// Set the durability to this share.
+    Repair(f32),
     /// Swap the car driven for a stock one of this model.
     Car(VehicleModel),
     /// `None` switches it over.
@@ -303,6 +308,8 @@ pub(super) enum Command {
     Fx(Show),
     /// Has fireflies gather near the car.
     Fireflies,
+    /// Move the ghost of the swamp on.
+    Ghost(GhostOrder),
     /// Sends out the raft of the nearest ship that has one, or calls it back.
     Raft(RaftTask),
     /// `None` switches it over.
@@ -401,7 +408,15 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
             };
             Command::Time(scale.clamp(TIME_SCALE.0, TIME_SCALE.1))
         }
-        CommandName::Repair => Command::Repair,
+        CommandName::Repair => Command::Repair(match first {
+            None => 1.0,
+            Some(word) => word
+                .parse()
+                .ok()
+                .filter(|percent| (1.0..=100.0).contains(percent))
+                .map(|percent: f32| percent / 100.0)
+                .ok_or_else(usage)?,
+        }),
         CommandName::Car => Command::Car(first.and_then(VehicleModel::from_key).ok_or_else(usage)?),
         CommandName::God => Command::God(switch()?),
         CommandName::Enemies => Command::Enemies(switch()?),
@@ -488,6 +503,15 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
         }
         CommandName::Fx => Command::Fx((first.as_deref()).and_then(Show::named).ok_or_else(usage)?),
         CommandName::Fireflies => Command::Fireflies,
+        CommandName::Ghost => Command::Ghost(match first {
+            Some("forget") => GhostOrder::Forget,
+            Some("hook") => GhostOrder::Hook,
+            Some("free") => GhostOrder::Free,
+            Some("parts") => GhostOrder::Parts,
+            Some("engine") => GhostOrder::Engine,
+            Some("bless") => GhostOrder::Bless,
+            _ => return Err(usage()),
+        }),
         CommandName::Freecam => Command::Freecam(switch()?),
         CommandName::Tune => Command::Tune(
             rest.chunks(2)
