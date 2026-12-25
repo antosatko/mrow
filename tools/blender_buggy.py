@@ -33,26 +33,6 @@ def lamp(part, at, size):
     part.lathe("lens", at - Vector((0, 0.012, 0)), (0, 1, 0), [(0, size * 0.95), (0.009, size * 0.65), (0.014, 0)], 24, smooth=60)
 
 
-def driver(part, x):
-    """Someone in a race suit and a helmet, hands on the wheel."""
-    part.hull("second", [(x + sx * w, y, z) for sx in (-1, 1) for w, y, z in ((0.15, -0.34, -0.12), (0.14, -0.12, -0.12), (0.2, -0.38, 0.3), (0.17, -0.2, 0.3), (0.09, -0.36, 0.38), (0.08, -0.24, 0.37))], 0.03)
-    for sx in (-1, 1):
-        shoulder, elbow, hand = Vector((x + sx * 0.18, -0.28, 0.29)), Vector((x + sx * 0.235, -0.06, 0.12)), Vector((x + sx * 0.125, 0.2, 0.2))
-        hip, knee, foot = Vector((x + sx * 0.09, -0.16, -0.12)), Vector((x + sx * 0.12, 0.26, 0.02)), Vector((x + sx * 0.1, 0.56, -0.2))
-        for a, b, thick in ((shoulder, elbow, 0.058), (elbow, hand, 0.045), (hip, knee, 0.08), (knee, foot, 0.06)):
-            part.rod("second", a, b, thick, thick * 0.82, sides=12)
-        for at, size in ((shoulder, 0.068), (elbow, 0.052), (knee, 0.076)):
-            part.ball("second", at, size, 6, 12)
-        part.ball("dark", hand, 0.05, 6, 10)
-        # Harness.
-        part.beams("accent", [((x + sx * 0.075, -0.195, 0.36), (x + sx * 0.06, -0.105, -0.06), 0.045, 0.012, (0, 1, 0))])
-    part.rod("dark", (x, -0.3, 0.34), (x, -0.3, 0.44), 0.055, sides=12)
-    head = Vector((x, -0.28, 0.53))
-    part.ball("accent", head, 0.142, 10, 24)
-    part.hull("dark", [head + Vector((sx * dx, dy, dz)) for sx in (-1, 1) for dx, dy, dz in ((0.112, 0.082, 0.05), (0.112, 0.082, -0.03), (0.055, 0.126, 0.045), (0.055, 0.13, -0.03), (0.1, 0.03, 0.045), (0.1, 0.03, -0.03))], 0.014)
-    part.hull("accent", [head + Vector((sx * dx, dy, dz)) for sx in (-1, 1) for dx, dy, dz in ((0.112, 0.03, -0.035), (0.055, 0.132, -0.04), (0.045, 0.118, -0.105), (0.09, 0.02, -0.12))], 0.02)
-
-
 def seat(part, x):
     part.hull("plastic", [(x + sx * w, y, z) for sx in (-1, 1) for w, y, z in ((0.21, 0.08, -0.24), (0.21, 0.08, -0.13), (0.22, -0.36, -0.24), (0.22, -0.36, -0.16))], 0.03)
     part.hull("plastic", [(x + sx * w, y, z) for sx in (-1, 1) for w, y, z in ((0.23, -0.34, -0.2), (0.23, -0.42, -0.2), (0.24, -0.42, 0.28), (0.24, -0.5, 0.28), (0.13, -0.44, 0.52), (0.13, -0.5, 0.52))], 0.03)
@@ -108,8 +88,7 @@ def buggy(palette, lacquer, hub):
     part.box("frame", (0, 0.05, -0.26), (0.13, 1.1, 0.1), 0.02)
     for x in (-0.27, 0.27):
         seat(part, x)
-    driver(part, -0.27)
-    # Extinguisher by the empty seat, bulkhead behind both.
+    # Extinguisher by the right seat, bulkhead behind both.
     part.lathe("red", (0.27, 0.2, -0.24), (1, 0, 0), [(-0.14, 0.03), (-0.12, 0.055), (0.12, 0.055), (0.14, 0.03), (0.17, 0.018)], 18, smooth=50)
     part.box("steel", (0, -0.6, -0.02), (1.08, 0.014, 0.52), 0.004)
     # A low wind deflector.
