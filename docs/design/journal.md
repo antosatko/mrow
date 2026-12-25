@@ -22,7 +22,7 @@ frames later. A task then finds the subjects, crops the picture to 16:9, makes
 it 480 × 270 and writes it. One photo is under way at a time.
 
 A photo goes into every entry it fills for the first time, and into that of its
-main subject, whose picture it replaces. Other filled entries it shows keep
+main subject, whose picture it replaces, and any whose picture is lost. Other filled entries it shows keep
 theirs; else each photo on a rainy day would replace that of the rain. A toast
 says what came of it.
 
@@ -34,8 +34,8 @@ pixels, off the main thread, as looking at land nobody was near can be slow.
 - **Things** (landmarks, places, trains, ships, the lighthouse, waterfalls, the
   low sun and the moon) must be in the frame, not behind land, and within a
   distance of their own that keeps them larger than a speck. Fog and the view distance shorten that distance, as what
-  is not drawn cannot be photographed. Only the height field hides things:
-  trees, houses and the rocks of the coasts do not.
+  is not drawn cannot be photographed. The height field and the
+  columns of the Spires hide things; trees, houses and the Reefs' stacks do not.
 - **Areas** (kinds of land, rivers, lakes, towns, the Spires and the Reefs)
   must fill a share of the picture, measured by lines of sight spread over it
   that end where they meet land or water.

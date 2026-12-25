@@ -231,6 +231,15 @@ impl Crossing {
         Vec2::new(away.perp_dot(self.ahead), away.dot(self.ahead))
     }
 
+    /// How high the rock over world `at` reaches, about, if there is any.
+    pub(crate) fn rock_top(&self, at: Vec2) -> Option<f32> {
+        let at = self.to_local(at);
+        (self.body().layout.rocks.iter())
+            .filter(|rock| rock.holds(at, 0.0))
+            .filter_map(|rock| rock.top(at))
+            .max_by(f32::total_cmp)
+    }
+
     fn turned(&self, way: Vec2) -> Vec2 {
         self.ahead * way.y - self.ahead.perp() * way.x
     }

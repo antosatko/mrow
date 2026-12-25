@@ -3,14 +3,16 @@
 //! not behind land; what the land is comes from where lines of sight spread
 //! over the picture meet it; weather is all around.
 
+use std::sync::Arc;
+
 use bevy::prelude::*;
 
 use super::{Subject, shot::Shot};
 use crate::{
     day::Day,
     terrain::{
-        Biome, CHUNK_SIZE, LandmarkKind, REGION, SNOW_LINE, SiteKind, SummitMap, TerrainHeight,
-        TownKind, WATER_LEVEL,
+        Biome, CHUNK_SIZE, LandmarkKind, REGION, SNOW_LINE, SiteKind, Spires, SummitMap,
+        TerrainHeight, TownKind, WATER_LEVEL,
     },
     weather::Look,
 };
@@ -59,6 +61,7 @@ pub(super) fn recognise(scene: &Scene, land: &TerrainHeight) -> Vec<Subject> {
     let mut view = View {
         scene,
         land,
+        spires: land.biomes.crossing_near(scene.shot.eye.xz(), 100.0),
         found: Vec::new(),
     };
     for mover in &scene.movers {
@@ -84,19 +87,27 @@ pub(super) fn recognise(scene: &Scene, land: &TerrainHeight) -> Vec<Subject> {
 struct View<'a> {
     scene: &'a Scene,
     land: &'a TerrainHeight,
+    /// The Spires around the camera.
+    spires: Option<Arc<Spires>>,
     /// With where they sort.
     found: Vec<(Subject, f32)>,
 }
 
 impl View<'_> {
+    /// How high the land stands, or the rock of the Spires on it.
+    fn stands(&self, at: Vec2) -> f32 {
+        let land = self.land.height(at.x, at.y);
+        let rock = (self.spires.as_ref()).and_then(|spires| spires.rock_top(at));
+        rock.map_or(land, |rock| rock.max(land))
+    }
+
     /// Notes `subject` if any of these points of it can be seen.
     fn thing(&mut self, subject: Subject, points: &[Vec3], reach: f32) {
         let shot = &self.scene.shot;
-        let ground = |at: Vec2| self.land.height(at.x, at.y);
         let off = (points.iter())
             .filter(|at| at.distance(shot.eye) < reach)
             .filter_map(|at| Some((shot.frames(*at)?, *at)))
-            .filter(|(_, at)| shot.clear(ground, *at))
+            .filter(|(_, at)| shot.clear(|at| self.stands(at), *at))
             .map(|(off, _)| off)
             .min_by(f32::total_cmp);
         if let Some(off) = off {
@@ -213,11 +224,7 @@ impl View<'_> {
         const WATER: f32 = 0.05;
         const HIGH: f32 = 0.12;
         let shot = &self.scene.shot;
-        let surface = |at: Vec2| {
-            self.land
-                .height(at.x, at.y)
-                .max(self.land.water_surface(at))
-        };
+        let surface = |at: Vec2| self.stands(at).max(self.land.water_surface(at));
         let mut shares = [0u32; Subject::ALL.len()];
         for x in 0..RAYS.x {
             for y in 0..RAYS.y {
@@ -318,11 +325,12 @@ impl View<'_> {
         };
         let turned = Quat::from_euler(EulerRot::YXZ, day.bearing, -day.height, 0.0);
         let way = turned * Vec3::Z;
-        let ground = |at: Vec2| self.land.height(at.x, at.y);
         if look.cloud < OVERCAST
             && look.haze < 0.5
             && let Some(off) = shot.frames(shot.eye + way * 10_000.0)
-            && shot.meets(ground, way, self.scene.sight).is_none()
+            && shot
+                .meets(|at| self.stands(at), way, self.scene.sight)
+                .is_none()
         {
             self.found.push((light, off));
         }

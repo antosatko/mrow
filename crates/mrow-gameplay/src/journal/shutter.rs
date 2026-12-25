@@ -13,7 +13,7 @@ use bevy::{
 use mrow_core::storage::Storage;
 
 use super::{
-    Journal, PhotoOutcome, Subject, picture_file,
+    Album, Journal, PhotoOutcome, Subject, picture_file,
     recognise::{Mover, Scene, recognise},
     shot::{Shot, kept},
 };
@@ -139,6 +139,7 @@ pub(super) fn expose(
         .observe(
             move |captured: On<ScreenshotCaptured>,
                   journal: Res<Journal>,
+                  album: Res<Album>,
                   mut shutter: ResMut<Shutter>| {
                 // One given up on may still come.
                 let awaited = shutter.awaited.is_some_and(|(it, _)| it == captured.entity);
@@ -146,10 +147,10 @@ pub(super) fn expose(
                     return;
                 };
                 shutter.awaited = None;
-                let (image, known) = (captured.image.clone(), journal.known());
+                let (image, pictured) = (captured.image.clone(), journal.pictured(&album));
                 shutter.developing = Some(
                     AsyncComputeTaskPool::get()
-                        .spawn(async move { develop(image, &scene, &land, &folder, &known) }),
+                        .spawn(async move { develop(image, &scene, &land, &folder, &pictured) }),
                 );
             },
         )
@@ -158,16 +159,16 @@ pub(super) fn expose(
 }
 
 /// Finds the subjects, and saves the small picture for each entry it goes
-/// into: every new one, and the one the picture is most of.
+/// into: every one without, and the one the picture is most of.
 fn develop(
     image: Image,
     scene: &Scene,
     land: &Arc<TerrainHeight>,
     folder: &Path,
-    known: &BTreeSet<Subject>,
+    pictured: &BTreeSet<Subject>,
 ) -> Result<Photo, String> {
     let subjects: Vec<Subject> = (recognise(scene, land).into_iter().enumerate())
-        .filter(|(i, subject)| *i == 0 || !known.contains(subject))
+        .filter(|(i, subject)| *i == 0 || !pictured.contains(subject))
         .map(|(_, subject)| subject)
         .collect();
     let full = image.try_into_dynamic().map_err(|e| e.to_string())?;

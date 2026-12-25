@@ -55,6 +55,16 @@ impl Journal {
         self.0.get(&subject)?.as_ref()
     }
 
+    /// The entries that have a picture, so that a photo need not give them one.
+    fn pictured(&self, album: &Album) -> BTreeSet<Subject> {
+        // Until all are read, none counts as lost.
+        let reading = !matches!(album, Album::Open);
+        (self.0.iter())
+            .filter(|(_, picture)| reading || picture.is_some())
+            .map(|(subject, _)| *subject)
+            .collect()
+    }
+
     fn known(&self) -> BTreeSet<Subject> {
         self.0.keys().copied().collect()
     }
