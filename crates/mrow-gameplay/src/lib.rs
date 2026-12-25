@@ -13,6 +13,7 @@ mod day;
 pub mod deliveries;
 mod enemies;
 mod environment;
+mod fireflies;
 pub mod graphics;
 mod hunters;
 pub mod journal;
@@ -62,6 +63,7 @@ use bevy::prelude::*;
 use mrow_core::{UiSet, state::AppState};
 
 pub use enemies::{Front, Siege};
+pub use fireflies::Gathering;
 pub use mode::{DriveRules, GameMode, GameSetup, Threat};
 pub use persistence::{
     MAX_SAVE_NAME_CHARS, SaveAction, SaveRequest, SaveSlot, SaveSlots, SaveSummary, has_saved_game,
@@ -112,6 +114,7 @@ impl Plugin for GameplayPlugin {
                 places::PlacesPlugin,
                 transmitter::plugin,
                 deliveries::plugin,
+                fireflies::plugin,
             ),
             (
                 (graphics::plugin, render_scale::plugin, lamps::plugin),

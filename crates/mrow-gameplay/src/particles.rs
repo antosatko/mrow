@@ -50,6 +50,8 @@ pub(crate) enum Look {
     Drops = 8,
     /// Water torn into drops as it flies.
     Spray = 9,
+    /// A small steady light and its halo (`Glint`).
+    Glint = 10,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -100,6 +102,22 @@ impl Particle {
     }
 }
 
+/// A small light that lasts, such as a firefly: whoever owns it moves it and
+/// lists it anew each frame (`Particles::glints`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Glint {
+    pub at: Vec3,
+    /// Radius of its halo, in metres.
+    pub size: f32,
+    pub tint: Vec3,
+    /// 1 for a light with its halo, 0 for only the glow of the mist about
+    /// one, which is as strong as the air is thick.
+    pub core: f32,
+    pub glow: f32,
+    /// Height of the ground, into which that glow fades.
+    pub floor: f32,
+}
+
 struct Live {
     particle: Particle,
     age: f32,
@@ -115,6 +133,7 @@ struct Live {
 pub(crate) struct Particles {
     live: Vec<Live>,
     flares: Vec<lights::Flare>,
+    glints: Vec<Glint>,
     /// Counts the dice thrown. Atomic only so that effects can throw them
     /// while they add a particle.
     dice: AtomicU64,
@@ -127,6 +146,7 @@ impl Default for Particles {
         Self {
             live: Vec::with_capacity(MOST),
             flares: Vec::new(),
+            glints: Vec::new(),
             dice: AtomicU64::new(0),
             eye: Vec3::ZERO,
         }
@@ -156,6 +176,11 @@ impl Particles {
             life,
             age: 0.0,
         });
+    }
+
+    /// The lights that last, drawn as listed until that changes.
+    pub(crate) fn glints(&mut self) -> &mut Vec<Glint> {
+        &mut self.glints
     }
 
     /// 0 to 1.
@@ -246,6 +271,7 @@ fn running(time: Res<Time<Physics>>) -> bool {
 fn clear(mut particles: ResMut<Particles>) {
     particles.live.clear();
     particles.flares.clear();
+    particles.glints.clear();
 }
 
 fn fly(

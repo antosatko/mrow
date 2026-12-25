@@ -61,7 +61,7 @@ This file holds the rules every change follows. Feature designs live in
 | [railways.md](docs/design/railways.md) | Railways between towns: which are joined, stations, routing, level crossings, track, trains, the fight with the armoured train |
 | [fixtures.md](docs/design/fixtures.md) | Model-only props: electricity poles and wires, barriers, farm machines and clutter |
 | [farmland.md](docs/design/farmland.md) | Farmland biome: fields, hills, crops, canals, tree lines, dirt tracks |
-| [swamps.md](docs/design/swamps.md) | Swamp biome: where swamps are, marsh pools, their mud, how roads cross them |
+| [swamps.md](docs/design/swamps.md) | Swamp biome: where swamps are, marsh pools, their mud, how roads cross them, fireflies and their gathering |
 | [spires.md](docs/design/spires.md) | The Spires: rare straits of rock pillars crossed by a sea road, their waterfalls, mist, viaducts and roadside models |
 | [masaryk.md](docs/design/masaryk.md) | The patrol ship President Masaryk: her measures, their sources, what is uncertain, and how to rebuild her |
 | [reefs.md](docs/design/reefs.md) | The Reefs: a rare rocky coast with a lighthouse to light, an earth pier with a harpoon gun to man, and the fight with the wrecks offshore |

@@ -53,6 +53,7 @@ pub enum CommandName {
     Hour,
     Hear,
     Fx,
+    Fireflies,
     Raft,
     Freecam,
     Tune,
@@ -83,6 +84,7 @@ impl CommandName {
         Self::Hour,
         Self::Hear,
         Self::Fx,
+        Self::Fireflies,
         Self::Raft,
         Self::Freecam,
         Self::Tune,
@@ -114,6 +116,7 @@ impl CommandName {
             Self::Hour => "hour",
             Self::Hear => "hear",
             Self::Fx => "fx",
+            Self::Fireflies => "fireflies",
             Self::Raft => "raft",
             Self::Freecam => "freecam",
             Self::Tune => "tune",
@@ -298,6 +301,8 @@ pub(super) enum Command {
     Hear(Heard),
     /// Shows an effect ahead of the car.
     Fx(Show),
+    /// Has fireflies gather near the car.
+    Fireflies,
     /// Sends out the raft of the nearest ship that has one, or calls it back.
     Raft(RaftTask),
     /// `None` switches it over.
@@ -482,6 +487,7 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
             })
         }
         CommandName::Fx => Command::Fx((first.as_deref()).and_then(Show::named).ok_or_else(usage)?),
+        CommandName::Fireflies => Command::Fireflies,
         CommandName::Freecam => Command::Freecam(switch()?),
         CommandName::Tune => Command::Tune(
             rest.chunks(2)

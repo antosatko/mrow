@@ -40,3 +40,45 @@ own banks. About a third of a swamp lies under pool water.
   share of swamp under the car and adds a pale grey-green fog on top of
   the weather's, dimmed under clouds. It is distance fog, so it thickens
   the air rather than lying on the ground.
+
+## Fireflies (`gameplay/fireflies.rs`)
+
+From dusk to dawn, in every mode, fireflies drift over the pools, reeds and
+banks, fewer in rain. They live in clumps of 16 m (`fireflies/haunts.rs`),
+worked out off the main thread for the land within 120 m of the eye; by day
+and outside swamps there are none and nothing runs.
+
+- Each wanders about its home, and blinks in its own time. Most are
+  amber, many green, a few pale blue or silver; each clump leans to amber or
+  green, and its light is the mix of its flies'. It sees the car's
+  path 0.8 s ahead, moves out of it, and drifts back afterwards; none comes
+  nearer to the car's middle than `SHELL`.
+- They are drawn as `Glint`s of the particle sheet ([particles.md](particles.md)),
+  in its one draw call.
+- Six real lights without shadows (`fireflies/lights.rs`) light ground, water
+  and reeds: four pass between the clumps nearest the camera, two belong to
+  the gathering. Each has a wide, faint glint about it, the mist it lights up,
+  as strong as the air is thick.
+- A `Swarm`'s flies are placed relative to its anchor, so a swarm whose anchor
+  moves takes them along.
+
+### The gathering (`fireflies/gathering.rs`)
+
+Some nights, in Survival, a dense swarm hangs over one spot, with a
+thin plume rising from it that shows over banks and bushes, and strays
+drifting to it from up to 75 m around. Every square of 1024 m with a fitting
+spot has a 45% chance each night, set by the world's seed and the night, so it
+is there before the player comes. They draw together as the last daylight goes
+and part at dawn; rain does not keep them away. Nothing else points to it.
+
+A spot is wet mud at the edge of a marsh pool or on a bank in it, off the
+road, with land about it that is nearly flat, has no deep water and no site
+for `ROOM` (32 m). Of up to 48, the one nearest a road that
+has a clear view of the plume over the land (trees aside) is taken.
+
+The `Gathering` resource tells where it is: `spot()` is the mud under the
+swarm while any are there, `drawn()` how far they have come together, and
+`call()` has them gather near a point. Scripts find it as `fireflies` in
+`mrow.state`. The console's `fireflies` brings one about near the car, at once
+by night (`hour 23`), else at nightfall. `tune` lists `fireflies`,
+`firefly-light` and `firefly-mist`.
