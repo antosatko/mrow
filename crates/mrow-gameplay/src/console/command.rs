@@ -62,7 +62,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
