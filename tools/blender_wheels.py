@@ -26,7 +26,8 @@ def tyre(part, centre, side, radius, width, rim, blocks=36, rows=4, depth=0.018,
             out, along = Vector((0, math.cos(a), math.sin(a))), Vector((0, -math.sin(a), math.cos(a)))
             mid = Vector((x + at, y, z)) + out * (r + depth * 0.5 - (0.006 if outer else 0) * radius / 0.35)
             items.append((mid - along * long / 2, mid + along * long / 2, lane * 0.8, depth, out))
-    part.beams(surface, items)
+    if items:
+        part.beams(surface, items)
 
 
 def lugged(part, centre, side, radius, width, rim, lugs=20, surface="rubber"):
