@@ -33,6 +33,8 @@ class Surface:
     grime: float = 0.5
     across: bool = False  # the texture's grain runs along U, not V
     streaks: float = 0.0  # how strongly rain has washed dirt down upright sides
+    moss: float = 0.0  # how much of what faces up has grown over
+    mud: float = None  # height up to which mud is caked on
 
 
 PAINTED = ("paint", "chipped")
@@ -199,6 +201,43 @@ class _Graph:
         upright = self.ramp(self.math("ABSOLUTE", facing.outputs["Z"]), 0.5, 0.2)
         return self.math("MULTIPLY", self.math("MULTIPLY", *runs), upright)
 
+    def moss(self, amount):
+        """Where moss lies on what faces up, and its colour."""
+        facing = self.tree.nodes.new("ShaderNodeSeparateXYZ")
+        self.tree.links.new(self.tree.nodes.new("ShaderNodeNewGeometry").outputs["Normal"], facing.inputs[0])
+        patches = self.ramp(self.noise(3.2, 8.0), 0.68 - 0.4 * amount, 0.78 - 0.4 * amount)
+        tone = self.mix(self.ramp(self.noise(38), 0.35, 0.65), (0.022, 0.035, 0.008, 1), (0.085, 0.11, 0.022, 1))
+        return self.math("MULTIPLY", patches, self.ramp(facing.outputs["Z"], 0.25, 0.75)), tone
+
+    def mud(self, top):
+        """Where mud is caked on, thinning out about the height `top`, and
+        its colour."""
+        at = self.tree.nodes.new("ShaderNodeSeparateXYZ")
+        self.tree.links.new(self.tree.nodes.new("ShaderNodeTexCoord").outputs["Object"], at.inputs[0])
+        # Not clamped, since heights may be below zero.
+        ragged = self.node("ShaderNodeMapRange", Value=self.noise(6, 8.0), To_Min=-0.22, To_Max=0.22).outputs[0]
+        low = self.tree.nodes.new("ShaderNodeMath")
+        self.set(low.inputs[0], at.outputs["Z"])
+        self.set(low.inputs[1], ragged)
+        tone = self.mix(self.ramp(self.noise(22), 0.35, 0.65), (0.022, 0.015, 0.009, 1), (0.06, 0.043, 0.026, 1))
+        return self.ramp(low.outputs[0], top + 0.05, top - 0.05), tone
+
+
+def glowing(name, colour, emission, strength, image=None):
+    """A material that shines by itself. `image`, a (height, width, 3) array,
+    scales the light over the mesh's own UVs."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    shader = mat.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = (*(float(c) for c in _linear(colour)), 1)
+    shader.inputs["Roughness"].default_value = 0.5
+    shader.inputs["Emission Strength"].default_value = strength
+    shader.inputs["Emission Color"].default_value = (*(float(c) for c in _linear(emission)), 1)
+    if image is not None:
+        tinted = _write(f"{name}-light", _srgb(image * _linear(emission)), False)
+        mat.node_tree.links.new(_image_node(mat.node_tree, tinted).outputs["Color"], shader.inputs["Emission Color"])
+    return mat
+
 
 def _bake_material(name, surface, folder, reach):
     """A shader with worn edges and grime. Returns it with its colour and
@@ -235,12 +274,21 @@ def _bake_material(name, surface, folder, reach):
     out = g.mix(grime, out, (0.045, 0.034, 0.024, 1))
     if surface.streaks:
         out = g.mix(g.math("MULTIPLY", g.streaks(), surface.streaks), out, (0.06, 0.048, 0.036, 1))
+    covers = []
+    if surface.moss:
+        covers.append(g.moss(surface.moss))
+    if surface.mud is not None:
+        covers.append(g.mud(surface.mud))
+    for share, tone in covers:
+        out = g.mix(share, out, tone)
     combined = tree.nodes.new("ShaderNodeCombineColor")
     g.set(combined.inputs[0], open_)
     g.set(combined.inputs[1], rough)
     g.set(combined.inputs[2], metal)
     pack = g.mix(worn, combined.outputs[0], (1, 0.34, surface.bare_metal, 1))
     pack = g.mix(grime, pack, (0.7, 0.92, 0.0, 1))
+    for share, _ in covers:
+        pack = g.mix(share, pack, (0.9, 0.93, 0.0, 1))
     return mat, out, pack
 
 
