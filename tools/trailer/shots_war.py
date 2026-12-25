@@ -221,12 +221,13 @@ def jump():
         return base(x, y) * smooth(10, 60, np.hypot(x, y)) + 3.2 * np.exp(-(((x + 7.5) / 4.6) ** 2 + ((y - 10) / 10) ** 2)) + 0.12 * fbm(x, y, 5, 3, 3)
 
     car = armed("buggy", "machine-gun")
-    # Real time runs at two fifths.
-    s = np.arange(n) / FPS * 0.42
+    # Slow enough to end as the wheels touch down.
+    slow = 0.3
+    s = np.arange(n) / FPS * slow
     x, z = -9.6 + 11.5 * s, 3.9 + 5.3 * s - 4.905 * s**2
     yaw, pitch, roll_ = -90 + 12 * s * 1.2 - 14, 15 - 21 * s, -9 + 14 * s
     mats = [Matrix.Translation((x[i], 10.2 - 0.6 * s[i], z[i])) @ rot("Z", yaw[i]) @ rot("X", pitch[i]) @ rot("Y", roll_[i]) for i in range(n)]
-    car.fly(mats, 24 * 0.42, 0.1, 10)
+    car.fly(mats, 24 * slow, 0.1, 10)
     car.aim(np.linspace(30, 78, n), np.full(n, 6.0))
     t = np.linspace(0, 1, n)
     eye = np.stack([ease(-1.6, 1.4, n), ease(-0.6, 0.6, n), ease(0.62, 0.85, n)], 1)
@@ -248,8 +249,8 @@ def jump():
     for i in range(260):
         b = r.uniform(-1.4, 0.7)
         p = Vector((-7.6 + r.normal(0, 0.8), 10 + r.normal(0, 0.8), 3.3))
-        v = Vector((r.uniform(1, 9), r.normal(0, 0.8), r.uniform(1.2, 5.2))) * 0.42
-        fx.lines.add(b, r.uniform(1.8, 4.6), p, v, 0.03, r.uniform(0.02, 0.09), (0.09, 0.06, 0.035), 1, 9.8 * 0.176)
+        v = Vector((r.uniform(1, 9), r.normal(0, 0.8), r.uniform(1.2, 5.2))) * slow
+        fx.lines.add(b, r.uniform(1.8, 4.6), p, v, 0.03, r.uniform(0.02, 0.09), (0.09, 0.06, 0.035), 1, 9.8 * slow**2)
     for i in range(60):
         b = r.uniform(-1.2, 1.2)
         p = Vector((-7.6 + r.normal(0, 1), 10 + r.normal(0, 0.9), 3.1))
