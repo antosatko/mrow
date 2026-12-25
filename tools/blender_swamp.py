@@ -6,7 +6,8 @@ fires. Meshes named "glow" have a shining material of their own.
 - `hook-turret`: `base`, standing on the ground, fixed; `mount`, which turns,
   and `gun`, which also tilts, with `glow`, the cable on its drum. All but the
   base have their origin on the turning axis at the trunnions, `TRUNNION` up.
-  The gun tilts from 15 degrees down to 50 up without touching the mount.
+  The gun clears the rest from 40 degrees down to 40 up, whichever way it is
+  turned; beyond that its counterweight hits the base.
 - `grapnel`: `hook` and `glow`, points forward, the origin in the eye its
   cable is tied to. Loaded, that eye is at `NOCK` in the gun's frame.
 - `hook-cover`: a willow bush, made from `bush-3.glb`, and `hook-cover-1`,
