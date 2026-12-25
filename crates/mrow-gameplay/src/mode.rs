@@ -68,6 +68,11 @@ impl GameMode {
         self != Self::Race
     }
 
+    /// Whether photos go into the journal (`journal`).
+    pub fn has_journal(self) -> bool {
+        self == Self::Zen
+    }
+
     /// Whether utilities can be swapped during play.
     pub fn refits(self) -> bool {
         self != Self::Race

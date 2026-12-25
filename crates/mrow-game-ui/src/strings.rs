@@ -161,6 +161,8 @@ pub(super) const fn action_key(action: InputAction) -> &'static str {
         InputAction::UseBack => "action.use-back",
         InputAction::Interact => "action.interact",
         InputAction::Navigate => "action.navigate",
+        InputAction::TakePhoto => "action.take-photo",
+        InputAction::Journal => "action.journal",
         InputAction::GunBuilding => "action.gun-building",
         InputAction::Console => "action.console",
         InputAction::Back => "action.back",
@@ -295,8 +297,16 @@ mod tests {
     #[test]
     fn every_key_used_in_the_ui_has_english_text() {
         let english = english();
-        let missing: Vec<_> = keys_in_sources(&english)
+        // The journal puts the keys of its entries together.
+        let entries = mrow_gameplay::journal::Subject::ALL
             .into_iter()
+            .flat_map(|subject| ["name", "hint"].map(|part| (subject, part)))
+            .map(|(subject, part)| {
+                let key = format!("journal.subject.{}.{part}", subject.key());
+                ("journal".to_owned(), key)
+            });
+        let missing: Vec<_> = (keys_in_sources(&english).into_iter())
+            .chain(entries)
             .filter(|(_, key)| {
                 // A localized entry's key is the prefix of its parts.
                 let prefix = format!("{key}.");
