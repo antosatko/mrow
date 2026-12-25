@@ -21,6 +21,9 @@ windowed, on the cheapest graphics and in Zen, where no raiders come.
   other sessions you can only [queue tests](queue.md).
 - A game nobody has asked anything for 15 minutes closes itself
   (`--idle MINUTES`). Still, `stop` it when you are done.
+- `start NAME --keep` keeps the files the last game of that name wrote, such as
+  records and the journal, to test that they last. Its settings and drive still
+  start afresh.
 - `--binary` runs another build, such as a worktree's or a player's bug.
 
 ## Settings

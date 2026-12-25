@@ -66,7 +66,8 @@ def stale(binary):
 def start(args):
     settings = dict(pair.split("=", 1) for pair in args.set)
     game = mrow.start(args.name, args.seed, args.mode, args.binary, settings,
-                      args.save, args.idle * 60, not args.menu, args.private, wait=args.wait)
+                      args.save, args.idle * 60, not args.menu, args.private, args.keep,
+                      wait=args.wait)
     if stale(game.record["binary"]):
         print("note: the sources are newer than this build (tools/mrow.py build)")
     print(f"{game.name} is running; log: {game.folder / 'log.txt'}")
@@ -421,6 +422,8 @@ def parser():
     made.add_argument("--set", action="append", default=[], metavar="SETTING=VALUE",
                       help="a line of settings.txt, such as shadows=high")
     made.add_argument("--save", help="a save file to continue instead")
+    made.add_argument("--keep", action="store_true",
+                      help="keep what the last game of this name saved, but its drive")
     made.add_argument("--binary", help="another build than target/quick/mrow")
     made.add_argument("--menu", action="store_true", help="stay in the main menu")
     made.add_argument("--wait", type=float, default=300, help="seconds to wait for another game to end")
