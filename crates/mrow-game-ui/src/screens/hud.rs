@@ -20,7 +20,10 @@ use crate::{
 use mrow_core::state::AppState;
 use mrow_gameplay::GameMode;
 
-use super::window::when;
+use super::{
+    ghost_hud::{errand_pill, ghost_hud},
+    window::when,
+};
 
 /// The parts `mode` has use for.
 pub(crate) fn hud(mode: GameMode) -> impl Scene {
@@ -32,6 +35,7 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
     let bars = when(mode.has_weapons(), bsn_list! { @bars() });
     let crosshair = when(mode.has_weapons(), bsn_list! { @crosshair() });
     let boss = when(mode.has_enemies(), bsn_list! { @boss_bar() });
+    let ghost = when(mode.has_enemies(), ghost_hud());
     let guide = when(
         !mode.is_race(),
         bsn_list! { @guide() -- @place_prompt() -- @harpoon_sight() },
@@ -51,6 +55,8 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
         Pickable::IGNORE
         DespawnOnExit::<AppState>(AppState::InGame)
         Children [
+            {ghost}
+            --
             Node {
                 position_type: PositionType::Absolute,
                 right: px(20),
@@ -302,6 +308,8 @@ fn guide() -> impl Scene {
             @pill(UtilityPart::GuideBox, UtilityPart::Guide)
             --
             @pill(UtilityPart::CargoBox, UtilityPart::Cargo)
+            --
+            @errand_pill()
             --
             @pill(UtilityPart::SiegeBox, UtilityPart::Siege)
             --

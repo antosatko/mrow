@@ -5,6 +5,7 @@ pub(super) mod credits;
 pub(super) mod forecast;
 pub(super) mod gameplay;
 pub(super) mod garage;
+mod ghost_hud;
 pub(super) mod gun_building;
 mod hud;
 pub(super) mod journal;

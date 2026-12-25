@@ -168,6 +168,20 @@ fn describe(notice: GameNotice, context: &ReferenceText) -> (CarbonStatus, Carbo
             };
             (Neutral, text)
         }
+        GameNotice::GhostFled => (Neutral, line("ghost_fled", &[])),
+        GameNotice::GhostBeaten => (Positive, line("ghost_beaten", &[])),
+        GameNotice::GhostHook => (Positive, line("ghost_hook", &[])),
+        GameNotice::LostPart(part) => {
+            let name = context.strings.text(&format!("ghost.part.{}", part.key()));
+            (
+                Positive,
+                line("lost_part", &[("part", CarbonInline::text(name))]),
+            )
+        }
+        GameNotice::VranaDown => (Positive, line("vrana_down", &[])),
+        GameNotice::StolenEngine => (Positive, line("stolen_engine", &[])),
+        GameNotice::GhostFreed => (Positive, line("ghost_freed", &[])),
+        GameNotice::Spared => (Warning, line("spared", &[])),
         GameNotice::Repaired => (Positive, line("repaired", &[])),
         GameNotice::Found(upgrade) => {
             let name = crate::gun_building::upgrade_name(context.strings, upgrade);

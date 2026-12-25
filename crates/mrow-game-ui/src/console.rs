@@ -285,6 +285,7 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
                 ),
             ],
         ),
+        ConsoleOutcome::Ghost => plain("console.ghost", &[]),
         ConsoleOutcome::NoGathering => plain("console.no_gathering", &[]),
         ConsoleOutcome::NoSwamp => plain("console.no_swamp", &[]),
         ConsoleOutcome::Raft(out) => switched(*out, "raft"),

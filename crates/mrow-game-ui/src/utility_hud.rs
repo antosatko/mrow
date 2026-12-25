@@ -11,7 +11,7 @@ use crate::{
     strings::number,
 };
 use mrow_gameplay::{
-    GameMode, Siege,
+    BodyPrompt, GameMode, Siege, SwampEvent,
     car::{Car, CarDamage},
     deliveries::Deliveries,
     navigation::{Goal, GuideState, Navigation},
@@ -21,7 +21,7 @@ use mrow_gameplay::{
     terrain::{SiteKind, Terrain, Trade},
     transmitter::MastPrompt,
     ui_stack::UiStack,
-    utilities::{Activation, Utilities, UtilitySlot, UtilitySlots},
+    utilities::{Activation, Utilities, Utility, UtilitySlot, UtilitySlots},
     visits::Visits,
     weather::Weather,
 };
@@ -42,7 +42,8 @@ pub(crate) enum UtilityPart {
     Scrap,
     PromptBox,
     Prompt,
-    /// The sight of a manned harpoon gun, where the mode has no crosshair.
+    /// The sight of a manned harpoon gun or of the winch, where the mode has
+    /// no crosshair.
     Sight,
     GuideBox,
     /// Where the arrows on the road lead.
@@ -111,11 +112,12 @@ pub(crate) fn sync_utility_hud_view_model(
     utilities: Res<Utilities>,
     slots: Res<UtilitySlots>,
     scrap: Res<Scrap>,
-    (nearby, reefs, mast, kit): (
+    (nearby, reefs, mast, kit, ghost): (
         Res<NearbyPlace>,
         Res<ReefPrompt>,
         Res<MastPrompt>,
         Res<KitPrompt>,
+        Res<SwampEvent>,
     ),
     (damage, visits): (Res<CarDamage>, Res<Visits>),
     (mode, siege): (Res<GameMode>, Res<Siege>),
@@ -203,9 +205,16 @@ pub(crate) fn sync_utility_hud_view_model(
     } else {
         prompt
     };
+    let prompt = match ghost.prompt() {
+        _ if !open => prompt,
+        BodyPrompt::None => prompt,
+        BodyPrompt::Loot => Some(strings.plain("hud.prompt.wreck", &[])),
+        BodyPrompt::Rob => Some(strings.plain("hud.prompt.wreck_watched", &[])),
+    };
     let guide = navigation.target.map(|goal| {
         let place = strings.text(match goal {
             Goal::Delivery => "hud.guide.delivery",
+            Goal::Grudge => "hud.guide.grudge",
             Goal::Nearest(kind) => match kind {
                 SiteKind::Station => "hud.guide.station",
                 SiteKind::Warehouse | SiteKind::Town => "hud.guide.guns",
@@ -268,7 +277,9 @@ pub(crate) fn sync_utility_hud_view_model(
         cards,
         scrap,
         prompt,
-        sight: open && *reefs == ReefPrompt::Manned && !mode.has_weapons(),
+        sight: open
+            && !mode.has_weapons()
+            && (*reefs == ReefPrompt::Manned || utilities.has_fitted(Utility::Winch)),
         guide,
         cargo,
         siege,
