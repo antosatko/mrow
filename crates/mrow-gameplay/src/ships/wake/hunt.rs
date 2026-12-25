@@ -45,6 +45,8 @@ const HEARD: f32 = 13.0;
 /// How far to the sides she searches at first, how much farther each second,
 /// and at most (m).
 const SEARCH: (f32, f32, f32) = (14.0, 2.2, 75.0);
+/// Seconds between her guesses at where shots come from.
+const GUESSES: f32 = 1.5;
 /// What she begins a search with: seconds after which a place is not worth
 /// shelling any more.
 const STALE: f32 = 15.0;
@@ -79,6 +81,8 @@ pub(super) struct Hunt {
     asked: usize,
     flare: f32,
     lit: bool,
+    /// Seconds since she last guessed where shots come from.
+    guess: f32,
 }
 
 impl Default for Hunt {
@@ -89,6 +93,7 @@ impl Default for Hunt {
             chasing: false,
             known: Vec3::ZERO,
             cold: STALE,
+            guess: GUESSES,
             asked: 0,
             flare: 6.0,
             lit: false,
@@ -245,6 +250,7 @@ pub(super) fn notice(
     hunt.lit = beamed || flared;
 
     hunt.cold += dt;
+    hunt.guess += dt;
     if beamed || glimpsed || flared {
         let slower = if beamed { 1.0 } else { 0.6 };
         hunt.sure = (hunt.sure + dt / SURE * slower).min(1.0);
@@ -270,8 +276,10 @@ pub(super) fn notice(
     if let Some(PlayerShot(at)) = heard
         && !hunt.chasing
     {
-        // She does not follow every round of a burst.
-        if hunt.cold > 1.2 {
+        // She does not follow every round of a burst, but keeps up with a
+        // car that shoots as it drives.
+        if hunt.guess > GUESSES {
+            hunt.guess = 0.0;
             let off = rng.jitter() * 2.0 * Vec3::new(HEARD, 0.0, HEARD);
             hunt.known = at + off;
         }

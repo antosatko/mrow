@@ -115,7 +115,7 @@ basalt and the land behind the brow. The pier has none.
 - **What they know** (`hunt.rs`). The guns and the helm go by `Hunt::known`,
   never by the car itself. The monitor's searchlight sees a car in its beam if
   no rock stands between; gunboats see one close by; a shot gives away about
-  where it came from. The beam follows slowly enough to outrun. Having lost the car she
+  where it came from, again and again while the player keeps shooting. The beam follows slowly enough to outrun. Having lost the car she
   shells where it was for a while and searches wider and wider. With the
   lamp shot out she throws star shells instead, and hunts by their light.
 - **Close in**. Their machine guns do not wait for the lamp: they shoot at a

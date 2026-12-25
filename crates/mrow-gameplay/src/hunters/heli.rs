@@ -38,7 +38,7 @@ const HIGH: f32 = 70.0;
 const HEALTH: f32 = 1_800.0;
 const SCRAP: u32 = 300;
 /// The damage a friend takes before it has to break off.
-const ENDURES: f32 = 2_800.0;
+const ENDURES: f32 = 1_800.0;
 /// Seconds a friend stays; the boss stays until the end.
 const STAYS: f32 = 75.0;
 
