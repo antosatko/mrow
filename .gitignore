@@ -7,3 +7,5 @@ __pycache__/
 /assets/audio/*.ogg
 # Agents' throwaway scripts (`tools/mrow.py new`).
 /scripts/scratch/
+# The finished trailer (`tools/trailer/make.py`).
+/trailer
