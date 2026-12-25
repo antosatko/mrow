@@ -111,7 +111,7 @@ pub(super) struct Round {
 }
 
 impl Round {
-    fn new(velocity: Vec3, damage: f32, gravity: f32, lifetime: f32) -> Self {
+    pub fn new(velocity: Vec3, damage: f32, gravity: f32, lifetime: f32) -> Self {
         Self {
             velocity,
             damage,

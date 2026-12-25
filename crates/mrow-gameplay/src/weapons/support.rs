@@ -4,7 +4,6 @@
 use bevy::prelude::*;
 
 use super::{
-    TurretKind,
     effects::WeaponAssets,
     projectile::{self, Round, RoundLook, ShotRng},
 };
@@ -14,11 +13,51 @@ use crate::{
 };
 
 const GRAVITY: f32 = 9.81;
-/// Seconds between two machine gun shots, and their spread in degrees.
+/// The helicopter's arms, with numbers of their own: what the player's turrets
+/// do has no part in them. A whole visit should help in a big fight, not
+/// win it.
+const GUN: Arm = Arm {
+    damage: 6.0,
+    speed: 480.0,
+    fall: 0.15,
+    lifetime: 0.9,
+    blast: 0.0,
+    knockback: 8.0,
+};
+/// Seconds between two of its gun's shots, and their spread in degrees.
 const INTERVAL: f32 = 0.1;
 const SPREAD: f32 = 1.6;
-/// Share of a cannon shell's damage a rocket does, and of its blast.
-const ROCKET: (f32, f32) = (0.6, 0.7);
+const ROCKET: Arm = Arm {
+    damage: 34.0,
+    speed: 130.0,
+    fall: 1.0,
+    lifetime: 2.5,
+    blast: 5.0,
+    knockback: 14.0,
+};
+
+/// What one round does and how it flies: speed in m/s, the share of gravity
+/// it falls with, seconds until it is spent, blast in metres, and the speed a
+/// prop it knocks over flies off with.
+struct Arm {
+    damage: f32,
+    speed: f32,
+    fall: f32,
+    lifetime: f32,
+    blast: f32,
+    knockback: f32,
+}
+
+impl Arm {
+    fn round(&self, way: Vec3, look: RoundLook) -> Round {
+        Round {
+            blast: self.blast,
+            knockback: self.knockback,
+            ..Round::new(way * self.speed, self.damage, self.fall, self.lifetime)
+        }
+        .looking(look)
+    }
+}
 
 /// The way to shoot from `from` to meet what is at `to` and moves by `drive`
 /// a second.
@@ -37,11 +76,9 @@ pub(crate) fn shoot(
     to: Vec3,
     drive: Vec3,
 ) -> f32 {
-    let spec = TurretKind::MachineGun.spec();
-    let way = lay(from, to, drive, spec.muzzle_speed, spec.gravity);
+    let way = lay(from, to, drive, GUN.speed, GUN.fall);
     let bright = rng.next() < 0.34;
-    let round =
-        Round::from_spec(spec, rng.spread(way, SPREAD)).looking(RoundLook::Tracer { bright });
+    let round = GUN.round(rng.spread(way, SPREAD), RoundLook::Tracer { bright });
     projectile::launch(commands, assets, round, from);
     commands.burst(move |p| particles::muzzle_flash(p, from, way, 0.5));
     commands.write_message(SoundCue::at(Sfx::MachineGun, from).gain(0.45));
@@ -56,11 +93,7 @@ pub(crate) fn rocket(
     to: Vec3,
     drive: Vec3,
 ) {
-    let mut spec = TurretKind::Cannon.spec();
-    spec.muzzle_speed *= 0.5;
-    spec.damage *= ROCKET.0;
-    spec.blast *= ROCKET.1;
-    let way = lay(from, to, drive, spec.muzzle_speed, spec.gravity);
-    let round = Round::from_spec(spec, way).looking(RoundLook::Shell);
+    let way = lay(from, to, drive, ROCKET.speed, ROCKET.fall);
+    let round = ROCKET.round(way, RoundLook::Shell);
     projectile::launch(commands, assets, round, from);
 }
