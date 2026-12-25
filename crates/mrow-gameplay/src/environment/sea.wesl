@@ -51,7 +51,8 @@ import bevy_pbr::render::mesh_view_bindings::{view_transmission_texture, view_tr
 import bevy_pbr::{render::utils::interleaved_gradient_noise, ssr::raymarch};
 
 struct Water {
-    // x, y: distances where the water starts to fade out and is gone.
+    // x, y: distances where the water starts to fade out and is gone; z: how
+    // hard it rains.
     fade: vec4<f32>,
     // The sea the Reefs draw themselves: its middle, and the way out to sea.
     reef: vec4<f32>,
@@ -126,6 +127,28 @@ fn swell(p: vec2<f32>, t: f32, direction: vec2<f32>, wavelength: f32, steepness:
     let speed = sqrt(9.81 / k);
     let d = normalize(direction);
     return d * steepness * cos(k * (dot(d, p) - speed * t));
+}
+
+// Slope of the rings that raindrops leave: in each cell of a grid one drop
+// after another falls, each somewhere else.
+fn rain_rings(p: vec2<f32>, t: f32, size: f32, rain: f32) -> vec2<f32> {
+    let q = p / size;
+    let cell = floor(q);
+    let own = hash(cell + 71.0);
+    let turns = t / 0.8 + own * 9.0;
+    let turn = fract(turns);
+    let drop = cell + floor(turns) * vec2(13.0, 7.0);
+    if hash(drop + 5.0) > rain {
+        return vec2(0.0);
+    }
+    let middle = 0.3 + 0.4 * vec2(hash(drop), hash(drop + 23.0));
+    let off = fract(q) - middle;
+    let far = length(off);
+    // Two waves run outward and die down before the edge of the cell.
+    let wave = (far - turn * 0.3) / 0.06;
+    let ring = sin(wave * 3.14159265) * exp(-wave * wave * 0.5);
+    let left = (1.0 - turn) * (1.0 - turn) * smoothstep(0.3, 0.2, far);
+    return off / max(far, 1e-3) * ring * left;
 }
 
 // The wave tile laid over the water, `size` metres wide, turned by `angle` and
@@ -340,6 +363,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         + chop * (broad.xy * 0.3 * (1.0 - 0.7 * inland) + middle.xy * 0.26 + fine.xy * 0.2 * detail) * mix(0.55, 1.2, gust)) * still;
     let height = broad.z * 0.55 + middle.z * 0.45;
     var tilt = slope;
+    let rain = water.fade.z * smoothstep(45.0, 12.0, distance);
+    if rain > 0.0 {
+        tilt += (rain_rings(p, t, 0.95, water.fade.z) + rain_rings(p + 0.31, t, 0.6, water.fade.z)) * 1.3 * rain;
+    }
     // The swell of the Reefs: its slope, how far it has risen, and the
     // seconds since the last crest passed.
     var risen = 0.0;

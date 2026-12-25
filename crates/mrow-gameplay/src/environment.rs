@@ -57,7 +57,7 @@ impl Plugin for EnvironmentPlugin {
         .add_systems(
             Update,
             (
-                sea::follow_sea,
+                (sea::follow_sea, sea::rain_on_water),
                 sky::turn_sun.before(clouds::drift_clouds),
                 lightning::strike,
                 (
