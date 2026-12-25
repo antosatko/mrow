@@ -1384,7 +1384,7 @@
       "seed": "seed or seed <number> - shows this world's seed, or starts a new drive in another world. The new drive replaces the autosave.",
       "speed": "speed <km/h> - sets the car going forward at that speed.",
       "time": "time or time <scale> - slows or speeds up the game: 0.3 is slow motion, 1 or nothing is normal.",
-      "repair": "repair [percent] - restores the car's durability, or sets it to that much of the whole.",
+      "repair": "repair or repair <percent> - restores the car's durability, or sets it to that much of the whole.",
       "car": "car <name> - swaps the car you drive for another, with its points spread evenly: {cars}.",
       "god": "god, god on, or god off - nothing damages the car.",
       "give": "give <upgrade> <count> or give all <count> - adds gun upgrades to the stash. Part of a name is enough.",
