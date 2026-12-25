@@ -1,7 +1,8 @@
 //! The fog that lies low on the pools of the swamps, thick from dusk to dawn
 //! and thin by day: a sheet over the whole view whose shader
 //! (`ground_fog.wesl`) walks each pixel's line of sight through it. The
-//! nearest `MistLamp`s, such as fireflies, light it from within. Like the
+//! nearest `MistLamp`s, such as fireflies, light it from within, and beams of
+//! the moon or the sun fall into it through gaps in the clouds and trees. Like the
 //! mist of the Spires (`mist.rs`) it needs the depth of what is behind, and
 //! is left out on settings without it.
 
@@ -21,7 +22,8 @@ use bevy::{
 use mrow_core::state::AppState;
 
 use super::{
-    air::fog_light,
+    Sun,
+    air::{daylight, fog_light},
     lightning::Lightning,
     mist::{MistLamp, nearest, whole_view},
 };
@@ -42,6 +44,8 @@ const SEEN: f32 = 220.0;
 /// Share of the night's fog there is by day, and that rain washes out.
 const BY_DAY: f32 = 0.1;
 const WASHED: f32 = 0.6;
+/// How strongly beams show at night, and by day, when there is far more light.
+const BEAMS: (f32, f32) = (9.0, 0.35);
 
 pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "ground_fog.wesl");
@@ -61,6 +65,9 @@ struct FogUniform {
     /// How many pools and lamps there are, how strongly it takes their light,
     /// and how far it is drawn.
     many: Vec4,
+    /// The way to the moon or the sun, and its light in the beams.
+    moon: Vec4,
+    moonlight: Vec4,
     /// Middle, radius and water level of each pool.
     pools: [Vec4; POOLS],
     /// Where each lamp is and how strong, and its colour.
@@ -154,6 +161,7 @@ pub(super) fn lay_fog(
     weather: Res<Weather>,
     lightning: Res<Lightning>,
     cameras: Query<(&GlobalTransform, Has<DepthPrepass>), With<GameplayCamera>>,
+    suns: Query<&GlobalTransform, With<Sun>>,
     lamps: Query<(&MistLamp, &GlobalTransform)>,
     mut sheets: Query<
         (
@@ -188,7 +196,12 @@ pub(super) fn lay_fog(
     // Sorted as if behind the camera, so it is drawn over water, but before
     // the particles.
     sheet.translation = eye - camera.forward() * 61.0;
+    let moon = suns.iter().next().map_or(Vec3::Y, |sun| *sun.back());
+    let beams = BEAMS.1 + (BEAMS.0 - BEAMS.1) * day.night;
+    let moonlight = daylight(&weather, &lightning).0 * beams * tune("moonbeams", 1.0);
     let mut fog = FogUniform {
+        moon: moon.extend(0.0),
+        moonlight: moonlight.extend(0.0),
         color: fog_light(&look, &day, lightning.flash()).extend(much),
         many: Vec4::new(pools.len() as f32, 0.0, tune("ground-fog-glow", 1.0), SEEN),
         ..default()

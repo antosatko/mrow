@@ -2,10 +2,14 @@
 //! layer of air the fog can be in and to what stands behind it, and walked in
 //! a few steps, each at its own offset so the steps do not show. It lies
 //! thick on the water in drifting banks, spills a little over the shores, and
-//! thin wisps stand above it. Lamps light up what is about them.
+//! thin wisps stand above it. Lamps light up what is about them, and the moon
+//! falls into it in slanting beams, which show a little above it too.
 
 import bevy_pbr::render::{
-    mesh_view_bindings::{view, globals},
+    mesh_view_bindings::{view, globals, lights},
+    mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
+    shadows::{get_cascade_index, world_to_directional_light_local},
+    shadow_sampling::sample_shadow_map_hardware,
     view_transformations::{frag_coord_to_ndc, position_ndc_to_world},
     utils::interleaved_gradient_noise,
 };
@@ -17,6 +21,9 @@ struct Fog {
     color: vec4<f32>,
     // How many pools and lamps, how strongly it takes light, how far it is seen.
     many: vec4<f32>,
+    // The way to the moon, and its light.
+    moon: vec4<f32>,
+    moonlight: vec4<f32>,
     // Middle, radius and water level of each pool.
     pools: array<vec4<f32>, 12>,
     // Where each lamp is and how strong, and its colour.
@@ -29,8 +36,9 @@ struct Fog {
 const STEPS: i32 = 14;
 // How far out from the middle of a pool its fog spreads, in radii.
 const SPREAD: f32 = 1.55;
-// Height above the water at which the last wisps end.
-const TOP: f32 = 9.0;
+// Height above the water at which the last wisps end, and the beams.
+const WISPS: f32 = 9.0;
+const TOP: f32 = 16.0;
 
 fn hash(p: vec2<f32>) -> f32 {
     let q = bitcast<vec2<u32>>(vec2<i32>(p));
@@ -67,7 +75,7 @@ fn thickness(p: vec3<f32>) -> f32 {
         // Below the water's level it lies as thick as on it.
         let h = max(p.y - pool.w, 0.0);
         low = max(low, here * exp(-h / 1.1));
-        wisps = max(wisps, here * exp(-h / 3.2) * smoothstep(TOP, TOP * 0.6, h));
+        wisps = max(wisps, here * exp(-h / 3.2) * smoothstep(WISPS, WISPS * 0.6, h));
     }
     if wisps <= 0.0 {
         return 0.0;
@@ -89,6 +97,49 @@ fn lamplight(p: vec3<f32>) -> vec3<f32> {
         light += fog.tints[i].rgb * lamp.w / (1.0 + dot(off, off) / 14.0);
     }
     return light * fog.many.z * 0.03;
+}
+
+// Whether the moon reaches `at`, by one look at its shadow map.
+fn moonlit(at: vec3<f32>, view_z: f32) -> f32 {
+    for (var i = 0u; i < lights.n_directional_lights; i++) {
+        let sun = &lights.directional_lights[i];
+        if dot((*sun).direction_to_light, fog.moon.xyz) < 0.99
+            || ((*sun).flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u {
+            continue;
+        }
+        let cascade = get_cascade_index(i, view_z);
+        if cascade >= (*sun).num_cascades {
+            return 1.0;
+        }
+        let place = world_to_directional_light_local(i, cascade, vec4(at, 1.0));
+        if place.w == 0.0 {
+            return 1.0;
+        }
+        return sample_shadow_map_hardware(place.xy, place.z, i32((*sun).depth_texture_base_index + cascade));
+    }
+    return 1.0;
+}
+
+// How much of the moon's beams is at `p`: they slant down from gaps in the
+// clouds that drift slowly.
+fn beam(p: vec3<f32>) -> f32 {
+    let moon = fog.moon.xyz;
+    let gap = p.xz - moon.xz / max(moon.y, 0.2) * p.y;
+    let t = globals.time;
+    let open = value_noise(gap / 12.0 + t * 0.015) * 0.75 + value_noise(gap / 5.5 - t * 0.02) * 0.25;
+    return smoothstep(0.56, 0.80, open);
+}
+
+// How thick the thin air is in which beams show above the fog.
+fn thin_air(p: vec3<f32>) -> f32 {
+    var most = 0.0;
+    for (var i = 0; i < crossings; i++) {
+        let pool = fog.pools[crossed[i]];
+        let h = max(p.y - pool.w, 0.0);
+        let here = smoothstep(SPREAD, 0.9, distance(p.xz, pool.xy) / pool.z);
+        most = max(most, here * smoothstep(TOP, 2.0, h));
+    }
+    return most * 0.012;
 }
 
 @vertex
@@ -147,6 +198,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let offset = interleaved_gradient_noise(position.xy, frame);
     var passed = 0.0;
     var glow = vec3(0.0);
+    let facing = max(dot(ray, fog.moon.xyz), 0.0);
+    // Fog scatters most of it onward, toward who looks at the moon.
+    let onward = 0.45 + 1.6 * facing * facing * facing;
+    let turn = dot(ray, -view.world_from_view[2].xyz);
     var before = start;
     for (var i = 0; i < STEPS; i++) {
         // Closer steps near the eye.
@@ -154,8 +209,18 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
         let next = start + (end - start) * share * mix(share, 1.0, 0.35);
         let at = mix(before, next, offset);
         let p = eye + ray * at;
-        let thick = thickness(p) * fog.color.a * (next - before)
+        let seen = fog.color.a * (next - before)
             * smoothstep(1.0, 7.0, at) * smoothstep(far, far * 0.6, at);
+        let thick = thickness(p) * seen;
+        // Where the steps are longer than beams are wide, they blend into an
+        // even glow instead of a pattern of dots.
+        let blurred = 0.75 * smoothstep(9.0, 22.0, next - before);
+        let shaft = mix(beam(p), 0.2, blurred);
+        if shaft > 0.0 {
+            let air = thick * 0.35 + thin_air(p) * seen;
+            glow += fog.moonlight.rgb * shaft * onward * (1.0 - exp(-air)) * exp(-passed)
+                * moonlit(p, -at * turn);
+        }
         if thick > 0.0 {
             glow += lamplight(p) * (1.0 - exp(-thick)) * exp(-passed);
             passed += thick;

@@ -44,8 +44,11 @@ own banks. About a third of a swamp lies under pool water.
   the camera, thick by night, thin by day and in rain. A full-screen pass
   walks each line of sight through it against the depth prepass, only over the
   pools it crosses, and the nearest `MistLamp`s light it from within: the
-  fireflies' lights carry one each. Without a depth prepass (Low settings)
-  there is none. `tune` lists `ground-fog` and `ground-fog-glow`.
+  fireflies' lights carry one each. The moon, and faintly the sun, falls into
+  it in slanting beams: noise carried along its light, cut by one look at its
+  shadow map per step, so trees break them. Without a depth prepass (Low settings)
+  there is none. `tune` lists `ground-fog`, `ground-fog-glow` and
+  `moonbeams`.
 
 ## Fireflies (`gameplay/fireflies.rs`)
 
