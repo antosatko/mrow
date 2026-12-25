@@ -237,6 +237,28 @@ pub(super) fn spawn(b: &mut Builder, utility: Utility, fit: Fit) {
                 at(0.0, hood.y + 0.22, hood.z - 0.14),
             );
         }
+        Utility::Winch => {
+            // A drum of glowing cable between two cheeks at the nose.
+            let place = Vec3::new(0.0, -0.02, -half.z - 0.1);
+            let lying = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+            b.part(
+                Cylinder::new(0.1, 0.44),
+                glow(0.15, 0.7, 1.0),
+                Transform::from_translation(place).with_rotation(lying),
+            );
+            for x in [-0.25, 0.25] {
+                b.part(
+                    Cylinder::new(0.16, 0.05),
+                    metal(0.25),
+                    Transform::from_translation(place + Vec3::X * x).with_rotation(lying),
+                );
+            }
+            b.part(
+                Cuboid::new(0.7, 0.07, 0.2),
+                metal(0.18),
+                Transform::from_translation(place + Vec3::new(0.0, -0.19, 0.03)),
+            );
+        }
         Utility::Propeller => {
             let hub = tail.with_z(half.z + 0.25).with_y(-0.15);
             b.part(

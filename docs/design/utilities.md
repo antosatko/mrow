@@ -38,6 +38,7 @@ recharge.
 | Battery, point defense's draw | `weapons.rs` (`recharge`) |
 | Lucky cat | `enemies.rs` |
 | Repair kit | `utilities/repair.rs` |
+| Ghost's winch ([swamp-ghost.md](swamp-ghost.md)) | `utilities/winch.rs` |
 
 The point defense runs before `fly_hostile_rounds` and shoots only rounds
 with a blast that are coming closer. The propeller pushes the body up at its
