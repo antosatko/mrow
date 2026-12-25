@@ -7,7 +7,7 @@ use bevy::{platform::collections::HashMap, prelude::*};
 use bevy_remote::{RemoteMethodSystemId, RemoteMethods};
 use mrow_core::state::AppState;
 use mrow_gameplay::{
-    GameMode, GameStartMode, Gathering, SaveSlot, Siege,
+    GameMode, GameStartMode, Gathering, SaveSlot, Siege, Story, SwampEvent,
     bosses::BossFight,
     camera::{Freecam, GameplayCamera},
     car::{Car, CarDamage, CarTelemetry, heading},
@@ -318,6 +318,22 @@ fn state(world: &mut World, _: &Value) -> Answer {
     if let Some(spot) = gathering.spot() {
         answer["fireflies"] = json!({"at": list(spot), "drawn": short(gathering.drawn())});
     }
+    let (event, story) = (world.resource::<SwampEvent>(), world.resource::<Story>());
+    answer["ghost"] = json!({
+        "act": event.act().key(),
+        "line": event.line().map(|line| line.key()),
+        "asks": event.asks(),
+        "held": event.held().map(short),
+        "prompt": format!("{:?}", event.prompt()),
+        "errand": story.errand.map(|errand| json!({
+            "at": list(errand.spot),
+            "parts": format!("{:?}", errand.parts),
+            "grudge": format!("{:?}", errand.grudge),
+        })),
+        "sites": (event.sites()).map(|sites| sites.map(list)),
+        "ending": story.ending.map(|ending| format!("{ending:?}")),
+        "blessed": event.blessed(),
+    });
     if let Some(haul) = &world.resource::<Deliveries>().haul {
         answer["cargo"] = json!({
             "what": haul.job.cargo.key(), "whole": short(haul.whole),
