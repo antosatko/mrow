@@ -35,10 +35,10 @@ use crate::{
 };
 
 const SHADER: &str = "embedded://mrow_gameplay/environment/ground_fog.wesl";
-/// Most pools with fog at once, and lamps in it, the nearest first;
+/// Most pools with fog at once, and lamps in it, those that show most;
 /// `ground_fog.wesl` has the same numbers.
 const POOLS: usize = 12;
-const LAMPS: usize = 8;
+const LAMPS: usize = 12;
 /// How far from the eye there is fog, in metres.
 const SEEN: f32 = 220.0;
 /// Share of the night's fog there is by day, and that rain washes out.
@@ -207,8 +207,14 @@ pub(super) fn lay_fog(
         ..default()
     };
     fog.pools[..pools.len()].copy_from_slice(&pools);
-    let lit = (nearest(eye, &lamps).into_iter()).filter(|(lamp, _)| lamp.strength > 0.0);
-    for (i, (lamp, place)) in lit.take(LAMPS).enumerate() {
+    let mut lit = nearest(eye, &lamps);
+    lit.retain(|(lamp, _)| lamp.strength > 0.0);
+    // A great swarm far off shows more than a mushroom nearby.
+    let shows = |(lamp, place): &(&MistLamp, &GlobalTransform)| {
+        lamp.strength / (1.0 + place.translation().distance_squared(eye) / 900.0)
+    };
+    lit.sort_by(|a, b| shows(b).total_cmp(&shows(a)));
+    for (i, (lamp, place)) in lit.into_iter().take(LAMPS).enumerate() {
         fog.lamps[i] = place.translation().extend(lamp.strength);
         fog.tints[i] = lamp.tint.to_vec4();
         fog.many.y += 1.0;

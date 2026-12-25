@@ -27,8 +27,8 @@ struct Fog {
     // Middle, radius and water level of each pool.
     pools: array<vec4<f32>, 12>,
     // Where each lamp is and how strong, and its colour.
-    lamps: array<vec4<f32>, 8>,
-    tints: array<vec4<f32>, 8>,
+    lamps: array<vec4<f32>, 12>,
+    tints: array<vec4<f32>, 12>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> fog: Fog;

@@ -15,6 +15,7 @@ mod farmland;
 mod fixtures;
 mod footing;
 mod furnishings;
+mod glow;
 mod grass;
 mod ground;
 mod height;
@@ -22,6 +23,7 @@ mod imposters;
 mod landmarks;
 mod leaf_normals;
 mod lod;
+mod marsh_cover;
 mod mesh;
 mod once_map;
 mod openings;
@@ -276,7 +278,10 @@ impl Plugin for TerrainPlugin {
         .init_resource::<TerrainHeading>()
         .insert_resource(Terrain::new(0))
         .add_systems(Startup, scatter::setup_prop_assets)
-        .add_systems(OnEnter(AppState::Loading), reset_chunks)
+        .add_systems(
+            OnEnter(AppState::Loading),
+            (reset_chunks, glow::spawn_lamps),
+        )
         .add_systems(
             Update,
             (
@@ -284,6 +289,7 @@ impl Plugin for TerrainPlugin {
                 falling::fall,
                 fixtures::drag_wires,
                 debris::expire_debris,
+                (glow::shine, glow::fade_by_day),
             )
                 .chain()
                 .in_set(crate::GameplaySet::Simulation)

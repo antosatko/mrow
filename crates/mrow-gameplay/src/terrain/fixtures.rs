@@ -5,8 +5,8 @@
 //! sacks, gas bottles, generators, jerrycans), and the landmarks of the
 //! countryside (`landmarks.rs`: forest lodges with their yards, radio masts,
 //! hunting stands, fire lookouts), and the ground cover of `cover.rs`
-//! (ferns, weeds, wild flowers, dry branches, mossy rocks), drawn only near
-//! the camera, what lines the sea road over the Spires, and what stands
+//! (ferns, weeds, wild flowers, dry branches, mossy rocks) and of the swamps
+//! (`marsh_cover.rs`), drawn only near the camera, what lines the sea road over the Spires, and what stands
 //! round the lighthouse of the Reefs. A fixture stands only where
 //! its `props/<name>.glb` exists, so without the models the world is as
 //! plain as before. Light ones are knocked over like other props; machines
@@ -27,6 +27,7 @@ use bevy::{
 use super::{
     DistanceFade, PropKind, PropPlacement,
     debris::StandingProp,
+    glow::GlowPart,
     imposters::Detail,
     parked,
     prop_models::{PropModels, bounds},
@@ -202,6 +203,9 @@ pub(super) fn spawn(
             CollisionLayers::new(GameLayer::Prop, [GameLayer::Car]),
         ));
     }
+    if let Some(glows) = fixture.glow(variant) {
+        commands.entity(root).insert(glows);
+    }
     let lamp = fixture.lamp();
     let (light, color, glass) = if fixture == Fixture::RadioMast {
         (BEACON, BEACON_COLOR, LampGlass::BEACON)
@@ -238,6 +242,10 @@ pub(super) fn spawn(
         ));
         if let Some(reach) = fixture.reach() {
             part.insert(Detail::Model(reach));
+        }
+        // Mesh 1 of what glows is what shines.
+        if index == 1 && fixture.glow(variant).is_some() {
+            part.insert(GlowPart);
         }
         if lamp.is_some_and(|(_, part)| part == index) {
             part.insert(glass);

@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use crate::audio::Sfx;
+use crate::{audio::Sfx, terrain::glow::Glows};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Fixture {
@@ -85,10 +85,17 @@ pub enum Fixture {
     SignalMast,
     OldBuoy,
     SeaWall,
+    // The swamps (`marsh_cover.rs`).
+    LilyPads,
+    Sedge,
+    MarshPlants,
+    GlowMushrooms,
+    GlowPlants,
+    MossyLog,
 }
 
 impl Fixture {
-    pub(super) const ALL: [Self; 70] = [
+    pub(super) const ALL: [Self; 76] = [
         Self::Pole,
         Self::UtilityBox,
         Self::Barrier,
@@ -159,6 +166,12 @@ impl Fixture {
         Self::SignalMast,
         Self::OldBuoy,
         Self::SeaWall,
+        Self::LilyPads,
+        Self::Sedge,
+        Self::MarshPlants,
+        Self::GlowMushrooms,
+        Self::GlowPlants,
+        Self::MossyLog,
     ];
 
     /// The name of its model files (see `assets/props/CREDITS.md`).
@@ -234,6 +247,12 @@ impl Fixture {
             Self::SignalMast => "signal-mast",
             Self::OldBuoy => "old-buoy",
             Self::SeaWall => "sea-wall",
+            Self::LilyPads => "lily-pads",
+            Self::Sedge => "sedge",
+            Self::MarshPlants => "marsh-plants",
+            Self::GlowMushrooms => "glow-mushrooms",
+            Self::GlowPlants => "glow-plants",
+            Self::MossyLog => "mossy-log",
         }
     }
 
@@ -291,7 +310,7 @@ impl Fixture {
             Self::Generator => (70.0, 0.025),
             Self::Jerrycan => (10.0, 0.004),
             Self::Stump => (150.0, 0.05),
-            Self::Log => (90.0, 0.03),
+            Self::Log | Self::MossyLog => (90.0, 0.03),
             Self::MossRock => (400.0, 0.15),
             Self::StreetLamp => (110.0, 0.04),
             Self::TownBench => (45.0, 0.015),
@@ -333,9 +352,12 @@ impl Fixture {
     /// The sound of knocking it over, and its loudness.
     pub(in crate::terrain) fn sound(self) -> (Sfx, f32) {
         match self {
-            Self::Crate | Self::Stump | Self::Log | Self::TownBench | Self::GardenFence => {
-                (Sfx::HitWood, 0.5)
-            }
+            Self::Crate
+            | Self::Stump
+            | Self::Log
+            | Self::MossyLog
+            | Self::TownBench
+            | Self::GardenFence => (Sfx::HitWood, 0.5),
             Self::Hedge | Self::Topiary | Self::FlowerBed => (Sfx::Foliage, 0.8),
             Self::ParkedCar | Self::BusShelter => (Sfx::HitMetal, 1.0),
             Self::Pole => (Sfx::HitWood, 0.9),
@@ -361,6 +383,7 @@ impl Fixture {
                 | Self::Lodge
                 | Self::Stump
                 | Self::Log
+                | Self::MossyLog
                 | Self::HuntingStand
                 | Self::Lookout
                 | Self::TownBench
@@ -375,14 +398,24 @@ impl Fixture {
     pub(super) fn cover(self) -> bool {
         matches!(
             self,
-            Self::Fern | Self::Weeds | Self::Flowers | Self::Branches
+            Self::Fern
+                | Self::Weeds
+                | Self::Flowers
+                | Self::Branches
+                | Self::LilyPads
+                | Self::Sedge
+                | Self::MarshPlants
+                | Self::GlowMushrooms
+                | Self::GlowPlants
         )
     }
 
     /// How far from the camera it is drawn, if not as far as the land.
     pub(super) fn reach(self) -> Option<f32> {
         match self {
-            Self::MossRock => Some(70.0),
+            Self::MossRock | Self::Sedge => Some(70.0),
+            // Seen glowing from afar.
+            Self::GlowMushrooms | Self::GlowPlants | Self::MossyLog => Some(90.0),
             _ if self.cover() => Some(45.0),
             Self::Bollard | Self::LitterBin | Self::CafeTable | Self::BikeRack => Some(90.0),
             Self::PostBox | Self::Signpost | Self::Planter | Self::Topiary => Some(110.0),
@@ -391,6 +424,18 @@ impl Fixture {
             Self::StreetLamp | Self::ParkedCar | Self::BusShelter | Self::PhoneBox => Some(220.0),
             _ => None,
         }
+    }
+
+    /// The light its look `variant` gives by night of itself.
+    pub(super) fn glow(self, variant: usize) -> Option<Glows> {
+        let (tint, strength) = match self {
+            Self::GlowMushrooms => (Vec3::new(0.2, 0.95, 0.72), 1.0),
+            Self::GlowPlants => (Vec3::new(0.42, 0.6, 1.0), 0.6),
+            // Its fungi.
+            Self::MossyLog if variant == 1 => (Vec3::new(0.2, 0.95, 0.72), 0.5),
+            _ => return None,
+        };
+        Some(Glows { tint, strength })
     }
 
     /// Whether its lamp lights the sea road, in mist day and night.

@@ -36,6 +36,18 @@ own banks. About a third of a swamp lies under pool water.
 - **Reeds** (`PropKind::Reeds`, looks in `breakables.rs`): clumps of blades
   and cattails at the water's edge, in the shallows or just above them.
   The car breaks them into a few stalks for almost no speed.
+- **Marsh cover** (`terrain/marsh_cover.rs`): one try per 2.3 m cell within
+  24 m of a pool, thickest by the water and in patches. Lily pads float on
+  the deeper parts, more reeds stand in the shallows, and sedge, ferns, weeds,
+  marsh plants, a few rotten logs and what glows grow on mounds and banks.
+  All but the reeds are fixtures ([fixtures.md](fixtures.md)) drawn only near
+  the camera; each kind stands only where its model exists.
+- **Glowing plants** (`terrain/glow.rs`): mushrooms and plants whose caps and
+  flowers shine of themselves, faintly by day. By night five real lights without shadows pass
+  between those nearest the camera, and light the ground fog as `MistLamp`s.
+  `tune plant-light` sets their strength.
+- **Rain on the water** (`sea.wesl`): rings spread from raindrops on all
+  water within 45 m, more of them the harder it rains.
 - **Mist** (`environment/air.rs`): `LandMist` eases over 4 s toward the
   share of swamp under the car and adds a pale grey-green fog on top of
   the weather's, dimmed under clouds. It is distance fog, so it thickens
@@ -43,8 +55,8 @@ own banks. About a third of a swamp lies under pool water.
 - **Ground fog** (`environment/ground_fog.rs`): lies on the marsh pools near
   the camera, thick by night, thin by day and in rain. A full-screen pass
   walks each line of sight through it against the depth prepass, only over the
-  pools it crosses, and the nearest `MistLamp`s light it from within: the
-  fireflies' lights carry one each. The moon, and faintly the sun, falls into
+  pools it crosses, and the 12 `MistLamp`s that show most light it from within:
+  the lights of fireflies and glowing plants carry one each. The moon, and faintly the sun, falls into
   it in slanting beams: noise carried along its light, cut by one look at its
   shadow map per step, so trees break them. Without a depth prepass (Low settings)
   there is none. `tune` lists `ground-fog`, `ground-fog-glow` and
