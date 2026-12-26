@@ -4317,7 +4317,6 @@ dependencies = [
  "mrow-texture",
  "noise",
  "sdl3-sys",
- "serde",
  "wgpu-types",
 ]
 
