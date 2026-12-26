@@ -6,54 +6,79 @@ scripts.
 
 ## Pitch
 
-A fairytale adventure out of a vehicular combat game, told like a bedtime story
-in which every figure is a vehicle. Two threads run through it:
+A fairytale adventure out of a vehicular combat game, told without a word: no
+voice, no lines on screen. One thing causes the next, and the hero acts like a
+small animal that is learning to bite.
 
-- **The journey.** The hero sets out as the bare starting hatchback, unarmed.
-  Every meeting leaves something on it, and by the Spires it is a formidable
-  machine. Nothing it has gained is lost again between shots.
-- **The truth.** Every meeting also leaves a clue, seen for a moment and never
-  explained: something older and larger is behind it all.
+It is hunted, and hides with its lamps out. Far out at sea a light blinks
+twice. It blinks back, and goes to find whoever that was. What it meets on the
+way arms it; the hunters meet it again. Where the road ends in the sea it blinks
+twice once more, and is answered from under the water, by lights far too large.
 
-Lines on screen, no voice. The stage is the hero's in `STAGES` of
-`tools/tale/stage.py`.
+Two threads run through it: **the journey**, from the bare hatchback to a
+formidable machine (its stages are `STAGES` in `tools/tale/hero.py`), and **the
+call**, two blinks with two notes in the music.
 
-| Line | Shot | Stage | Clue |
+144 BPM: a beat is 10 frames, a bar 40 (1.667 s), 40 bars are 66.7 s.
+
+| Frames | Shot | What happens | Stage |
 | --- | --- | --- | --- |
-| Once upon a time, the cars woke up. | A meadow at sunrise; its lamps come on | 0, bare | Every other car round it is a wreck |
-| Nobody knows why. | Alone and small on a farm road | 0 | A rune stone in the corn, passed by |
-| One of them drove off to find out. | The lighthouse of the Reefs at sunset | 0 | The beam rests on wrecks out at sea |
-| It met a ghost. | The swamp at night. It can only flee | 0 | Fireflies gather round something sunken |
-| So it found a gun. | First shot, lit by its own flash | 1, machine gun and bull bar | |
-| It met an old knight, half blind. His squire. | The tank and its spotter in the woods | 2, mud tyres and sliders | The knight knows the mark on a stone |
-| A dragon. | The armoured train at a station, low sun | 2 | The station clock has stopped, and wires run from it |
-| And a bird the size of a storm. | The gunship's searchlight in the rain | 3, cannon and plates | Its light passes the same mark, on a cliff |
-| That was the end of manners. | It stops fleeing: all of the above, fought | 4, full armour and rocket | |
-| And where the land ended, the road did not. | The Spires: the sea road, shells, the reveal | 4 | The same carvings, now on everything |
-| Something out there was waiting. | The pier, searchlights over the ships | 4 | All the clues in quick cuts; the water moves |
-| The end is up to you. | Title, last card | | |
+| 0–70 | hunted | In the middle of a chase: the hero towards us, raiders behind, shells landing | 0 |
+| 70–110 | rammed | From the side: the truck hits it | 0 |
+| 110–160 | off_road | It breaks away over the bank, into the trees | 0 |
+| 160–240 | hide | Night. Lamps out, shaking; the hunters' lights go by; one lamp peeks | 0 |
+| 240–320 | call | Past its shoulder, the sea. A far light blinks twice; it blinks back | 0 |
+| 320–400 | ghost | The swamp: something is behind it, and closing | 0 |
+| 400–420 | clamp_gun | A gun slams on its roof, the springs give | 1 |
+| 420–480 | turn | The same road: it whips round and fires; the ghost bursts | 1 |
+| 480–560 | knight | A tank aims at it. It dips its nose, a bow; the gun is lowered | 1 |
+| 560–580 | clamp_wheels | Mud tyres | 2 |
+| 580–640 | dragon | It jumps the crossing right in front of the armoured train | 2 |
+| 640–720 | bird | Rain: the searchlight finds it, rockets walk after it | 2 |
+| 720–740 | clamp_cannon | The cannon | 3 |
+| 740–800 | standoff | The hunters again; this time it stands in the road, and blinks twice | 4 |
+| 800–880 | chase | Beside the train, which burns | 4 |
+| 880–930 | falling_bird | One round, and the storm comes down | 4 |
+| 930–1080 | leap | Over the mound, through the truck, slow for a breath | 4 |
+| 1080–1236 | sea_road | Shells, the wave, and the Spires | 4 |
+| 1236–1320 | flight | It drives on among them, small | 4 |
+| 1320–1390 | pier | The end of the road. It blinks twice | 4 |
+| 1390–1480 | answer | The lanterns die; two huge lights open under the water | 4 |
+| 1480–1600 | title | MROW, out of the dark | |
 
 The clues hint and never answer: [characters.md](characters.md) leaves the
-cause and the truth of the last war open. No people, and the sea serpent is
+cause and the truth of the last war open. No people, and what is in the sea is
 neither shown nor named.
+
+## Camera and motion
+
+- The camera is a person's: at eye height, 35 to 65 mm, on a tripod, a dolly or
+  a chasing car. It does one thing per shot. It follows the car a little late
+  and corrects (`Take.operator`); it never knows where the car will go.
+- Cars surge, correct their steering, dive when they brake and lean out of a
+  bend (`Run`). A standing car idles, and shows its mood with its lamps and its
+  springs.
+- Every shot starts in motion and ends on something that makes the next one
+  necessary.
 
 ## How it is made
 
-- **In Blender**, ray traced with Cycles, by the scripts in `tools/tale/`. No
+- **In Blender**, by the scripts in `tools/tale/`: rough cuts with Eevee, the
+  final film ray traced with Cycles. No
   frame is captured from the game; its models are used, its pictures only
   inspire. Rocks, water, mist and light are built for the film.
 - **The hero** is the starting hatchback in teal over cream, put together from
   the game's own parts ([car-parts.md](car-parts.md)). Raiders wear amber and
   red, so it stands out from them.
 - Cars move by a small simulation of tyres and springs, never by hand-set keys.
-- **New music** that goes from a quiet storybook opening to the fight and back.
-  It shares nothing with the first trailer's score.
+- **New music** that starts in the chase and falls silent twice: at the call,
+  and before the answer. It shares nothing with the first trailer's score.
 
 ## Steps
 
 1. Pitch and shot list: the table above and a collage of its frames.
-2. Prove the look and the motion on one shot, the sea road.
-3. Rough cut, every shot at its final length, to the music.
+2. Prove the look on one shot, the sea road.
+3. Rough cut with Eevee, every shot at its final length, to the music.
 4. One finished frame per shot: hour, weather, effects, colour.
 5. Render, mix and cut.
 6. Watch it through with sound, and check the file against Steam's current
