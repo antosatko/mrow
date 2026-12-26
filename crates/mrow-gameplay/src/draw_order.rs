@@ -13,6 +13,8 @@ pub(crate) const RIVERS: f32 = -100_000.0;
 pub(crate) const MIST: f32 = 100_000.0;
 /// The fog on the swamps' pools.
 pub(crate) const GROUND_FOG: f32 = 200_000.0;
+/// The swamps' ghost, which shines through their fog.
+pub(crate) const GHOST: f32 = 250_000.0;
 /// Smoke, fire, spray and fireflies, which sort among each other.
 pub(crate) const PARTICLES: f32 = 300_000.0;
 /// Falls in a small box about the camera, nearer than nearly all else.

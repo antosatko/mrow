@@ -33,10 +33,11 @@ pub(crate) enum Show {
     Spray,
     Engine,
     Rocket,
+    Ghost,
 }
 
 impl Show {
-    const ALL: [(Self, &'static str); 18] = [
+    const ALL: [(Self, &'static str); 19] = [
         (Self::Gun, "gun"),
         (Self::Cannon, "cannon"),
         (Self::Rail, "rail"),
@@ -55,6 +56,7 @@ impl Show {
         (Self::Spray, "spray"),
         (Self::Engine, "engine"),
         (Self::Rocket, "rocket"),
+        (Self::Ghost, "ghost"),
     ];
 
     pub(crate) fn named(name: &str) -> Option<Self> {
@@ -170,5 +172,6 @@ pub(super) fn run_demo(
         Show::Waterfall => recipes::waterfall(p, ground, -ahead, 9.0, 45.0, dt),
         Show::Engine => recipes::failing_engine(p, held, Vec3::ZERO, 0.9, dt),
         Show::Rocket => recipes::exhaust(p, held, side, Vec3::ZERO, 0.2, dt),
+        Show::Ghost => recipes::wisps(p, held, side * 15.0, Vec3::new(0.3, 0.78, 1.0), dt),
     }
 }

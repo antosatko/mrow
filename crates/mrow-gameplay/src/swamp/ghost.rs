@@ -3,6 +3,7 @@
 //! (`Event`); what it says is in `swamp/talk.rs`.
 
 mod look;
+mod spectre;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -26,6 +27,8 @@ use crate::{
 
 use look::{HANGS, RADIUS, shed_wheel, summon};
 pub(super) use look::{Look, load_look, show};
+use spectre::SpectreMaterial;
+pub(super) use spectre::plugin as looks;
 
 /// How high it floats over the ground or the water.
 const FLOATS: f32 = 0.12;
@@ -49,6 +52,8 @@ const HARDER: f32 = 1.6;
 const CIRCLE: f32 = 21.0;
 const REST: f32 = 2.3;
 const CHARGE: f32 = 2.8;
+/// Seconds before a charge in which its looks give warning.
+const WARNS: f32 = 0.8;
 /// Its speed as it comes, circles and charges, and how fast it gains it.
 const CALM: f32 = 9.0;
 const PROWL: f32 = 15.0;
@@ -94,8 +99,12 @@ pub(super) struct Ghost {
     charges: u32,
     /// Wheels it has lost while it raged.
     shed: usize,
-    paint: Handle<StandardMaterial>,
-    glow: Handle<StandardMaterial>,
+    /// How far its light has turned to that of a charge, 0 to 1, and whether
+    /// its lamps have flared for this one.
+    heat: f32,
+    warned: bool,
+    paint: Handle<SpectreMaterial>,
+    glow: Handle<SpectreMaterial>,
 }
 
 impl Ghost {
@@ -105,6 +114,15 @@ impl Ghost {
 
     fn leaves(&self) -> bool {
         matches!(self.mood, Mood::Leaving { .. })
+    }
+
+    /// Whether it charges, or is just about to.
+    fn threatens(&self) -> bool {
+        match self.mood {
+            Mood::Circling(left) => left < WARNS,
+            Mood::Charging(_) => true,
+            _ => false,
+        }
     }
 }
 
@@ -134,7 +152,8 @@ pub(super) fn come(
     event: Res<Event>,
     story: Res<Story>,
     mut spared: MessageReader<super::blessing::Spared>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    paints: Res<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<SpectreMaterial>>,
     cars: Query<&Transform, With<Car>>,
     mut ghosts: Query<&mut Ghost>,
 ) {
@@ -150,7 +169,7 @@ pub(super) fn come(
         summon(
             &mut commands,
             &look,
-            &mut materials,
+            (&paints, &mut materials),
             height,
             (at, ahead),
             mood,
@@ -186,7 +205,7 @@ pub(super) fn come(
     let came = summon(
         &mut commands,
         &look,
-        &mut materials,
+        (&paints, &mut materials),
         height,
         (at, here),
         Mood::Calm,

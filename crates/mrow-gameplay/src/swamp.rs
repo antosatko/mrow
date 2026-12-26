@@ -187,7 +187,8 @@ struct Staged;
 
 pub(crate) fn plugin(app: &mut App) {
     let running = |time: Res<Time<Physics>>| !time.is_paused();
-    app.init_resource::<Story>()
+    app.add_plugins(ghost::looks)
+        .init_resource::<Story>()
         .init_resource::<Event>()
         .init_resource::<GhostOrders>()
         .init_resource::<Blessing>()

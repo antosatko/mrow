@@ -5,18 +5,24 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 use mrow_core::state::AppState;
 
-use super::{FLOATS, Ghost, HEALTH, Mood, surface};
+use super::{
+    FLOATS, Ghost, HEALTH, Mood,
+    spectre::{Glow, SpectreMaterial},
+    surface,
+};
 use crate::{
     assets::{model_mesh, model_paint},
     audio::{GhostMotor, Sfx, SoundCue},
     bosses::{Plated, Truce},
+    environment::MistLamp,
     layers::GameLayer,
-    particles::{self, Burst as _},
+    particles::{self, Burst as _, Particles},
     swamp::{
-        Staged,
+        Act, Event, Staged,
         story::{Errand, Fate, LostPart, Story},
     },
     terrain::TerrainHeight,
+    tuning::tune,
 };
 
 const MODEL: &str = "vehicles/ghost.glb";
@@ -28,21 +34,32 @@ pub(super) const RADIUS: f32 = 0.34;
 pub(super) const HANGS: f32 = 0.52;
 /// Seconds it takes to appear or go.
 const FADE: f32 = 1.6;
-/// How solid it looks.
-const SOLID: f32 = 0.86;
+/// How much it covers of what is behind it.
+const SOLID: f32 = 0.72;
+/// How strong its outline is.
+const OUTLINE: f32 = 1.5;
+/// Its light as it stands by or circles, and as it charges.
+const COLD: Vec3 = Vec3::new(0.22, 0.72, 1.0);
+const HOT: Vec3 = Vec3::new(1.0, 0.20, 0.10);
+/// How hot it stays between charges while it rages, which looks white.
+const SEETHES: f32 = 0.35;
+/// How fast its light turns, per second.
+const TURNS: f32 = 6.0;
+/// Lumens and reach of its light on the land, and its strength in the fog.
+const LUMENS: f32 = 5.0e6;
+const REACH: f32 = 26.0;
+const IN_FOG: f32 = 14.0;
 
 /// Its materials and meshes, kept loaded so that it can come at once.
 #[derive(Resource)]
 pub(in crate::swamp) struct Look {
     paint: Handle<StandardMaterial>,
-    glow: Handle<StandardMaterial>,
     meshes: [Handle<Mesh>; 8],
 }
 
 pub(in crate::swamp) fn load_look(mut commands: Commands, server: Res<AssetServer>) {
     commands.insert_resource(Look {
         paint: model_paint(&server, MODEL, 1),
-        glow: model_paint(&server, MODEL, 2),
         meshes: std::array::from_fn(|index| model_mesh(&server, MODEL, index)),
     });
 }
@@ -62,24 +79,22 @@ pub(in crate::swamp) struct GhostLamp;
 pub(super) fn summon(
     commands: &mut Commands,
     look: &Look,
-    materials: &mut Assets<StandardMaterial>,
+    (paints, materials): (&Assets<StandardMaterial>, &mut Assets<SpectreMaterial>),
     height: &TerrainHeight,
     (at, toward): (Vec2, Vec2),
     mood: Mood,
 ) -> bool {
-    let (Some(paint), Some(glow)) = (materials.get(&look.paint), materials.get(&look.glow)) else {
+    let Some(paint) = paints.get(&look.paint) else {
         return false;
     };
-    let paint = StandardMaterial {
-        alpha_mode: AlphaMode::Blend,
-        base_color: paint.base_color.with_alpha(0.0),
-        ..paint.clone()
-    };
-    let glow = StandardMaterial {
-        alpha_mode: AlphaMode::Add,
-        ..glow.clone()
-    };
-    let (paint, glow) = (materials.add(paint), materials.add(glow));
+    let paint = materials.add(SpectreMaterial {
+        glow: Glow::default(),
+        paint: paint.base_color_texture.clone(),
+    });
+    let glow = materials.add(SpectreMaterial {
+        glow: Glow::default(),
+        paint: None,
+    });
     let at = at
         .extend(surface(height, at) + RADIUS + HANGS + FLOATS)
         .xzy();
@@ -110,6 +125,8 @@ pub(super) fn summon(
                 clock: 0.0,
                 charges: 0,
                 shed: 0,
+                heat: 0.0,
+                warned: false,
                 paint: paint.clone(),
                 glow: glow.clone(),
             },
@@ -157,10 +174,13 @@ pub(super) fn summon(
     commands.spawn((
         GhostLamp,
         PointLight {
-            color: Color::srgb(0.45, 0.78, 1.0),
             intensity: 0.0,
-            range: 18.0,
+            range: REACH,
             ..default()
+        },
+        MistLamp {
+            tint: LinearRgba::BLACK,
+            strength: 0.0,
         },
         Transform::from_xyz(0.0, 1.1, 0.0),
         ChildOf(ghost),
@@ -188,26 +208,19 @@ pub(super) fn shed_wheel(commands: &mut Commands, server: &AssetServer, at: Vec3
 }
 
 /// Shows as much of it as has come, with the parts it has.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub(in crate::swamp) fn show(
     mut commands: Commands,
     time: Res<Time>,
-    story: Res<Story>,
-    look: Res<Look>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    (story, event): (Res<Story>, Res<Event>),
+    mut particles: ResMut<Particles>,
+    mut materials: ResMut<Assets<SpectreMaterial>>,
     mut ghosts: Query<(Entity, &mut Ghost, &Children)>,
     mut pieces: Query<(&Piece, &mut Visibility)>,
-    mut lamps: Query<&mut PointLight, With<GhostLamp>>,
+    mut lamps: Query<(&mut PointLight, &mut MistLamp), With<GhostLamp>>,
 ) {
     let dt = time.delta_secs();
-    let base = |handle| {
-        materials
-            .get(handle)
-            .map(|look: &StandardMaterial| look.emissive)
-    };
-    let (Some(paint), Some(glow)) = (base(&look.paint), base(&look.glow)) else {
-        return;
-    };
+    let angry = event.act == Act::Fighting { angry: true };
     for (entity, mut ghost, children) in &mut ghosts {
         let step = if ghost.leaves() { -dt } else { dt } / FADE;
         ghost.shown = (ghost.shown + step).clamp(0.0, 1.0);
@@ -215,20 +228,44 @@ pub(in crate::swamp) fn show(
             commands.entity(entity).try_despawn();
             continue;
         }
-        if ghost.leaves() {}
+        let threatens = ghost.threatens();
+        let heat = if threatens {
+            1.0
+        } else if angry && !matches!(ghost.mood, Mood::Stalled(_)) {
+            SEETHES
+        } else {
+            0.0
+        };
+        ghost.heat += (heat - ghost.heat) * (TURNS * dt).min(1.0);
+        let light = COLD.lerp(HOT, ghost.heat);
         // Its light falters when it does.
         let falters = match ghost.mood {
-            Mood::Stalled(_) => 0.35 + 0.3 * (ghost.clock * 31.0).sin(),
-            _ => 0.92 + 0.08 * (ghost.clock * 5.3).sin(),
+            Mood::Stalled(_) => 0.6 + 0.3 * (ghost.clock * 31.0).sin(),
+            _ => 0.94 + 0.06 * (ghost.clock * 5.3).sin(),
         };
-        let bright = ghost.shown * falters;
-        if let Some(mut material) = materials.get_mut(&ghost.paint) {
-            material.base_color.set_alpha(SOLID * ghost.shown);
-            material.emissive = paint * bright;
+        let bright = falters * (1.0 + 0.5 * ghost.heat) * tune("ghost", 1.0);
+        for (handle, lamps) in [(&ghost.paint, 0.0), (&ghost.glow, 1.0)] {
+            if let Some(mut material) = materials.get_mut(handle) {
+                material.glow = Glow {
+                    light: light.extend(ghost.shown),
+                    look: Vec4::new(
+                        bright,
+                        lamps,
+                        tune("ghost-outline", OUTLINE),
+                        tune("ghost-solid", SOLID),
+                    ),
+                };
+            }
         }
-        if let Some(mut material) = materials.get_mut(&ghost.glow) {
-            material.emissive = glow * bright;
+        let velocity = ghost.velocity.extend(0.0).xzy();
+        if ghost.shown > 0.3 && particles.seen_within(ghost.at, 150.0) {
+            particles::wisps(&mut particles, ghost.at, velocity, light, dt);
         }
+        if threatens && !ghost.warned {
+            let ahead = Quat::from_rotation_y(ghost.yaw) * Vec3::NEG_Z;
+            particles::glare(&mut particles, ghost.at + ahead * 2.1, ahead, HOT);
+        }
+        ghost.warned = threatens;
         let errand = story.errand.as_ref();
         let has = |part: LostPart| {
             story.blessed()
@@ -236,8 +273,12 @@ pub(in crate::swamp) fn show(
                     .is_some_and(|errand: &Errand| errand.parts[part as usize] == Fate::Returned)
         };
         for child in children.iter() {
-            if let Ok(mut lamp) = lamps.get_mut(child) {
-                lamp.intensity = 1.6e5 * bright;
+            if let Ok((mut lamp, mut mist)) = lamps.get_mut(child) {
+                let bright = bright * ghost.shown;
+                lamp.color = Color::linear_rgb(light.x, light.y, light.z);
+                lamp.intensity = tune("ghost-light", LUMENS) * bright;
+                mist.tint = LinearRgba::rgb(light.x, light.y, light.z);
+                mist.strength = tune("ghost-fog", IN_FOG) * bright;
             }
             let Ok((piece, mut visibility)) = pieces.get_mut(child) else {
                 continue;

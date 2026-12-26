@@ -32,6 +32,20 @@ a drive loaded amid the talk or the fight finds the ghost lying in wait again.
 - **Scared off**, it leaves its body open until the night is over, and waits
   only at other gatherings on later nights, more than 600 m away.
 
+## Its looks (`ghost/look.rs`, `ghost/spectre.rs`)
+
+It must read at a glance on every graphics preset. Its own material is drawn
+after the ground fog, which would else veil it, and gives its brightness as
+seen on screen, whatever the exposure. A bright outline and a cover over what
+is behind it keep the shape before fog, water and a day's sky. Its light also
+shines on the land and in the fog, and wisps trail behind it.
+
+Its light tells what it does: pale blue as it stands by or circles, red from
+0.8 s before a charge until the charge ends, with its lamps flaring up at the
+start, and flickering blue while it has stalled. Raging, it glows white
+between charges. `tune` lists `ghost`, `ghost-outline`, `ghost-solid`,
+`ghost-light` and `ghost-fog`; `fx ghost` shows the wisps.
+
 ## The errand
 
 - `quest.rs`: four parts 110 to 280 m from the body, at places that follow from

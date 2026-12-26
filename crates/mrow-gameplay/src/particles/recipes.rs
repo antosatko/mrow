@@ -2,6 +2,7 @@
 //! what tyres and water throw up. Sizes are in metres; `size` alone is about
 //! 1 for a cannon.
 
+mod ghost;
 mod ground;
 mod water;
 
@@ -9,6 +10,7 @@ use bevy::prelude::*;
 
 use super::{Look, Particle, Particles};
 
+pub(crate) use ghost::*;
 pub(crate) use ground::*;
 pub(crate) use water::*;
 
