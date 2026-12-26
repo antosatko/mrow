@@ -81,6 +81,10 @@ class Part:
             mod.limit_method, mod.angle_limit = "ANGLE", math.radians(35)
             mod.use_clamp_overlap = True
             bpy.ops.object.modifier_apply(modifier=mod.name)
+            if not cuts and within is None:
+                # In tight corners it makes faces without a surface.
+                for face in obj.data.polygons:
+                    face.material_index = self.names.index(surface)
         bpy.ops.object.shade_smooth_by_angle(angle=math.radians(smooth))
         mod = obj.modifiers.new("normals", "WEIGHTED_NORMAL")
         mod.keep_sharp = True
@@ -241,7 +245,7 @@ class Part:
         for ring in () if loop else (rings[0], rings[-1]):
             if len(ring) > 2:
                 bm.faces.new(ring)
-        self._add(bm, surface, bevel, 2, smooth, Matrix.Translation(start) @ _frame(axis), max(r for _, r in profile))
+        return self._add(bm, surface, bevel, 2, smooth, Matrix.Translation(start) @ _frame(axis), max(r for _, r in profile))
 
     def rod(self, surface, a, b, radius, end=None, sides=12, bevel=0.0):
         """A round bar from `a` to `b`, of radius `end` at `b`."""

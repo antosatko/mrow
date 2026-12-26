@@ -34,6 +34,9 @@ TEXTURES = {
     "whitewash": "ph/painted_plaster_wall",
     "granite": "ph/castle_wall_slates",
     "slates": "ph/roof_slates_02",
+    "armour": "ph/green_metal_rust",
+    "corroded": "ph/rusty_metal_04",
+    "scaly": "ac/Rust005",
 }
 
 

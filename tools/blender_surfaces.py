@@ -5,6 +5,7 @@ surfaces, with worn edges and grime, into one texture set.
 
 import math
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 import bpy
@@ -35,6 +36,10 @@ class Surface:
     streaks: float = 0.0  # how strongly rain has washed dirt down upright sides
     moss: float = 0.0  # how much of what faces up has grown over
     mud: float = None  # height up to which mud is caked on
+    peel: float = 0.0  # how much paint has flaked off, down to primer and rust
+    cast: float = 0.0  # how lumpy the skin is, as sand leaves a casting
+    scratches: float = 0.0  # scuffs from front to back (Y), as branches leave
+    caked: float = 0.0  # dried mud in corners and patches, at any height
 
 
 PAINTED = ("paint", "chipped")
@@ -100,6 +105,24 @@ def images(surface, folder: Path, size=SIZE):
     normal = _read(source / "normal.jpg", size)
     normal[..., :2] = 0.5 + (normal[..., :2] - 0.5) * surface.bump
     return _write(f"{name}-color", _srgb(colour), False), _write(f"{name}-orm", orm, True), _write(f"{name}-normal", normal, True)
+
+
+def flaking(folder, size=SIZE):
+    """How eaten each spot of the "corroded" sheet is, from its colour."""
+    colour = _linear(_read(Path(folder) / "corroded" / "color.jpg", size))
+    r, b = colour[..., :1], colour[..., 2:3]
+    eaten = np.clip((r - b) / (r + 1e-4), 0, 1)
+    low, high = np.percentile(eaten, (4, 96))
+    return _write("flaking", np.repeat((eaten - low) / (high - low), 3, axis=2), True)
+
+
+@cache
+def under_paint(folder):
+    """What shows through old paint, once for all of a model's paints: rusty
+    steel, its relief, and where it flakes."""
+    pitted, *_ = images(Surface("corroded"), folder)
+    *_, relief = images(Surface("scaly", bump=2.5), folder)
+    return pitted, relief, flaking(folder)
 
 
 def _image_node(tree, image, uv=None):
@@ -223,6 +246,84 @@ class _Graph:
         return self.ramp(low.outputs[0], top + 0.05, top - 0.05), tone
 
 
+    def old_paint(self, surface, folder, base, rough, metal, normal, edge):
+        """Paint of many years and battles: bleached, scuffed, flaked down to
+        primer and rust, and blown off where the mesh's "harm" says so (see
+        `blender_battle.py`). Returns colour, roughness, metal, and normal."""
+        harm = self.tree.nodes.new("ShaderNodeAttribute")
+        harm.attribute_name = "harm"
+        blown = self.node("ShaderNodeSeparateColor", Color=harm.outputs["Color"]).outputs["Red"]
+        fine = self.noise(60, 5.0)
+        pitted, pits, flakes = under_paint(folder)
+        flaked = _image_node(self.tree, flakes, "tile").outputs["Color"]
+        # The flakes of a real sheet, in more or less eaten patches.
+        flakes = self.math("ADD", self.math("MULTIPLY", self.noise(3.5, 10.0), 0.72), self.math("MULTIPLY", flaked, 0.28))
+        flakes = self.math("ADD", flakes, self.math("MULTIPLY", edge, 0.16))
+        at = 0.7 - 0.13 * surface.peel
+        lost, primer = self.ramp(flakes, at, at + 0.012), self.ramp(flakes, at - 0.022, at - 0.012)
+        # Torn off where it was struck: a jagged edge, a rim of primer, and
+        # then steel.
+        ragged = self.math("ADD", self.math("MULTIPLY", self.noise(34, 6.0), 0.75), self.math("MULTIPLY", blown, 0.75))
+        torn = self.ramp(ragged, 0.66, 0.68)
+        lost, primer = self.math("MAXIMUM", lost, torn), self.math("MAXIMUM", primer, self.ramp(ragged, 0.565, 0.585))
+        stained = self.math("MULTIPLY", self.ramp(flakes, at - 0.11, at - 0.01), 0.5)
+        # Bleached in clouds, most on what faces up.
+        facing = self.tree.nodes.new("ShaderNodeSeparateXYZ")
+        self.tree.links.new(self.tree.nodes.new("ShaderNodeNewGeometry").outputs["Normal"], facing.inputs[0])
+        sun = self.math("ADD", self.math("MULTIPLY", self.ramp(facing.outputs["Z"], -0.1, 0.9), 0.3), 0.12)
+        sun = self.math("MULTIPLY", sun, self.ramp(self.noise(2.3, 9.0), 0.35, 0.65))
+        pale = [0.6 * c + 0.4 * (sum(surface.tint) / 3) + 0.13 for c in surface.tint]
+        out = self.mix(sun, base, (*(float(c) for c in _linear(pale)), 1))
+        if surface.scratches:
+            coords = self.tree.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+            lines = []
+            for across, along, low in ((85, 1.3, 0.62), (190, 3.0, 0.64)):
+                drawn = self.tree.nodes.new("ShaderNodeVectorMath")
+                drawn.operation = "MULTIPLY"
+                self.set(drawn.inputs[0], coords)
+                drawn.inputs[1].default_value = (across, along, across)
+                lines.append(self.ramp(self.node("ShaderNodeTexNoise", Vector=drawn.outputs[0], Scale=1.0, Detail=1.0).outputs[0], low, low + 0.05))
+            scuffed = self.math("MULTIPLY", self.math("MAXIMUM", *lines), self.ramp(self.noise(1.7, 4.0), 0.42, 0.6))
+            out = self.mix(self.math("MULTIPLY", scuffed, surface.scratches), out, (0.2, 0.17, 0.125, 1))
+        rust = _image_node(self.tree, pitted, "tile").outputs["Color"]
+        rust = self.mix(0.35, rust, self.mix(self.ramp(fine, 0.36, 0.64), (0.028, 0.013, 0.008, 1), (0.17, 0.062, 0.022, 1)))
+        out = self.mix(stained, out, (0.12, 0.05, 0.02, 1))
+        out = self.mix(primer, out, (0.13, 0.03, 0.018, 1))
+        # Struck metal is still bright in places.
+        bright = self.math("MULTIPLY", torn, self.ramp(self.math("ADD", self.noise(24, 6.0), self.math("MULTIPLY", blown, 0.3)), 0.44, 0.52))
+        out = self.mix(lost, out, self.mix(bright, rust, (0.36, 0.34, 0.32, 1)))
+        bright = self.math("MULTIPLY", bright, lost)
+        dull = self.math("MAXIMUM", stained, lost)
+        rough = self.math("MAXIMUM", rough, 0.72)
+        rough = self.math("SUBTRACT", self.math("ADD", rough, self.math("MULTIPLY", dull, 0.2)), self.math("MULTIPLY", bright, 0.4))
+        metal = self.math("MAXIMUM", self.math("MULTIPLY", metal, self.math("SUBTRACT", 1.0, lost)), self.math("MULTIPLY", bright, 0.85))
+        deep = self.node("ShaderNodeNormalMap", Color=_image_node(self.tree, pits, "tile").outputs["Color"]).outputs[0]
+        # The rough steel shows through what paint is left.
+        normal = self.mix(self.math("MAXIMUM", lost, 0.5), normal, deep)
+        if surface.cast:
+            lumps = self.math("ADD", self.math("MULTIPLY", self.noise(26, 4.0), 0.7), self.math("MULTIPLY", self.noise(85, 3.0), 0.3))
+            normal = self.node("ShaderNodeBump", Height=lumps, Normal=normal, Strength=surface.cast, Distance=0.02).outputs[0]
+        else:
+            # Rolled plate is never quite flat.
+            normal = self.node("ShaderNodeBump", Height=self.noise(4, 3.0), Normal=normal, Strength=0.25, Distance=0.03).outputs[0]
+        lower = self.node("ShaderNodeBump", Height=self.math("SUBTRACT", 1.0, lost), Normal=normal, Strength=0.55, Distance=0.004)
+        return out, rough, metal, lower.outputs[0]
+
+    def soot(self):
+        """Where it was scorched."""
+        harm = self.tree.nodes.new("ShaderNodeAttribute")
+        harm.attribute_name = "harm"
+        burnt = self.node("ShaderNodeSeparateColor", Color=harm.outputs["Color"]).outputs["Green"]
+        return self.math("MULTIPLY", burnt, self.math("ADD", self.ramp(self.noise(9, 8.0), 0.3, 0.6), self.ramp(burnt, 0.5, 0.95)))
+
+    def caked(self, amount, open_):
+        """Where mud has dried on, and its colour."""
+        tucked = self.math("MULTIPLY", self.ramp(open_, 0.95, 0.35), 0.22)
+        where = self.math("ADD", self.noise(4.5, 10.0), tucked)
+        tone = self.mix(self.ramp(self.noise(26), 0.35, 0.65), (0.05, 0.035, 0.022, 1), (0.13, 0.098, 0.064, 1))
+        return self.math("MULTIPLY", self.ramp(where, 0.72 - 0.25 * amount, 0.8 - 0.25 * amount), 0.92), tone
+
+
 def glowing(name, colour, emission, strength, image=None):
     """A material that shines by itself. `image`, a (height, width, 3) array,
     scales the light over the mesh's own UVs."""
@@ -264,6 +365,10 @@ def _bake_material(name, surface, folder, reach):
     edge = g.math("MULTIPLY", edge, g.ramp(open_, 0.55, 0.85))
     patchy = g.ramp(g.noise(5 / reach), 0.62 - 0.3 * surface.wear, 0.72 - 0.2 * surface.wear)
     worn = g.math("MULTIPLY", g.math("MULTIPLY", edge, patchy), min(surface.wear * 1.6, 1.0))
+    if surface.peel:
+        normal = shader.inputs["Normal"].links[0].from_socket
+        base, rough, metal, normal = g.old_paint(surface, folder, base, rough, metal, normal, edge)
+        tree.links.new(normal, shader.inputs["Normal"])
     bare = (*(float(c) for c in _linear(surface.bare)), 1)
     out = g.mix(worn, base, bare)
     # Grime: in corners, and faintly in patches all over.
@@ -275,6 +380,12 @@ def _bake_material(name, surface, folder, reach):
     if surface.streaks:
         out = g.mix(g.math("MULTIPLY", g.streaks(), surface.streaks), out, (0.06, 0.048, 0.036, 1))
     covers = []
+    if surface.peel:
+        runs = g.math("MULTIPLY", g.streaks(), g.ramp(g.noise(1.1, 3.0), 0.42, 0.6))
+        out = g.mix(g.math("MULTIPLY", runs, 0.75), out, (0.115, 0.047, 0.018, 1))
+        covers.append((g.soot(), (0.006, 0.0055, 0.005, 1)))
+    if surface.caked:
+        covers.append(g.caked(surface.caked, open_))
     if surface.moss:
         covers.append(g.moss(surface.moss))
     if surface.mud is not None:
@@ -309,21 +420,33 @@ def _use_gpu(scene):
             return
 
 
-def bake(objects, surfaces, folder, size, reach):
+def _covered(mesh):
+    """How much of the texture a mesh's faces take up."""
+    uv = np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.uv_layers["atlas"].uv.foreach_get("vector", uv)
+    uv, total = uv.reshape(-1, 2), 0.0
+    for face in mesh.polygons:
+        ring = uv[face.loop_start : face.loop_start + face.loop_total]
+        after = np.roll(ring, -1, 0)
+        total += abs(float((ring[:, 0] * after[:, 1] - after[:, 0] * ring[:, 1]).sum())) / 2
+    return total
+
+
+def bake(objects, surfaces, folder, size, reach, samples=12):
     """Unwraps `objects` together and bakes their surfaces (one material slot
     per entry of `surfaces`, a name to `Surface` map) into one material, which
     replaces the slots. `reach` is the scale of wear and grime in metres."""
     scene = bpy.context.scene
     _use_gpu(scene)
-    scene.cycles.samples = 12
+    scene.cycles.samples = samples
     # Each object is baked over the last, so margins must not meet.
     scene.render.bake.margin = 2
     used = {f.material_index for o in objects for f in o.data.polygons}
     shaders = {i: _bake_material(n, s, folder, reach) for i, (n, s) in enumerate(surfaces.items()) if i in used}
     bpy.ops.object.select_all(action="DESELECT")
     for index, obj in enumerate(objects):
-        for slot, (mat, *_) in shaders.items():
-            obj.data.materials[slot] = mat
+        # Broken faces spoil how the islands are packed.
+        obj.data.validate()
         obj.data.uv_layers.new(name="atlas")
         obj.data.uv_layers.active = obj.data.uv_layers["atlas"]
         obj.data.uv_layers["atlas"].active_render = True
@@ -338,6 +461,12 @@ def bake(objects, surfaces, folder, size, reach):
     bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(margin=2.5 / size, margin_method="ADD", shape_method="AABB")
     bpy.ops.object.mode_set(mode="OBJECT")
+    share = sum(_covered(obj.data) for obj in objects)
+    assert share > 0.25, f"only {share:.0%} of the texture is used"
+    # Only now, as unwrapping goes by the shape of a material's image.
+    for obj in objects:
+        for slot, (mat, *_) in shaders.items():
+            obj.data.materials[slot] = mat
 
     baked = []
     for kind in ("color", "orm", "normal"):
@@ -363,6 +492,8 @@ def bake(objects, surfaces, folder, size, reach):
     for obj in objects:
         obj.location.x = 0
         obj.data.uv_layers.remove(obj.data.uv_layers["tile"])
+        if "harm" in obj.data.attributes:
+            obj.data.attributes.remove(obj.data.attributes["harm"])
         obj.data.materials.clear()
         obj.data.materials.append(final)
         for face in obj.data.polygons:

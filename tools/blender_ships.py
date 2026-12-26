@@ -334,7 +334,7 @@ class Fleet:
             self.looks[name] = surfaces._standard(name, *made)
         return self.looks[name]
 
-    def meshes(self, parts, size, reach=0.3):
+    def meshes(self, parts, size, reach=0.3, samples=12):
         """The parts as objects without vertex colours. Their solids share one
         baked texture of `size`; what lies in batches repeats. All are
         painted from the first one's palette."""
@@ -352,7 +352,7 @@ class Fleet:
                 obj.hide_render = index > 0
         worn = [obj for obj in solid if obj]
         if worn:
-            surfaces.bake(worn, parts[0].palette, self.folder, size, reach)
+            surfaces.bake(worn, parts[0].palette, self.folder, size, reach, samples)
         made = []
         for part, flat, baked in zip(parts, plain, solid):
             if flat:
