@@ -18,7 +18,7 @@ use crate::{
 const TILE: f32 = 64.0;
 const CLUMP: f32 = 16.0;
 /// Most in one clump.
-const MOST: f32 = 9.0;
+const MOST: f32 = 5.0;
 /// How far from the water they live: all of them, and the last.
 const SHORE: (f32, f32) = (5.0, 16.0);
 /// Tiles worked out at once.
