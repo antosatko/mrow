@@ -14,20 +14,22 @@ FOLDER, FPS, FRAMES, LENGTH = "music-2", 24, 1600, 1600 / 24 + 1.5
 C = 36  # the C under the guitars' lowest string
 # Where the picture hits: played on the frame. Between them time breathes.
 HITS = (0, 78, 160, 256, 266, 290, 300, 406, 420, 480, 526, 566, 606, 660, 676, 692, 706, 726, 740, 770, 780, 800, 815, 841, 867, 885, 889, 955, 1062, 1080, 1113, 1156, 1171, 1356, 1366, 1396, 1406, 1416, 1426, 1440, 1456, 1480)
+# Round these the drummer leaves his hands still, so that the blow stands alone.
+ALONE = (78, 406, 480, 566, 606, 726, 841, 867, 889, 1062, 1113, 1156, 1171)
 DESK = {
-    "far": ("theme", -29, 0.9, 0.2, 0, ((150, -20), (300, 0), (3000, -3), (12000, -8))),
-    "near": ("theme", -29, 0.2, 0.12, 0.1, ((60, -12), (200, 0), (2500, -3), (12000, -8))),
-    "deep": ("theme", -14, 0.3, 0.2, 0, ((24, -12), (36, 1), (90, 1), (400, 0), (2000, -3), (12000, -8))),
-    "lead": ("theme", -17.5, 0.24, 0.14, 0, ((80, -24), (300, 0), (900, 0), (2500, -3), (12000, -8))),
+    "far": ("theme", -31, 0.7, 0.2, 0, ((150, -20), (300, 0), (3000, -3), (12000, -8))),
+    "near": ("theme", -26.5, 0.2, 0.12, 0.1, ((60, -12), (200, 0), (2500, -3), (12000, -8))),
+    "deep": ("theme", -14, 0.3, 0.2, 0, ((24, -2), (34, 12), (60, 7), (90, 2), (400, 0), (2000, -3), (12000, -8))),
+    "lead": ("theme", -16.5, 0.24, 0.14, 0, ((80, -24), (300, 0), (900, 0), (2500, -3), (12000, -8))),
     "strings": ("theme", -19.5, 0.36, 0.22, 0, ((80, -20), (220, -1), (500, 0), (1500, -1), (3000, -5), (12000, -5))),
     "spiccato": ("rhythm", -21, 0.1, 0.22, 0.1, ((50, -14), (110, 0), (400, -1), (3000, 0), (12000, -3))),
     "clue": ("atmosphere", -30, 0.55, 0.2, 0, ((150, -20), (300, 0), (12000, 0))),
 }  # fmt: skip
 # Loudness of the whole mix over the frames, in dB.
 RIDE = (
-    (0, -0.5), (148, -0.5), (160, -4), (175, -10), (300, -9), (319, -2), (320, -1.5), (478, -0.5), (484, -1.5), (555, -3), (566, 0), (640, 0), (644, -2.5),
-    (718, 0), (739, 0), (744, -8), (768, -3), (799, -3), (800, 1.2), (930, 1.2), (955, 0), (1047, 0), (1062, 1.2), (1155, 0.8), (1160, 0.5), (1168, -5), (1171, 1.2),
-    (1250, 0.5), (1320, -5), (1340, -7), (1436, -7), (1440, 0), (1479, 0.5), (1600, 0.5),
+    (0, 1.5), (148, 1.5), (160, 0), (175, -3), (245, -3), (252, 0), (303, 0), (319, 0), (320, 2.5), (403, 2.5), (406, 0.5), (478, 0.5), (484, -0.5), (555, -1),
+    (566, 0), (640, 0), (644, -1.5), (718, 0.3), (739, 0), (744, -5), (768, 0), (783, 0), (797, -5), (799, -5), (800, 1.5), (930, 1.5), (955, 0.3), (1047, 0.3),
+    (1062, 1.5), (1155, 1), (1160, 0.5), (1168, -5), (1171, 2.6), (1250, 2), (1320, -3), (1340, -2), (1430, -2), (1438, -6), (1440, 1), (1479, 1.8), (1600, 0.5),
 )  # fmt: skip
 
 
@@ -48,7 +50,7 @@ class Player:
     """Writes events in beats, and lets no repeat be quite the same."""
 
     def __init__(self):
-        self.s, self.rng = Stage(LENGTH), np.random.default_rng(144)
+        self.s, self.rng = Stage(LENGTH), None
         self.kit, self.toms, self.boom, self.metal, self.timpani = [], [], [], [], []
 
     def soft(self, v, by=0.07):
@@ -56,6 +58,8 @@ class Player:
 
     def hit(self, bus, beat, name, vel, side=0.5, exact=False):
         t = beat * 10 / FPS if exact else when(beat)
+        if not exact and any(-0.13 < t - h / FPS < 0.07 for h in ALONE):
+            return
         getattr(self, bus).append((round(t, 5), name, round(vel if exact else self.soft(vel, 0.05), 3), side))
 
     def line(self, track, who, notes, octave, vel, seed, gain=1.0, **how):
@@ -141,7 +145,8 @@ class Player:
 
 def compose():
     p = Player()
-    for scene in (hunted, hide, ghost, knight, dragon, bird, standoff, fight, leap, sea, spires, pier, title):
+    for i, scene in enumerate((hunted, hide, ghost, knight, dragon, bird, standoff, fight, leap, sea, spires, pier, title)):
+        p.rng = np.random.default_rng((144, i))  # an edit to one scene leaves the others as they were
         scene(p)
     return p.close()
 
@@ -208,8 +213,8 @@ def hide(p):
     # The hunters' lamps pass over.
     p.line("brass", "trombones", [(19.6, 3.0, 1)], 36, 0.3, 43, swell=0.9)
     p.s.add("texture", 7.9, "tape", "EFX SD Cymbal MEINL 22 China Bowl Bowed 04 B.wav", 3.2, ratio=0.5, fade_in=1.2, fade_out=1.6, gain=0.35)
-    call(p, "far", (25.6, 26.6), 72)
-    call(p, "near", (29.0, 30.0), 60)
+    call(p, "far", (25.6, 26.6), 72, last=0.55)
+    call(p, "near", (29.0, 30.0), 60, 0.62)
     p.s.add("texture", 320 / FPS - 1.35, "hits", [(0.0, "swell", 1.0, 0.5)], 1.35, gain=1.1)
     for i in range(6):
         p.hit("toms", 30.5 + i / 4, f"tom:{(62, 62, 78, 78, 104, 130)[i]}", 0.4 + 0.1 * i)
@@ -221,8 +226,8 @@ def call(p, track, beats, octave, vel=0.5, last=3.0):
     ring = ((a, (b - a) * 1.25, octave + CALL[0]), (b, last, octave + CALL[1]))
     if track == "far":
         for t, d, m in ring:
-            p.s.add(track, t - 0.1, "glass", m, round(d, 3), gain=0.9)
-        p.s.play(track, "phrase", [(t, d * 0.8, m - 12, vel * 0.7) for t, d, m in ring], "horns", 50, gain=1.3)
+            p.s.add(track, t, "glass", m, round(d, 3), gain=0.9)
+        p.s.play(track, "phrase", [(t + 0.06, d * 0.7, m - 12, vel * 0.7) for t, d, m in ring], "horns", 50, gain=1.3)
     else:
         p.s.play(track, "piano", [(t, d, m, vel) for t, d, m in ring], 51)
         p.s.play(track, "clean_guitar", [(t + 0.012, d, m, vel) for t, d, m in ring for _ in (0, 1)], 52, gain=0.5)
@@ -271,7 +276,7 @@ def dragon(p):
     for i in range(3):
         p.hit("toms", 56 + i * 0.2, "tom:78", 0.6 + 0.12 * i)
     p.slam(566, 1.0, 2)
-    p.riff([(56.6, "X.m.X-", (0, 1))], 80, 0.9)
+    p.riff([(56.6, "X.m.X-", (0, 1))], 80, 1.0)
     p.riff([(58, "XmmXmmXm", (0, 1, 0)), (60, "X-", (6,)), (60.6, "X.....X.mmX.mm", (0, 1, 3))], 81, 1.0)
     for i in range(12):  # the wheels over the joints of the track
         b = 58 + i * 0.5
@@ -322,8 +327,8 @@ def standoff(p):
     p.hit("kit", 73.6, "snare", 1.0)
     p.line("low", "basses", [(74.6, 3.2, 0)], 24, 0.3, 112, swell=0.5)
     a, b = 770 / FPS, 780 / FPS
-    notes = [(a, b - a, C, 0.8), (b, 0.62, C + 10, 0.85)]
-    p.s.play("deep", "phrase", notes, "trombones", 113, gain=0.5)
+    notes = [(a, b - a - 0.06, C, 0.8), (b, 0.62, C + 10, 0.99)]
+    p.s.play("deep", "phrase", [(t + 0.045, d, m, v) for t, d, m, v in notes], "trombones", 113, gain=0.5)  # brass speaks early
     p.s.play("deep", "phrase", [(t, d, m - 12 if m > C else m, v) for t, d, m, v in notes[:1]], "tuba", 114, gain=0.5)
     p.s.play("deep", "clean_guitar", [(t, d, m, 0.9) for t, d, m, _ in notes for _ in (0, 1)], 115, gain=0.45)
     p.s.play("deep", "piano", [(t, d, m, 0.8) for t, d, m, _ in notes], 116, gain=0.6)
@@ -342,7 +347,7 @@ def fight(p):
     """Frames 800 to 955: the band, whole, with the call for a tune."""
     p.slam(800, 1.0, 0, big=True)
     bars = [
-        (80, "XmmmX.X.mmXmmmX.", (0, 0, 10, 0, 7)), (84, "X.mmXmX.mmX.X.X.", (-4, -4, -2, 5, 3, 1)),
+        (80, "XmmmX.X.mmXmmmX.", (0, 0, 10, 0, 7)), (84, "X.mmXmX.m-", (-4, -4, -2)), (86.7, "X.X.X", (5, 3, 1)),
     ]  # fmt: skip
     p.riff(bars + [(88, "XmX-", (0, 6))], 120)
     p.groove(80, 4, "x.xxx.x.xxx.x.xx", "open", fill=False)
@@ -402,7 +407,7 @@ def leap(p):
     # Time comes back, and then the ground does.
     for i in range(5):
         p.hit("toms", 104.75 + i * 0.25, f"tom:{(130, 104, 104, 78, 62)[i]}", 0.75 + 0.05 * i, 0.3 + 0.1 * i)
-    p.riff([(104.75, "mmmmmX", (7,))], 151, 0.9)
+    p.riff([(104.75, "mmmmm-", (7,))], 151, 0.9)
     p.slam(1062, 1.0, 1, big=True)
     p.riff([(106.2, "X.mX.X-", (0, 10, 7))], 152, 1.0)
     for b, name in ((106.95, "kick"), (107.2, "snare"), (107.45, "kick"), (107.6, "snare"), (107.8, "snare")):
@@ -456,8 +461,8 @@ def spires(p):
     p.s.play("bass", "bass_guitar", [(t, d, n[0] - 12, 0.85) for t, d, n, _, _ in guitar], gain=0.9)
     for i in range(4):  # half as fast as the road was, and lighter each time
         b = o + 2 * i
-        p.hit("kit", b, "kick", 0.9 - 0.1 * i)
-        p.hit("kit", b + 0.98, "snare", 0.85 - 0.13 * i)
+        p.hit("kit", b, "kick", 1.0 - 0.09 * i)
+        p.hit("kit", b + 0.98, "snare", 1.0 - 0.13 * i)
         p.hit("kit", b + 1.5, "kick", 0.6 - 0.05 * i)
         p.hit("kit", b + 0.02, "cymbal:crash" if i % 2 == 0 else "cymbal:ride", 0.8 - 0.12 * i, 0.6)
     p.hit("boom", o + 4, "boom", 0.7)
@@ -473,12 +478,12 @@ def pier(p):
     """Frames 1320 to 1480: the road ends. Four lanterns, four voices of one
     chord, each gone with its light. Then the reply."""
     p.line("pad", "violas", [(131, 3.8, 8)], 60, 0.26, 190, swell=0.7)
-    call(p, "near", (135.6, 136.6), 60, 0.44, 2.2)
+    call(p, "near", (135.6, 136.6), 60, 0.5, 2.2)
     for i, (f, n) in enumerate(((1396, 27), (1406, 22), (1416, 15), (1426, 8))):
         p.s.play("pad", "phrase", [(1372 / FPS, (f - 1372) / FPS, 48 + n, 0.4)], "violins" if n > 12 else "violas", 191 + i, swell=0.3)
         p.s.play("near", "piano", [(f / FPS, 0.5, 48 - (0, 2, 4, 5)[i], 0.32)], 195 + i, gain=0.6)
     a, b, end = 1440 / FPS, 1456 / FPS, 1481 / FPS
-    for who, octave, gain in (("tuba", 24, 1.0), ("trombones", 36, 0.8), ("basses", 24, 1.0), ("organ", 36, 0.8), ("cellos", 36, 0.6), ("men", 36, 0.7), ("horns", 48, 0.4)):
+    for who, octave, gain in (("tuba", 24, 1.0), ("trombones", 36, 0.8), ("basses", 24, 1.0), ("organ", 36, 0.8), ("organ", 24, 1.0), ("cellos", 36, 0.6), ("men", 36, 0.7), ("horns", 48, 0.4)):
         p.s.play("deep", "phrase", [(a, b - a, octave, 1.0), (b, end - b, octave + 10, 1.0)], who, 200, gain=gain, swell=0.05)
     p.s.play("deep", "bass_guitar", [(a, b - a, 24, 0.95), (b, end - b, 34, 0.95)], gain=0.7)
     for f, v in ((1440, 1.0), (1456, 1.0)):
@@ -511,7 +516,7 @@ def shape(stems):
     """The rise and fall of the whole mix, and the wave closing over it."""
     f = np.arange(len(stems["theme"])) / R * FPS
     ride = db(np.interp(f, [a for a, _ in RIDE], [g for _, g in RIDE]))
-    under = np.interp(f, (1157, 1163, 1167, 1171), (0, 0.9, 0.9, 0))[:, None]
+    under = np.interp(f, (1159, 1164, 1167, 1171), (0, 0.9, 0.9, 0))[:, None]
     end = np.interp(f / FPS, (LENGTH - 1.2, LENGTH), (1, 0))
     dive = lambda k, x: x if k == "atmosphere" else x * (1 - under) + low(x, 350) * under  # noqa: E731
     return {k: dive(k, x) * (ride * end)[:, None] for k, x in stems.items()}
