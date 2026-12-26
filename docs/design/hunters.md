@@ -14,7 +14,7 @@ step (`railways::shove`, so it pushes the car as a train does), carries
 
 ## The tank (`hunters/tank.rs`)
 
-It appears 110 to 240 m off where `woodiness` is high, and picks goals in the
+It appears 150 to 270 m off where `woodiness` is high, and picks goals in the
 woods. Its engine and tracks (`Drone`s) carry far, so the player hears it
 before seeing it: it wears fir boughs over its paint.
 
@@ -35,32 +35,37 @@ those of all bodies. Killed, it burns and its turret flies off.
 A tankette that comes with every tank. It makes up for the tank's bad eyes: it
 sees far and wide, and once it has watched the player for `TELLS` seconds the
 tank knows where to shell. Shaking off or killing the spotter blinds the tank
-again. On the prowl it trails the tank; on the hunt it stands between the tank
-and the player, off the line of fire, and it fights on alone if the tank dies.
+again. On the prowl it trails the tank; on the hunt it goes a little before it,
+off the line of fire, and it fights on alone if the tank dies.
 
 Its turret has a machine gun, and the two in its hull fire only at what is
-nearly straight ahead. When the tank or it has been hurt it throws smoke before
-it. `hunters/smoke.rs` hides what is behind the cloud from the player's auto
-aim and from the hunters' own eyes. While the player is near it drops
+nearly straight ahead. It throws the smoke (`hunters/smoke.rs`), which hides what is
+behind it from the player's auto aim and from the hunters' own eyes. While the player is near it drops
 `HostileMine`s behind it, a few at a time; shooting one sets it off.
 
-## To do: the red reflector
+## How they fight together
 
-Not built yet. The tank gets a red searchlight on its mantlet, so it turns and
-tips with the gun, and fights from behind smoke with the spotter's help:
+Both want room between them and the player. The tank backs away in reverse, its
+front to the player, when that is nearer than `KEEPS`, and otherwise takes a
+place in the woods within range. Once the spotter has shown it the player it
+throws a wall of smoke between them; harm to either brings the next one sooner.
+Behind it the tank withdraws farther or holds still, and the spotter tucks in
+beside it.
 
-- **Sight:** the beam lets the tank see the player through a smoke screen. Now
-  smoke blinds the hunters as well (`hides` in `hunters/smoke.rs`). Without the
-  beam on the player, or with the spotter still in smoke, that stays so.
-- **Tactics:** in a fight both try to open up the distance to the player. They
-  work together to block its view with smoke, and shoot from range. Now smoke
-  only comes once one of them is hurt, and the spotter closes in.
-- **Counterplay:** the beam shows in the smoke, and leads back to the tank. The
-  player can fire blind along it and hit. Auto aim stays blocked by the smoke.
+A car is much faster than either, so one who charges (`RUSH`) must be stopped
+otherwise: the spotter (`hunters/spotter/cover.rs`) at once throws a wider wall
+of smoke in its path and a belt of mines about it, and the tank backs away
+faster and aslant. Coming from the side, or slowly past the mines, beats that.
 
-It needs the lamp in `tools/blender_t17.py` and a new bake, a beam that glows in
-smoke and shows on the lowest graphics too, and the tactics in `tank.rs` and
-`spotter.rs`.
+Smoke blinds both hunters. What sees through it is the tank's red reflector
+(`hunters/reflector.rs`) on the mantlet, so only along the gun. It lights when
+smoke stands before the last place the tank knows of; if the player is not
+there the turret sweeps, and it fires only near the middle.
+
+That is also the player's chance: the beam makes the smoke glow, and since it is
+turned on the player, the red spot in the wall lies in line with the tank. Auto
+aim stays blocked, but shots fired by hand at the spot hit. The glow is made of
+particles, so it shows on the lowest graphics.
 
 ## The tank's model
 

@@ -28,6 +28,7 @@ const DROPS: i32 = 8;
 const SPRAY: i32 = 9;
 const GLINT: i32 = 10;
 const MIRROR: i32 = 11;
+const GLOW: i32 = 12;
 
 struct Particle {
     // Middle, and radius.
@@ -394,6 +395,14 @@ fn mirrored(in: Corner) -> vec4<f32> {
     return vec4(in.tint.rgb * in.look.w * shown, 0.0);
 }
 
+// What a beam lights up on its way.
+fn glowing(in: Corner) -> vec4<f32> {
+    let r2 = dot(in.at, in.at);
+    let edge = max(1.0 - r2, 0.0);
+    let shown = 4.0 * in.look.y * (1.0 - in.look.y);
+    return vec4(in.tint.rgb * in.look.w * exp(-r2 * 3.0) * edge * edge * shown, 0.0);
+}
+
 fn drops(in: Corner) -> vec4<f32> {
     let t = in.look.y;
     let seed = in.look.z * 311.0;
@@ -440,6 +449,7 @@ fn fragment(in: Corner) -> @location(0) vec4<f32> {
         case RING: { out = ring(in); }
         case GLINT: { out = glint(in); }
         case MIRROR: { out = mirrored(in); }
+        case GLOW: { out = glowing(in); }
         default: { out = drops(in); }
     }
     let depth = -depth_ndc_to_view_z(in.position.z);
@@ -449,12 +459,12 @@ fn fragment(in: Corner) -> @location(0) vec4<f32> {
         out *= mix(smoothstep(size * 0.5, size * 2.5, depth), 1.0, in.tint.a);
     }
     // Big ones thin out before the eye, instead of being cut by it.
-    if look <= FIRE || look == GLINT {
+    if look <= FIRE || look == GLINT || look == GLOW {
         out *= smoothstep(0.15, 0.4 + min(size, 3.0) * 0.8, depth);
     }
 @if(DEPTH_PREPASS) {
     // Soft where they meet what is solid.
-    if look <= FLAME || look == SPRAY || (look == GLINT && size > 1.0) {
+    if look <= FLAME || look == SPRAY || look == GLOW || (look == GLINT && size > 1.0) {
         let behind = -depth_ndc_to_view_z(max(prepass_depth(in.position, 0u), 1e-7));
         out *= clamp((behind - depth) / clamp(size * 0.45, 0.05, 2.5), 0.0, 1.0);
     }

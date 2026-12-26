@@ -55,7 +55,7 @@ pub(super) static TANK: Gear = Gear {
     thick: 0.06,
     pitch: 0.17,
     links: 74,
-    gain: 2.2,
+    gain: 3.0,
     swing: 0.6,
     travel: 0.16,
     bulk: Vec3::new(2.9, 1.4, 6.2),

@@ -2,6 +2,8 @@
 //! and walls, their tracks and wheels on the ground, the trees they run down,
 //! and their bodies.
 
+use std::f32::consts::PI;
+
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
@@ -68,14 +70,28 @@ impl Crawler {
     /// Takes the clear way nearest to the one to `goal`. Without one it backs
     /// out, and returns false.
     pub fn steer(&mut self, terrain: &Terrain, spatial: &SpatialQuery, goal: Vec2) -> bool {
+        let way = self.way(terrain, spatial, goal);
+        match way {
+            Some(way) => self.course = way,
+            None => self.backing = 2.5,
+        }
+        way.is_some()
+    }
+
+    /// The same in reverse, with its front to what it leaves; `wanted` must
+    /// then be below 0. Without a way it changes nothing.
+    pub fn withdraw(&mut self, terrain: &Terrain, spatial: &SpatialQuery, goal: Vec2) -> bool {
+        let way = self.way(terrain, spatial, goal);
+        if let Some(way) = way {
+            self.course = short(way + PI);
+        }
+        way.is_some()
+    }
+
+    fn way(&self, terrain: &Terrain, spatial: &SpatialQuery, goal: Vec2) -> Option<f32> {
         let course = heading((goal - self.at.xz()).extend(0.0).xzy());
-        let free = |turn: &f32| free(terrain, spatial, self.at, course + turn);
-        let Some(turn) = TRIES.into_iter().find(free) else {
-            self.backing = 2.5;
-            return false;
-        };
-        self.course = course + turn;
-        true
+        let mut ways = TRIES.into_iter().map(|turn| course + turn);
+        ways.find(|way| free(terrain, spatial, self.at, *way))
     }
 }
 
@@ -138,7 +154,11 @@ pub(super) fn drive(
         } else {
             // It turns where it stands when it must turn far.
             let share = (1.0 - off.abs() / 0.9).clamp(0.0, 1.0);
-            let turning = if crawler.wanted > 0.0 { off * 1.6 } else { 0.0 };
+            let turning = if crawler.wanted != 0.0 {
+                off * 1.6
+            } else {
+                0.0
+            };
             (
                 crawler.wanted * share,
                 turning.clamp(-gear.swing, gear.swing),

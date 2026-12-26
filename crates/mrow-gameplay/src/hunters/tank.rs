@@ -1,7 +1,9 @@
 //! The tank: it roams from wood to wood, crushing what trees stand in its
 //! way, and is heard long before it is seen. It sees little, least of
 //! all among trees, and only the way its turret looks; what it has seen or
-//! been shot by it hunts, but stays in the woods to do so.
+//! been shot by it hunts, but stays in the woods to do so. It fights from far
+//! off: it backs away from the player, best behind its spotter's smoke, which
+//! its reflector (`hunters/reflector.rs`) sees through.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -9,7 +11,7 @@ use bevy::prelude::*;
 use super::{
     Aim, Hunter, Look, Prowl, Spoils, body, clang,
     drive::{Crawler, fit_for},
-    drone, due, heading, in_sight, model, roused, short,
+    drone, due, heading, in_sight, model, reflector, roused, short,
     smoke::{Smoke, hides},
     tracks,
 };
@@ -31,15 +33,30 @@ const AGAIN: f32 = 60.0;
 const REPLACED: f32 = 300.0;
 /// How far from the player it appears (m), how woody the place must be, and
 /// how far off it is given up.
-const APPEARS: (f32, f32) = (110.0, 240.0);
+const APPEARS: (f32, f32) = (150.0, 270.0);
 const WOODED: f32 = 0.5;
-const LOST: f32 = 420.0;
+const LOST: f32 = 460.0;
 const HEALTH: f32 = 900.0;
 const SCRAP: u32 = 120;
 
 /// Its speeds (m/s) on the prowl and on the hunt.
 const PROWL: f32 = 4.0;
-const HUNT: f32 = 7.5;
+const HUNT: f32 = 9.0;
+/// How far from the player it wants to be: nearer than the first it backs
+/// away, behind smoke even within the second. And how fast.
+const KEEPS: (f32, f32) = (135.0, 180.0);
+const BACKS: f32 = 9.0;
+/// One nearer than this charges it: it backs away faster, and aslant (radians)
+/// behind the smoke, so as not to be where it was last seen.
+pub(super) const RUSH: f32 = 125.0;
+const FLEES: f32 = 13.0;
+const ASLANT: f32 = 0.35;
+/// It keeps this far from where the loaded land ends.
+const MARGIN: f32 = 50.0;
+/// While its reflector finds nothing it sweeps this far to either side, and
+/// fires only near the middle.
+const SWEEP: f32 = 0.26;
+const MIDDLE: f32 = 0.07;
 
 /// How far it sees in the open and into a wood, half the angle it sees, and
 /// how near it hears an engine.
@@ -53,7 +70,7 @@ const TRAVERSE: f32 = 0.5;
 const TILT: (f32, f32) = (-0.12, 0.45);
 /// How well it must point to fire, and how far it does.
 const TRUE: f32 = 0.09;
-const FAR: f32 = 150.0;
+const FAR: f32 = 250.0;
 const NEAR: f32 = 75.0;
 /// Seconds between two shells, and that the machine gun fires and rests.
 const RELOAD: f32 = 5.5;
@@ -82,6 +99,13 @@ pub(super) struct Tank {
     trigger: f32,
     round: f32,
     kick: f32,
+    /// Smoke stands between it and where it knows the player to be; then its
+    /// reflector shines, this brightly, and it searches this far off.
+    pub(super) screened: bool,
+    pub(super) lit: f32,
+    sweep: f32,
+    /// Which side it slants to.
+    side: f32,
     /// Seconds since it was killed.
     pub(super) broken: Option<f32>,
 }
@@ -168,6 +192,10 @@ pub(super) fn arrive(
         trigger: 0.0,
         round: 0.0,
         kick: 0.0,
+        screened: false,
+        lit: 0.0,
+        sweep: 0.0,
+        side: 1.0,
         broken: None,
     };
     info!("A tank is about at {at}");
@@ -269,22 +297,48 @@ pub(super) fn think(
         } else {
             sight
         };
-        tank.sees = (away < HEARS || (away < far && gaze < SIGHT))
+        let shown = reflector::shows(tank.lit, away, gaze);
+        tank.sees = (shown || away < HEARS || (away < far && gaze < SIGHT))
             && in_sight(&spatial, eye, player + Vec3::Y * 0.6)
-            && !hides(&smoke, eye, player);
+            && (shown || !hides(&smoke, eye, player));
         if tank.sees {
             tank.alert = MEMORY;
             tank.known = player;
         }
 
-        // On to the next stand of trees; on the hunt to one near the player.
         let at = crawler.at.xz();
         let hunting = tank.alert > 0.0;
+        tank.screened = hunting && hides(&smoke, eye, tank.known);
+        let gap = at - tank.known.xz();
+        let room = if tank.screened { KEEPS.1 } else { KEEPS.0 };
+        if hunting && gap.length() < room {
+            let rushed = gap.length() < RUSH;
+            if !rushed {
+                tank.side = if rng.next() < 0.5 { -1.0 } else { 1.0 };
+            }
+            let aslant = if rushed { ASLANT * tank.side } else { 0.0 };
+            let way = Vec2::from_angle(aslant).rotate(gap.normalize_or(Vec2::X));
+            let back = at + way * 20.0;
+            // Not to where the land ends that is loaded.
+            let edge = (at + way * MARGIN).extend(0.0).xzy();
+            if chunks.ready_around(edge, 0) && crawler.withdraw(&terrain, &spatial, back) {
+                crawler.wanted = if rushed { -FLEES } else { -BACKS };
+                tank.goal = at;
+                continue;
+            }
+        } else if tank.screened {
+            // Far enough: it stays behind the smoke.
+            crawler.wanted = 0.0;
+            tank.goal = at;
+            continue;
+        }
+
+        // On to the next stand of trees; on the hunt to one in range.
         let there = at.distance(tank.goal) < 7.0;
-        let left_behind = hunting && tank.goal.distance(tank.known.xz()) > 85.0;
+        let left_behind = hunting && tank.goal.distance(tank.known.xz()) > KEEPS.1 + 30.0;
         if there || left_behind || rng.next() < 0.004 {
             let about = if hunting { tank.known.xz() } else { at };
-            let room = if hunting { (25.0, 70.0) } else { (35.0, 110.0) };
+            let room = if hunting { KEEPS } else { (35.0, 110.0) };
             let worth = |spot: Vec2| {
                 let walk = if hunting { 0.012 } else { 0.0 };
                 woodiness(&terrain.height, spot) - walk * spot.distance(at)
@@ -347,6 +401,13 @@ pub(super) fn shoot(
             };
             let ring = global.transform_point(RING + Vec3::Y * 0.33);
             let mut way = target - ring;
+            let lost = tank.lit > 0.5 && !tank.sees;
+            tank.sweep = if lost {
+                (time.elapsed_secs() * 0.8).sin() * SWEEP
+            } else {
+                0.0
+            };
+            way = Quat::from_rotation_y(tank.sweep) * way;
             // Shells drop a little on the way.
             way.y += way.length() * 0.06;
             global.rotation().inverse() * way
@@ -383,7 +444,8 @@ pub(super) fn shoot(
             }
         }
         // It still fires where it lost sight of the player, for a while.
-        if tank.shell > 0.0 || away > FAR || tank.alert < MEMORY * 0.5 {
+        let aside = tank.sweep.abs() > MIDDLE;
+        if tank.shell > 0.0 || away > FAR || aside || tank.alert < MEMORY * 0.5 {
             continue;
         }
         tank.shell = RELOAD * (0.85 + 0.35 * rng.next());
@@ -392,7 +454,7 @@ pub(super) fn shoot(
         let caliber = Caliber {
             reach: 4.2,
             impact: 3.8,
-            flight: (away / SHELL).clamp(0.75, 1.8),
+            flight: (away / SHELL).clamp(0.75, 2.6),
         };
         let (target, lead) = if tank.sees {
             let lead = velocity.0.with_y(0.0) * caliber.flight * LEAD;

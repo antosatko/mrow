@@ -54,6 +54,8 @@ pub(crate) enum Look {
     Glint = 10,
     /// A glint mirrored in still water.
     Mirror = 11,
+    /// Smoke or mist lit up by a beam in it: it swells and fades.
+    Glow = 12,
 }
 
 #[derive(Clone, Copy, Debug)]

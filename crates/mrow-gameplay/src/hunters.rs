@@ -1,12 +1,14 @@
 //! What hunts the player away from the places raiders hold: a tank that keeps
 //! to the woods (`hunters/tank.rs`) with a tankette that spots for it
-//! (`hunters/spotter.rs`), both driven by `hunters/drive.rs` on the tracks of
+//! (`hunters/spotter.rs`) and lays smoke that its reflector
+//! (`hunters/reflector.rs`) sees through, both driven by `hunters/drive.rs` on the tracks of
 //! `hunters/tracks.rs`, and a helicopter that the transmitter calls
 //! (`hunters/heli.rs`). This file owns when the tank comes, how a gun is laid,
 //! and what they pay.
 
 mod drive;
 mod heli;
+mod reflector;
 mod smoke;
 mod spotter;
 mod tank;
@@ -87,6 +89,7 @@ impl Plugin for HuntersPlugin {
                     (spotter::arrive, spotter::think, spotter::shoot),
                     (spotter::cover, spotter::hurt, spotter::burn),
                     (tank::burn, tracks::lay, smoke::billow),
+                    (reflector::mount, reflector::shine),
                     (heli::arrive, heli::mark, heli::think),
                     (heli::shoot, heli::hurt),
                     heli::turn,
@@ -275,6 +278,8 @@ mod tests {
         check(spotter::hurt);
         check(spotter::burn);
         check(smoke::billow);
+        check(reflector::mount);
+        check(reflector::shine);
         check(tank::shoot);
         check(tank::hurt);
         check(tank::burn);

@@ -1,7 +1,11 @@
 //! The tank's apprentice, a tankette with good eyes. It keeps by the tank,
-//! spots the player for it, hides it in smoke when it is hurt, and leaves
+//! spots the player for it, hides it in smoke to fight from, and leaves
 //! mines in the player's way. Its turret has a machine gun; the two in its
 //! hull only fire at what is ahead.
+
+mod cover;
+
+pub(super) use cover::cover;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -19,24 +23,24 @@ use crate::{
     car::Car,
     particles::{self, Burst as _, Particles},
     terrain::{Terrain, TerrainChunks, woodiness},
-    weapons::{HostileMine, ShotRng, WeaponAssets, explosion, lay_mine, shoot as shoot_round},
+    weapons::{ShotRng, WeaponAssets, explosion, shoot as shoot_round},
     weather::Weather,
 };
 
 const HEALTH: f32 = 220.0;
 const SCRAP: u32 = 40;
 /// How far from the player it is given up.
-const LOST: f32 = 440.0;
+const LOST: f32 = 480.0;
 /// Its speed (m/s) at most, and how near the tank it gives way to it.
-const DASH: f32 = 9.5;
+const DASH: f32 = 12.5;
 const ROOM: f32 = 8.0;
 
 /// How far it sees in the open and into a wood, half the angle it sees, how
 /// near it hears an engine, and seconds it watches before it tells the tank.
-const SEES: (f32, f32) = (150.0, 85.0);
+const SEES: (f32, f32) = (240.0, 160.0);
 const SIGHT: f32 = 1.3;
 const HEARS: f32 = 20.0;
-const TELLS: f32 = 1.5;
+const TELLS: f32 = 0.8;
 
 const TRAVERSE: f32 = 1.5;
 const TILT: (f32, f32) = (-0.15, 0.5);
@@ -54,17 +58,6 @@ const HULL_GUNS: [Vec3; 2] = [
     Vec3::new(-0.14, 1.091, -1.88),
     Vec3::new(0.52, 1.091, -1.88),
 ];
-
-/// The harm to the tank and to itself that calls for smoke, seconds between
-/// two clouds, and how far it throws them.
-const HARM: (f32, f32) = (110.0, 50.0);
-const SMOKES: f32 = 20.0;
-const THROWS: f32 = 60.0;
-/// Seconds between two mines, how many may lie about, and how near the
-/// player must be.
-const MINES: f32 = 8.0;
-const MOST_MINES: usize = 4;
-const TRAP: f32 = 85.0;
 
 #[derive(Component)]
 pub(super) struct Spotter {
@@ -85,10 +78,11 @@ pub(super) struct Spotter {
     trigger: f32,
     rounds: [f32; 3],
     /// The health of the tank and its own when it last laid smoke, and
-    /// seconds until it can again.
+    /// seconds until it can again, or drop a mine, or throw a belt of them.
     hale: (f32, f32),
     smoke: f32,
     mine: f32,
+    belt: f32,
     /// Seconds since it was killed.
     broken: Option<f32>,
 }
@@ -136,6 +130,7 @@ pub(super) fn arrive(
             hale: (hull.health, HEALTH),
             smoke: 0.0,
             mine: 0.0,
+            belt: 0.0,
             broken: None,
         };
         commands
@@ -241,13 +236,17 @@ pub(super) fn think(
         let at = crawler.at.xz();
         let hunting = spotter.alert > 0.0;
         let known = spotter.known.xz();
-        // Behind the tank, or between it and the player, out of its line of
-        // fire; alone it goes round the player.
+        // Behind the tank; on the hunt before it, out of its line of fire, or
+        // beside it once smoke hides both. Alone it goes round the player.
         let post = |side: f32| match &tank {
-            Some((_, elder)) if hunting => {
-                let to = known - elder.at.xz();
-                let way = to.normalize_or(Vec2::X);
-                elder.at.xz() + way * (to.length() * 0.5).min(32.0) + way.perp() * side * 13.0
+            Some((tank, elder)) if hunting => {
+                let way = (known - elder.at.xz()).normalize_or(Vec2::X);
+                let (ahead, aside) = if tank.screened {
+                    (-2.0, 9.0)
+                } else {
+                    (14.0, 13.0)
+                };
+                elder.at.xz() + way * ahead + way.perp() * side * aside
             }
             Some((_, elder)) => {
                 let ahead = (Quat::from_rotation_y(elder.heading) * Vec3::NEG_Z).xz();
@@ -255,7 +254,7 @@ pub(super) fn think(
             }
             None if hunting => {
                 let way = (at - known).normalize_or(Vec2::X);
-                known + Vec2::from_angle(0.7 * side).rotate(way) * 28.0
+                known + Vec2::from_angle(0.7 * side).rotate(way) * 45.0
             }
             None => at,
         };
@@ -356,71 +355,6 @@ pub(super) fn shoot(
             for (i, muzzle) in HULL_GUNS.into_iter().enumerate() {
                 fire(hull.transform_point(muzzle), &mut spotter.rounds[i + 1]);
             }
-        }
-    }
-}
-
-/// Throws smoke before the tank, or itself, once hurt, and drops mines
-/// behind it while the player is about.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn cover(
-    mut commands: Commands,
-    time: Res<Time>,
-    terrain: Res<Terrain>,
-    assets: Res<WeaponAssets>,
-    cars: Query<&Transform, With<Car>>,
-    tanks: Query<(&Crawler, &Plated), With<Tank>>,
-    mut spotters: Query<(&mut Spotter, &Crawler, &Plated)>,
-    mines: Query<&HostileMine>,
-    mut cues: MessageWriter<SoundCue>,
-) {
-    let Ok(car) = cars.single() else {
-        return;
-    };
-    let dt = time.delta_secs();
-    let ground = |at: Vec2| Vec3::new(at.x, terrain.height.height(at.x, at.y), at.y);
-    for (mut spotter, crawler, hull) in &mut spotters {
-        spotter.smoke -= dt;
-        spotter.mine -= dt;
-        if spotter.broken.is_some() || spotter.alert <= 0.0 {
-            continue;
-        }
-        let elder = (tanks.get(spotter.elder).ok())
-            .filter(|(elder, _)| elder.at.distance(crawler.at) < THROWS);
-        let hurt = elder.filter(|(_, hull)| hull.health < spotter.hale.0 - HARM.0);
-        let hidden = match hurt {
-            Some((elder, _)) => Some(elder.at),
-            None => (hull.health < spotter.hale.1 - HARM.1).then_some(crawler.at),
-        };
-        if let Some(hidden) = hidden
-            && spotter.smoke <= 0.0
-        {
-            spotter.smoke = SMOKES;
-            spotter.hale = (elder.map_or(0.0, |(_, hull)| hull.health), hull.health);
-            let way = (car.translation - hidden).xz().normalize_or(Vec2::X);
-            for side in [-1.0, 0.0, 1.0] {
-                let at = hidden.xz() + way * 9.0 + way.perp() * side * 8.0;
-                commands.spawn((
-                    Name::new("Smoke pot"),
-                    Smoke::new(ground(at)),
-                    DespawnOnExit(mrow_core::state::AppState::InGame),
-                ));
-            }
-            let from = crawler.at + Vec3::Y * 2.0;
-            commands.burst(move |p| particles::gun_smoke(p, from, Vec3::Y, 0.8));
-            cues.write(SoundCue::at(Sfx::Mortar, from).gain(0.6));
-        }
-
-        let near = car.translation.distance(crawler.at) < TRAP;
-        let laid = mines.iter().filter(|mine| mine.ashore).count();
-        if spotter.mine <= 0.0 && near && laid < MOST_MINES && crawler.speed > 3.0 {
-            spotter.mine = MINES;
-            let back = Quat::from_rotation_y(crawler.heading) * Vec3::Z;
-            lay_mine(
-                &mut commands,
-                &assets,
-                ground((crawler.at + back * 2.6).xz()),
-            );
         }
     }
 }

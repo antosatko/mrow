@@ -1,5 +1,6 @@
 //! Smoke that a hunter lays to hide behind. It hides what is behind it from
-//! everyone: the player's auto aim, and the hunters' own eyes.
+//! everyone, the player's auto aim and the hunters' own eyes, but not from the
+//! tank's reflector (`hunters/reflector.rs`).
 
 use bevy::prelude::*;
 
@@ -39,6 +40,13 @@ pub(crate) fn hides(smoke: &Query<&Smoke>, from: Vec3, to: Vec3) -> bool {
         let middle = pot.at + Vec3::Y * 1.5;
         pot.age > THICKENS && line.closest_point(middle).distance(middle) < REACH * 0.8
     })
+}
+
+/// How thick the smoke is at a place, 0 to 1.
+pub(super) fn thick(smoke: &Query<&Smoke>, at: Vec3) -> f32 {
+    let pots = smoke.iter().filter(|pot| pot.age > THICKENS);
+    let near = |pot: &Smoke| 1.0 - (pot.at + Vec3::Y * 1.5).distance(at) / REACH;
+    pots.map(near).fold(0.0, f32::max).min(0.5) * 2.0
 }
 
 /// Lets the smoke rise, and clears away what has burned out.
