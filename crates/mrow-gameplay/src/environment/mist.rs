@@ -20,7 +20,7 @@ use mrow_core::state::AppState;
 
 use super::{Sun, air::mist_light, lightning::Lightning};
 use crate::{
-    camera::GameplayCamera, settings::PlayerSettings, terrain::Terrain, tuning::tune,
+    camera::GameplayCamera, draw_order, settings::PlayerSettings, terrain::Terrain, tuning::tune,
     weather::Weather,
 };
 
@@ -111,6 +111,10 @@ impl Material for MistMaterial {
         AlphaMode::Premultiplied
     }
 
+    fn depth_bias(&self) -> f32 {
+        draw_order::MIST
+    }
+
     fn enable_prepass() -> bool {
         false
     }
@@ -170,18 +174,10 @@ pub(super) fn lay_mist(
     suns: Query<&GlobalTransform, With<Sun>>,
     lamps: Query<(&MistLamp, &GlobalTransform)>,
     beams: Query<(&MistBeam, &GlobalTransform)>,
-    mut sheets: Query<
-        (
-            &mut Transform,
-            &mut Visibility,
-            &MeshMaterial3d<MistMaterial>,
-        ),
-        With<Mist>,
-    >,
+    mut sheets: Query<(&mut Visibility, &MeshMaterial3d<MistMaterial>), With<Mist>>,
     mut materials: ResMut<Assets<MistMaterial>>,
 ) {
-    let (Ok(camera), Ok((mut sheet, mut visibility, material))) =
-        (cameras.single(), sheets.single_mut())
+    let (Ok(camera), Ok((mut visibility, material))) = (cameras.single(), sheets.single_mut())
     else {
         return;
     };
@@ -199,8 +195,6 @@ pub(super) fn lay_mist(
         return;
     };
     visibility.set_if_neq(Visibility::Visible);
-    // Sorted as if behind the camera, so it is drawn over water and falls.
-    sheet.translation = eye - camera.forward() * 60.0;
     let look = weather.look();
     let day = weather.day();
     let color = mist_light(&look, &day, lightning.flash());

@@ -25,6 +25,7 @@ use mrow_core::state::AppState;
 use super::{Look, MOST, Particles, lights::LAMPS};
 use crate::{
     camera::GameplayCamera,
+    draw_order,
     environment::{Lightning, Sun, daylight},
     tuning::tune,
     weather::Weather,
@@ -78,6 +79,10 @@ impl Material for ParticleMaterial {
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
+    }
+
+    fn depth_bias(&self) -> f32 {
+        draw_order::PARTICLES
     }
 
     fn enable_prepass() -> bool {
@@ -179,27 +184,19 @@ pub(super) fn show(
     lightning: Res<Lightning>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
     suns: Query<&GlobalTransform, (With<Sun>, Without<GameplayCamera>)>,
-    mut sheets: Query<
-        (&mut GlobalTransform, &MeshMaterial3d<ParticleMaterial>),
-        (With<Sheet>, Without<GameplayCamera>, Without<Sun>),
-    >,
+    sheets: Query<&MeshMaterial3d<ParticleMaterial>, With<Sheet>>,
     mut materials: ResMut<Assets<ParticleMaterial>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut order: Local<Vec<(f32, usize)>>,
     mut data: Local<Vec<Vec4>>,
 ) {
-    let (Ok(camera), Ok((mut sheet, material))) = (cameras.single(), sheets.single_mut()) else {
+    let (Ok(camera), Ok(material)) = (cameras.single(), sheets.single()) else {
         return;
     };
     let Some(mut material) = materials.get_mut(material) else {
         return;
     };
     let (eye, ahead) = (camera.translation(), camera.forward().as_vec3());
-    // Sorted as if behind the camera, so it is drawn over falls, the sea and
-    // the mist of the Spires. What counts is the middle of the mesh, whose
-    // corners carry their particle's number as x.
-    let middle = Vec3::X * (MOST - 1) as f32 * 0.5;
-    *sheet = GlobalTransform::from_translation(eye - ahead * 70.0 - middle);
 
     order.clear();
     for (index, live) in particles.live.iter().enumerate() {
@@ -213,7 +210,12 @@ pub(super) fn show(
     // Glints are numbered on from the particles.
     let first = particles.live.len();
     for (index, glint) in particles.glints.iter().enumerate() {
-        let depth = (glint.at - eye).dot(ahead);
+        let mut depth = (glint.at - eye).dot(ahead);
+        if glint.look == Look::Mirror {
+            // It shows on the water, nearer than the light it mirrors.
+            let (over, high) = (eye.y - glint.floor, glint.at.y - glint.floor);
+            depth *= (over / (over + high).max(1e-3)).clamp(0.0, 1.0);
+        }
         if depth > -glint.size && order.len() < MOST {
             order.push((depth, first + index));
         }

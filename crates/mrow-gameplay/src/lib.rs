@@ -11,6 +11,7 @@ pub mod console;
 pub mod controls;
 mod day;
 pub mod deliveries;
+mod draw_order;
 mod enemies;
 mod environment;
 mod fireflies;

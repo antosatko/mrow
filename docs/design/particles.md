@@ -32,8 +32,9 @@ lighting and soft edges to us and draw each effect or emitter apart.
 buffer; `particles.wesl` places a quad for each and shades it by its `Look`.
 Colour is premultiplied, so what glows (sparks, flares, beams, fire) and what
 covers (smoke, dust, water) are drawn in one call in the right order. The
-sheet, whose middle is what Bevy sorts by, sorts in front of all other see-through things, water and the mist of
-the Spires included, and takes the air's fog itself.
+sheet is drawn after water, mist and all other see-through things but rain
+([environment.md](environment.md#draw-order)), and takes the air's fog itself.
+A light mirrored in water sorts by where it shows on the water.
 
 - Puffs carry light baked from six sides, mixed by where the sun stands as
   seen by the sprite, so they are shaded by the hour and glow when the sun is

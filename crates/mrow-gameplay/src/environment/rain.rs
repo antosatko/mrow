@@ -21,6 +21,7 @@ use mrow_core::state::AppState;
 use super::{air::haze_color, lightning::Lightning};
 use crate::{
     camera::GameplayCamera,
+    draw_order,
     settings::PlayerSettings,
     terrain::{SNOW_LINE, SplitMix, Terrain, smoothstep},
     weather::Weather,
@@ -71,6 +72,10 @@ impl Material for RainMaterial {
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Blend
+    }
+
+    fn depth_bias(&self) -> f32 {
+        draw_order::RAIN
     }
 
     fn enable_prepass() -> bool {

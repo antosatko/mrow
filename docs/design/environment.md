@@ -63,9 +63,21 @@ not find comes from the sky's reflection map. Bevy's own
 `ScreenSpaceReflections` would only mirror what is drawn deferred. DLSS below
 full resolution misplaces the water, as Bevy's pass ignores the smaller size.
 
-Water draws before the particles and every other transparent mesh (`SEA_ORDER`, `RIVER_ORDER`):
-sorted by its centre, under the car, the sea would cover smoke and glows in
-front of it. River water fades per pixel over `visible_range`, like the ground.
+River water fades per pixel over `visible_range`, like the ground.
+
+## Draw order
+
+What is see-through writes no depth, so what is drawn later covers it. Layers
+too large to sort by the distance of their middles have a fixed place, from
+`gameplay/draw_order.rs`: clouds, the sea, rivers, then everything else by
+distance, then the mist of the Spires, the swamps' ground fog, particles, and
+rain. A new layer of that kind gets a constant there, returned from its
+material's `depth_bias`. Do not order a mesh by moving it: Bevy looks up its
+middle only when its mesh or material changes. A `StandardMaterial` also
+moves its surface by the bias, so an extension of it must set the pipeline's
+bias back to 0. With reflections on, water is drawn in a pass before all
+other see-through things (`specular_transmission`), so what belongs behind
+it, as the clouds do, must be in that pass too.
 
 ## Clouds (`clouds.rs`, `clouds.wesl`)
 

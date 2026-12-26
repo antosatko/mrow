@@ -8,15 +8,20 @@ use bevy::{
     ecs::system::SystemParam,
     image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     light::{DirectionalLightTexture, NotShadowCaster},
-    pbr::{ExtendedMaterial, MaterialExtension},
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     prelude::*,
-    render::render_resource::{AsBindGroup, ShaderType},
+    render::render_resource::{
+        AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+    },
     shader::ShaderRef,
 };
 use mrow_core::state::AppState;
 
 use super::{Sun, air::haze_color, lightning::Lightning};
-use crate::{assets::asset_exists, camera::GameplayCamera, terrain::smoothstep, weather::Weather};
+use crate::{
+    assets::asset_exists, camera::GameplayCamera, draw_order, terrain::smoothstep, weather::Weather,
+};
 
 const NOISE_PATH: &str = "textures/clouds.png";
 const SHADER: &str = "embedded://mrow_gameplay/environment/clouds.wesl";
@@ -84,6 +89,19 @@ struct CloudUniform {
 impl MaterialExtension for CloudExtension {
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
+    }
+
+    /// The depth bias is only for sorting, as in `sea.rs`.
+    fn specialize(
+        _pipeline: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(depth) = descriptor.depth_stencil.as_mut() {
+            depth.bias.constant = 0;
+        }
+        Ok(())
     }
 }
 
@@ -159,6 +177,10 @@ pub(crate) fn spawn_clouds(
                 double_sided: true,
                 cull_mode: None,
                 fog_enabled: false,
+                depth_bias: draw_order::CLOUDS,
+                // Only so that it is drawn in the same pass as the water,
+                // which comes before all other see-through things.
+                specular_transmission: 0.01,
                 ..default()
             },
             extension: CloudExtension {

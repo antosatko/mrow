@@ -21,6 +21,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     assets::asset_exists,
+    draw_order,
     settings::PlayerSettings,
     terrain::{TerrainFocus, WATER_LEVEL, visible_range},
     textures::Unfinished,
@@ -87,7 +88,7 @@ impl SeaExtension {
 /// The sea's material for a mesh of its own, over the Reefs.
 pub(crate) fn surf_material(waves: &Waves) -> SeaMaterial {
     SeaMaterial {
-        base: water_base(SEA_ORDER),
+        base: water_base(draw_order::SEA),
         extension: SeaExtension::new(waves.0.clone()),
     }
 }
@@ -115,13 +116,6 @@ impl MaterialExtension for SeaExtension {
         Ok(())
     }
 }
-
-/// Sort offsets that draw the sea first and then rivers, before every other
-/// transparent mesh. Those sort by their centres' distances, and the sea's
-/// centre is under the car, so it would otherwise cover smoke and glows in
-/// front of it. Both are far larger than the view distance.
-const SEA_ORDER: f32 = -20_000.0;
-const RIVER_ORDER: f32 = -10_000.0;
 
 /// The material water extends, drawn at `order` among transparent meshes.
 fn water_base(order: f32) -> StandardMaterial {
@@ -202,7 +196,7 @@ fn setup_river_water(
     };
     commands.insert_resource(Waves(waves.clone()));
     commands.insert_resource(RiverWater(materials.add(SeaMaterial {
-        base: water_base(RIVER_ORDER),
+        base: water_base(draw_order::RIVERS),
         extension: SeaExtension::new(waves),
     })));
 }
@@ -226,7 +220,7 @@ pub(crate) fn spawn_sea(
         Sea,
         Mesh3d(meshes.add(disc(range.x / range.y))),
         MeshMaterial3d(materials.add(SeaMaterial {
-            base: water_base(SEA_ORDER),
+            base: water_base(draw_order::SEA),
             extension: SeaExtension::new(waves.0.clone()),
         })),
         Transform::from_xyz(0.0, WATER_LEVEL, 0.0).with_scale(Vec3::new(range.y, 1.0, range.y)),

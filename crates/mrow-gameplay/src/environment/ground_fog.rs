@@ -30,6 +30,7 @@ use super::{
 };
 use crate::{
     camera::GameplayCamera,
+    draw_order,
     terrain::{CHUNK_SIZE, Feature, Terrain},
     tuning::tune,
     weather::Weather,
@@ -87,6 +88,10 @@ impl Material for FogMaterial {
 
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
+    }
+
+    fn depth_bias(&self) -> f32 {
+        draw_order::GROUND_FOG
     }
 
     fn enable_prepass() -> bool {
@@ -165,18 +170,10 @@ pub(super) fn lay_fog(
     settings: Res<PlayerSettings>,
     suns: Query<&GlobalTransform, With<Sun>>,
     lamps: Query<(&MistLamp, &GlobalTransform)>,
-    mut sheets: Query<
-        (
-            &mut Transform,
-            &mut Visibility,
-            &MeshMaterial3d<FogMaterial>,
-        ),
-        With<GroundFog>,
-    >,
+    mut sheets: Query<(&mut Visibility, &MeshMaterial3d<FogMaterial>), With<GroundFog>>,
     mut materials: ResMut<Assets<FogMaterial>>,
 ) {
-    let (Ok(camera), Ok((mut sheet, mut visibility, material))) =
-        (cameras.single(), sheets.single_mut())
+    let (Ok(camera), Ok((mut visibility, material))) = (cameras.single(), sheets.single_mut())
     else {
         return;
     };
@@ -195,9 +192,6 @@ pub(super) fn lay_fog(
         return;
     }
     visibility.set_if_neq(Visibility::Visible);
-    // Sorted as if behind the camera, so it is drawn over water, but before
-    // the particles.
-    sheet.translation = eye - camera.forward() * 61.0;
     let moon = suns.iter().next().map_or(Vec3::Y, |sun| *sun.back());
     let beams = BEAMS.1 + (BEAMS.0 - BEAMS.1) * day.night;
     let moonlight = daylight(&weather, &lightning).0 * beams * tune("moonbeams", 1.0);
