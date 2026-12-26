@@ -20,6 +20,7 @@ pub enum ExitTarget {
     Garage,
     /// The list of races, to pick another.
     Races,
+    /// Out of the game, when its window is closed.
     Desktop,
 }
 

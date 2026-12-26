@@ -24,6 +24,7 @@ use crate::{
     settings::PlayerSettings,
     terrain::{TerrainFocus, WATER_LEVEL, visible_range},
     textures::Unfinished,
+    weather::Weather,
 };
 
 const SHADER: &str = "embedded://mrow_gameplay/environment/sea.wesl";
@@ -33,7 +34,7 @@ pub(crate) type SeaMaterial = ExtendedMaterial<StandardMaterial, SeaExtension>;
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub(crate) struct SeaExtension {
     /// Distances from the camera where the water starts to fade out and
-    /// where it is gone, in `xy`; zero for no fade.
+    /// where it is gone, in `xy`; zero for no fade. How hard it rains in `z`.
     #[uniform(100)]
     fade: Vec4,
     /// The sea the Reefs draw themselves, which the disc leaves out: its
@@ -74,7 +75,7 @@ impl SeaExtension {
     /// Water over the Reefs, whose waves run `gain` times as high as usual,
     /// faded out between `range.x` and `range.y`.
     pub(crate) fn set_surf(&mut self, gain: f32, range: Vec2) {
-        self.fade = range.extend(0.0).extend(0.0);
+        self.fade = range.extend(self.fade.z).extend(0.0);
         self.surf.z = gain;
     }
 
@@ -153,7 +154,23 @@ impl RiverWater {
     /// the camera, as the land around it does.
     pub(crate) fn set_fade(&self, materials: &mut Assets<SeaMaterial>, range: Vec2) {
         if let Some(mut material) = materials.get_mut(&self.0) {
-            material.extension.fade = range.extend(0.0).extend(0.0);
+            let rain = material.extension.fade.z;
+            material.extension.fade = range.extend(rain).extend(0.0);
+        }
+    }
+}
+
+/// Has raindrops ring on all water while it rains.
+pub(super) fn rain_on_water(weather: Res<Weather>, mut materials: ResMut<Assets<SeaMaterial>>) {
+    // In steps, so that the materials rarely change.
+    let rain = (weather.look().rain * 20.0).round() / 20.0;
+    let stale: Vec<_> = (materials.iter())
+        .filter(|(_, material)| material.extension.fade.z != rain)
+        .map(|(id, _)| id)
+        .collect();
+    for id in stale {
+        if let Some(mut material) = materials.get_mut(id) {
+            material.extension.fade.z = rain;
         }
     }
 }

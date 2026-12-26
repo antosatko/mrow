@@ -210,11 +210,27 @@ pub(super) fn show(
             order.push((depth, index));
         }
     }
+    // Glints are numbered on from the particles.
+    let first = particles.live.len();
+    for (index, glint) in particles.glints.iter().enumerate() {
+        let depth = (glint.at - eye).dot(ahead);
+        if depth > -glint.size && order.len() < MOST {
+            order.push((depth, first + index));
+        }
+    }
     order.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
 
     data.clear();
     for &(_, index) in order.iter() {
-        let live = &particles.live[index];
+        let Some(live) = particles.live.get(index) else {
+            let glint = &particles.glints[index - first];
+            data.push(glint.at.extend(glint.size));
+            data.push(Vec4::ZERO);
+            data.push(glint.tint.extend(glint.core));
+            let look = glint.look as u32 as f32;
+            data.push(Vec4::new(look, 0.0, glint.floor, glint.glow));
+            continue;
+        };
         let particle = &live.particle;
         let t = (live.age / particle.life).clamp(0.0, 1.0);
         // Swells fast at first, as what bursts does.

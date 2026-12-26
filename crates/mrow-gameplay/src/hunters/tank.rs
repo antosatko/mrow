@@ -1,5 +1,5 @@
 //! The tank: it roams from wood to wood, crushing what trees stand in its
-//! way, and is heard long before it is seen. Its crew sees little, least of
+//! way, and is heard long before it is seen. It sees little, least of
 //! all among trees, and only the way its turret looks; what it has seen or
 //! been shot by it hunts, but stays in the woods to do so.
 

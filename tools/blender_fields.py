@@ -232,7 +232,28 @@ def picnic_table():
     return part
 
 
-def reeds(name, seed, blades, heads, dry):
+def blade(foot, out, side, tall, lean, wide):
+    """A leaf from `foot` as a solid for `Part._batch`, bending over towards
+    `out`, its width along `side`."""
+    points, faces, uvs = [], [], []
+    steps = 4
+    for s in range(steps + 1):
+        t = s / steps
+        # Up, then over at the tip.
+        at = foot + Vector((0, 0, tall * (t - 0.18 * lean * 3 * t**3) - 0.1 * (1 - t))) + out * tall * lean * t**2.2
+        w = wide * (1 - t**2.5) + 0.002
+        points += [at - side * w, at + side * w]
+        if s:
+            b = 2 * s
+            faces.append((b - 2, b - 1, b + 1, b))
+            uvs += [(0, tall * (t - 1 / steps)), (2 * wide, tall * (t - 1 / steps)), (2 * wide, tall * t), (0, tall * t)]
+    return points, faces, uvs
+
+
+def reeds(name, seed, blades, heads, dry, clear=0.0):
+    """A clump of blades and cattails; nothing grows within `clear` metres of
+    its middle."""
+
     def build():
         part = Part(name, PALETTE)
         part.random.seed(seed)
@@ -242,29 +263,18 @@ def reeds(name, seed, blades, heads, dry):
         for i in range(blades):
             a = i * 2.39996 + rnd.uniform(-0.3, 0.3)
             out = Vector((math.cos(a), math.sin(a), 0))
-            foot = out * 0.42 * math.sqrt(rnd.random())
+            foot = out * (clear + 0.42 * math.sqrt(rnd.random()))
             tall, lean = rnd.uniform(1.0, 1.9), rnd.uniform(0.08, 0.4)
             side = Vector((-out.y, out.x, 0)).lerp(out, rnd.uniform(-0.5, 0.5)).normalized()
             wide = rnd.uniform(0.018, 0.03)
-            points, faces, uvs = [], [], []
-            steps = 4
-            for s in range(steps + 1):
-                t = s / steps
-                # Up, then over at the tip.
-                at = foot + Vector((0, 0, tall * (t - 0.18 * lean * 3 * t**3) - 0.1 * (1 - t))) + out * tall * lean * t**2.2
-                w = wide * (1 - t**2.5) + 0.002
-                points += [at - side * w, at + side * w]
-                if s:
-                    b = 2 * s
-                    faces.append((b - 2, b - 1, b + 1, b))
-                    uvs += [(0, tall * (t - 1 / steps)), (2 * wide, tall * (t - 1 / steps)), (2 * wide, tall * t), (0, tall * t)]
-            leaves["dry" if rnd.random() < dry else "reed"].append((points, faces, uvs))
+            solid = blade(foot, out, side, tall, lean, wide)
+            leaves["dry" if rnd.random() < dry else "reed"].append(solid)
         for surface, solids in leaves.items():
             if solids:
                 part._batch(surface, solids, True)
         for i in range(heads):
             a = i * 2.4 + rnd.uniform(-0.4, 0.4)
-            foot = Vector((math.cos(a), math.sin(a), 0)) * rnd.uniform(0.05, 0.32)
+            foot = Vector((math.cos(a), math.sin(a), 0)) * (clear + rnd.uniform(0.05, 0.32))
             tall = rnd.uniform(1.55, 2.0)
             lean = Vector((math.cos(a), math.sin(a), 0)) * rnd.uniform(0.02, 0.14)
             top = foot + lean + Vector((0, 0, tall))
@@ -404,4 +414,5 @@ def main():
             export(OUT / f"{name}.glb", [obj])
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -15,6 +15,7 @@
 
 mod names;
 pub(crate) mod pad;
+pub(crate) mod wheel;
 
 use bevy::{ecs::system::SystemParam, input_focus::InputFocus, prelude::*, text::EditableText};
 use mrow_core::storage::{DataFile, Storage};
@@ -59,8 +60,15 @@ pub enum InputAction {
     UseBack,
     /// Trades or repairs at the place the car is in.
     Interact,
+    /// Say yes or no to what someone asks of the player.
+    Accept,
+    Decline,
     /// Guides the way to the next kind of place, then off.
     Navigate,
+    /// Takes a photo for the journal.
+    TakePhoto,
+    /// Opens and closes the journal.
+    Journal,
     /// Opens and closes the gun-building window.
     GunBuilding,
     /// Opens and closes the developer console.
@@ -70,6 +78,10 @@ pub enum InputAction {
     Pause,
     SaveAndQuit,
 }
+
+/// Whether someone waits for the player to accept or decline.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Asked(pub bool);
 
 /// Where an action is used. An input drives at most one action in each
 /// context, so an interface modifier can share a key with a world action.
@@ -81,7 +93,7 @@ pub enum ActionContext {
 
 impl InputAction {
     /// Every action, in the order the keybinds menu lists them.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 25] = [
         Self::Accelerate,
         Self::Brake,
         Self::SteerLeft,
@@ -97,7 +109,11 @@ impl InputAction {
         Self::UseFront,
         Self::UseBack,
         Self::Interact,
+        Self::Accept,
+        Self::Decline,
         Self::Navigate,
+        Self::TakePhoto,
+        Self::Journal,
         Self::GunBuilding,
         Self::Console,
         Self::Back,
@@ -133,7 +149,11 @@ impl InputAction {
             Self::UseFront => "use-front",
             Self::UseBack => "use-back",
             Self::Interact => "interact",
+            Self::Accept => "accept",
+            Self::Decline => "decline",
             Self::Navigate => "navigate",
+            Self::TakePhoto => "take-photo",
+            Self::Journal => "journal",
             Self::GunBuilding => "gun-building",
             Self::Console => "console",
             Self::Back => "back",
@@ -147,7 +167,13 @@ impl InputAction {
     const fn works_in_freecam(self) -> bool {
         matches!(
             self,
-            Self::Freecam | Self::Console | Self::Back | Self::Pause | Self::SaveAndQuit
+            Self::Freecam
+                | Self::TakePhoto
+                | Self::Journal
+                | Self::Console
+                | Self::Back
+                | Self::Pause
+                | Self::SaveAndQuit
         )
     }
 
@@ -155,8 +181,19 @@ impl InputAction {
     const fn works_at_gun(self) -> bool {
         matches!(
             self,
-            Self::Interact | Self::Console | Self::Back | Self::Pause | Self::SaveAndQuit
+            Self::Interact
+                | Self::TakePhoto
+                | Self::Journal
+                | Self::Console
+                | Self::Back
+                | Self::Pause
+                | Self::SaveAndQuit
         )
+    }
+
+    /// Whether it answers a question (`Asked`).
+    const fn answers(self) -> bool {
+        matches!(self, Self::Accept | Self::Decline)
     }
 
     const fn index(self) -> usize {
@@ -190,7 +227,11 @@ impl InputAction {
             Self::UseFront => [Some(Key(KeyCode::ShiftLeft)), Some(Key(KeyCode::KeyQ))],
             Self::UseBack => [Some(Mouse(MouseButton::Right)), Some(Key(KeyCode::KeyG))],
             Self::Interact => [Some(Key(KeyCode::KeyE)), None],
+            Self::Accept => [Some(Key(KeyCode::KeyY)), None],
+            Self::Decline => [Some(Key(KeyCode::KeyU)), None],
             Self::Navigate => [Some(Key(KeyCode::KeyN)), None],
+            Self::TakePhoto => [Some(Key(KeyCode::KeyT)), None],
+            Self::Journal => [Some(Key(KeyCode::KeyJ)), None],
             Self::GunBuilding => [Some(Key(KeyCode::Tab)), Some(Key(KeyCode::KeyB))],
             Self::Console => [Some(Key(KeyCode::Backquote)), Some(Key(KeyCode::F1))],
             Self::Back => [Some(Mouse(MouseButton::Right)), None],
@@ -475,6 +516,7 @@ pub struct ActionInput<'w, 's> {
     text_fields: Query<'w, 's, (), With<EditableText>>,
     freecam: Res<'w, Freecam>,
     manning: Res<'w, Manning>,
+    asked: Res<'w, Asked>,
 }
 
 impl ActionInput<'_, '_> {
@@ -556,6 +598,7 @@ impl ActionInput<'_, '_> {
     fn works(&self, action: InputAction) -> bool {
         (action.works_in_freecam() || !self.freecam.flying())
             && (action.works_at_gun() || self.manning.0.is_none())
+            && (self.asked.0 || !action.answers())
     }
 
     fn bound(&self, action: InputAction, phase: Phase) -> bool {
@@ -565,7 +608,12 @@ impl ActionInput<'_, '_> {
             Phase::Began => held && !before,
             Phase::Ended => before && !held,
         };
-        on_pad || self.key_bound(action, phase)
+        // A controller has no buttons to spare, so while a question stands its
+        // answers borrow two.
+        let borrowed = self.asked.0
+            && !action.answers()
+            && (self.pads.held(InputAction::Accept) || self.pads.held(InputAction::Decline));
+        (on_pad && !borrowed) || self.key_bound(action, phase)
     }
 
     fn key_bound(&self, action: InputAction, phase: Phase) -> bool {

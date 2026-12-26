@@ -3,9 +3,12 @@
 use bevy::{picking::events::PointerClick, prelude::*};
 use mrow_ui::{CarbonRichText, CarbonTextTone, notification_stack, notification_toast, rich_text};
 
-use crate::notifications::{
-    NOTIFICATION_SLOTS, NOTIFICATION_WORD_SLOTS, NotificationSlot, NotificationText,
-    NotificationViewModel,
+use crate::{
+    components::ToastRoot,
+    notifications::{
+        NOTIFICATION_SLOTS, NOTIFICATION_WORD_SLOTS, NotificationSlot, NotificationText,
+        NotificationViewModel,
+    },
 };
 use mrow_core::state::AppState;
 
@@ -29,6 +32,7 @@ pub(crate) fn notifications() -> impl Scene {
     bsn! {
         // Clears the speedometer in the same corner.
         @notification_stack(50, px(200), slots)
+        ToastRoot
         DespawnOnExit::<AppState>(AppState::InGame)
     }
 }

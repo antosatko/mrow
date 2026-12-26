@@ -33,6 +33,8 @@ pub enum Boss {
     Legion,
     /// The helicopter the transmitter calls the first time.
     Helicopter,
+    /// The ghost of the swamp (`swamp.rs`).
+    Ghost,
 }
 
 impl Boss {
@@ -42,6 +44,7 @@ impl Boss {
             Self::Wrecks => "wrecks",
             Self::Legion => "legion",
             Self::Helicopter => "helicopter",
+            Self::Ghost => "ghost",
         }
     }
 }

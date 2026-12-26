@@ -1,10 +1,11 @@
 //! The music of an ambush: it strikes up when raiders or a hunter
-//! (`hunters.rs`), which has its own version, are after the player close by, and dies away a little after
-//! the last of them is dead or shaken off. The big fights have their own.
+//! (`hunters.rs`), which has its own version as Vrana
+//! does, are after the player close by, and dies away a little after the last
+//! of them is dead or shaken off. The big fights have their own.
 
 use bevy::prelude::*;
 
-use super::{Enemy, Mood};
+use super::{Enemy, Mood, named::Vrana};
 use crate::{
     audio::{Movement, Score},
     car::Car,
@@ -19,7 +20,7 @@ const PEACE: f32 = 6.0;
 pub(super) fn play_music(
     time: Res<Time>,
     cars: Query<&Transform, With<Car>>,
-    raiders: Query<(&Enemy, &Transform), Without<Car>>,
+    raiders: Query<(&Enemy, &Transform, Has<Vrana>), Without<Car>>,
     hunters: Query<&Hunter>,
     mut score: ResMut<Score>,
     mut peace: Local<Option<f32>>,
@@ -29,13 +30,25 @@ pub(super) fn play_music(
     };
     let hunter = (hunters.iter()).find(|hunter| hunter.fighting);
     let hunter = hunter.map(|hunter| hunter.music);
-    let raided = raiders.iter().any(|(raider, place)| {
-        raider.mood == Mood::Hunting && place.translation.distance(car.translation) < NEAR
+    let raided = (raiders.iter())
+        .filter(|(raider, place, _)| {
+            raider.mood == Mood::Hunting && place.translation.distance(car.translation) < NEAR
+        })
+        .map(|(.., vrana)| vrana)
+        .max();
+    let raided = raided.map(|vrana| {
+        if vrana {
+            Movement::GhostHunt
+        } else {
+            Movement::Ambush
+        }
     });
-    let wanted = hunter.or(raided.then_some(Movement::Ambush));
+    let hunter = hunter.or(raided.filter(|music| *music == Movement::GhostHunt));
+    let wanted = hunter.or(raided);
     let hunted = wanted.is_some();
     match score.0 {
-        Movement::Calm => {
+        // The swamp ghost's quiet pieces give way too (`swamp/music.rs`).
+        Movement::Calm | Movement::GhostFar | Movement::GhostPeace => {
             if let Some(wanted) = wanted {
                 score.0 = wanted;
                 *peace = Some(0.0);
@@ -47,7 +60,7 @@ pub(super) fn play_music(
             score.0 = wanted.unwrap_or(Movement::Ambush);
             *peace = Some(0.0);
         }
-        Movement::Ambush | Movement::Tank | Movement::Heli => {
+        Movement::Ambush | Movement::Tank | Movement::Heli | Movement::GhostHunt => {
             // Played from the console, it goes on until told otherwise.
             let Some(quiet) = peace.as_mut() else {
                 return;

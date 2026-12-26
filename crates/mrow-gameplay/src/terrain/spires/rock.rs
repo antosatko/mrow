@@ -143,6 +143,14 @@ impl Rock {
             .fold(f32::MAX, f32::min)
     }
 
+    /// The top of the highest column over `at`, without what juts out.
+    pub fn top(&self, at: Vec2) -> Option<f32> {
+        (self.columns.iter())
+            .filter(|c| at.distance(c.at) < c.r)
+            .map(|c| c.top)
+            .max_by(f32::total_cmp)
+    }
+
     /// The road over `at`, if it runs close enough to hollow the rock.
     pub fn over(course: &Course, grain: &Grain, at: Vec2) -> Option<Over> {
         course.near(at, 16.0).map(|near| Over {

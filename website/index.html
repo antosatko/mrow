@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mrow, a driving game with no edge to the map</title>
+<meta name="description" content="Mrow is a free driving game for Windows: an endless procedural landscape, four cars, guns built from sockets, and something in the swamp that wants a word.">
+<meta name="theme-color" content="#10211d">
+<meta property="og:title" content="Mrow">
+<meta property="og:description" content="An endless landscape, four cars, and something in the swamp that wants a word.">
+<meta property="og:image" content="img/cover.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2310211d'/%3E%3Ccircle cx='10' cy='17' r='5' fill='%23fff1c9'/%3E%3Ccircle cx='22' cy='17' r='5' fill='%23d8f26a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#journal">Skip the drive</a>
+
+<header class="bar">
+  <button type="button" class="sound" data-sound aria-pressed="false"><i aria-hidden="true"></i><span>Sound off</span></button>
+  <nav aria-label="Page">
+    <a href="#garage">Garage</a>
+    <a href="#range">Guns</a>
+    <a href="#hunt">Hunters</a>
+    <a href="#swamp">Swamp</a>
+    <a class="strong" href="#get">Download</a>
+  </nav>
+</header>
+
+<main>
+<section id="drive" data-place="drive" aria-labelledby="title">
+  <canvas id="drive-canvas" role="img" aria-label="A small car driving over endless hills, with the word MROW standing behind them"></canvas>
+  <div id="flash" aria-hidden="true"></div>
+  <p class="dash"><span id="clock">17:00</span><span id="gone">0 m</span></p>
+  <div class="under">
+    <div class="pitch">
+      <h1 id="title"><span class="unseen">Mrow. </span>The land doesn’t end. Drive.</h1>
+      <p>World <b id="seed">3008233170</b>, made up as you go, like every world in the game. <button type="button" class="link" id="another">Make another</button></p>
+    </div>
+    <div class="pedals">
+      <button type="button" class="pedal" data-hold="stop"><b>Brake</b><kbd>←</kbd></button>
+      <button type="button" class="pedal go" data-hold="go"><b>Drive</b><kbd>→</kbd></button>
+      <button type="button" class="pedal photo" id="photo"><b>Photo</b><kbd>P</kbd></button>
+    </div>
+  </div>
+</section>
+
+<section id="journal" data-place="journal" aria-labelledby="journal-title">
+  <div class="split">
+    <h2 id="journal-title">Take pictures. Shoot&nbsp;later.</h2>
+    <div>
+      <p>In Zen there are no enemies and no damage, just open land, a car at its best and a camera. Photograph what you come across and it becomes the picture in your journal. Nothing counts, scores or runs out.</p>
+      <p>These cards are waiting for photos from your drive up there. <a href="#drive">Go back and take some</a>.</p>
+      <p class="count" id="count">0 of 12 found</p>
+    </div>
+  </div>
+  <ul id="cards" tabindex="0" aria-label="Journal entries"></ul>
+</section>
+
+<section id="modes" data-place="journal" aria-label="Ways to play">
+  <article>
+    <h3>Zen</h3>
+    <p>Hills, forests, mountains, swamps, sea. Trains between old towns, rare coasts most drives never see, weather that comes and goes. Every peaceful gadget is yours, from jump springs to a ring that skips the car across the sea.</p>
+  </article>
+  <article>
+    <h3>Survival</h3>
+    <p>Raiders hold the farms and gas stations. Earn scrap, carry cargo, break a siege, build up your gun. See how far you get in a car that started out as a small red hatchback.</p>
+  </article>
+  <article>
+    <h3>Racing</h3>
+    <p>No guns. Beat the clock or your rivals, by road or straight across country. Some races hand you the car, including one with a rocket on its back. Type in a seed and race a world of your own.</p>
+  </article>
+</section>
+
+<section id="garage" data-place="garage" data-car="hatchback" aria-labelledby="car-name">
+  <h2 id="car-name" aria-live="polite">Hatchback</h2>
+  <div id="turntable" role="slider" tabindex="0" aria-label="Hatchback on a turntable" aria-valuemin="0" aria-valuemax="345" aria-valuenow="30">
+    <img src="img/garage/hatchback-02.webp" width="960" height="540" alt="" draggable="false">
+  </div>
+  <div class="bench">
+    <div class="about">
+      <fieldset class="picks">
+        <legend>Four cars. Drag to turn them.</legend>
+        <label><input type="radio" name="car" value="hatchback" checked><span>Hatchback</span></label>
+        <label><input type="radio" name="car" value="rally"><span>Rally</span></label>
+        <label><input type="radio" name="car" value="truck"><span>Truck</span></label>
+        <label><input type="radio" name="car" value="buggy"><span>Buggy</span></label>
+      </fieldset>
+      <p id="car-line"></p>
+      <p id="car-facts"></p>
+      <div class="acts">
+        <button type="button" id="rev"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M13 47a24 24 0 1 1 34 0" fill="none" stroke="currentColor" stroke-width="4"/><path id="needle" d="M30 32 30 12" stroke="currentColor" stroke-width="5"/></svg>Hold to rev</button>
+        <button type="button" id="take">Take it for a drive</button>
+      </div>
+    </div>
+    <div class="levels">
+      <dl id="stats"></dl>
+      <p>Each bar runs from the stock level to the most you can tune it to, out of 10. Ticks mark how high the other three go.</p>
+    </div>
+  </div>
+</section>
+
+<section id="range" data-place="range" aria-labelledby="range-title">
+  <div class="split">
+    <h2 id="range-title">Build a gun nobody asked&nbsp;for.</h2>
+    <p>Every gun has sockets, and some upgrades open sockets of their own. So a shell can burst into bomblets, and each bomblet can throw lightning, and the lightning can set things on fire. This is a small flat version. The game has five guns, more upgrades, and deeper trees.</p>
+  </div>
+  <div class="rig">
+    <canvas id="range-canvas" tabindex="0" data-keys role="img" aria-label="Firing range. Up and down arrows aim, space fires."></canvas>
+    <div class="kit">
+      <fieldset class="picks">
+        <legend>Gun</legend>
+        <label><input type="radio" name="gun" value="machine-gun" checked><span>Machine gun</span></label>
+        <label><input type="radio" name="gun" value="scattergun"><span>Scattergun</span></label>
+        <label><input type="radio" name="gun" value="cannon"><span>Cannon</span></label>
+        <label><input type="radio" name="gun" value="mortar"><span>Mortar</span></label>
+      </fieldset>
+      <div id="sockets" role="group" aria-label="Sockets"></div>
+      <div class="acts">
+        <button type="button" id="fire">Fire</button>
+        <button type="button" id="surprise">Surprise me</button>
+        <button type="button" id="strip">Strip it</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="hunt" data-place="hunt" aria-labelledby="hunt-title">
+  <h2 id="hunt-title">You’ll hear them first.</h2>
+  <div id="lamp" tabindex="0" data-keys role="group" aria-label="A picture in the dark. Move your lamp with the pointer or the arrow keys.">
+    <img class="dark" src="img/tank.webp" width="1600" height="900" alt="" loading="lazy">
+    <img class="lit" src="img/tank.webp" width="1600" height="900" alt="" aria-hidden="true" loading="lazy">
+  </div>
+  <div class="prey">
+    <fieldset class="picks">
+      <legend>Out there</legend>
+      <label><input type="radio" name="prey" value="tank" checked><span>Tank</span></label>
+      <label><input type="radio" name="prey" value="heli"><span>Helicopter</span></label>
+      <label><input type="radio" name="prey" value="train"><span>Train</span></label>
+      <label><input type="radio" name="prey" value="wreck"><span>Wrecks</span></label>
+    </fieldset>
+    <div aria-live="polite">
+      <h3 id="prey-name">The tank</h3>
+      <p id="prey-line">It lives in the woods, under fir boughs. Its crew sees little, but it hears an engine close by, and it remembers.</p>
+    </div>
+    <button type="button" id="lights" aria-pressed="false">Lights on</button>
+  </div>
+</section>
+
+<section id="swamp" data-place="swamp" aria-labelledby="swamp-title">
+  <div id="swamp-stage">
+    <img src="img/swamp-day.webp" width="1920" height="1080" loading="lazy" alt="A swamp with dead trees, willows and reeds, and an old car sunk in the mud (Blender render)">
+    <img class="n" src="img/swamp-night.webp" width="1920" height="1080" loading="lazy" alt="">
+    <img class="g" src="img/swamp-ghost.webp" width="1920" height="1080" loading="lazy" alt="">
+    <canvas id="swamp-canvas" aria-hidden="true"></canvas>
+    <button type="button" class="turret" hidden aria-label="Break hook turret 1"></button>
+    <button type="button" class="turret" hidden aria-label="Break hook turret 2"></button>
+    <button type="button" class="turret" hidden aria-label="Break hook turret 3"></button>
+    <button type="button" class="turret" hidden aria-label="Break hook turret 4"></button>
+  </div>
+  <h2 id="swamp-title">Don’t stop for the fireflies.</h2>
+  <div class="wade">
+    <p id="say" role="status">Something lies in the mud where the fireflies gather. Take your light closer.</p>
+    <label class="hour"><span>Hour</span><input type="range" id="hour" min="14" max="23.5" step="0.25" value="22.5" data-keys><output id="hour-text" for="hour">22:30</output></label>
+    <button type="button" id="stop">Stop for them anyway</button>
+  </div>
+</section>
+
+<section id="get" data-place="get" aria-labelledby="get-title">
+  <img src="img/cover.webp" width="1920" height="1080" loading="lazy" alt="The buggy in the air over the crest of a hill at sunset (Blender render)">
+  <div class="offer">
+    <h2 id="get-title">Go and see what’s over the&nbsp;hill.</h2>
+    <a class="download" href="https://github.com/antosatko/mrow/releases">Get Mrow on GitHub</a>
+    <p>Free. Unpack the zip and run <code>Mrow.exe</code>. It needs 64-bit Windows 10 or 11 and a graphics card with Vulkan or DirectX 12. Windows will warn you, because the game is not signed: choose “More info”, then “Run anyway”.</p>
+    <p>The buggy, the photo journal, the ghost, and wheel and pedals come with version 0.4.0. If the newest release is older than that, they are still on their way.</p>
+  </div>
+</section>
+
+<section id="hands" data-place="get" aria-labelledby="hands-title">
+  <h2 id="hands-title">Drive it with whatever you’ve got</h2>
+  <dl>
+    <div><dt>Keyboard</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> drive, <kbd>Space</kbd> handbrake, <kbd>F</kbd> fires, <kbd>C</kbd> changes the camera. All of it can be rebound.</dd></div>
+    <div><dt>Controller</dt><dd>Sticks and triggers do what you expect. The gun aims itself, or hold <kbd>LB</kbd> and do it yourself.</dd></div>
+    <div><dt>Wheel and pedals</dt><dd>Steer with the rim, fire with the right paddle, handbrake on the left. The wheel pushes back if its driver allows it. Still an experiment.</dd></div>
+  </dl>
+</section>
+</main>
+
+<footer>
+  <p>The pictures are Blender renders of the game’s own models, not screenshots. The drive, the range and the swamp on this page are toys made for it. All its sound is made in your browser as you listen; none of it is from the game.</p>
+  <p>Models were made for Mrow with CC0 textures from <a href="https://ambientcg.com">ambientCG</a> and <a href="https://polyhaven.com">Poly Haven</a>. Rocks, ferns, crates and barrels are Poly Haven scans and models, CC0. Trees were grown with <a href="https://github.com/dgreenheck/ez-tree">EZ-Tree</a>, © 2024 Daniel Greenheck, <a href="https://github.com/dgreenheck/ez-tree/blob/main/LICENSE">MIT licence</a>. Type: Fira Sans, © The Mozilla Foundation and Telefonica S.A., <a href="fonts/OFL.txt">SIL Open Font License</a>.</p>
+  <p>Mrow is open source under the MIT licence. <a href="https://github.com/antosatko/mrow">Read the code</a>.</p>
+</footer>
+
+<p id="toast" role="status"></p>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+<script src="js/drive.js"></script>
+<script src="js/garage.js"></script>
+<script src="js/range.js"></script>
+<script src="js/hunt.js"></script>
+<script src="js/swamp.js"></script>
+</body>
+</html>

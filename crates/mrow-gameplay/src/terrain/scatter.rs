@@ -23,7 +23,7 @@ use super::{
     furnishings,
     height::{TerrainHeight, in_tree_band},
     imposters::{Detail, Imposters},
-    landmarks, plants,
+    landmarks, marsh_cover, plants,
     prop_models::{Part, PropModels},
     rocks, shores, spires,
     structures::Structure,
@@ -141,6 +141,7 @@ pub fn placements(height: &TerrainHeight, seed: u32, coord: ChunkCoord) -> Vec<P
     props.extend(rocks::placed(height, seed, coord));
     props.extend(landmarks::placed(height, coord));
     props.extend(cover::placed(height, seed, coord));
+    props.extend(marsh_cover::placed(height, seed, coord));
     if let Some(spires) = height.biomes.crossing_near(coord.center(), CHUNK_SIZE) {
         // Nothing stands inside its rock.
         props.retain(|prop| {

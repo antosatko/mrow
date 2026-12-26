@@ -84,6 +84,11 @@ fn lit(day: &Day, flash: f32) -> Vec3 {
     day.tint + (0.3 + 1.2 * day.tint) * flash
 }
 
+/// The colour of the fog on the pools of a swamp.
+pub(super) fn fog_light(look: &Look, day: &Day, flash: f32) -> Vec3 {
+    dimmed(MIST_COLOR, look, day, flash)
+}
+
 /// The colour of the mist that lies between the Spires.
 pub(super) fn mist_light(look: &Look, day: &Day, flash: f32) -> Vec3 {
     dimmed(Vec3::new(0.80, 0.85, 0.88), look, day, flash)

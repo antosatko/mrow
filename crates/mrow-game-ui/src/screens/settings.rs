@@ -196,6 +196,14 @@ fn settings_contents() -> impl SceneList {
             @page(SettingsTab::Controls, bsn_list! {
                 @number_setting(NumberSetting::MouseSensitivity)
                 --
+                @number_setting(NumberSetting::Feedback)
+                --
+                @toggle_setting(ToggleSetting::AutoAim)
+                --
+                @toggle_setting(ToggleSetting::ReversePedals)
+                --
+                @toggle_setting(ToggleSetting::ReverseFeedback)
+                --
                 @action_button("settings.keybinds", CarbonButtonTone::Secondary)
                 on(open_keybinds)
             })

@@ -13,8 +13,10 @@ mod day;
 pub mod deliveries;
 mod enemies;
 mod environment;
+mod fireflies;
 pub mod graphics;
 mod hunters;
+pub mod journal;
 mod lamps;
 pub mod layers;
 pub mod loading;
@@ -40,6 +42,7 @@ mod sheet;
 mod ships;
 pub mod shops;
 mod spires;
+mod swamp;
 mod systems;
 pub mod terrain;
 mod textures;
@@ -61,9 +64,13 @@ use bevy::prelude::*;
 use mrow_core::{UiSet, state::AppState};
 
 pub use enemies::{Front, Siege};
+pub use fireflies::Gathering;
 pub use mode::{DriveRules, GameMode, GameSetup, Threat};
 pub use persistence::{
     MAX_SAVE_NAME_CHARS, SaveAction, SaveRequest, SaveSlot, SaveSlots, SaveSummary, has_saved_game,
+};
+pub use swamp::{
+    Act, BodyPrompt, Errand, Event as SwampEvent, Fate, Grudge, Line as GhostLine, LostPart, Story,
 };
 pub use systems::{ExitRequest, ExitTarget};
 
@@ -111,6 +118,8 @@ impl Plugin for GameplayPlugin {
                 places::PlacesPlugin,
                 transmitter::plugin,
                 deliveries::plugin,
+                fireflies::plugin,
+                swamp::plugin,
             ),
             (
                 (graphics::plugin, render_scale::plugin, lamps::plugin),
@@ -123,7 +132,11 @@ impl Plugin for GameplayPlugin {
                 reefs::ReefsPlugin,
                 ships::ShipsPlugin,
             ),
-            (console::ConsolePlugin, controls::pad::plugin),
+            (
+                console::ConsolePlugin,
+                controls::pad::plugin,
+                journal::plugin,
+            ),
             (
                 enemies::EnemiesPlugin,
                 hunters::HuntersPlugin,

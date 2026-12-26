@@ -3,12 +3,14 @@
 //! owns and has fitted (`Utilities`, saved with the game), and each slot's
 //! charge and whether it is working (`UtilitySlots`). Their pushes on the
 //! car live in `utilities/physics.rs`, their looks in `utilities/model.rs`,
-//! the repair kit in `utilities/repair.rs`,
+//! the repair kit in `utilities/repair.rs`, the winch in
+//! `utilities/winch.rs`,
 //! and the ones that fight in `weapons/gadgets.rs`.
 
 mod model;
 mod physics;
 mod repair;
+mod winch;
 
 pub(crate) use model::spawn_look;
 
@@ -98,6 +100,8 @@ pub enum Utility {
     Transmitter,
     /// Raiders lose sight of the car (`ships/wake/home.rs` gives it).
     DrownedLamp,
+    /// Hooks into things and pulls (`swamp/body.rs` gives it).
+    Winch,
     // Back.
     /// The car floats and drives on water.
     Propeller,
@@ -114,7 +118,7 @@ pub enum Utility {
 }
 
 impl Utility {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::FloatRing,
         Self::Suction,
         Self::Shield,
@@ -127,6 +131,7 @@ impl Utility {
         Self::LuckyCat,
         Self::Transmitter,
         Self::DrownedLamp,
+        Self::Winch,
         Self::Propeller,
         Self::RocketBoost,
         Self::RocketBurst,
@@ -140,7 +145,7 @@ impl Utility {
         (Self::ALL.into_iter()).filter(|utility| {
             !matches!(
                 utility,
-                Self::Transmitter | Self::DrownedLamp | Self::RepairKit
+                Self::Transmitter | Self::DrownedLamp | Self::Winch | Self::RepairKit
             )
         })
     }
@@ -160,6 +165,7 @@ impl Utility {
             Self::LuckyCat => "lucky-cat",
             Self::Transmitter => "transmitter",
             Self::DrownedLamp => "drowned-lamp",
+            Self::Winch => "winch",
             Self::Propeller => "propeller",
             Self::RocketBoost => "rocket-boost",
             Self::RocketBurst => "rocket-burst",
@@ -212,7 +218,7 @@ impl Utility {
             | Self::LuckyCat
             | Self::Propeller
             | Self::RepairKit => Activation::Passive,
-            Self::Suction | Self::Glider => Activation::Hold,
+            Self::Suction | Self::Winch | Self::Glider => Activation::Hold,
             Self::PointDefense => Activation::Toggle,
             Self::Shield => Activation::Timed {
                 lasts: 5.0,
@@ -464,10 +470,14 @@ impl Plugin for UtilitiesPlugin {
             .init_resource::<SlotRequests>()
             .init_resource::<UtilitySlots>()
             .init_resource::<UtilityControls>()
+            .init_resource::<winch::Winch>()
             .add_message::<UtilityUsed>()
             .add_systems(
                 OnEnter(AppState::InGame),
-                |mut slots: ResMut<UtilitySlots>, mut controls: ResMut<UtilityControls>| {
+                |mut slots: ResMut<UtilitySlots>,
+                 mut controls: ResMut<UtilityControls>,
+                 mut winch: ResMut<winch::Winch>| {
+                    *winch = default();
                     *slots = default();
                     *controls = default();
                 },
@@ -480,7 +490,12 @@ impl Plugin for UtilitiesPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (run_slots, physics::push_car, physics::float_car)
+                (
+                    run_slots,
+                    physics::push_car,
+                    winch::pull,
+                    physics::float_car,
+                )
                     .chain()
                     .before(DrivePhysics)
                     .run_if(in_state(AppState::InGame)),
@@ -493,6 +508,7 @@ impl Plugin for UtilitiesPlugin {
                     model::animate_models,
                     model::burn_rockets,
                     repair::repair,
+                    winch::draw,
                     utility_sounds,
                 )
                     .chain()

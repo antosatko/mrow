@@ -26,6 +26,8 @@ const BEAM: i32 = 6;
 const RING: i32 = 7;
 const DROPS: i32 = 8;
 const SPRAY: i32 = 9;
+const GLINT: i32 = 10;
+const MIRROR: i32 = 11;
 
 struct Particle {
     // Middle, and radius.
@@ -132,7 +134,28 @@ fn vertex(@location(0) position: vec3<f32>) -> Corner {
     var right = view.world_from_view[0].xyz;
     var up = view.world_from_view[1].xyz;
     var world: vec3<f32>;
-    if look == RING {
+    var glow = 1.0;
+    if look == MIRROR {
+        // Lies on the water where the eye sees the mirrored light. The ground
+        // hides it wherever there is no water over it.
+        let over = eye.y - particle.look.z;
+        let high = middle.y - particle.look.z;
+        if over < 0.1 || high < 0.0 {
+            return out;
+        }
+        let share = over / (over + high);
+        let there = vec3(mix(eye.xz, middle.xz, share), particle.look.z + 0.03).xzy;
+        let off = there - eye;
+        let away = length(off);
+        let slant = max(over / away, 0.04);
+        let onward = normalize(vec3(off.x, 0.0, off.z) + vec3(1e-4, 0.0, 0.0));
+        let wide = max(size * share, away * 0.003);
+        right = vec3(-onward.z, 0.0, onward.x);
+        // Ripples draw it out toward the eye.
+        up = onward * min(1.0 / slant, 14.0) * 1.9;
+        world = there + (right * corner.x + up * corner.y) * wide;
+        glow = size * share / wide * (0.12 + 0.88 * pow(1.0 - slant, 3.0));
+    } else if look == RING {
         let normal = select(vec3(0.0, 1.0, 0.0), axis / max(long, 1e-4), long > 0.0);
         right = normalize(cross(normal, select(vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), abs(normal.z) > 0.9)));
         up = cross(normal, right);
@@ -162,12 +185,18 @@ fn vertex(@location(0) position: vec3<f32>) -> Corner {
         up = up * c - right * s;
         right = turned_right;
         world = middle + (right * corner.x + up * corner.y) * size;
+        if look == GLINT {
+            // Far ones stay a pixel or two wide, and dim instead.
+            let least = max(size, distance(eye, middle) * 0.0045);
+            world = middle + (right * corner.x + up * corner.y) * least;
+            glow = size / least;
+        }
     }
     out.position = position_world_to_clip(world);
     out.world = world;
     out.at = vec2(corner.x * mirror, corner.y);
     out.tint = particle.tint;
-    out.look = particle.look;
+    out.look = particle.look * vec4(1.0, 1.0, 1.0, glow);
     let sun = light.sun.xyz;
     out.sun = vec4(dot(right, sun) * mirror, dot(up, sun), dot(toward, sun), size);
     var shine = vec3(0.0);
@@ -336,6 +365,35 @@ fn ring(in: Corner) -> vec4<f32> {
     return vec4(in.tint.rgb * (plain_light(in) + in.look.w) * alpha, alpha);
 }
 
+// A point of light in its halo, or the mist lit up about one.
+fn glint(in: Corner) -> vec4<f32> {
+    let r2 = dot(in.at, in.at);
+    let edge = max(1.0 - r2, 0.0);
+    var air = 0.0;
+@if(DISTANCE_FOG) {
+    air = clamp(fog.be.x * 220.0, 0.0, 1.5);
+}
+    let rise = in.world.y - in.look.z;
+    let halo = exp(-r2 * 4.0) * edge * edge * smoothstep(0.0, 2.2, rise);
+    // A small hot heart in a faint halo.
+    let heart = exp(-r2 * 420.0);
+    let light_ = heart * 8.0 + exp(-r2 * 90.0) * 0.5 + exp(-r2 * 12.0) * edge * (0.03 + 0.05 * air);
+    let white = mix(in.tint.rgb, vec3(1.0, 0.97, 0.85), heart * 0.75 * in.tint.a);
+    return vec4(white * in.look.w * mix(halo * air, light_, in.tint.a), 0.0);
+}
+
+// A light in water that is never quite still.
+fn mirrored(in: Corner) -> vec4<f32> {
+    let time = globals.time;
+    let sway = value_noise(vec2(in.at.y * 3.0 + in.world.x * 1.7, time * 1.3 + in.world.z)) - 0.5;
+    let x = in.at.x + sway * 0.45 * (0.35 + abs(in.at.y));
+    let bands = value_noise(vec2(in.at.y * 11.0 - time * 1.3, in.world.x * 0.9 + time * 0.5));
+    let along = exp(-in.at.y * in.at.y * 3.2) * (1.0 - in.at.y * in.at.y);
+    let edge = max(1.0 - in.at.x * in.at.x, 0.0);
+    let shown = (exp(-x * x * 30.0) * 1.1 * smoothstep(0.15, 0.7, bands) + exp(-x * x * 7.0) * 0.10) * along * edge;
+    return vec4(in.tint.rgb * in.look.w * shown, 0.0);
+}
+
 fn drops(in: Corner) -> vec4<f32> {
     let t = in.look.y;
     let seed = in.look.z * 311.0;
@@ -367,7 +425,7 @@ fn fragment(in: Corner) -> @location(0) vec4<f32> {
     var out: vec4<f32>;
     let look = i32(in.look.x + 0.5);
     sunshine = light.sunlight.rgb;
-    if look <= BLAST || look >= RING {
+    if look <= BLAST || (look >= RING && look < GLINT) {
         sunshine *= sunlit(in.world, depth_ndc_to_view_z(in.position.z));
     }
     switch look {
@@ -380,17 +438,23 @@ fn fragment(in: Corner) -> @location(0) vec4<f32> {
         case FLASH: { out = flash(in); }
         case BEAM: { out = beam(in); }
         case RING: { out = ring(in); }
+        case GLINT: { out = glint(in); }
+        case MIRROR: { out = mirrored(in); }
         default: { out = drops(in); }
     }
     let depth = -depth_ndc_to_view_z(in.position.z);
     let size = in.sun.w;
+    // The glow of mist is no veil before an eye within it.
+    if look == GLINT {
+        out *= mix(smoothstep(size * 0.5, size * 2.5, depth), 1.0, in.tint.a);
+    }
     // Big ones thin out before the eye, instead of being cut by it.
-    if look <= FIRE {
+    if look <= FIRE || look == GLINT {
         out *= smoothstep(0.15, 0.4 + min(size, 3.0) * 0.8, depth);
     }
 @if(DEPTH_PREPASS) {
     // Soft where they meet what is solid.
-    if look <= FLAME || look == SPRAY {
+    if look <= FLAME || look == SPRAY || (look == GLINT && size > 1.0) {
         let behind = -depth_ndc_to_view_z(max(prepass_depth(in.position, 0u), 1e-7));
         out *= clamp((behind - depth) / clamp(size * 0.45, 0.05, 2.5), 0.0, 1.0);
     }

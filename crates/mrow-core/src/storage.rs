@@ -51,6 +51,8 @@ pub enum DataFile {
     Records,
     /// Worlds the player's own races were run in.
     Worlds,
+    /// What the player has photographed for the journal.
+    Journal,
     /// The last run's log, in the build for players.
     Log,
     /// The last run's performance report (`benchmark`).
@@ -139,6 +141,11 @@ impl Storage {
         self.data.join("maps")
     }
 
+    /// Folder the pictures of the journal are kept in.
+    pub fn journal_folder(&self) -> PathBuf {
+        self.data.join("journal")
+    }
+
     /// Folder the screenshot tour (`MROW_SHOTS`) saves its pictures in.
     pub fn screenshots_folder(&self) -> PathBuf {
         self.data.join("screenshots")
@@ -154,6 +161,7 @@ impl Storage {
             DataFile::Language => self.config.join("language.txt"),
             DataFile::Records => self.data.join("records.txt"),
             DataFile::Worlds => self.data.join("worlds.txt"),
+            DataFile::Journal => self.data.join("journal.txt"),
             DataFile::Settings => self.config.join("settings.txt"),
             DataFile::Log => self.data.join("log.txt"),
             DataFile::Benchmark => self.data.join("benchmark.txt"),

@@ -20,7 +20,7 @@ documents the widget library.
   `LoadingProgress`; the steps' shares of the bar follow how long they take,
   and the bar creeps on within a step that has nothing to count.
 - **In game**: Escape opens the game menu (Continue, Save, Load, Settings,
-  exit to menu or desktop); Pause opens the pause window; Back closes the
+  exit to the main menu, which is where the game is quit); Pause opens the pause window; Back closes the
   topmost window. The gun-building key opens and closes the vehicle
   designer ([gun-building.md](gun-building.md)). Every overlay pauses physics. Losing window focus during
   play opens the pause window.
@@ -78,6 +78,8 @@ documents the widget library.
   - `god`, `time` and `enemies` last until the drive ends and are not saved.
     `spawn` and `kill` go through `EnemyOrders`, carried out once the console
     closes, as the drive is paused until then.
+- **Journal** (Zen only): the Journal key or the game menu opens the photo
+  journal; see [journal.md](journal.md).
 - **Saves** (not in races): autosave every minute of driving, as a fight begins and ends (by
   the `Score`; none in between, so "try again" starts before the fight) and on
   leaving the game (`persistence/autosave.rs`), five manual slots with rename and

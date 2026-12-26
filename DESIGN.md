@@ -45,6 +45,7 @@ This file holds the rules every change follows. Feature designs live in
 
 | File | Read when changing |
 | --- | --- |
+| [characters.md](docs/design/characters.md) | Lore, or anything that names, voices or adds a character: the premise and the groups |
 | [driving.md](docs/design/driving.md) | Car physics, controls, camera, HUD |
 | [vehicles.md](docs/design/vehicles.md) | Vehicle models, stat budgets, garage, game modes and zen, durability, wreck screen |
 | [racing.md](docs/design/racing.md) | Race challenges, courses and gates, medals and records, rivals |
@@ -61,7 +62,8 @@ This file holds the rules every change follows. Feature designs live in
 | [railways.md](docs/design/railways.md) | Railways between towns: which are joined, stations, routing, level crossings, track, trains, the fight with the armoured train |
 | [fixtures.md](docs/design/fixtures.md) | Model-only props: electricity poles and wires, barriers, farm machines and clutter |
 | [farmland.md](docs/design/farmland.md) | Farmland biome: fields, hills, crops, canals, tree lines, dirt tracks |
-| [swamps.md](docs/design/swamps.md) | Swamp biome: where swamps are, marsh pools, their mud, how roads cross them |
+| [swamps.md](docs/design/swamps.md) | Swamp biome: where swamps are, marsh pools, their mud, how roads cross them, fireflies and their gathering |
+| [swamp-ghost.md](docs/design/swamp-ghost.md) | The event at a gathering: hook turrets, the ghost, its errand and grudge, its blessing, the winch |
 | [spires.md](docs/design/spires.md) | The Spires: rare straits of rock pillars crossed by a sea road, their waterfalls, mist, viaducts and roadside models |
 | [masaryk.md](docs/design/masaryk.md) | The patrol ship President Masaryk: her measures, their sources, what is uncertain, and how to rebuild her |
 | [reefs.md](docs/design/reefs.md) | The Reefs: a rare rocky coast with a lighthouse to light, an earth pier with a harpoon gun to man, and the fight with the wrecks offshore |
@@ -70,6 +72,7 @@ This file holds the rules every change follows. Feature designs live in
 | [vegetation.md](docs/design/vegetation.md) | Wild trees and bushes: woods and their edges, species by site, bushes, plant looks |
 | [landmarks.md](docs/design/landmarks.md) | Rare landmarks: forest lodges, radio masts, hunting stands, fire lookouts |
 | [towns.md](docs/design/towns.md) | Towns (old river cities and market towns): where they stand, how streets and houses are laid out, how they fit the world |
+| [journal.md](docs/design/journal.md) | The photo journal of Zen: its subjects, how a photo is taken and judged, where it is kept, its window |
 | [ui.md](docs/design/ui.md) | Menus, settings, keybinds, saves, toasts, windows |
 | [dev-console.md](docs/design/dev-console.md) | Command-oriented developer console shell, native scripting, safety, and script library |
 | [scripting.md](docs/design/scripting.md) | How scripts reach the running game, the WebAssembly host, what mods would need (using it: [docs/scripting.md](docs/scripting.md)) |

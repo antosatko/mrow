@@ -9,6 +9,7 @@
 //! models in `weapons/model.rs`, and flashes,
 //! smoke, brass and beams in `weapons/effects.rs` and `weapons/fx.rs`.
 
+mod autoaim;
 mod burn;
 mod effects;
 mod firing;
@@ -51,6 +52,7 @@ use crate::{
     layers::GameLayer,
     mode::with_weapons,
     notifications::GameNotice,
+    swamp::Blessing,
     ui_stack::UiStack,
     utilities::{Utility, UtilitySlots},
     vehicle::{VehicleBuild, WeaponTuning},
@@ -311,6 +313,7 @@ impl Plugin for WeaponsPlugin {
             .init_resource::<projectile::ShotRng>()
             .init_resource::<GunGauge>()
             .init_resource::<mortar::MortarLock>()
+            .init_resource::<autoaim::AutoAim>()
             .add_message::<burn::Kindle>()
             .add_message::<WeaponHit>()
             .add_message::<naval::Bombard>()
@@ -319,7 +322,10 @@ impl Plugin for WeaponsPlugin {
             .add_systems(OnEnter(AppState::InGame), arm_vehicle)
             .add_systems(
                 Update,
-                (read_weapon_controls, switch_gun)
+                (
+                    (read_weapon_controls, autoaim::auto_aim).chain(),
+                    switch_gun,
+                )
                     .in_set(GameplaySet::Input)
                     .run_if(with_weapons)
                     .run_if(in_state(AppState::InGame)),
@@ -493,15 +499,21 @@ fn read_weapon_controls(
     controls.set_if_neq(WeaponControls { aim, fire, steady });
 }
 
-/// Refills the reactor: faster with a battery, slower while the point
+/// Refills the reactor: faster with a battery or the ghost's blessing, slower while the point
 /// defense draws on it.
 fn recharge(
     time: Res<Time>,
     tuning: Res<WeaponTuning>,
     slots: Res<UtilitySlots>,
+    blessing: Res<Blessing>,
     mut energy: ResMut<WeaponEnergy>,
 ) {
-    let mut rate = tuning.recharge;
+    let max = tuning.energy * blessing.boon();
+    if energy.max != max {
+        energy.max = max;
+        energy.current = energy.current.min(max);
+    }
+    let mut rate = tuning.recharge * blessing.boon();
     if slots.working(Utility::Battery) {
         rate *= BATTERY;
     }

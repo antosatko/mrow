@@ -15,9 +15,13 @@ pub enum GameNotice {
     /// An upgrade came from a crate or a wreck.
     Found(crate::weapons::Upgrade),
     /// The last raider at a place is dead, which pays `scrap`.
-    Cleared { scrap: u32 },
+    Cleared {
+        scrap: u32,
+    },
     /// What a fight's loot held in scrap.
-    Salvaged { scrap: u32 },
+    Salvaged {
+        scrap: u32,
+    },
     /// A station's clock is broken, and an armoured train on its way.
     Alarm,
     /// The engineers of that train got a broken wagon going again.
@@ -35,7 +39,10 @@ pub enum GameNotice {
     /// They found home, and left their captain's lamp.
     Rested,
     /// Cargo came to its place, `whole` percent of it, which pays `scrap`.
-    Delivered { scrap: u32, whole: u32 },
+    Delivered {
+        scrap: u32,
+        whole: u32,
+    },
     /// Nothing is left of the cargo.
     CargoLost(crate::deliveries::Cargo),
     /// Raiders are after the cargo.
@@ -43,11 +50,16 @@ pub enum GameNotice {
     /// Raiders are about to attack the town the player is in.
     Besieged,
     /// They are beaten, which pays `scrap`.
-    TownSaved { scrap: u32 },
+    TownSaved {
+        scrap: u32,
+    },
     /// They took the town.
     TownLost,
     /// A radio mast gave up a piece of the transmitter, the `found`th.
-    Piece { found: u32, of: u32 },
+    Piece {
+        found: u32,
+        of: u32,
+    },
     /// The last piece: the transmitter is whole.
     Transmitter,
     /// Someone unfriendly heard the transmitter.
@@ -58,11 +70,33 @@ pub enum GameNotice {
     DrivenOff,
     /// The friend is on the way.
     FriendCalled,
+    /// The turrets are gone, and the ghost scared off for tonight.
+    GhostFled,
+    GhostBeaten,
+    /// The hook out of the ghost's wreck.
+    GhostHook,
+    /// A part of the ghost is in the car.
+    LostPart(crate::swamp::LostPart),
+    /// The raider with the ghost's engine is dead.
+    VranaDown,
+    /// The ghost has told who has its engine, and the hunt is on.
+    VranaHunt,
+    /// The engine is in the car.
+    StolenEngine,
+    /// The ghost has all of it back, and looks after the player by night.
+    GhostFreed,
+    /// It took a blow that would have wrecked the car.
+    Spared,
     /// A gas station repaired the car.
     Repaired,
     /// A fitted upgrade made a turret's shot cost more than the reactor
     /// holds.
-    OverBudget { energy: u32, budget: u32 },
+    OverBudget {
+        energy: u32,
+        budget: u32,
+    },
+    /// What a photo brought the journal.
+    Photo(crate::journal::PhotoOutcome),
     /// Occasional praise for something done well. `line` picks one of the
     /// feat's wordings.
     Praise {

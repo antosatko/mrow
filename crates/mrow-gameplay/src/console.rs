@@ -29,9 +29,11 @@ use crate::{
     camera::{Freecam, FreecamRequest},
     car::{Car, CarDamage, heading, swap_car, upright},
     enemies::{Enemy, EnemyOrders},
+    fireflies::Gathering,
     particles::Demo,
     ships::{Raft, RaftOrder, RaftTask},
     shops::Scrap,
+    swamp::GhostOrders,
     terrain::{
         BIG_RIVER_WIDTH, Biome, MapRequest, SiteKind, Terrain, TerrainChunks, TerrainHeight,
         WATER_LEVEL, export_map,
@@ -186,6 +188,19 @@ pub enum ConsoleOutcome {
     Heard,
     /// An effect plays ahead of the car once the console closes.
     Effect,
+    /// Fireflies gather `distance` metres from the car, `turn` degrees to the
+    /// right of where it faces.
+    Fireflies {
+        at: Vec3,
+        distance: f32,
+        turn: f32,
+    },
+    /// The ghost of the swamp was moved on.
+    Ghost,
+    /// Fireflies gather in Survival only.
+    NoGathering,
+    /// No spot near the car where they would.
+    NoSwamp,
     /// Whether a raft goes out, or comes back, once the console closes.
     Raft(bool),
     /// No ship with a raft is near.
@@ -278,6 +293,8 @@ struct Game<'w, 's> {
     score: ResMut<'w, Score>,
     cues: MessageWriter<'w, SoundCue>,
     demo: ResMut<'w, Demo>,
+    gathering: ResMut<'w, Gathering>,
+    ghost: ResMut<'w, GhostOrders>,
     freecam: Res<'w, Freecam>,
     freecam_request: ResMut<'w, FreecamRequest>,
     time: ResMut<'w, Time<Virtual>>,
@@ -400,8 +417,8 @@ impl Game<'_, '_> {
                 self.time.set_relative_speed(scale);
                 ConsoleOutcome::Time(scale)
             }
-            Command::Repair => {
-                self.damage.current = self.damage.max;
+            Command::Repair(share) => {
+                self.damage.current = self.damage.max * share;
                 ConsoleOutcome::Repaired
             }
             Command::Car(_) if self.car.is_empty() => ConsoleOutcome::NoCar,
@@ -494,6 +511,28 @@ impl Game<'_, '_> {
             Command::Fx(show) => {
                 self.demo.start(show);
                 ConsoleOutcome::Effect
+            }
+            Command::Fireflies | Command::Ghost(_) if !self.mode.has_enemies() => {
+                ConsoleOutcome::NoGathering
+            }
+            Command::Fireflies => {
+                let Ok((car, _)) = self.car.single() else {
+                    return ConsoleOutcome::NoCar;
+                };
+                let from = car.translation.xz();
+                let Some(at) = self.gathering.call(&self.terrain, from) else {
+                    return ConsoleOutcome::NoSwamp;
+                };
+                let way = at.xz() - from;
+                ConsoleOutcome::Fireflies {
+                    at,
+                    distance: way.length(),
+                    turn: car.forward().xz().angle_to(way).to_degrees(),
+                }
+            }
+            Command::Ghost(order) => {
+                self.ghost.0 = Some(order);
+                ConsoleOutcome::Ghost
             }
             Command::Tune(values) => {
                 for (name, value) in &values {

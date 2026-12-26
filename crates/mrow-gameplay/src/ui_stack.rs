@@ -25,6 +25,8 @@ pub enum UiLayer {
     Shop,
     /// The weather ahead, at a forecast station.
     Forecast,
+    /// The photo journal.
+    Journal,
     /// The developer console.
     Console,
 }
