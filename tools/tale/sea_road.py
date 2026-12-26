@@ -9,6 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from stage import *
+from hero import Hero
+from spires import *
 from drive import STEP, pose, simulate
 from water import Water
 
@@ -25,7 +27,7 @@ WAVE = 3.10  # The wave breaks over the car.
 def stage():
     """The built world, kept in a file while its script does not change."""
     kept = Path(OPT.get("stage", OUT / "stage.blend"))
-    if kept.exists() and kept.stat().st_mtime > (Path(__file__).parent / "stage.py").stat().st_mtime:
+    if kept.exists() and kept.stat().st_mtime > max((Path(__file__).parent / f).stat().st_mtime for f in ("stage.py", "spires.py")):
         reset()
         bpy.ops.wm.open_mainfile(filepath=str(kept))
         return

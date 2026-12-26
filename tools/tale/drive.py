@@ -4,7 +4,9 @@ import math
 
 import numpy as np
 
-from stage import DECK, HALF, Hero, noise, road
+from hero import Hero
+from spires import DECK, road
+from stage import noise
 
 STEP = 1 / 480
 

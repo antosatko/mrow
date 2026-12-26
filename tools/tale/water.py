@@ -1,10 +1,69 @@
 """Spray, columns of water and smoke, thrown once and then left to gravity and drag."""
 
-import math
+from spires import COURSE, DECK, HALF, road
+from stage import *
 
-import numpy as np
+def puffs():
+    """The look of one soft puff of spray or smoke on a card. Its corner
+    attribute `puff` holds a seed, how solid it is and how much it glows: a
+    little for sunlight that has wandered through water, a lot for fire."""
+    def build(n):
+        uv = n.add("ShaderNodeAttribute", attribute_name="card").outputs["Vector"]
+        info = n.add("ShaderNodeSeparateXYZ", {0: n.add("ShaderNodeAttribute", attribute_name="puff").outputs["Vector"]}).outputs
+        far = n.vec("LENGTH", uv, out=1)
+        shift = n.add("ShaderNodeCombineXYZ")
+        n.set(shift.inputs[2], n.math("MULTIPLY", info[0], 91.0))
+        at = n.vec("ADD", uv, shift.outputs[0])
+        cloud = n.noise(at, 1.5, 7.0, 0.62, 0.35)
+        body = n.math("ADD", n.math("SUBTRACT", 1.0, far), n.math("MULTIPLY", n.math("SUBTRACT", cloud, 0.5), 2.3))
+        solid = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(body, 0.05, 0.95), n.math("SUBTRACT", 1.0, n.ramp(far, 0.6, 1.0))), info[1])
+        white = n.add("ShaderNodeBsdfDiffuse", {0: rgba(0.84, 0.88, 0.91)})
+        through = n.add("ShaderNodeBsdfTranslucent", {0: rgba(0.84, 0.88, 0.91)})
+        water = n.add("ShaderNodeMixShader", {0: 0.55})
+        n.set(water.inputs[1], white.outputs[0])
+        n.set(water.inputs[2], through.outputs[0])
+        fire = n.add("ShaderNodeEmission", {0: n.mix(n.ramp(info[2], 0.04, 0.12), rgba(1.0, 0.76, 0.55), rgba(1.0, 0.42, 0.10)), 1: n.math("MULTIPLY", info[2], 30.0)})
+        lit = n.add("ShaderNodeAddShader")
+        n.set(lit.inputs[0], water.outputs[0])
+        n.set(lit.inputs[1], fire.outputs[0])
+        fogged = n.add("ShaderNodeGroup")
+        fogged.node_tree = fog_group()
+        n.set(fogged.inputs[0], lit.outputs[0])
+        mixed = n.add("ShaderNodeMixShader", {0: solid})
+        n.set(mixed.inputs[1], n.add("ShaderNodeBsdfTransparent").outputs[0])
+        n.set(mixed.inputs[2], fogged.outputs[0])
+        return mixed.outputs[0]
+    return bpy.data.materials.get("puff") or material("puff", build, fog=False)
 
-from stage import COURSE, DECK, HALF, drops, link, mesh, pour, puffs, road
+
+def drops(name, colour=(0.80, 0.86, 0.90)):
+    """A cloud of water drops, filled anew each frame with `pour`."""
+    def build(n):
+        thin = n.add("ShaderNodeBsdfTranslucent", {0: rgba(*colour)})
+        body = n.add("ShaderNodeBsdfPrincipled", {"Base Color": rgba(*colour), "Roughness": 0.18, "IOR": 1.33})
+        mixed = n.add("ShaderNodeMixShader", {0: 0.55})
+        n.set(mixed.inputs[1], body.outputs[0])
+        n.set(mixed.inputs[2], thin.outputs[0])
+        return mixed.outputs[0]
+    cloud = bpy.data.pointclouds.new(name)
+    cloud.materials.append(bpy.data.materials.get("drops") or material("drops", build))
+    return link(bpy.data.objects.new(name, cloud))
+
+
+def pour(o, at, radius, velocity=None):
+    """Puts the drops at `at`; `velocity` in m/s blurs them."""
+    cloud = o.data
+    cloud.resize(len(at))
+    if len(at) == 0:
+        return
+    cloud.attributes["position"].data.foreach_set("vector", at.astype(np.float32).ravel())
+    r = cloud.attributes.get("radius") or cloud.attributes.new("radius", "FLOAT", "POINT")
+    r.data.foreach_set("value", radius.astype(np.float32))
+    if velocity is not None:
+        v = cloud.attributes.get("velocity") or cloud.attributes.new("velocity", "FLOAT_VECTOR", "POINT")
+        v.data.foreach_set("vector", velocity.astype(np.float32).ravel())
+    cloud.update_tag()
+
 
 WIND = np.array([2.0, 0.5, 0.0])
 

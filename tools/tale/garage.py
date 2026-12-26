@@ -3,6 +3,7 @@ import sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from stage import *
+from hero import Hero
 s = reset(1920, 720, 64); s.render.use_motion_blur = False
 FOG["density"] = 0.0
 floor = mesh("floor", [(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)], [[0, 1, 2, 3]], material("floor", lambda n: n.add("ShaderNodeBsdfPrincipled", {"Base Color": rgba(.05, .055, .065), "Roughness": .22}).outputs[0]))

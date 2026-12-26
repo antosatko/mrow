@@ -26,8 +26,8 @@ Lines on screen, no voice. The stage is the hero's in `STAGES` of
 | It met a ghost. | The swamp at night. It can only flee | 0 | Fireflies gather round something sunken |
 | So it found a gun. | First shot, lit by its own flash | 1, machine gun and bull bar | |
 | It met an old knight, half blind. His squire. | The tank and its spotter in the woods | 2, mud tyres and sliders | The knight knows the mark on a stone |
-| A dragon. | The armoured train at a station, low sun | 3, cannon and plates | The station clock has stopped, and wires run from it |
-| And a bird the size of a storm. | The gunship's searchlight in the rain | 3 | Its light passes the same mark, on a cliff |
+| A dragon. | The armoured train at a station, low sun | 2 | The station clock has stopped, and wires run from it |
+| And a bird the size of a storm. | The gunship's searchlight in the rain | 3, cannon and plates | Its light passes the same mark, on a cliff |
 | That was the end of manners. | It stops fleeing: all of the above, fought | 4, full armour and rocket | |
 | And where the land ended, the road did not. | The Spires: the sea road, shells, the reveal | 4 | The same carvings, now on everything |
 | Something out there was waiting. | The pier, searchlights over the ships | 4 | All the clues in quick cuts; the water moves |

@@ -3,6 +3,8 @@ import sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from stage import *
+from hero import Hero
+from spires import *
 args = sys.argv[sys.argv.index("--") + 1:]
 out, scale, samples = args[0], float(args[1]), int(args[2])
 t = time.time()
