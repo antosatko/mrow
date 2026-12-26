@@ -120,7 +120,7 @@ def bunker():
     skin = shell(part, corners, "worn", 0.006, cuts)
     part.box("glass", (0, -1.54, 0.54), (0.48, 0.02, 0.048), 0)
     # Splash rails before the windscreen slits, and the shutter over each.
-    at, normal = skin.hit((0.3, 0, 0.62), (0, -1, 0))
+    _, normal = skin.hit((0.3, 0, 0.62), (0, -1, 0))
     lean = -math.atan2(normal.z, normal.y)
 
     def rivets(way, points):
@@ -145,7 +145,7 @@ def bunker():
         skin.line("dark", [(0, 0.4, 0.17), (0, 0.4, 0.42), (0, 0.36, 0.67), (0, -0.2, 0.67), (0, -0.2, 0.17)], way, width=0.012)
         for z in (0.26, 0.42):
             spot, _ = skin.hit((side, 0.4, z), way)
-            part.box("iron", (spot.x, 0.36, z), (0.03, 0.14, 0.04), 0.005, (0, -0.0 if z < 0.35 else -tilt, 0))
+            part.box("iron", (spot.x, 0.36, z), (0.03, 0.14, 0.04), 0.005, (0, 0 if z < 0.35 else -tilt, 0))
             part.rod("iron", (spot.x + side * 0.012, 0.41, z - 0.03), (spot.x + side * 0.012, 0.41, z + 0.03), 0.014, sides=8)
         part.rod("steel", (side * 0.79, -0.12, 0.23), (side * 0.79, -0.02, 0.26), 0.01, sides=8)
         part.lathe("iron", (side * 0.775, -0.13, 0.227), X, [(-0.02, 0.022), (0.02, 0.022)], 12)

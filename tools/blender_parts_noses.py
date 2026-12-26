@@ -2,7 +2,7 @@
 the plane y 0.77 forward (`blender_parts.py`)."""
 
 from blender_bodywork import curve, rounded
-from blender_parts_kit import X, Y, Z, block, body, bolt_row, both, flow, louvres, new, note, pair, panel, round_lamp, slab, square_lamp
+from blender_parts_kit import X, Y, Z, block, body, bolt_row, both, flow, louvres, new, note, pair, panel, round_lamp, slab
 
 COWL = 0.21  # how far the cabin stands on a nose
 

@@ -1,9 +1,11 @@
 """Body sides and tails for the car editor (`blender_parts.py`): the sides
 between the planes y -0.46 and 0.77, the tails from there back."""
 
-from blender_bodywork import curve, rounded
-from blender_parts_kit import X, Y, Z, block, body, bolt_row, both, flow, louvres, new, note, pair, panel, round_lamp, slab, square_lamp
-from blender_kit import solid
+import bpy
+
+from blender_bodywork import curve, disc, rounded
+from blender_kit import carve, solid
+from blender_parts_kit import ARCH, AXLE, HUB, X, block, body, bolt_row, both, flow, louvres, new, note, pair, panel, round_lamp, slab
 from blender_vehicles import handle, plate
 
 GAP = [(0.766, 0.16), (0.766, -0.53), (-0.456, -0.53), (-0.456, 0.16)]
@@ -201,7 +203,9 @@ def retro():
 
     def flank(side):
         # A long blister over the wheel runs back into the lamps.
-        part.lathe("paint", (side * 0.68, -0.72, -0.045), (0, -1, 0.0), [(0, 0.02), (0.06, 0.075), (0.2, 0.125), (0.4, 0.152), (0.65, 0.156), (0.9, 0.142), (1.05, 0.122), (1.1, 0.108), (1.11, 0.09)], 28, smooth=70)
+        blister = part.lathe("paint", (side * 0.68, -0.72, -0.045), (0, -1, 0.0), [(0, 0.02), (0.06, 0.075), (0.2, 0.125), (0.4, 0.152), (0.65, 0.156), (0.9, 0.142), (1.05, 0.122), (1.1, 0.108), (1.11, 0.09)], 28, smooth=70)
+        bpy.context.view_layer.objects.active = blister
+        carve(blister, disc(-AXLE, HUB, ARCH, *sorted((side * 0.5, side * 1.1))), part.names.index("dark"))
         for z, r, colour, kind in ((0.035, 0.04, "red", "tail lamps"), (-0.055, 0.04, "red", "tail lamps"), (-0.132, 0.026, "amber", None)):
             round_lamp(part, side, 0.665, -1.876, z, r, colour, kind=kind, facing=-1, deep=0.07, sides=20)
         part.box("chrome", (side * 0.35, -1.853, -0.16), (0.5, 0.012, 0.014), 0.004)
@@ -307,7 +311,7 @@ def plated():
         w, t = half[3][0], half[7][1] + 0.004
         return [(w - 0.09, half[0][1]), (w - 0.07, half[0][1] + 0.03), (w - 0.015, -0.3), (w, -0.07), (w, -0.05), (w - 0.004, t - 0.08), (w - 0.008, t - 0.04), (w - 0.03, t - 0.004), *half[8:]]
 
-    skin = body(
+    body(
         part, -1.85, -0.46, surface="worn", extra=(-1.7,), step=0.25, shape=shape, crown=0.02, crease=-0.05,
         width=curve([(-1.85, 0.71), (-1.7, 0.805), (-0.6, 0.815)]), top=curve([(-1.85, 0.15), (-1.7, 0.17), (-0.6, 0.17)]),
         sill=curve([(-1.85, -0.46), (-1.45, -0.62)]),

@@ -56,8 +56,9 @@ def posed(objects):
     shown = [obj for obj in objects if len(obj.data.polygons) > 1]
     for obj in objects:
         obj.hide_render = obj not in shown
-    across = [v.co.x for obj in shown for v in obj.data.vertices]
-    if min(across) < 0 < max(across) and min(abs(x) for x in across) > 0.3:
+    spans = [[obj.data.vertices[v].co.x for v in face.vertices] for obj in shown for face in obj.data.polygons]
+    sides = {-1 if max(xs) < -0.3 else 1 if min(xs) > 0.3 else 0 for xs in spans}
+    if sides == {-1, 1}:
         for obj in shown:
             bm = bmesh.new()
             bm.from_mesh(obj.data)

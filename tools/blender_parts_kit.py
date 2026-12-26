@@ -3,7 +3,6 @@ body's common outline, skins to lay details on, lamps, and baking of one part
 into its `paint` and `trim` meshes. The rules every part keeps to are in
 docs/design/car-parts.md."""
 
-import math
 
 import bmesh
 import bpy
