@@ -118,7 +118,7 @@ field of view, brightness, gamma, contrast, saturation) and the window are
 left alone by presets, as is whether there is grass at all, and the colour controls multiply the designed values.
 Systems there write them to the camera, the sun and the window when they
 change; the terrain reads its own. Rain in the air and on the
-lens is fainter without TAA (`rain_strength`), which otherwise blends it.
+lens is fainter without TAA (`rain_strength`), also while raytracing.
 The Cinematic preset is Ultra seeing as far as it can, plus the `cinematic`
 setting (`graphics/cinematic.rs`): sunbeams in a box of air around the
 camera, contact shadows, a lens's fringes and dark corners, and exposure that
@@ -134,10 +134,18 @@ Reconstruction takes the noise off. Building it needs NVIDIA's DLSS SDK
 opaque materials draw deferred, so a custom material must write the G-buffer
 too. Rays hit a simpler scene of their own (`raytracing/scene.rs`): copies of
 the nearest chunks' meshes in flat colours, made from what carries
-`RaySource`. Grass is not in it, and the nearest lamps enter it as glowing
+`RaySource`. A copy must be as detailed as what is drawn close up, or it lies
+partly before it and shades it black: steep ground and rocks switch versions
+with distance. Grass is not in it, and the nearest lamps enter it as glowing
 balls (`raytracing/lamps.rs`), since Solari knows no point lights and picks
-among its lights evenly, so many lamps would starve the sun. Two of Solari's
-shaders are mended as they load (`raytracing/shader.rs`). Every camera that
+among its lights evenly, so many lamps would starve the sun. Headlights, the
+other lamps and the distance fog are added in a pass of their own after it
+(`raytracing/finish.rs`). Rays know `StandardMaterial` only: an extended one
+needs `rays_see` (`raytracing/tints.rs`) with the colour it has on average.
+Solari's shaders are mended as they load (`raytracing/shader.rs`); leaves are
+marked in the G-buffer so that rays start clear of them. After it is switched
+off, a camera draws deferred for some more frames, as Bevy panics at materials
+not prepared again yet. Every camera that
 draws into the window's HDR picture must have the same
 `CameraMainTextureUsages` (`share_picture`), or they stop sharing it.
 
