@@ -26,7 +26,10 @@ use bevy::{
     asset::uuid::uuid,
     camera::{CameraMainTextureUsages, Hdr},
     core_pipeline::prepass::DeferredPrepass,
-    pbr::{ContactShadows, DefaultOpaqueRendererMethod, ScreenSpaceAmbientOcclusion},
+    pbr::{
+        ContactShadows, DefaultOpaqueRendererMethod, ScreenSpaceAmbientOcclusion,
+        ScreenSpaceReflections,
+    },
     prelude::*,
     render::{render_resource::TextureUsages, renderer::RenderDevice},
     solari::prelude::{SolariLighting, SolariPlugins},
@@ -79,11 +82,12 @@ pub(super) fn plugin(app: &mut App) {
                     .after(super::cinematic::dress)
                     // Every material turns deferred or back at once.
                     .before(Tinting),
-                stop_deferring,
                 (share_picture, set_quality, tell_water),
             )
                 .chain(),
-        );
+        )
+        // After whatever else may take `DeferredPrepass` off the camera.
+        .add_systems(Last, stop_deferring);
 }
 
 /// Turns raytracing on and off with the setting, once the game is loaded:
@@ -164,17 +168,19 @@ struct Deferring(u32);
 
 fn stop_deferring(
     on: Res<Raytracing>,
-    mut cameras: Query<(Entity, &mut Deferring)>,
+    mut cameras: Query<(Entity, &mut Deferring, Has<ScreenSpaceReflections>)>,
     mut commands: Commands,
 ) {
-    for (camera, mut left) in &mut cameras {
+    // Bevy's own reflections need it too, then it stays.
+    for (camera, mut left, mirrors) in &mut cameras {
         left.0 = left.0.saturating_sub(1);
-        if on.0 {
-            commands.entity(camera).remove::<Deferring>();
+        let mut camera = commands.entity(camera);
+        if on.0 || mirrors {
+            camera.remove::<Deferring>().insert(DeferredPrepass);
         } else if left.0 == 0 {
-            commands
-                .entity(camera)
-                .remove::<(Deferring, DeferredPrepass)>();
+            camera.remove::<(Deferring, DeferredPrepass)>();
+        } else {
+            camera.insert(DeferredPrepass);
         }
     }
 }
