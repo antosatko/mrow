@@ -44,6 +44,8 @@ def main():
             picture = picture * min(1, (total - at) / FPS / 1.2)
             pipe.stdin.write(np.clip(picture, 0, 255).astype(np.uint8).tobytes())
             at += 1
+    # Dark while the music rings out.
+    pipe.stdin.write(bytes(w * h * 3 * 36))
     pipe.stdin.close()
     pipe.wait()
     print("TALE cut", total, "frames,", missing, "missing,", round(total / FPS, 2), "s")
