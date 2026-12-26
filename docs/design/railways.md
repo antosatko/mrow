@@ -91,6 +91,8 @@ waits only for one that stands in its way. The timetable is back once the
 raid is over and they have gone.
 
 Each wagon is `Plated` (`bosses.rs`) and falls silent once broken, for scrap.
+Its armour holds off most of a blast (`BlastArmour`): only direct hits do full
+damage.
 Without its engine the train stands still; the engine is weakest while its
 vents stand open. The engineers' wagon beside it has no guns; while it is
 whole it gets broken wagons going again, one at a time and with part of their

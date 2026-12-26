@@ -18,7 +18,7 @@ use super::{
     payload::RoundEffects,
 };
 use crate::{
-    bosses::{Plated, PlatedDamage},
+    bosses::{BlastArmour, Plated, PlatedDamage},
     camera::CameraShake,
     enemies::{Enemy, EnemyDamage},
     layers::GameLayer,
@@ -257,6 +257,7 @@ pub(super) struct Targets<'w, 's> {
     hits: MessageWriter<'w, WeaponHit>,
     enemy_damage: MessageWriter<'w, EnemyDamage>,
     plated: Query<'w, 's, (&'static Plated, &'static GlobalTransform)>,
+    blast_armour: Query<'w, 's, &'static BlastArmour>,
     plated_damage: MessageWriter<'w, PlatedDamage>,
 }
 
@@ -439,11 +440,12 @@ impl Targets<'_, '_> {
             let offset = base - point;
             let falloff = 1.0 - (offset.length() / (radius + 1.0)).min(1.0);
             let push = (offset.normalize_or(Vec3::Y) + Vec3::Y * 0.7) * knockback * (0.5 + falloff);
+            let through = self.blast_armour.get(root).map_or(1.0, |armour| armour.0);
             self.damage(
                 commands,
                 root,
                 collider,
-                damage * (0.4 + falloff),
+                damage * (0.4 + falloff) * through,
                 push,
                 true,
             );

@@ -28,7 +28,7 @@ use super::{
 use crate::{
     GameplaySet,
     audio::{Drone, Movement, Score, Sfx, SoundCue},
-    bosses::{Boss, BossFight, Plated, PlatedDamage},
+    bosses::{BlastArmour, Boss, BossFight, Plated, PlatedDamage},
     camera::CameraShake,
     car::Car,
     layers::GameLayer,
@@ -65,6 +65,8 @@ const NEAR: f32 = 300.0;
 const ARRIVAL: f32 = 75.0;
 /// How much more a hit on the engine does while its vents stand open.
 const BARED: f32 = 2.5;
+/// The share of a blast's damage that gets through its armour.
+const BLAST: f32 = 0.2;
 /// Scrap for each wagon the first time it breaks, and for the whole train.
 const SCRAP: (u32, u32) = (25, 200);
 
@@ -423,6 +425,7 @@ fn spawn(commands: &mut Commands, server: &AssetServer, run: &Run, wagon: Wagon,
         Transform::from_translation(at).with_rotation(rotation),
         Visibility::default(),
         RigidBody::Kinematic,
+        BlastArmour(BLAST),
         // Solid like the ground, but found by beams and blasts as a prop is.
         CollisionLayers::new([GameLayer::Ground, GameLayer::Prop], LayerMask::ALL),
         Collider::compound(vec![(

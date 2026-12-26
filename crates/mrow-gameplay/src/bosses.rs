@@ -13,6 +13,11 @@ pub(crate) struct Plated {
     pub health: f32,
 }
 
+/// On one whose armour holds off blasts: the share of their damage that gets
+/// through. Direct hits do all of theirs.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct BlastArmour(pub f32);
+
 /// On one the friendly helicopter leaves alone for now.
 #[derive(Component, Clone, Copy, Debug)]
 pub(crate) struct Truce;
