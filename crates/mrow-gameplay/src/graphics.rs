@@ -36,7 +36,7 @@ use crate::{camera::GameplayCamera, environment::Sun, settings::PlayerSettings};
 #[cfg(feature = "raytracing")]
 pub use raytracing::prepare as prepare_raytracing;
 #[cfg(feature = "raytracing")]
-pub(crate) use raytracing::{RaySource, flat_mesh};
+pub(crate) use raytracing::{RaySource, flat_mesh, rays_see};
 
 /// Where meshes built in code are kept: on the graphics card, and for
 /// raytracing also here, where they are copied from.
@@ -284,16 +284,6 @@ impl GraphicsSettings {
             .find(|preset| self.with_preset(*preset) == *self)
     }
 
-    /// How strongly falling rain and drops on the lens show. TAA blends them
-    /// over frames; without it they would cover the view.
-    pub fn rain_strength(&self) -> f32 {
-        if self.antialiasing == AntiAliasing::Taa {
-            1.0
-        } else {
-            0.4
-        }
-    }
-
     /// Whether banks of fog and mist are drawn, which shade much of the
     /// screen many times over. Any of the costlier effects brings them.
     pub fn fog_banks(&self) -> bool {
@@ -329,6 +319,12 @@ pub(super) fn plugin(app: &mut App) {
             crate::terrain::set_grass,
         ),
     );
+}
+
+/// How strongly falling rain and drops on the lens show, on a camera with TAA
+/// or without. TAA blends them over frames; else they would cover the view.
+pub(crate) fn rain_strength(blended: bool) -> f32 {
+    if blended { 1.0 } else { 0.4 }
 }
 
 /// Gives the gameplay camera the chosen effects, as it spawns and whenever

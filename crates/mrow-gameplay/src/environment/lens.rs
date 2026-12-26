@@ -5,6 +5,7 @@
 
 use avian3d::prelude::{Physics, PhysicsTime};
 use bevy::{
+    anti_alias::taa::TemporalAntiAliasing,
     asset::embedded_asset,
     core_pipeline::{
         Core3dSystems,
@@ -19,6 +20,7 @@ use bevy::{
 
 use crate::{
     camera::GameplayCamera,
+    graphics::rain_strength,
     settings::PlayerSettings,
     terrain::{SNOW_LINE, smoothstep},
     weather::Weather,
@@ -63,9 +65,17 @@ pub(super) fn wet_the_lens(
     physics: Res<Time<Physics>>,
     weather: Res<Weather>,
     settings: Res<PlayerSettings>,
-    mut cameras: Query<(Entity, &GlobalTransform, Option<&mut WetLens>), With<GameplayCamera>>,
+    mut cameras: Query<
+        (
+            Entity,
+            &GlobalTransform,
+            Option<&mut WetLens>,
+            Has<TemporalAntiAliasing>,
+        ),
+        With<GameplayCamera>,
+    >,
 ) {
-    for (entity, camera, lens) in &mut cameras {
+    for (entity, camera, lens, blended) in &mut cameras {
         // Snow does not stick.
         let rain = 1.0 - smoothstep(SNOW_LINE - 18.0, SNOW_LINE - 6.0, camera.translation().y);
         let wet = if settings.graphics.raindrops {
@@ -73,7 +83,7 @@ pub(super) fn wet_the_lens(
         } else {
             0.0
         };
-        let strength = settings.graphics.rain_strength();
+        let strength = rain_strength(blended);
         match lens {
             None if wet > 0.0 => {
                 commands.entity(entity).insert(WetLens {

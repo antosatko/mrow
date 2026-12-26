@@ -5,6 +5,7 @@
 
 use avian3d::prelude::{Physics, PhysicsTime};
 use bevy::{
+    anti_alias::taa::TemporalAntiAliasing,
     asset::{RenderAssetUsages, embedded_asset},
     camera::visibility::NoFrustumCulling,
     light::{NotShadowCaster, NotShadowReceiver},
@@ -22,7 +23,7 @@ use super::{air::haze_color, lightning::Lightning};
 use crate::{
     camera::GameplayCamera,
     draw_order,
-    settings::PlayerSettings,
+    graphics::rain_strength,
     terrain::{SNOW_LINE, SplitMix, Terrain, smoothstep},
     weather::Weather,
 };
@@ -155,10 +156,9 @@ pub(super) fn fall(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
     weather: Res<Weather>,
-    settings: Res<PlayerSettings>,
     lightning: Res<Lightning>,
     terrain: Res<Terrain>,
-    cameras: Query<&GlobalTransform, With<GameplayCamera>>,
+    cameras: Query<(&GlobalTransform, Has<TemporalAntiAliasing>), With<GameplayCamera>>,
     mut rains: Query<
         (
             &MeshMaterial3d<RainMaterial>,
@@ -170,7 +170,7 @@ pub(super) fn fall(
     mut materials: ResMut<Assets<RainMaterial>>,
     mut state: Local<Fall>,
 ) {
-    let (Ok(camera), Ok((material, mut transform, mut visibility))) =
+    let (Ok((camera, blended)), Ok((material, mut transform, mut visibility))) =
         (cameras.single(), rains.single_mut())
     else {
         return;
@@ -213,7 +213,7 @@ pub(super) fn fall(
     material.rain = RainUniform {
         color: color.extend(look.rain),
         size: BOX.extend(snow),
-        rain_fallen: state.rain.extend(settings.graphics.rain_strength()),
+        rain_fallen: state.rain.extend(rain_strength(blended)),
         snow_fallen: state.snow.extend(0.0),
         rain_past: (RAIN_FALL - state.motion).extend(0.0),
         snow_past: (SNOW_FALL - state.motion).extend(0.0),
