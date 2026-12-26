@@ -31,6 +31,7 @@ use crate::{
     bosses::{Boss, BossFight, Plated, PlatedDamage},
     camera::CameraShake,
     car::Car,
+    layers::GameLayer,
     mode::with_enemies,
     notifications::GameNotice,
     particles::{self, Burst as _, Particles},
@@ -93,12 +94,12 @@ impl Kind {
 
     const fn health(self) -> f32 {
         match self {
-            Self::Flat => 320.0,
-            Self::Turret => 720.0,
-            Self::HeavyTurret => 880.0,
-            Self::Engine => 1_250.0,
-            Self::Assault => 700.0,
-            Self::Engineers => 560.0,
+            Self::Flat => 240.0,
+            Self::Turret => 540.0,
+            Self::HeavyTurret => 660.0,
+            Self::Engine => 940.0,
+            Self::Assault => 525.0,
+            Self::Engineers => 420.0,
         }
     }
 
@@ -422,6 +423,8 @@ fn spawn(commands: &mut Commands, server: &AssetServer, run: &Run, wagon: Wagon,
         Transform::from_translation(at).with_rotation(rotation),
         Visibility::default(),
         RigidBody::Kinematic,
+        // Solid like the ground, but found by beams and blasts as a prop is.
+        CollisionLayers::new([GameLayer::Ground, GameLayer::Prop], LayerMask::ALL),
         Collider::compound(vec![(
             Vec3::Y * (size.y / 2.0 + 0.1),
             Quat::IDENTITY,

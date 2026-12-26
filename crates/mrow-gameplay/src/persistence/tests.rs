@@ -69,7 +69,7 @@ fn sample() -> SaveData {
             way: -1.0,
             x: -212.5,
             roused: true,
-            wagons: Some([320.0, 0.0, 612.5, 700.0, 880.0, 1.5, 0.0]),
+            wagons: Some([240.0, 0.0, 612.5, 525.0, 660.0, 1.5, 0.0]),
         }),
         deliveries: {
             let mut deliveries = Deliveries::default();
