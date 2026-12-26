@@ -93,6 +93,7 @@ def third_party(data):
         if not texts:
             without.append(f"{name}\n  {package['repository'] or ''}")
     fira = (ROOT / "crates/mrow-ui/assets/fonts/FiraSans-License.txt").read_text(encoding="utf-8")
+    saira = (ROOT / "assets/ui/fonts/Saira-License.txt").read_text(encoding="utf-8")
     rule = "\n\n" + "=" * 78 + "\n"
     parts = [
         "What Mrow is built from, and under which licences.\n"
@@ -100,6 +101,7 @@ def third_party(data):
         "files under assets.",
         "EZ-Tree, which grew the trees\n\n" + EZ_TREE,
         "The Fira Sans font\n\n" + fira.strip(),
+        "The Saira font\n\n" + saira.strip(),
     ]
     for text, names in sorted(by_text.values(), key=lambda entry: -len(entry[1])):
         parts.append("\n".join(names) + "\n\n" + text)

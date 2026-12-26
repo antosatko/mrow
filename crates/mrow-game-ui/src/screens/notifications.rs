@@ -10,7 +10,7 @@ use mrow_ui::{CarbonRichText, CarbonTextTone, notification_stack, rich_text};
 
 use crate::{
     components::ToastRoot,
-    hud_look::{HudIcon, INK, fade_right, hud_icon},
+    hud_look::{HudFont, HudIcon, INK, fade_right, hud_icon},
     notifications::{
         NOTIFICATION_SLOTS, NOTIFICATION_WORD_SLOTS, NotificationIcon, NotificationSlot,
         NotificationText, NotificationViewModel,
@@ -51,6 +51,7 @@ fn toast(slot: usize) -> impl Scene {
             column_gap: px(10),
         }
         NotificationSlot(slot)
+        HudFont
         EntityCursor::System(SystemCursorIcon::Pointer)
         Hovered(false)
         RelativeCursorPosition

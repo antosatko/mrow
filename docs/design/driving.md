@@ -188,7 +188,8 @@ Pictures rather than words, without panels: parts stand on fades of one dark
 violet and share the colours, icons and fades of `ui/hud_look.rs`. Red is kept
 for what can wreck the car, amber for what is working or shows the way. Icons
 come from `assets/ui/icons/driving-icons.png`, white with a dark halo and
-tinted in code; its SVG says how to render it again.
+tinted in code; its SVG says how to render it again. The font is Saira Semi
+Condensed (`assets/ui/fonts/`), with the interface's for letters it lacks.
 
 - **Bottom middle** (`ui/hud.rs`): speed, durability to its left and energy to
   its right, both emptying away from it, and above them the gun and the
@@ -204,7 +205,7 @@ tinted in code; its SVG says how to render it again.
 
 While nothing goes on, the middle shrinks to the speed and two thin bars, and
 the gun and the utilities go (`HudViewModel::busy`); a race always shows them.
-The keys show for the first 25 s of a drive. `ui/weapon_hud.rs` is in
+The utilities' keys show for the first 25 s of a drive. `ui/weapon_hud.rs` is in
 [weapons.md](weapons.md).
 
 ## Feedback effects (`gameplay/car/effects.rs`)

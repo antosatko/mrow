@@ -269,5 +269,6 @@ redacted text stay in code: players do not read them as text. Numbers are
 formatted in code (`1.50`), not per language.
 
 The UI font (Fira Sans) covers Latin with its extensions, Greek, and
-Cyrillic. A language in another script, such as Chinese, Arabic, or Hindi,
+Cyrillic; the HUD's own (Saira) only Latin, and Fira Sans stands in there.
+A language in another script, such as Chinese, Arabic, or Hindi,
 needs a font added to the UI crate first.

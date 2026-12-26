@@ -23,6 +23,9 @@ pub(crate) const NOTCH: Color = Color::srgb(0.09, 0.063, 0.169);
 const SHADE: Color = Color::srgb(0.11, 0.059, 0.212);
 const ALARM: Color = Color::srgb(0.639, 0.071, 0.18);
 
+/// Px from which text is set in the heavier face.
+const HEAVY: f32 = 17.0;
+
 const ATLAS: &str = "ui/icons/driving-icons.png";
 /// A cell of the atlas in pixels, and cells per row. A gun takes two.
 const CELL: f32 = 48.0;
@@ -191,11 +194,48 @@ pub(crate) fn show_icon(image: &mut Mut<ImageNode>, icon: HudIcon, color: Color)
     }
 }
 
+/// The HUD's own font. The interface's stands in for letters it lacks, such as
+/// Greek and Cyrillic.
+fn hud_font(assets: &AssetServer, heavy: bool) -> FontSource {
+    let face = if heavy {
+        "ui/fonts/SairaSemiCondensed-SemiBold.ttf"
+    } else {
+        "ui/fonts/SairaSemiCondensed-Medium.ttf"
+    };
+    FontSource::List(vec![
+        FontSource::Handle(assets.load(face)),
+        FontSource::Handle(Handle::default()),
+    ])
+}
+
+/// Gives the rich text below it the HUD's font.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct HudFont;
+
+pub(crate) fn apply_hud_font(
+    added: Query<Entity, Added<HudFont>>,
+    children: Query<&Children>,
+    assets: Res<AssetServer>,
+    mut fonts: Query<&mut TextFont>,
+) {
+    for root in &added {
+        for entity in children.iter_descendants(root) {
+            if let Ok(mut font) = fonts.get_mut(entity) {
+                font.font = hud_font(&assets, false);
+            }
+        }
+    }
+}
+
 /// Text of the HUD, readable without a panel.
 pub(crate) fn hud_text(size: f32, color: Color) -> impl Scene {
     bsn! {
         Text("")
-        TextFont { font_size: px(size) }
+        template(move |ctx| Ok(TextFont {
+            font: hud_font(ctx.resource::<AssetServer>(), size >= HEAVY),
+            font_size: FontSize::Px(size),
+            ..default()
+        }))
         TextColor(color)
         Pickable::IGNORE
         template(|_| Ok(TextShadow {
