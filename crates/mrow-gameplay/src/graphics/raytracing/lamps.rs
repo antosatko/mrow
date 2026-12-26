@@ -1,5 +1,6 @@
 //! Lamps for rays, which know no point lights: each lamp that shines gets a
-//! small glowing ball as a child, which only rays can hit.
+//! small glowing ball as a child, which only rays can hit. Every other light
+//! is added without rays (`finish.wesl`).
 
 use bevy::{
     asset::RenderAssetUsages, mesh::Indices, platform::collections::HashMap, prelude::*,
@@ -54,7 +55,7 @@ fn shape(mut balls: ResMut<Balls>, mut meshes: ResMut<Assets<Mesh>>) {
 fn light(
     raytracing: Res<Raytracing>,
     focus: Res<TerrainFocus>,
-    lamps: Query<(Entity, &PointLight, &GlobalTransform, Option<&Ball>), With<Lamp>>,
+    mut lamps: Query<(Entity, &mut PointLight, &GlobalTransform, Option<&Ball>), With<Lamp>>,
     gone: Query<(Entity, &Ball), Without<Lamp>>,
     mut balls: ResMut<Balls>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -74,10 +75,15 @@ fn light(
         near.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         near.truncate(most);
     }
-    for (lamp, light, _, ball) in &lamps {
+    for (lamp, mut light, _, ball) in &mut lamps {
         let step = 10_f32.powf((light.intensity.max(1.0).log10() * STEPS).round() / STEPS);
         let key = (step as u32, light.color.to_srgba().to_u8_array());
         let lit = near.iter().any(|(_, at)| *at == lamp);
+        // Nothing here is lightmapped, so this is free to tell `finish.wesl`
+        // which lamps are not rays' own.
+        if light.affects_lightmapped_mesh_diffuse == lit {
+            light.affects_lightmapped_mesh_diffuse = !lit;
+        }
         if ball.is_some_and(|ball| lit && ball.1 == key) || (ball.is_none() && !lit) {
             continue;
         }
@@ -101,7 +107,7 @@ fn light(
         let mesh = balls.mesh.clone();
         let ball = commands
             .spawn((
-                RayCopy { ground: false },
+                RayCopy,
                 RaytracingMesh3d(mesh),
                 MeshMaterial3d(paint),
                 Transform::default(),

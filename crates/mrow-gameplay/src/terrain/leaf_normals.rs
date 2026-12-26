@@ -6,6 +6,10 @@ use bevy::prelude::*;
 
 use super::prop_models::PropModels;
 
+/// Marks leaves for raytracing (`graphics/raytracing/shader.rs`): a roughness
+/// of the clearcoat, of which they have none. `imposter.wesl` has it too.
+const LEAF_MARK: f32 = 0.2;
+
 /// Points every leaf normal of `models` away from the centre of its
 /// variant's leaves. Leaves are the alpha-masked parts.
 pub(super) fn round_leaves(
@@ -54,6 +58,7 @@ pub(super) fn round_leaves(
             if let Some(mut material) = materials.get_mut(material) {
                 material.double_sided = false;
                 material.cull_mode = None;
+                material.clearcoat_perceptual_roughness = LEAF_MARK;
             }
         }
     }

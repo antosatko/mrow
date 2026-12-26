@@ -52,7 +52,7 @@ import bevy_pbr::{render::utils::interleaved_gradient_noise, ssr::raymarch};
 
 struct Water {
     // x, y: distances where the water starts to fade out and is gone; z: how
-    // hard it rains.
+    // hard it rains; w: 1 while rays light what is under it.
     fade: vec4<f32>,
     // The sea the Reefs draw themselves: its middle, and the way out to sea.
     reef: vec4<f32>,
@@ -493,7 +493,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let away = length(p - view.world_position.xz);
         shown *= 1.0 - clamp((away - water.fade.x) / (water.fade.y - water.fade.x), 0.0, 1.0);
     }
-    let alpha = max(1.0 - (1.0 - fresnel) * passes * (1.0 - 0.55 * air), foam_all) * shown;
+    var bed = 1.0;
+    // Shadow maps have the water shade its bed from the sun. Rays do not know
+    // there is water.
+    if water.fade.w > 0.0 {
+        bed = 0.35 + 0.65 * exp(-thickness * 1.2);
+    }
+    let alpha = max(1.0 - (1.0 - fresnel) * passes * bed * (1.0 - 0.55 * air), foam_all) * shown;
     lit = vec4(lit.rgb * shown, alpha);
 
     var out: FragmentOutput;

@@ -226,6 +226,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     pbr_input.material.base_color = vec4(albedo, 1.0);
     pbr_input.material.perceptual_roughness = mix(mix(0.72, 1.0, s.roughness), 0.38, wet * 0.6);
     pbr_input.N = normalize(s.normal);
+@if(PREPASS_PIPELINE) {
+    // Rays that start along a normal pointing into the rock would only meet
+    // the rock itself, and leave the spot black.
+    var face = normalize(cross(dpdx(in.world_position.xyz), dpdy(in.world_position.xyz)));
+    face *= sign(dot(face, pbr_input.V));
+    let inward = max(0.3 - dot(pbr_input.N, face), 0.0);
+    pbr_input.N = normalize(pbr_input.N + face * inward);
+}
     let open = clamp(in.uv.x, 0.0, 1.0);
     pbr_input.diffuse_occlusion = min(pbr_input.diffuse_occlusion, vec3(mix(0.12, 1.0, open)));
     pbr_input.specular_occlusion = min(pbr_input.specular_occlusion, open);

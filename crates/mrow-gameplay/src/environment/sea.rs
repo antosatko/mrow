@@ -149,7 +149,23 @@ impl RiverWater {
     pub(crate) fn set_fade(&self, materials: &mut Assets<SeaMaterial>, range: Vec2) {
         if let Some(mut material) = materials.get_mut(&self.0) {
             let rain = material.extension.fade.z;
-            material.extension.fade = range.extend(rain).extend(0.0);
+            let raytraced = material.extension.fade.w;
+            material.extension.fade = range.extend(rain).extend(raytraced);
+        }
+    }
+}
+
+/// Tells all water whether rays light what is under it.
+#[cfg(feature = "raytracing")]
+pub(crate) fn tell_water(raytraced: bool, materials: &mut Assets<SeaMaterial>) {
+    let told = f32::from(u8::from(raytraced));
+    let stale: Vec<_> = (materials.iter())
+        .filter(|(_, material)| material.extension.fade.w != told)
+        .map(|(id, _)| id)
+        .collect();
+    for id in stale {
+        if let Some(mut material) = materials.get_mut(id) {
+            material.extension.fade.w = told;
         }
     }
 }

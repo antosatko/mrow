@@ -68,6 +68,12 @@ impl MaterialExtension for PaintExtension {
 
 pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "paint.wesl");
+    #[cfg(feature = "raytracing")]
+    crate::graphics::rays_see(app, |paint: &PaintExtension| {
+        // As in `paint.wesl`.
+        const NEUTRAL: f32 = 0.604;
+        paint.coat.color * (1.0 / NEUTRAL)
+    });
     app.add_plugins(MaterialPlugin::<PaintMaterial>::default())
         .add_systems(
             PostUpdate,

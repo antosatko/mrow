@@ -22,6 +22,8 @@ use crate::GameplaySet;
 pub(crate) use air::daylight;
 pub(crate) use clouds::CloudsReady;
 pub(crate) use lightning::Lightning;
+#[cfg(feature = "raytracing")]
+pub(crate) use sea::tell_water;
 pub(crate) use sea::{RiverWater, Sea, SeaMaterial, Waves, surf_material};
 pub(crate) use sky::Sun;
 

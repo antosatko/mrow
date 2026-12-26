@@ -75,6 +75,8 @@ pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
 pub use height::{MUD, TerrainHeight, WATER_LEVEL, smoothstep};
 #[cfg(feature = "raytracing")]
+#[cfg(feature = "raytracing")]
+pub(crate) use imposters::Detail;
 pub(crate) use imposters::ImposterMaterial;
 pub use imposters::Imposters;
 pub use landmarks::LandmarkKind;
@@ -192,7 +194,7 @@ struct ChunkResult {
     /// The ground's levels of detail, finest first.
     meshes: Vec<(Mesh, GroundLevel)>,
     #[cfg(feature = "raytracing")]
-    ray_ground: Option<std::sync::Arc<Mesh>>,
+    ray_ground: Option<crate::graphics::RaySource>,
     collider: Collider,
     footing: ChunkFooting,
     water: Option<Mesh>,
@@ -425,7 +427,7 @@ fn request_chunks(
             let (meshes, collider) = data.build();
             ChunkResult {
                 #[cfg(feature = "raytracing")]
-                ray_ground: ray_ground::copy(&meshes[ray_ground::LEVEL].0).map(Into::into),
+                ray_ground: ray_ground::source(&meshes),
                 meshes,
                 collider,
                 footing,
@@ -497,10 +499,10 @@ fn finish_chunks(
             ));
         }
         #[cfg(feature = "raytracing")]
-        if let Some(mesh) = result.ray_ground {
+        if let Some(source) = result.ray_ground {
             commands.spawn((
                 Name::new("Ground for rays"),
-                crate::graphics::RaySource { mesh, ground: true },
+                source,
                 Transform::default(),
                 ChildOf(entity),
             ));

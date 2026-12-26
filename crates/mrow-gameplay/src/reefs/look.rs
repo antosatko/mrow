@@ -42,6 +42,14 @@ impl MaterialExtension for RockExtension {
 
 pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "rock.wesl");
+    #[cfg(feature = "raytracing")]
+    crate::graphics::rays_see(app, |rock: &RockExtension| {
+        if rock.state.y > 0.5 {
+            LinearRgba::rgb(0.06, 0.06, 0.06)
+        } else {
+            LinearRgba::rgb(0.24, 0.21, 0.16)
+        }
+    });
     app.add_plugins(MaterialPlugin::<RockMaterial>::default());
 }
 

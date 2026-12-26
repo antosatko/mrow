@@ -116,6 +116,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     pbr_input.material.base_color = vec4(color, 1.0);
     pbr_input.world_normal = n;
     pbr_input.N = n;
+    // As in `leaf_normals.rs`.
+    pbr_input.material.clearcoat_perceptual_roughness = 0.2;
 @if(PREPASS_PIPELINE)
     return deferred_output(in, pbr_input);
 @else {

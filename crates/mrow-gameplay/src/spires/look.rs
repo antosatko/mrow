@@ -89,6 +89,8 @@ impl MaterialExtension for FallExtension {
 pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "rock.wesl");
     embedded_asset!(app, "fall.wesl");
+    #[cfg(feature = "raytracing")]
+    crate::graphics::rays_see(app, |_: &RockExtension| LinearRgba::rgb(0.16, 0.16, 0.15));
     app.add_plugins((
         MaterialPlugin::<RockMaterial>::default(),
         MaterialPlugin::<FallMaterial>::default(),

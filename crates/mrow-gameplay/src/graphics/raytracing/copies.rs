@@ -52,6 +52,11 @@ impl FromWorld for Copies {
 }
 
 impl Copies {
+    /// Lets go of the copies of meshes that are no more.
+    pub fn forget_gone(&mut self, meshes: &Assets<Mesh>) {
+        self.meshes.retain(|source, _| meshes.contains(*source));
+    }
+
     /// The copy of the mesh `source`, drawn with `material`; `None` if rays
     /// cannot hit it.
     pub fn mesh(
@@ -242,9 +247,21 @@ fn copy(mesh: &Mesh, textured: bool, cut: bool) -> Option<(Mesh, Tint)> {
             Tint::Palette,
         ));
     }
+    if !cut {
+        let count = positions.len();
+        let whole = Triangles {
+            positions: positions.to_vec(),
+            normals: normals.to_vec(),
+            uvs: uvs.map_or_else(|| vec![[0.0; 2]; count], Clone::clone),
+        };
+        let mesh = whole
+            .into_mesh()
+            .with_inserted_indices(Indices::U32(indices));
+        return Some((mesh, Tint::Whole(average)));
+    }
     let mut out = Triangles::default();
-    let shrink = if cut { LEAFINESS.sqrt() } else { 1.0 };
-    let crown = if cut { crown(positions, normals) } else { None };
+    let shrink = LEAFINESS.sqrt();
+    let crown = crown(positions, normals);
     let size = CROWN;
     for corners in indices.chunks_exact(3) {
         let corners = [corners[0], corners[1], corners[2]].map(|at| at as usize);

@@ -1,21 +1,58 @@
 //! The ground as rays hit it: one of a chunk's own meshes, each triangle in
 //! the average colour of the ground kinds its corners mix.
 
+use std::sync::Arc;
+
 use bevy::{
     mesh::{Indices, VertexAttributeValues},
     prelude::*,
 };
 
-use super::ground::LAYER_COLORS;
-use crate::graphics::flat_mesh;
+use super::{CHUNK_CELLS, ground::LAYER_COLORS, lod::GroundLevel};
+use crate::graphics::{RaySource, flat_mesh};
 
 /// The ground level copied: a vertex every second cell.
-pub(super) const LEVEL: usize = 1;
+const LEVEL: usize = 1;
+/// Metres the ground may lie off that level before rays near the camera need
+/// every cell: on cliffs the copy would cover rocks and ground that show.
+const ROUGH: f32 = 0.25;
 /// What `ground.wesl` makes of grass under blades.
 const GRASS_MASS: Vec3 = Vec3::new(0.50, 0.56, 0.22);
 
+/// What rays hit of a chunk with these `ChunkData::level_meshes`.
+pub(super) fn source(meshes: &[(Mesh, GroundLevel)]) -> Option<RaySource> {
+    let usual = Arc::new(copy(&meshes[LEVEL].0)?);
+    let close = if roughness(&meshes[0].0)? > ROUGH {
+        copy(&meshes[0].0).map(Arc::new)
+    } else {
+        None
+    };
+    Some(RaySource { usual, close })
+}
+
+/// How far the ground lies off `LEVEL` at most, halfway along its cells, by
+/// its `finest` mesh, whose vertices start with one row after another.
+fn roughness(finest: &Mesh) -> Option<f32> {
+    const SIDE: usize = CHUNK_CELLS + 1;
+    let positions = finest.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
+    let positions = positions.get(..SIDE * SIDE)?;
+    let height = |x: usize, z: usize| positions[z * SIDE + x][1];
+    let odd = || (1..CHUNK_CELLS).step_by(2);
+    let mut worst = 0.0_f32;
+    for along in 0..SIDE {
+        for at in odd() {
+            let x = height(at - 1, along).midpoint(height(at + 1, along));
+            let z = height(along, at - 1).midpoint(height(along, at + 1));
+            worst = worst
+                .max((height(at, along) - x).abs())
+                .max((height(along, at) - z).abs());
+        }
+    }
+    Some(worst)
+}
+
 /// The copy of `mesh`, one of `ChunkData::level_meshes`.
-pub(super) fn copy(mesh: &Mesh) -> Option<Mesh> {
+fn copy(mesh: &Mesh) -> Option<Mesh> {
     let fours = |attribute| match mesh.attribute(attribute) {
         Some(VertexAttributeValues::Float32x4(values)) => Some(values),
         _ => None,

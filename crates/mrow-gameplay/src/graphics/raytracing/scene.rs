@@ -2,14 +2,15 @@
 //! camera, as a child of the mesh it stands for. Land and what stands on it
 //! come and go by chunk; anything else that appears is copied as it does.
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
-use bevy::{prelude::*, solari::prelude::RaytracingMesh3d};
+use bevy::{camera::visibility::VisibilityRange, prelude::*, solari::prelude::RaytracingMesh3d};
 
-use super::{Raytracing, copies::Copies};
+use super::{Raytracing, Tinting, copies::Copies, tints::RayPaint};
 use crate::{
+    camera::GameplayCamera,
     lamps::LampGlass,
-    terrain::{ChunkCoord, TerrainChunk, TerrainFocus},
+    terrain::{ChunkCoord, Detail, TerrainChunk, TerrainFocus},
     tuning::tune,
 };
 
@@ -22,20 +23,28 @@ const PAUSE: f32 = 0.25;
 /// lie below its copy and in its shade.
 const SINK: f32 = 0.3;
 const SINK_AWAY: f32 = 0.002;
+/// How far off the middle of a chunk may be for its ground to be copied in
+/// every detail: about as far as it is drawn so (`terrain/lod.rs`).
+const CLOSE: f32 = 110.0;
 
-/// A mesh for rays that the entity it is on keeps ready, as what it draws is
-/// in no form to copy. In the colours of the palette.
+/// The ground as rays hit it, which the chunk's entity keeps ready, as what
+/// is drawn is in no form to copy. In the colours of the palette.
 #[derive(Component, Clone)]
 pub(crate) struct RaySource {
-    pub mesh: Arc<Mesh>,
-    /// It is the ground, whose copy lies a little lower.
-    pub ground: bool,
+    pub usual: Arc<Mesh>,
+    /// The same with every detail, where near the camera that matters.
+    pub close: Option<Arc<Mesh>>,
 }
 
 /// The copy of its parent that rays hit.
 #[derive(Component)]
-pub(super) struct RayCopy {
-    pub ground: bool,
+pub(super) struct RayCopy;
+
+/// The versions of a ground copy.
+#[derive(Component)]
+struct GroundCopy {
+    usual: Handle<Mesh>,
+    close: Handle<Mesh>,
 }
 
 /// A chunk whose meshes have copies.
@@ -57,8 +66,9 @@ pub(super) fn plugin(app: &mut App) {
             setup.run_if(not(resource_exists::<Copies>)),
             (
                 clear,
-                (find_chunks, find_loose, copy_waiting, sink_ground)
+                (find_chunks, find_loose, renew, copy_waiting, sink_ground)
                     .chain()
+                    .after(Tinting)
                     .run_if(on),
             )
                 .chain(),
@@ -106,6 +116,8 @@ fn find_chunks(
     chunks: Query<(Entity, &TerrainChunk, Has<Copied>)>,
     children: Query<&Children>,
     copies: Query<(), With<RayCopy>>,
+    meshes: Res<Assets<Mesh>>,
+    mut known: ResMut<Copies>,
     mut waiting: ResMut<Waiting>,
     mut next: Local<f32>,
     mut commands: Commands,
@@ -114,6 +126,7 @@ fn find_chunks(
         return;
     }
     *next = time.elapsed_secs() + PAUSE;
+    known.forget_gone(&meshes);
     let center = ChunkCoord::containing(focus.0).0;
     for (entity, chunk, copied) in &chunks {
         let away = (chunk.0.0 - center).length_squared();
@@ -155,6 +168,44 @@ fn find_loose(
     }
 }
 
+/// Copies again what rays now see in another colour, and keeps copies of
+/// rocks in the version that is drawn: a finer or coarser one would lie
+/// partly before it and shade it.
+fn renew(
+    cameras: Query<&GlobalTransform, With<GameplayCamera>>,
+    rocks: Query<(
+        Entity,
+        Ref<RayPaint>,
+        &GlobalTransform,
+        Option<&VisibilityRange>,
+        Option<&Children>,
+    )>,
+    copies: Query<(), With<RayCopy>>,
+    mut waiting: ResMut<Waiting>,
+    mut commands: Commands,
+) {
+    let Ok(camera) = cameras.single() else {
+        return;
+    };
+    for (entity, paint, place, range, children) in &rocks {
+        let copy = (children.into_iter().flatten()).find(|at| copies.contains(**at));
+        let wanted = range.is_none_or(|range| {
+            let away = place.translation().distance(camera.translation());
+            let middle = |margin: &Range<f32>| margin.start.midpoint(margin.end);
+            away >= middle(&range.start_margin) && away < middle(&range.end_margin)
+        });
+        if copy.is_some() == wanted && !paint.is_changed() {
+            continue;
+        }
+        if let Some(copy) = copy {
+            commands.entity(*copy).try_despawn();
+        }
+        if wanted {
+            waiting.0.push(entity);
+        }
+    }
+}
+
 fn copy_waiting(
     mut waiting: ResMut<Waiting>,
     sources: Query<
@@ -162,6 +213,8 @@ fn copy_waiting(
             Option<&RaySource>,
             Option<&Mesh3d>,
             Option<&MeshMaterial3d<StandardMaterial>>,
+            Option<&RayPaint>,
+            Option<&Detail>,
         ),
         Without<LampGlass>,
     >,
@@ -173,10 +226,12 @@ fn copy_waiting(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
-    let entities = std::mem::take(&mut waiting.0);
+    let mut entities = std::mem::take(&mut waiting.0);
+    entities.sort_unstable();
+    entities.dedup();
     for entity in entities {
         // Gone meanwhile, or glass that a lamp must shine through.
-        let Ok((source, mesh, material)) = sources.get(entity) else {
+        let Ok((source, mesh, material, paint, detail)) = sources.get(entity) else {
             continue;
         };
         if children
@@ -185,14 +240,30 @@ fn copy_waiting(
         {
             continue;
         }
-        let (mesh, paint, ground) = if let Some(source) = source {
-            (
-                meshes.add(Mesh::clone(&source.mesh)),
-                plain.0.clone(),
-                source.ground,
-            )
-        } else if let (Some(mesh), Some(material)) = (mesh, material) {
-            let (Some(look), true) = (materials.get(&material.0), meshes.contains(&mesh.0)) else {
+        let (mesh, paint) = if let Some(source) = source {
+            let usual = meshes.add(Mesh::clone(&source.usual));
+            let close = match &source.close {
+                Some(close) => meshes.add(Mesh::clone(close)),
+                None => usual.clone(),
+            };
+            commands.spawn((
+                RayCopy,
+                RaytracingMesh3d(usual.clone()),
+                GroundCopy { usual, close },
+                MeshMaterial3d(plain.0.clone()),
+                Transform::default(),
+                ChildOf(entity),
+            ));
+            continue;
+        } else if matches!(detail, Some(Detail::Imposter(_))) {
+            // Drawn far off only, where rays may as well hit the version for
+            // close up; close up this one would shade that.
+            continue;
+        } else if let (Some(mesh), Some(material)) = (
+            mesh,
+            paint.map(|paint| &paint.0).or(material.map(|own| &own.0)),
+        ) {
+            let (Some(look), true) = (materials.get(material), meshes.contains(&mesh.0)) else {
                 waiting.0.push(entity);
                 continue;
             };
@@ -203,15 +274,15 @@ fn copy_waiting(
             let Some((mesh, tint)) = copies.mesh(mesh.0.id(), look, &mut meshes) else {
                 continue;
             };
-            let Some(paint) = copies.paint(material.0.id(), tint, &mut materials) else {
+            let Some(paint) = copies.paint(material.id(), tint, &mut materials) else {
                 continue;
             };
-            (mesh, paint, false)
+            (mesh, paint)
         } else {
             continue;
         };
         commands.spawn((
-            RayCopy { ground },
+            RayCopy,
             RaytracingMesh3d(mesh),
             MeshMaterial3d(paint),
             Transform::default(),
@@ -223,13 +294,23 @@ fn copy_waiting(
 /// Keeps the ground's copy under the ground drawn.
 fn sink_ground(
     focus: Res<TerrainFocus>,
-    mut copies: Query<(&RayCopy, &GlobalTransform, &mut Transform)>,
+    mut copies: Query<(
+        &GroundCopy,
+        &GlobalTransform,
+        &mut RaytracingMesh3d,
+        &mut Transform,
+    )>,
 ) {
-    for (copy, place, mut transform) in &mut copies {
-        if !copy.ground {
-            continue;
-        }
+    for (copy, place, mut mesh, mut transform) in &mut copies {
         let away = place.translation().xz().distance(focus.0.xz());
+        let fitting = if away < CLOSE {
+            &copy.close
+        } else {
+            &copy.usual
+        };
+        if mesh.0 != *fitting {
+            mesh.0 = fitting.clone();
+        }
         // In steps, so near chunks do not move with every frame.
         let sunk = -(tune("sink", SINK) + (away / 32.0).floor() * 32.0 * SINK_AWAY);
         if transform.translation.y != sunk {

@@ -8,10 +8,12 @@
 //! (`scene.rs`).
 
 mod copies;
+mod finish;
 mod lamps;
 mod scene;
 mod shader;
 mod sky;
+mod tints;
 
 use bevy::{
     anti_alias::{
@@ -33,6 +35,7 @@ use mrow_core::state::AppState;
 
 use crate::{
     camera::GameplayCamera,
+    environment::{self, SeaMaterial},
     settings::PlayerSettings,
     terrain::{GroundMaterial, ImposterMaterial},
     tuning::{self, tune},
@@ -40,6 +43,7 @@ use crate::{
 
 pub(crate) use copies::flat_mesh;
 pub(crate) use scene::RaySource;
+pub(crate) use tints::rays_see;
 
 /// Must be in the app before Bevy's renderer is.
 pub fn prepare(app: &mut App) {
@@ -51,19 +55,29 @@ pub fn prepare(app: &mut App) {
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct Raytracing(pub bool);
 
+/// Finding what rays see of materials they do not know (`tints.rs`).
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Tinting;
+
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins(SolariPlugins)
         // Solari's plugin makes it deferred for good; `switch` decides.
         .insert_resource(DefaultOpaqueRendererMethod::forward())
         .init_resource::<Raytracing>()
-        .add_plugins((scene::plugin, lamps::plugin, shader::plugin, sky::plugin))
+        .add_plugins((
+            finish::plugin,
+            scene::plugin,
+            lamps::plugin,
+            shader::plugin,
+            sky::plugin,
+        ))
         .add_systems(
             Update,
             (
                 switch
                     .after(super::draw_camera)
                     .after(super::cinematic::dress),
-                (share_picture, set_quality),
+                (share_picture, set_quality, tell_water),
             )
                 .chain(),
         );
@@ -151,6 +165,10 @@ fn share_picture(on: Res<Raytracing>, mut cameras: Query<&mut CameraMainTextureU
             *camera = usages;
         }
     }
+}
+
+fn tell_water(on: Res<Raytracing>, mut waters: ResMut<Assets<SeaMaterial>>) {
+    environment::tell_water(on.0, &mut waters);
 }
 
 /// How hard Solari works, in numbers to try out (`tuning.rs`).
