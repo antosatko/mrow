@@ -11,11 +11,18 @@ use crate::vehicle::{STAT_COUNT, Stat};
 /// Levels of the all-stock car, in `Stat::ALL` order.
 pub(super) const BASE: [u8; STAT_COUNT] = [6, 7, 7, 8, 4, 5, 7];
 
-/// One pair of lenses in car space: the one on the right, and its size.
+/// One pair of lenses in car space: the one on the right, and its size. As
+/// wide as tall, it is round.
 #[derive(Debug)]
 pub(crate) struct Lens {
     pub at: Vec3,
     pub size: Vec2,
+}
+
+impl Lens {
+    pub fn round(&self) -> bool {
+        self.size.x == self.size.y
+    }
 }
 
 pub(crate) const fn lens(x: f32, y: f32, z: f32, wide: f32, tall: f32) -> Lens {
@@ -30,7 +37,7 @@ pub(crate) const fn lens(x: f32, y: f32, z: f32, wide: f32, tall: f32) -> Lens {
 pub(crate) enum Shape {
     Plain,
     Cabin {
-        /// Height of the gun's mount.
+        /// Height of the gun's mount, 4 cm over the roof it stands on.
         gun: f32,
         wing: Vec3,
     },
@@ -42,7 +49,8 @@ pub(crate) enum Shape {
     Tail {
         lamps: &'static [Lens],
     },
-    /// How far ahead or behind it reaches.
+    /// How far ahead or behind it reaches at the height of a ram plate, or of
+    /// what hangs on the tail.
     Front(f32),
     Rear(f32),
     /// How far out to the sides it reaches.
@@ -113,13 +121,13 @@ const fn cabin(gun: f32, wing_y: f32, wing_z: f32) -> Shape {
 
 const CABINS: &[PartSpec] = &[
     part("hatch", NONE, 0).shaped(cabin(0.76, 0.7, 1.4)),
-    part("saloon", [0, 1, 0, -1, 0, 0, 0], 30).shaped(cabin(0.76, 0.22, 1.72)),
-    part("fastback", [0, 1, 0, 0, 0, 0, -1], 10).shaped(cabin(0.76, 0.3, 1.7)),
-    part("estate", [0, 0, 0, -1, 0, 1, 0], 45).shaped(cabin(0.76, 0.72, 1.7)),
-    part("van", [0, -1, 0, -1, 0, 2, 0], 90).shaped(cabin(0.84, 0.82, 1.72)),
-    part("pickup", [0, 0, 0, 0, -1, 0, 1], -20).shaped(cabin(0.76, 0.7, 0.55)),
-    part("cage", [0, 0, 0, 1, -2, 0, 1], -110).shaped(cabin(0.78, 0.72, 0.75)),
-    part("bunker", [0, -1, 0, 0, 2, 0, -1], 160).shaped(cabin(0.74, 0.7, 1.4)),
+    part("saloon", [0, 1, 0, -1, 0, 0, 0], 30).shaped(cabin(0.755, 0.292, 1.78)),
+    part("fastback", [0, 1, 0, 0, 0, 0, -1], 10).shaped(cabin(0.740, 0.335, 1.73)),
+    part("estate", [0, 0, 0, -1, 0, 1, 0], 45).shaped(cabin(0.758, 0.7, 1.71)),
+    part("van", [0, -1, 0, -1, 0, 2, 0], 90).shaped(cabin(0.904, 0.845, 1.76)),
+    part("pickup", [0, 0, 0, 0, -1, 0, 1], -20).shaped(cabin(0.750, 0.42, 1.79)),
+    part("cage", [0, 0, 0, 1, -2, 0, 1], -110).shaped(cabin(0.768, 0.222, 1.72)),
+    part("bunker", [0, -1, 0, 0, 2, 0, -1], 160).shaped(cabin(0.758, 0.72, 1.4)),
 ];
 
 const NOSES: &[PartSpec] = &[
@@ -128,28 +136,34 @@ const NOSES: &[PartSpec] = &[
         lamps: &[lens(0.565, -0.09, -1.85, 0.22, 0.11)],
     }),
     part("retro", [0, -1, 0, 0, 0, 1, 0], 0).shaped(Shape::Nose {
-        hood: 0.13,
-        lamps: &[lens(0.58, -0.05, -1.84, 0.18, 0.18)],
+        hood: 0.175,
+        lamps: &[lens(0.59, -0.02, -1.811, 0.196, 0.196)],
     }),
     part("wedge", [0, 1, 0, 0, -1, 0, 0], -20).shaped(Shape::Nose {
-        hood: 0.1,
-        lamps: &[lens(0.55, -0.08, -1.84, 0.26, 0.05)],
+        hood: 0.082,
+        lamps: &[lens(0.49, -0.125, -1.838, 0.31, 0.06)],
     }),
     part("muscle", [1, 0, 0, -1, 0, 0, 0], 35).shaped(Shape::Nose {
-        hood: 0.15,
-        lamps: &[lens(0.6, -0.07, -1.84, 0.13, 0.13)],
+        hood: 0.185,
+        lamps: &[
+            lens(0.45, -0.05, -1.817, 0.132, 0.132),
+            lens(0.61, -0.05, -1.817, 0.132, 0.132),
+        ],
     }),
     part("offroad", [0, -1, 0, 0, 1, 0, 0], 25).shaped(Shape::Nose {
-        hood: 0.18,
-        lamps: &[lens(0.56, -0.02, -1.84, 0.18, 0.18)],
+        hood: 0.187,
+        lamps: &[lens(0.45, -0.02, -1.848, 0.184, 0.184)],
     }),
     part("rally", [0, 0, 0, 1, 0, -1, 0], 10).shaped(Shape::Nose {
-        hood: 0.13,
-        lamps: &[lens(0.565, -0.09, -1.85, 0.2, 0.1)],
+        hood: 0.147,
+        lamps: &[
+            lens(0.165, -0.095, -1.851, 0.168, 0.168),
+            lens(0.48, -0.095, -1.851, 0.168, 0.168),
+        ],
     }),
     part("plated", [0, -1, 0, -1, 2, 0, 0], 90).shaped(Shape::Nose {
-        hood: 0.16,
-        lamps: &[lens(0.56, -0.05, -1.84, 0.16, 0.08)],
+        hood: 0.155,
+        lamps: &[lens(0.52, -0.085, -1.811, 0.134, 0.134)],
     }),
 ];
 
@@ -166,34 +180,37 @@ const TAILS: &[PartSpec] = &[
         lamps: &[lens(0.64, -0.01, 1.882, 0.22, 0.085)],
     }),
     part("retro", [0, -1, 1, 0, 0, 0, 0], 0).shaped(Shape::Tail {
-        lamps: &[lens(0.64, 0.0, 1.88, 0.12, 0.12)],
+        lamps: &[
+            lens(0.665, 0.035, 1.881, 0.08, 0.08),
+            lens(0.665, -0.055, 1.881, 0.08, 0.08),
+        ],
     }),
     part("sport", [0, 1, 0, 0, -1, 0, 0], -10).shaped(Shape::Tail {
-        lamps: &[lens(0.6, 0.0, 1.88, 0.3, 0.05)],
+        lamps: &[lens(0.545, 0.07, 1.876, 0.23, 0.07)],
     }),
     part("utility", [0, 0, 0, -1, 0, 1, 0], 20).shaped(Shape::Tail {
-        lamps: &[lens(0.68, 0.0, 1.88, 0.1, 0.1)],
+        lamps: &[lens(0.635, 0.075, 1.887, 0.084, 0.084)],
     }),
     part("plated", [0, 0, 0, 0, 1, 0, 0], 60).shaped(Shape::Tail {
-        lamps: &[lens(0.66, 0.0, 1.88, 0.12, 0.05)],
+        lamps: &[lens(0.558, 0.0, 1.866, 0.115, 0.165)],
     }),
 ];
 
 const FRONT_BUMPERS: &[PartSpec] = &[
     part("hatch", NONE, 0).shaped(Shape::Front(1.9)),
     part("none", [0, 0, 0, 1, -1, 0, 0], -20).unseen(),
-    part("splitter", [0, 0, 1, 0, -1, 0, 0], 0).shaped(Shape::Front(1.92)),
-    part("chrome", NONE, 10).shaped(Shape::Front(1.92)),
+    part("splitter", [0, 0, 1, 0, -1, 0, 0], 0).shaped(Shape::Front(1.96)),
+    part("chrome", NONE, 10).shaped(Shape::Front(1.975)),
     part("bullbar", [0, -1, 0, 0, 1, 0, 0], 35).shaped(Shape::Front(2.03)),
-    part("skid", [0, 0, 0, -1, 1, 0, 0], 30).shaped(Shape::Front(1.95)),
+    part("skid", [0, 0, 0, -1, 1, 0, 0], 30).shaped(Shape::Front(2.035)),
 ];
 
 const REAR_BUMPERS: &[PartSpec] = &[
     part("hatch", NONE, 0).shaped(Shape::Rear(1.9)),
     part("none", [1, 0, 0, 0, -1, 0, 0], -15).unseen(),
     part("diffuser", [0, 1, 0, 0, -1, 0, 0], 0).shaped(Shape::Rear(1.9)),
-    part("chrome", NONE, 10).shaped(Shape::Rear(1.92)),
-    part("bar", [0, 0, 0, -1, 1, 0, 0], 35).shaped(Shape::Rear(1.96)),
+    part("chrome", NONE, 10).shaped(Shape::Rear(1.94)),
+    part("bar", [0, 0, 0, -1, 1, 0, 0], 35).shaped(Shape::Rear(1.95)),
 ];
 
 const ARCHES: &[PartSpec] = &[
@@ -213,9 +230,9 @@ const SKIRTS: &[PartSpec] = &[
 
 const ARMOUR: &[PartSpec] = &[
     part("none", NONE, 0).unseen(),
-    part("light", [0, 0, 0, 0, 1, 0, 0], 60).shaped(Shape::Flanks(0.88)),
-    part("heavy", [0, -1, 0, -1, 3, 0, 0], 190).shaped(Shape::Flanks(0.92)),
-    part("slat", [0, 0, 0, 0, 2, 0, -1], 100).shaped(Shape::Flanks(0.92)),
+    part("light", [0, 0, 0, 0, 1, 0, 0], 60).shaped(Shape::Flanks(0.874)),
+    part("heavy", [0, -1, 0, -1, 3, 0, 0], 190).shaped(Shape::Flanks(0.93)),
+    part("slat", [0, 0, 0, 0, 2, 0, -1], 100).shaped(Shape::Flanks(0.924)),
 ];
 
 const WINGS: &[PartSpec] = &[

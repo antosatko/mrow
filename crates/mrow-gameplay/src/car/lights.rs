@@ -30,6 +30,8 @@ pub(super) struct Headlights;
 pub(super) struct LightAssets {
     /// A square one metre wide, facing +Z.
     pane: Handle<Mesh>,
+    /// The same for round lamps.
+    disc: Handle<Mesh>,
     head: Handle<StandardMaterial>,
     tail: Handle<StandardMaterial>,
 }
@@ -80,6 +82,7 @@ pub(super) fn setup_lights(
     let (head, tail) = (glass(), glass());
     commands.insert_resource(LightAssets {
         pane: meshes.add(Rectangle::new(1.0, 1.0)),
+        disc: meshes.add(Circle::new(0.5)),
         head,
         tail,
     });
@@ -129,9 +132,14 @@ pub(super) fn fit_lights(
             ),
         ] {
             for lens in lenses {
+                let glass = if lens.round() {
+                    &assets.disc
+                } else {
+                    &assets.pane
+                };
                 for side in [-1.0, 1.0] {
                     commands.spawn((
-                        Mesh3d(assets.pane.clone()),
+                        Mesh3d(glass.clone()),
                         MeshMaterial3d(material.clone()),
                         LampGlass {
                             glow,
