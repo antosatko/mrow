@@ -41,13 +41,7 @@ impl Default for ShotRng {
 impl ShotRng {
     /// Uniform in `0..1`.
     pub fn next(&mut self) -> f32 {
-        // xorshift32
-        let mut x = self.0;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.0 = x;
-        (x >> 8) as f32 / (1u32 << 24) as f32
+        crate::random::xorshift(&mut self.0)
     }
 
     /// A random vector in the unit cube centred on zero.

@@ -69,10 +69,7 @@ struct SoundRng(u32);
 
 impl SoundRng {
     fn next(&mut self) -> f32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 17;
-        self.0 ^= self.0 << 5;
-        (self.0 >> 8) as f32 / (1u32 << 24) as f32
+        crate::random::xorshift(&mut self.0)
     }
 }
 

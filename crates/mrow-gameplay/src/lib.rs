@@ -33,6 +33,7 @@ pub mod race;
 mod railings;
 pub mod railways;
 mod ramp_trucks;
+mod random;
 pub mod reefs;
 mod render_scale;
 pub mod replay;
