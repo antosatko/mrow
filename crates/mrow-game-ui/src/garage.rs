@@ -441,7 +441,7 @@ pub(crate) fn choose_model(
     mut setup: ResMut<GameSetup>,
 ) {
     if let Ok(tab) = tabs.get(activate.entity)
-        && mode.starter().is_none()
+        && !mode.has_parts()
         && setup.build(*mode).model != tab.0
     {
         *setup.build_mut(*mode) = VehicleBuild::stock(tab.0);

@@ -1,7 +1,7 @@
 //! The player's car: its rigid body, tuning, durability, and spawning, and
 //! computer-driven cars (`AiCar`) built the same way. Driving physics live in
-//! `car/physics.rs`, input in `car/input.rs`, and wheel visuals in
-//! `car/visual.rs`.
+//! `car/physics.rs`, input in `car/input.rs`, and visuals in
+//! `car/visual.rs` and, for cars put together from parts, `car/look.rs`.
 
 mod contacts;
 mod damage;
@@ -9,8 +9,10 @@ mod effects;
 mod feel;
 mod input;
 mod lights;
+mod look;
 mod physics;
 pub mod preview;
+mod refit;
 mod skim;
 mod swap;
 mod visual;
@@ -32,6 +34,7 @@ use crate::{
     GameMode, GameplaySet,
     layers::GameLayer,
     mode::racing,
+    parts::RefitRequest,
     terrain::{Footing, Terrain, TerrainFocus, TerrainHeading},
     vehicle::{VehicleBuild, VehicleModel},
 };
@@ -260,6 +263,8 @@ pub struct CarPlugin;
 impl Plugin for CarPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(preview::plugin)
+            .add_plugins(look::plugin)
+            .init_resource::<RefitRequest>()
             .init_resource::<StartPose>()
             .init_resource::<CarTuning>()
             .init_resource::<CarDamage>()
@@ -300,7 +305,7 @@ impl Plugin for CarPlugin {
                 Update,
                 (
                     // Every frame, so cars spawned in play get their meshes.
-                    visual::spawn_car_visuals,
+                    (refit::refit, visual::spawn_car_visuals, look::follow_build).chain(),
                     (lights::fit_lights, lights::shine).chain(),
                     visual::place_wheels,
                     follow_car.run_if(not(crate::camera::flying)),

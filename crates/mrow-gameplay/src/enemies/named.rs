@@ -104,7 +104,7 @@ pub(super) fn send(
             enemy.mood = Mood::Watching;
         });
     // The engine is too big for the car: it stands through the bonnet.
-    let hood = MODEL.spec().hood_mount;
+    let hood = MODEL.mounts().hood;
     commands.spawn((
         Mesh3d(model_mesh(&server, PARTS, ENGINE)),
         MeshMaterial3d(model_material(&server, PARTS)),

@@ -18,6 +18,7 @@ use crate::{
 };
 use mrow_gameplay::{
     console::{CommandName, ConsoleLog, ConsoleOutcome, ParseError, TeleportTarget},
+    parts::{Finish, PartSlot, Pattern},
     ui_stack::{UiLayer, UiStack},
     utilities::Utility,
     vehicle::VehicleModel,
@@ -121,6 +122,9 @@ fn usage(strings: &CarbonStrings, name: CommandName) -> String {
                 "cars",
                 text(&VehicleModel::ALL.map(VehicleModel::key).join(", ")),
             ),
+            ("slots", text(&PartSlot::ALL.map(PartSlot::key).join(", "))),
+            ("finishes", text(&Finish::ALL.map(Finish::key).join(", "))),
+            ("patterns", text(&Pattern::ALL.map(Pattern::key).join(", "))),
         ],
     )
 }
@@ -153,6 +157,13 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
                 "console.several_upgrades",
                 &[("upgrade", text(word)), ("upgrades", text(&names(matches)))],
             ),
+            ParseError::UnknownPart(word, slot) => {
+                let parts: Vec<_> = slot.parts().iter().map(|part| part.key).collect();
+                plain(
+                    "console.unknown_part",
+                    &[("part", text(word)), ("parts", text(&parts.join(", ")))],
+                )
+            }
             ParseError::UnknownUtility(word) => plain(
                 "console.unknown_utility",
                 &[
@@ -224,6 +235,7 @@ fn outcome_text(strings: &CarbonStrings, outcome: &ConsoleOutcome) -> String {
             let car = strings.plain(model_label(*model), &[]);
             plain("console.swapped", &[("car", text(&car))])
         }
+        ConsoleOutcome::Refitted => plain("console.refitted", &[]),
         ConsoleOutcome::Freecam(on) => switched(*on, "freecam"),
         ConsoleOutcome::Tuned(values) => {
             let values: Vec<_> = (values.iter())

@@ -6,8 +6,8 @@ use std::f32::consts::PI;
 
 use bevy::{gltf::GltfAssetLabel, prelude::*};
 
-use super::{Builder, Fit, Motion, glow};
-use crate::{assets::asset_exists, utilities::Utility};
+use super::{Builder, Motion, glow};
+use crate::{assets::asset_exists, parts::Mounts, utilities::Utility};
 
 /// How a mesh is painted.
 #[derive(Clone, Copy, Debug)]
@@ -51,19 +51,21 @@ fn both(x: f32, y: f32, z: f32) -> [Transform; 2] {
 /// The meshes of a utility's file, in order. The float ring, the suction
 /// skirt and the ram plate are made for the hatchback's body and stretched
 /// to others.
-fn parts(utility: Utility, fit: Fit) -> Vec<Part> {
-    let Fit {
+fn parts(utility: Utility, fit: Mounts) -> Vec<Part> {
+    let Mounts {
         half,
-        roof,
+        gun: roof,
         hood,
-        tail,
+        back: tail,
+        front,
     } = fit;
+    let rear = half.z.max(tail.z);
     let hood = |x: f32, y: f32| Transform::from_translation(hood + Vec3::new(x, y, 0.0));
     let tail = |x: f32, y: f32, z: f32| Transform::from_translation(tail + Vec3::new(x, y, z));
     let at = Transform::from_xyz;
     match utility {
         Utility::FloatRing => {
-            let stretch = Vec3::new((half.x + 0.2) / 1.05, 1.0, (half.z + 0.2) / 2.1);
+            let stretch = Vec3::new((half.x + 0.2) / 1.05, 1.0, (front.max(rear) + 0.2) / 2.1);
             vec![part(Baked, [at(0.0, -0.1, 0.0).with_scale(stretch)])]
         }
         Utility::Suction => {
@@ -109,7 +111,7 @@ fn parts(utility: Utility, fit: Fit) -> Vec<Part> {
         }
         Utility::RamPlate => {
             let stretch = Vec3::new(half.x / 0.85, 1.0, 1.0);
-            vec![part(Baked, [at(0.0, -0.1, -half.z).with_scale(stretch)])]
+            vec![part(Baked, [at(0.0, -0.1, -front).with_scale(stretch)])]
         }
         Utility::Pulse => {
             let coils = [-0.5, 0.5].map(|x| hood(x * half.x, 0.0));
@@ -129,8 +131,8 @@ fn parts(utility: Utility, fit: Fit) -> Vec<Part> {
         }
         Utility::Winch => vec![part(Baked, [hood(0.0, 0.0)])],
         Utility::Propeller => vec![
-            part(Baked, [at(0.0, -0.15, half.z)]),
-            moving(Baked, Motion::Propeller, at(0.0, -0.15, half.z + 0.36)),
+            part(Baked, [at(0.0, -0.15, rear)]),
+            moving(Baked, Motion::Propeller, at(0.0, -0.15, rear + 0.36)),
         ],
         Utility::RocketBoost => vec![part(Baked, [-0.26, 0.26].map(|x| tail(x, 0.08, 0.05)))],
         Utility::RocketBurst => vec![part(
@@ -159,7 +161,7 @@ fn parts(utility: Utility, fit: Fit) -> Vec<Part> {
 
 /// Builds `utility`'s model from its file. Returns false, spawning nothing,
 /// when there is no file.
-pub(super) fn spawn(b: &mut Builder, server: &AssetServer, utility: Utility, fit: Fit) -> bool {
+pub(super) fn spawn(b: &mut Builder, server: &AssetServer, utility: Utility, fit: Mounts) -> bool {
     let path = format!("utilities/{}.glb", utility.key());
     if !asset_exists(&path) {
         return false;
@@ -198,12 +200,12 @@ pub(super) fn spawn(b: &mut Builder, server: &AssetServer, utility: Utility, fit
         // A bell ends its rocket's half length and 0.17 m behind its middle.
         Utility::RocketBoost => {
             for x in [-0.26, 0.26] {
-                b.flame(fit.tail + Vec3::new(x, 0.08, 0.77), 0.2);
+                b.flame(fit.back + Vec3::new(x, 0.08, 0.77), 0.2);
             }
         }
         Utility::RocketBurst => {
             for x in [-1.5, -0.5, 0.5, 1.5] {
-                b.flame(fit.tail + Vec3::new(x * 0.27, 0.08, 0.55), 0.11);
+                b.flame(fit.back + Vec3::new(x * 0.27, 0.08, 0.55), 0.11);
             }
         }
         _ => {}

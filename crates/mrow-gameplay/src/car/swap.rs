@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use super::{Car, CarDamage, CarTuning, player_tuning, spawn_player};
 use crate::{
     GameMode,
+    parts::CustomCar,
     vehicle::{VehicleBuild, VehicleModel},
     weapons::arm_vehicle,
 };
@@ -35,7 +36,11 @@ pub(crate) fn swap_car(
     let Ok((old, position, rotation, linear, angular)) = cars.single() else {
         return;
     };
-    *build = VehicleBuild::stock(model);
+    *build = if mode.has_parts() && model == VehicleModel::Hatchback {
+        VehicleBuild::refitted(CustomCar::default())
+    } else {
+        VehicleBuild::stock(model)
+    };
     if mode.is_zen() {
         *build = build.maxed();
     }

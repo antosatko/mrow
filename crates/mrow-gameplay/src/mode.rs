@@ -4,10 +4,7 @@
 
 use bevy::prelude::*;
 
-use crate::{
-    vehicle::{VehicleBuild, VehicleModel},
-    weather::WeatherKind,
-};
+use crate::{parts::CustomCar, vehicle::VehicleBuild, weather::WeatherKind};
 
 /// How a game plays. Picked on the mode screen and saved with the drive.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -66,12 +63,10 @@ impl GameMode {
         self == Self::Survival
     }
 
-    /// The car every new drive starts in, where the player has no choice.
-    pub const fn starter(self) -> Option<VehicleModel> {
-        match self {
-            Self::Survival => Some(VehicleModel::Hatchback),
-            Self::Race | Self::Zen => None,
-        }
+    /// Whether the player's car is put together from parts, and not one of
+    /// the whole models.
+    pub fn has_parts(self) -> bool {
+        self == Self::Survival
     }
 
     /// Whether a game can be saved and continued later.
@@ -164,11 +159,10 @@ pub struct GameSetup {
 
 impl Default for GameSetup {
     fn default() -> Self {
-        let first = |mode: GameMode| VehicleBuild::stock(mode.starter().unwrap_or_default());
         Self {
-            survival: first(GameMode::Survival),
-            zen: first(GameMode::Zen),
-            race: first(GameMode::Race),
+            survival: VehicleBuild::refitted(CustomCar::default()),
+            zen: VehicleBuild::default(),
+            race: VehicleBuild::default(),
             rules: DriveRules::default(),
         }
     }

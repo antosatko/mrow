@@ -43,6 +43,7 @@ pub(crate) fn choose_previewed_car(
             let utility = carries.then(|| starter.for_mode(*mode));
             Some(PreviewCar {
                 model: setup.build(*mode).model,
+                custom: setup.build(*mode).custom,
                 gun,
                 utilities: UtilitySlot::ALL
                     .map(|slot| utility.filter(|utility| utility.slot() == slot)),
@@ -50,6 +51,7 @@ pub(crate) fn choose_previewed_car(
         }
         AppState::InGame if ui.contains(UiLayer::GunBuilding) => Some(PreviewCar {
             model: build.model,
+            custom: build.custom,
             gun,
             utilities: UtilitySlot::ALL.map(|slot| utilities.fitted(slot)),
         }),

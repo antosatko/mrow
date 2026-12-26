@@ -18,7 +18,22 @@ fn sample() -> SaveData {
         position: Vec3::new(10.5, 3.25, -40.0),
         yaw: 1.5,
         odometer: 812.5,
-        build: crate::vehicle::VehicleBuild::stock(crate::vehicle::VehicleModel::Truck),
+        build: {
+            use crate::parts::{CustomCar, Finish, Paint, PartSlot, Pattern};
+            let mut car = CustomCar::default();
+            assert!(car.fit(PartSlot::Cabin, "pickup"));
+            assert!(car.fit(PartSlot::Armour, "heavy"));
+            car.set_paint(
+                PartSlot::Nose,
+                Paint {
+                    color: [0, 171, 9],
+                    second: [255, 16, 1],
+                    finish: Finish::Worn,
+                    pattern: Pattern::Flames,
+                },
+            );
+            crate::vehicle::VehicleBuild::refitted(car)
+        },
         durability: 0.625,
         loadout: crate::weapons::Loadout {
             gun: MountedTurret::new(TurretKind::Railgun),
@@ -107,7 +122,7 @@ fn saves_round_trip_through_the_file_text() {
 
 #[test]
 fn version_2_saves_load_with_the_new_stats_and_a_stock_turret() {
-    let text = "version 2\nseed 7\npos 1 2 3\nyaw 0\nodometer 5\nvehicle rally 6 6 6 4 3\ndurability 0.5\n";
+    let text = "version 2\nseed 7\npos 1 2 3\nyaw 0\nodometer 5\nmode zen\nvehicle rally 6 6 6 4 3\ndurability 0.5\n";
     let save = parse_save(text).expect("a version 2 save loads");
     let spec = crate::vehicle::VehicleModel::Rally.spec();
     assert_eq!(&save.build.levels[..5], &[6, 6, 6, 4, 3]);

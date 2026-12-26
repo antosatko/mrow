@@ -12,6 +12,7 @@
 mod background;
 mod command;
 mod pace;
+mod refit;
 mod search;
 mod teleport;
 
@@ -32,13 +33,14 @@ use crate::{
     enemies::{Enemy, EnemyOrders},
     fireflies::Gathering,
     particles::Demo,
+    parts::RefitRequest,
     ships::{Raft, RaftOrder, RaftTask},
     shops::Scrap,
     swamp::GhostOrders,
     terrain::{Biome, MapRequest, Terrain, export_map},
     tuning,
     utilities::{Utilities, Utility},
-    vehicle::VehicleModel,
+    vehicle::{VehicleBuild, VehicleModel},
     weapons::{Armory, Upgrade},
     weather::{Weather, WeatherKind},
     world::ChosenSeed,
@@ -147,6 +149,8 @@ pub enum ConsoleOutcome {
     Repaired,
     /// The car driven now.
     Swapped(VehicleModel),
+    /// The car driven now has other parts or paint.
+    Refitted,
     /// Whether the car can now be damaged.
     God(bool),
     /// Whether enemies now arrive by themselves.
@@ -267,6 +271,8 @@ struct Game<'w, 's> {
     armory: ResMut<'w, Armory>,
     utilities: ResMut<'w, Utilities>,
     scrap: ResMut<'w, Scrap>,
+    build: Res<'w, VehicleBuild>,
+    refit: ResMut<'w, RefitRequest>,
     orders: ResMut<'w, EnemyOrders>,
     weather: ResMut<'w, Weather>,
     score: ResMut<'w, Score>,
@@ -323,6 +329,7 @@ impl Game<'_, '_> {
                 | Command::TeleportTo(_)
                 | Command::Speed(_)
                 | Command::Car(_)
+                | Command::Refit(_)
                 | Command::Raft(_)
                 | Command::Time(_)
                 | Command::Util(_)
@@ -400,10 +407,16 @@ impl Game<'_, '_> {
                 self.damage.current = self.damage.max * share;
                 ConsoleOutcome::Repaired
             }
-            Command::Car(_) if self.car.is_empty() => ConsoleOutcome::NoCar,
+            Command::Car(_) | Command::Refit(_) if self.car.is_empty() => ConsoleOutcome::NoCar,
             Command::Car(model) => {
                 self.commands.run_system_cached_with(swap_car, model);
                 ConsoleOutcome::Swapped(model)
+            }
+            Command::Refit(change) => {
+                let mut car = self.refit.0.or(self.build.custom).unwrap_or_default();
+                change.apply(&mut car);
+                self.refit.0 = Some(car);
+                ConsoleOutcome::Refitted
             }
             Command::God(on) => {
                 self.cheats.god = on.unwrap_or(!self.cheats.god);

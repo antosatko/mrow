@@ -10,8 +10,12 @@ use bevy::{
     transform::TransformSystems,
 };
 
-use super::visual::{ModelParts, REST, wheel_pose};
+use super::{
+    look::{CarLook, Dressing},
+    visual::{ModelParts, REST, stock_parts_exist, wheel_pose},
+};
 use crate::{
+    parts::{CustomCar, Mounts},
     utilities::{self, Utility, UtilitySlot},
     vehicle::{VehicleBuild, VehicleModel},
     weapons::{TurretKind, spawn_display_gun},
@@ -31,6 +35,8 @@ const BACKDROP: Color = Color::srgb(0.114, 0.145, 0.180);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PreviewCar {
     pub model: VehicleModel,
+    /// What it is put together from, if it is.
+    pub custom: Option<CustomCar>,
     pub gun: Option<TurretKind>,
     /// By `UtilitySlot`.
     pub utilities: [Option<Utility>; UtilitySlot::COUNT],
@@ -54,6 +60,26 @@ impl CarPreview {
 #[derive(Component)]
 struct Display(PreviewCar);
 
+impl PreviewCar {
+    fn mounts(&self) -> Mounts {
+        self.custom
+            .as_ref()
+            .map_or_else(|| self.model.mounts(), CustomCar::mounts)
+    }
+
+    /// Whether `other` differs only in parts and paint its `CarLook` can
+    /// change in place.
+    fn redressed(&self, other: &Self) -> bool {
+        self.custom.is_some()
+            && other.custom.is_some()
+            && self.mounts() == other.mounts()
+            && Self {
+                custom: other.custom,
+                ..*self
+            } == *other
+    }
+}
+
 /// The camera, lights and floor, there only while a car is shown.
 #[derive(Component)]
 struct Stage;
@@ -75,8 +101,12 @@ pub(super) fn plugin(app: &mut App) {
     })
     .add_systems(
         PostUpdate,
-        (set_stage, build_display, turn_display, put_on_layer)
-            .chain()
+        (
+            (set_stage, build_display, turn_display)
+                .chain()
+                .before(Dressing),
+            put_on_layer.after(Dressing),
+        )
             .before(TransformSystems::Propagate),
     );
 }
@@ -167,14 +197,26 @@ fn set_stage(
 fn build_display(
     mut commands: Commands,
     preview: Res<CarPreview>,
-    shown: Query<(Entity, &Display)>,
+    mut shown: Query<(Entity, &mut Display, Option<&mut CarLook>)>,
     server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let current = shown.iter().next();
-    if current.map(|(_, display)| display.0) == preview.car {
+    let current = shown.iter_mut().next();
+    if current.as_ref().map(|(_, display, _)| display.0) == preview.car {
         return;
+    }
+    let mut old = None;
+    if let Some((entity, mut display, look)) = current {
+        if let (Some(car), Some(mut look)) = (preview.car, look)
+            && let Some(custom) = car.custom
+            && display.0.redressed(&car)
+        {
+            display.0 = car;
+            look.car = custom;
+            return;
+        }
+        old = Some(entity);
     }
     // The new car is spawned first, so what both share stays loaded.
     if let Some(car) = preview.car {
@@ -192,7 +234,18 @@ fn build_display(
             ))
             .id();
         let path = format!("vehicles/{}.glb", car.model.key());
-        if crate::assets::asset_exists(&path) {
+        if let Some(custom) = car.custom.filter(|_| stock_parts_exist()) {
+            let wheels = mounts.map(|mount| {
+                commands
+                    .spawn((
+                        Transform::from_translation(mount - Vec3::Y * REST),
+                        Visibility::default(),
+                        ChildOf(root),
+                    ))
+                    .id()
+            });
+            commands.entity(root).insert(CarLook::new(custom, wheels));
+        } else if crate::assets::asset_exists(&path) {
             let parts = ModelParts::load(&server, &path);
             commands.spawn((
                 Mesh3d(parts.body),
@@ -221,7 +274,7 @@ fn build_display(
                 &mut materials,
                 &server,
                 root,
-                spec.gun_mount,
+                car.mounts().gun,
                 gun,
             );
         }
@@ -232,12 +285,12 @@ fn build_display(
                 &mut materials,
                 &server,
                 root,
-                car.model,
+                car.mounts(),
                 utility,
             );
         }
     }
-    if let Some((old, _)) = current {
+    if let Some(old) = old {
         commands.entity(old).despawn();
     }
 }

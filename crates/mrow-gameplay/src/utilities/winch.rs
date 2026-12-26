@@ -76,8 +76,7 @@ pub(super) enum WinchPart {
 
 /// Where the cable leaves the car.
 fn drum(build: &VehicleBuild) -> Vec3 {
-    let spec = build.model.spec();
-    Vec3::new(0.0, 0.0, -spec.body_half_size.z)
+    Vec3::new(0.0, 0.0, -build.mounts().front)
 }
 
 /// Fires it, and pulls.

@@ -8,6 +8,7 @@ use super::{AiCar, Car, CarMake};
 use crate::{
     graphics::Quality,
     lamps::{LampGlass, LampLevel},
+    parts::{Lens, PartSlot, lens},
     settings::PlayerSettings,
     vehicle::{VehicleBuild, VehicleModel},
 };
@@ -31,19 +32,6 @@ pub(super) struct LightAssets {
     pane: Handle<Mesh>,
     head: Handle<StandardMaterial>,
     tail: Handle<StandardMaterial>,
-}
-
-/// One pair of lenses in car space: the one on the right, and its size.
-struct Lens {
-    at: Vec3,
-    size: Vec2,
-}
-
-const fn lens(x: f32, y: f32, z: f32, wide: f32, tall: f32) -> Lens {
-    Lens {
-        at: Vec3::new(x, y, z),
-        size: Vec2::new(wide, tall),
-    }
 }
 
 /// Head and tail lenses, as `tools/blender_vehicles.py` places them.
@@ -97,16 +85,39 @@ pub(super) fn setup_lights(
     });
 }
 
-/// Fits lights to new cars.
+/// A car with its lights on, and the nose and tail they are in, if it is put
+/// together from parts.
+#[derive(Component, PartialEq, Eq)]
+pub(super) struct Lit(Option<(usize, usize)>);
+
+/// Fits lights to new cars, and again when the player's gets another nose or
+/// tail.
 pub(super) fn fit_lights(
-    cars: Query<(Entity, Option<&CarMake>), Or<(Added<Car>, Added<AiCar>)>>,
+    cars: Query<(Entity, Option<&CarMake>, Option<&Lit>), Or<(With<Car>, Added<AiCar>)>>,
+    fitted: Query<(Entity, &ChildOf), Or<(With<LampGlass>, With<Headlights>)>>,
     build: Res<VehicleBuild>,
     assets: Res<LightAssets>,
     mut commands: Commands,
 ) {
-    for (car, make) in &cars {
-        let (heads, tails) = lenses(make.map_or(build.model, |make| make.model));
-        let front = heads[0].at;
+    for (car, make, lit) in &cars {
+        let parts = (build.custom)
+            .filter(|_| make.is_none())
+            .map(|custom| (custom.index(PartSlot::Nose), custom.index(PartSlot::Tail)));
+        if lit == Some(&Lit(parts)) {
+            continue;
+        }
+        for (lamp, of) in &fitted {
+            if of.parent() == car {
+                commands.entity(lamp).despawn();
+            }
+        }
+        commands.entity(car).insert(Lit(parts));
+        let (heads, tails) = match (make, &build.custom) {
+            (Some(make), _) => lenses(make.model),
+            (None, Some(custom)) => custom.lenses(),
+            (None, None) => lenses(build.model),
+        };
+        let front = heads.first().map_or(Vec3::NEG_Z * 1.9, |lens| lens.at);
         let ahead = Quat::from_rotation_y(std::f32::consts::PI);
         for (lenses, material, turn, glow) in [
             (heads, &assets.head, ahead, LinearRgba::rgb(9.0, 8.4, 7.0)),

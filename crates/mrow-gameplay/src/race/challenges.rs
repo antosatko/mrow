@@ -103,6 +103,7 @@ const fn given(model: VehicleModel, driving: [u8; 4], utilities: &'static [Utili
         build: VehicleBuild {
             model,
             levels: [power, speed, grip, handling, 1, 1, 1],
+            custom: None,
         },
         utilities,
     }

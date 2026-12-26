@@ -79,7 +79,7 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
     };
     let models: Vec<_> = VehicleModel::ALL.into_iter().map(model_tab).collect();
     let models = when(
-        mode.starter().is_none(),
+        !mode.has_parts(),
         bsn_list! {
             @screen_tabs()
             Children [ {models} ]

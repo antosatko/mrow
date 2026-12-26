@@ -153,7 +153,7 @@ pub(super) struct MortarMarker;
 pub(super) fn spawn_turrets(
     mut commands: Commands,
     cars: Query<Entity, With<Car>>,
-    turrets: Query<(Entity, &Turret)>,
+    mut turrets: Query<(Entity, &Turret, &mut Transform)>,
     markers: Query<Entity, With<MortarMarker>>,
     loadout: Res<Loadout>,
     build: Res<VehicleBuild>,
@@ -165,12 +165,17 @@ pub(super) fn spawn_turrets(
         return;
     };
     let mounted = &loadout.gun;
-    let current = turrets.iter().find(|(_, turret)| !turret.hostile);
+    let place = build.mounts().gun;
+    let current = turrets.iter_mut().find(|(_, turret, _)| !turret.hostile);
     let mut turret = Turret::new(mounted);
-    if current.is_some_and(|(_, turret)| turret.kind == mounted.kind) {
-        return;
-    }
-    if let Some((old, _)) = current {
+    if let Some((old, fitted, mut at)) = current {
+        if fitted.kind == mounted.kind {
+            // Another cabin may carry it higher.
+            if at.translation != place {
+                at.translation = place;
+            }
+            return;
+        }
         commands.entity(old).despawn();
         turret.cooldown = SWAP;
     }
@@ -186,7 +191,7 @@ pub(super) fn spawn_turrets(
         &mut kit,
         &server,
         car,
-        build.model.spec().gun_mount,
+        place,
         mounted,
         turret,
     );
@@ -225,7 +230,7 @@ pub(super) fn spawn_enemy_turrets(
         materials: &mut materials,
     };
     for (car, EnemyArmament(mounted), make) in &cars {
-        let mount = make.model.spec().gun_mount;
+        let mount = make.model.mounts().gun;
         let turret = hostile::turret(mounted);
         build_turret(
             &mut commands,

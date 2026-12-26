@@ -1,11 +1,15 @@
 //! Vehicles: the models the player picks in the garage, each with its own
 //! range per stat and a budget of upgrade points to spend within those
-//! ranges, and the `CarTuning` a build turns into. The chosen build is the
+//! ranges, and the `CarTuning` a build turns into. In Survival the levels come
+//! from the car's parts instead (`parts.rs`). The chosen build is the
 //! `VehicleBuild` resource and is saved with the game.
 
 use bevy::prelude::*;
 
-use crate::car::CarTuning;
+use crate::{
+    car::CarTuning,
+    parts::{CustomCar, Mounts},
+};
 
 /// Stat levels run from 1 to this.
 pub const MAX_LEVEL: u8 = 10;
@@ -127,6 +131,18 @@ impl VehicleModel {
         Self::ALL.into_iter().find(|model| model.key() == key)
     }
 
+    /// Where the gun and utilities go on it.
+    pub(crate) fn mounts(self) -> Mounts {
+        let spec = self.spec();
+        Mounts {
+            gun: spec.gun_mount,
+            hood: spec.hood_mount,
+            back: spec.back_mount,
+            half: spec.body_half_size,
+            front: spec.body_half_size.z,
+        }
+    }
+
     pub fn spec(self) -> VehicleSpec {
         match self {
             Self::Hatchback => VehicleSpec {
@@ -198,7 +214,11 @@ impl VehicleModel {
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VehicleBuild {
     pub model: VehicleModel,
+    /// Follow from `custom` where there is one.
     pub levels: [u8; STAT_COUNT],
+    /// What the car is put together from, on the hatchback's chassis; none
+    /// for a whole model. Set it with `refitted`.
+    pub custom: Option<CustomCar>,
 }
 
 impl Default for VehicleBuild {
@@ -215,6 +235,7 @@ impl VehicleBuild {
         let mut build = Self {
             model,
             levels: spec.ranges.map(|(low, _)| low),
+            custom: None,
         };
         'spend: loop {
             let mut spent_any = false;
@@ -229,6 +250,22 @@ impl VehicleBuild {
             }
         }
         build
+    }
+
+    /// A car put together from parts.
+    pub fn refitted(custom: CustomCar) -> Self {
+        Self {
+            model: VehicleModel::Hatchback,
+            levels: custom.levels(),
+            custom: Some(custom),
+        }
+    }
+
+    /// Where the gun and utilities go on it.
+    pub(crate) fn mounts(&self) -> Mounts {
+        self.custom
+            .as_ref()
+            .map_or_else(|| self.model.mounts(), CustomCar::mounts)
     }
 
     pub fn level(&self, stat: Stat) -> u8 {
@@ -251,6 +288,9 @@ impl VehicleBuild {
     /// Raises (`delta > 0`) or lowers a stat by one level if the range and
     /// budget allow. Returns whether it changed.
     pub fn adjust(&mut self, stat: Stat, delta: i8) -> bool {
+        if self.custom.is_some() {
+            return false;
+        }
         let (low, high) = self.model.spec().ranges[stat.index()];
         let level = self.level(stat);
         let next = if delta > 0 {
@@ -271,6 +311,9 @@ impl VehicleBuild {
     /// The build with every level forced into its model's range and the
     /// budget, as after reading a save written by another version.
     pub fn sanitized(mut self) -> Self {
+        if let Some(custom) = self.custom {
+            return Self::refitted(custom);
+        }
         let spec = self.model.spec();
         for stat in Stat::ALL {
             let (low, high) = spec.ranges[stat.index()];
@@ -308,18 +351,24 @@ impl VehicleBuild {
         let spec = self.model.spec();
         let lerp = |stat: Stat, low: f32, high: f32| low + (high - low) * self.share(stat);
         // Engine and brakes scale with mass, so a heavy car is not slower
-        // to accelerate at the same power level.
-        let mass_scale = spec.mass / 1200.0;
+        // to accelerate at the same power level. What parts add is dead
+        // weight, which only springs and brakes are made for.
+        let power_scale = spec.mass / 1200.0;
+        let mass = spec.mass + self.custom.map_or(0.0, |custom| custom.extra_mass());
+        let mass_scale = mass / 1200.0;
+        let off_road = self
+            .custom
+            .map_or(spec.off_road, |custom| custom.off_road());
         let base = CarTuning::default();
         CarTuning {
-            mass: spec.mass,
+            mass,
             body_half_size: spec.body_half_size,
             axle: spec.axle,
             wheel_radius: spec.wheel_radius,
             spring: base.spring * mass_scale,
             damper: base.damper * mass_scale,
-            engine_force: lerp(Stat::Power, 4_500.0, 11_000.0) * mass_scale,
-            reverse_force: base.reverse_force * mass_scale,
+            engine_force: lerp(Stat::Power, 4_500.0, 11_000.0) * power_scale,
+            reverse_force: base.reverse_force * power_scale,
             brake_force: base.brake_force * mass_scale,
             top_speed: lerp(Stat::TopSpeed, 28.0, 62.0),
             friction: lerp(Stat::Grip, 1.2, 2.05),
@@ -327,10 +376,8 @@ impl VehicleBuild {
             steering: lerp(Stat::Handling, 0.95, 1.35),
             durability: lerp(Stat::Armor, 60.0, 320.0),
             downforce: base.downforce * mass_scale,
-            slope_grip: base
-                .slope_grip
-                .lerp(CarTuning::ZEN_SLOPE_GRIP, spec.off_road),
-            off_road: spec.off_road,
+            slope_grip: base.slope_grip.lerp(CarTuning::ZEN_SLOPE_GRIP, off_road),
+            off_road,
             ..base
         }
     }

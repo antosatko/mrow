@@ -12,7 +12,8 @@ use super::{Utilities, Utility, UtilitySlot, UtilitySlots};
 use crate::{
     car::{Car, CarControls},
     particles::{self, Particles},
-    vehicle::{VehicleBuild, VehicleModel},
+    parts::Mounts,
+    vehicle::VehicleBuild,
 };
 
 /// The root of one slot's model, a child of the car.
@@ -20,6 +21,7 @@ use crate::{
 pub(super) struct UtilityModel {
     slot: UtilitySlot,
     utility: Utility,
+    fit: Mounts,
 }
 
 /// How a part moves.
@@ -40,15 +42,6 @@ pub(super) enum Motion {
 /// The utility a moving part belongs to.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct PartOf(Utility);
-
-/// The body a utility is fitted to.
-#[derive(Clone, Copy, Debug)]
-struct Fit {
-    half: Vec3,
-    roof: Vec3,
-    hood: Vec3,
-    tail: Vec3,
-}
 
 /// Spawns parts of one utility.
 struct Builder<'a, 'w, 's> {
@@ -155,10 +148,12 @@ pub(super) fn build_models(
     let Ok(car) = cars.single() else {
         return;
     };
+    let fit = build.mounts();
     for slot in UtilitySlot::ALL {
         let fitted = utilities.fitted(slot);
         let current = models.iter().find(|(_, model)| model.slot == slot);
-        if current.map(|(_, model)| model.utility) == fitted {
+        // Another body carries it elsewhere.
+        if current.map(|(_, model)| (model.utility, model.fit)) == fitted.map(|new| (new, fit)) {
             continue;
         }
         if let Some((old, _)) = current {
@@ -173,22 +168,24 @@ pub(super) fn build_models(
             &mut materials,
             &asset_server,
             car,
-            build.model,
+            fit,
             utility,
         );
-        commands.entity(root).insert(UtilityModel { slot, utility });
+        commands
+            .entity(root)
+            .insert(UtilityModel { slot, utility, fit });
     }
 }
 
-/// Hangs `utility`'s model on a `car` of this vehicle model, which may be
-/// only for show. Returns the model's root.
+/// Hangs `utility`'s model on a `car` with these mounts, which may be only
+/// for show. Returns the model's root.
 pub(crate) fn spawn_look(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     asset_server: &AssetServer,
     car: Entity,
-    model: VehicleModel,
+    fit: Mounts,
     utility: Utility,
 ) -> Entity {
     let root = commands
@@ -205,13 +202,6 @@ pub(crate) fn spawn_look(
         materials,
         root,
         utility,
-    };
-    let spec = model.spec();
-    let fit = Fit {
-        half: spec.body_half_size,
-        roof: spec.gun_mount,
-        hood: spec.hood_mount,
-        tail: spec.back_mount,
     };
     if !files::spawn(&mut builder, asset_server, utility, fit) {
         shapes::spawn(&mut builder, utility, fit);

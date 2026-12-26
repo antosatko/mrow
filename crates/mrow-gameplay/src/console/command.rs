@@ -3,10 +3,12 @@
 
 use bevy::prelude::*;
 
+use super::refit::{Refit, parse_paint, parse_part};
 use crate::{
     audio::{Movement, Sfx},
     hunters::Caller,
     particles::Show,
+    parts::PartSlot,
     ships::{Fitting, RaftTask},
     swamp::GhostOrder,
     terrain::{Biome, LandmarkKind, MAP_SPAN, Sight, SiteKind, TownKind, Trade},
@@ -42,6 +44,8 @@ pub enum CommandName {
     Time,
     Repair,
     Car,
+    Part,
+    Paint,
     God,
     Give,
     Util,
@@ -64,7 +68,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 30] = [
         Self::Help,
         Self::Tp,
         Self::Pos,
@@ -74,6 +78,8 @@ impl CommandName {
         Self::Time,
         Self::Repair,
         Self::Car,
+        Self::Part,
+        Self::Paint,
         Self::God,
         Self::Give,
         Self::Util,
@@ -107,6 +113,8 @@ impl CommandName {
             Self::Time => "time",
             Self::Repair => "repair",
             Self::Car => "car",
+            Self::Part => "part",
+            Self::Paint => "paint",
             Self::God => "god",
             Self::Give => "give",
             Self::Util => "util",
@@ -284,6 +292,8 @@ pub(super) enum Command {
     Repair(f32),
     /// Swap the car driven for a stock one of this model.
     Car(VehicleModel),
+    /// Fit another part or paint.
+    Refit(Refit),
     /// `None` switches it over.
     God(Option<bool>),
     Enemies(Option<bool>),
@@ -331,6 +341,8 @@ pub enum ParseError {
     /// whose names contain it.
     UnknownUpgrade(String, Vec<Upgrade>),
     UnknownUtility(String),
+    /// `part` without such a part for that slot; holds what was typed.
+    UnknownPart(String, PartSlot),
     /// The command needs something else after it.
     Usage(CommandName),
 }
@@ -418,6 +430,8 @@ pub(super) fn parse(line: &str) -> Result<Command, ParseError> {
                 .ok_or_else(usage)?,
         }),
         CommandName::Car => Command::Car(first.and_then(VehicleModel::from_key).ok_or_else(usage)?),
+        CommandName::Part => Command::Refit(parse_part(rest)?.ok_or_else(usage)?),
+        CommandName::Paint => Command::Refit(parse_paint(rest).ok_or_else(usage)?),
         CommandName::God => Command::God(switch()?),
         CommandName::Enemies => Command::Enemies(switch()?),
         CommandName::Give => {

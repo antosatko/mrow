@@ -1,11 +1,12 @@
-//! The car's meshes: the vehicle model's body (`vehicles/<model>.glb`, or
+//! The car's meshes: one put together from parts (`look.rs`), or a vehicle
+//! model's body (`vehicles/<model>.glb`, or
 //! primitives when that file is missing) and four wheels that follow their
 //! suspension, steering, and rolling. Computer-driven cars are
 //! painted darker.
 
 use bevy::{gltf::GltfAssetLabel, prelude::*};
 
-use super::{AiCar, Car, CarControls, CarMake, CarTuning, Wheel};
+use super::{AiCar, Car, CarControls, CarMake, CarTuning, Wheel, look::CarLook};
 
 /// Suspension length (m) of a car standing still, below which wheels tuck in.
 pub(super) const REST: f32 = 0.37;
@@ -34,6 +35,14 @@ pub(super) fn spawn_car_visuals(
             .filter(|(.., of)| of.parent() == car)
             .map(|(entity, wheel, _)| (entity, wheel.index))
             .collect();
+        if let Some(custom) = build.custom.filter(|_| !ai && stock_parts_exist()) {
+            let mut places = [Entity::PLACEHOLDER; 4];
+            for (wheel, index) in wheels {
+                places[index] = wheel;
+            }
+            commands.entity(car).insert(CarLook::new(custom, places));
+            continue;
+        }
         let path = format!("vehicles/{}.glb", make.model.key());
         if crate::assets::asset_exists(&path) {
             let parts = ModelParts::load(&asset_server, &path);
@@ -43,6 +52,12 @@ pub(super) fn spawn_car_visuals(
             spawn_blocks(&mut commands, kit, (car, ai), &wheels, &make);
         }
     }
+}
+
+/// Whether the models of car parts are there; without them the whole model
+/// stands in.
+pub(super) fn stock_parts_exist() -> bool {
+    crate::assets::asset_exists("parts/cabin-hatch.glb")
 }
 
 /// Stands blocks and cylinders in for a model whose file is missing.

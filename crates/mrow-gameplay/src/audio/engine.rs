@@ -30,6 +30,7 @@ use super::{
 };
 use crate::{
     car::{AiCar, Car, CarControls, CarDamage, CarMake, CarTelemetry, CarTuning},
+    parts::PartSlot,
     railways::Carriage,
     vehicle::{VehicleBuild, VehicleModel},
 };
@@ -339,9 +340,20 @@ impl Gearbox {
     }
 }
 
-/// The player's engine, and the car it is of.
+/// The player's engine, and the car it sounds like.
 #[derive(Component)]
 pub(super) struct PlayerEngine(VehicleModel);
+
+/// The car whose engine sounds like the one fitted.
+fn voice_of(build: &VehicleBuild) -> VehicleModel {
+    let engine = build.custom.map(|car| car.part(PartSlot::Engine).key);
+    match engine {
+        Some("tuned" | "turbine") => VehicleModel::Rally,
+        Some("v8") => VehicleModel::Buggy,
+        Some("diesel") => VehicleModel::Truck,
+        _ => build.model,
+    }
+}
 
 pub(super) fn start_player(
     mut commands: Commands,
@@ -351,14 +363,15 @@ pub(super) fn start_player(
     loops: Res<EngineLoops>,
     mut sounds: ResMut<Assets<EngineSound>>,
 ) {
-    if cars.is_empty() || running.iter().any(|(_, engine)| engine.0 == build.model) {
+    let voice = voice_of(&build);
+    if cars.is_empty() || running.iter().any(|(_, engine)| engine.0 == voice) {
         return;
     }
-    // The car was swapped for another.
+    // The car, or its engine, was swapped for another.
     for (old, _) in &running {
         commands.entity(old).despawn();
     }
-    let character = match build.model {
+    let character = match voice {
         VehicleModel::Hatchback => HATCHBACK,
         VehicleModel::Rally => RALLY,
         VehicleModel::Truck => TRUCK,
@@ -371,7 +384,7 @@ pub(super) fn start_player(
     commands.spawn((
         AudioPlayer(sounds.add(sound)),
         PlaybackSettings::ONCE,
-        PlayerEngine(build.model),
+        PlayerEngine(voice),
         engine,
         DespawnOnExit(AppState::InGame),
     ));

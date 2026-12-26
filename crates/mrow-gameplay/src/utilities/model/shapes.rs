@@ -4,8 +4,8 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::prelude::*;
 
-use super::{Builder, Fit, Motion, glow};
-use crate::utilities::Utility;
+use super::{Builder, Motion, glow};
+use crate::{parts::Mounts, utilities::Utility};
 
 fn metal(shade: f32) -> StandardMaterial {
     StandardMaterial {
@@ -25,13 +25,17 @@ fn plain(r: f32, g: f32, b: f32) -> StandardMaterial {
 }
 
 /// The parts of `utility` on the body `fit`.
-pub(super) fn spawn(b: &mut Builder, utility: Utility, fit: Fit) {
-    let Fit {
-        half, hood, tail, ..
+pub(super) fn spawn(b: &mut Builder, utility: Utility, fit: Mounts) {
+    let Mounts {
+        half,
+        hood,
+        back: tail,
+        front,
+        ..
     } = fit;
     let at = Transform::from_xyz;
     let lying = Quat::from_rotation_x(FRAC_PI_2);
-    let nose = -half.z;
+    let nose = -front;
     match utility {
         Utility::FloatRing => {
             // A round tube stretched into the car's outline.

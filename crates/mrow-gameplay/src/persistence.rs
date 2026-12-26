@@ -13,6 +13,7 @@ use crate::{
     car::{Car, CarDamage, CarTelemetry, heading},
     day::HOUR,
     deliveries::Deliveries,
+    parts::CustomCar,
     pickups::FoundPickups,
     railways::{RaidSnapshot, SavedRaid},
     shops::{Scrap, SoldWares},
@@ -50,8 +51,10 @@ pub use slots::{
 /// stations change of the sky, dry gas stations, and guns left aside; older
 /// saves keep their hour and have one gun. Version 10 added the armoured
 /// train on its way and the pieces of the transmitter; in older saves the clocks that called one are whole
-/// again. It also raised every level of the hatchback by one.
-const SAVE_VERSION: u32 = 10;
+/// again. It also raised every level of the hatchback by one. Version 11 added
+/// the parts and paint of the car; in older saves of a mode with parts it is
+/// the stock one, whatever model and levels it had.
+const SAVE_VERSION: u32 = 11;
 /// Seconds of driving an hour took before version 9.
 const OLD_HOUR: f32 = 120.0;
 /// A car farther out than this (m) or a clock beyond this many seconds is
@@ -294,6 +297,9 @@ fn serialize_save(save: &SaveData) -> String {
     {
         utilities.push_str(&format!("equip {}\n", utility.key()));
     }
+    let custom = (save.build.custom)
+        .map(|custom| custom.text())
+        .unwrap_or_default();
     let sold: String = save
         .sold
         .0
@@ -350,7 +356,7 @@ fn serialize_save(save: &SaveData) -> String {
         .map(|kind| format!("sky {}\n", kind.key()))
         .unwrap_or_default();
     format!(
-        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\ndurability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{sacked}{rescued}{rested}{raid}{}{}{}{name}",
+        "version {SAVE_VERSION}\nseed {}\npos {} {} {}\nyaw {}\nodometer {}\nvehicle {} {levels}\n{custom}durability {}\n{mode}{threat}{sky}{turret}{stash}{found}{utilities}scrap {}\nweather {} {} {}\n{chosen}{sold}{mended}{blown}{cleared}{laid}{stopped}{sacked}{rescued}{rested}{raid}{}{}{}{name}",
         save.seed,
         save.position.x,
         save.position.y,
@@ -377,6 +383,7 @@ fn parse_save(content: &str) -> Option<SaveData> {
     let mut odometer = 0.0;
     let mut name = None;
     let mut build = VehicleBuild::default();
+    let mut custom: Option<CustomCar> = None;
     let mut durability = 1.0;
     let mut guns: Vec<MountedTurret> = Vec::new();
     let mut utilities = Utilities::default();
@@ -430,7 +437,15 @@ fn parse_save(content: &str) -> Option<SaveData> {
                             None => break,
                         }
                     }
-                    build = VehicleBuild { model, levels };
+                    build = VehicleBuild {
+                        model,
+                        levels,
+                        custom: None,
+                    };
+                }
+                "part" | "paint" => {
+                    let car = custom.get_or_insert_default();
+                    car.parse(key, &mut parts)?;
                 }
                 "durability" => durability = parse_finite(parts.next()?)?.clamp(0.0, 1.0),
                 "turret" => {
@@ -575,11 +590,17 @@ fn parse_save(content: &str) -> Option<SaveData> {
             build.levels = build.levels.map(|level| level.saturating_add(1));
         }
     }
-    build = build.sanitized();
     // Races are not saved; one here would start without its course.
     if !mode.saves() {
         mode = GameMode::default();
     }
+    if version < 11 && mode.has_parts() {
+        custom = Some(CustomCar::default());
+    }
+    build = match custom {
+        Some(custom) => VehicleBuild::refitted(custom),
+        None => build.sanitized(),
+    };
     // The forecast runs through all the weather up to this end.
     if let Some((_, end)) = &mut weather.chosen {
         *end = end.min(weather.now + CHOSEN);
