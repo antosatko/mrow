@@ -1,9 +1,20 @@
 """The trailer score itself: who plays what in every bar of the story."""
 
+import numpy as np
+from dsp import R, db, low
 from parts import Stage
 from sustained import OO as OOH
-from theme import ANSWER, BAR, CHORDS, CLUE, CLUES, Q, SPIRES, THEME, at, sung
+from theme import ANSWER, BAR, BARS, BEAT, CHORDS, CLUE, CLUES, FPS, LENGTH, LINES, ORIGIN, Q, SPIRES, THEME, at, sung
 
+FOLDER, DESK = "music", {}
+# The whole mix, in dB, at quavers of the piece: the quiet stays quiet enough
+# for engines, and the two peaks stand above the rest.
+RIDE = [
+    ((0, 0), 0), ((3, 0), 0), ((4, 0), -1.5), ((5, 11), -1.5), ((6, 0), -1), ((9, 10), -0.5), ((10, 0), -5), ((12, 7), -3), ((12, 10.5), -7),
+    ((13, 0), 0), ((14, 11), 0), ((15, 0), -1.5), ((17, 11), -1), ((18, 0), -0.5), ((20, 11), 0), ((21, 0), -4), ((23, 8.5), 1), ((24, 0), 1.6),
+    ((31, 6.8), 1.6), ((31, 9), -8), ((31, 11.6), -3), ((32, 0), 0.8), ((35, 10), 0.8), ((36, 5), -5), ((37, 0), -5), ((38, 8.8), 0),
+    ((38, 10.2), -9), ((38, 11.9), -14), ((39, 0), 1.4), ((42, 0), 1.4),
+]  # fmt: skip
 GALLOP = "X.m.mmX.m.mmX.mmX.mmX.mm"  # semiquavers in threes, threes, twos: 3+3+2+2+2
 DRIVE = "X.mmmmX.mmmmX.mmX.mmX.mm"
 LOW = 35  # the B under the guitars' lowest open string
@@ -45,7 +56,7 @@ def feet(events):
 
 
 def compose():
-    s = Stage()
+    s = Stage(LENGTH)
     storybook(s)
     ghost_and_gun(s)
     knight(s)
@@ -293,3 +304,32 @@ def clues(s):
             s.play("piano", "piano", [(at(bar, q + k * step), (1.2 if bar == 38 else 5) * Q, 71 + n + (12 if near else 0), 0.3 + 0.12 * near) for k, n in tune], 95 + i)
 
 
+def shape(stems):
+    """The rise and fall of the whole mix, and the dive between the wave and the Spires."""
+    t = np.arange(len(stems["theme"])) / R
+    ride = db(np.interp(t, [at(*p) for p, _ in RIDE], [g for _, g in RIDE]))
+    hit, out = at(31, 6), at(SPIRES)
+    drown = np.interp(t, (hit + 0.12, hit + 0.4, out - 0.12, out - 0.01), (0, 0.85, 0.85, 0))[:, None]
+    end = np.interp(t, (0, 0.05, LENGTH - 0.9, LENGTH), (0, 1, 1, 0))
+    dive = lambda k, x: x if k == "atmosphere" else x * (1 - drown) + low(x, 380) * drown  # noqa: E731
+    return {k: dive(k, x) * (ride * end)[:, None] for k, x in stems.items()}
+
+
+def cues():
+    lines = [{"line": text, "bar": round(b, 4), "start": round(at(b), 3), "frame": round(at(b) * FPS)} for text, b in LINES]
+    for a, b in zip(lines, [*lines[1:], {"start": round(LENGTH, 3)}]):
+        a["length"] = round(b["start"] - a["start"], 3)
+    shot = at(LINES[9][1])
+    return {
+        "length": round(LENGTH, 3), "tempo": round(60 / BEAT, 3), "beat_is": "dotted quarter, 13 frames", "metre": "12/8",
+        "fps": FPS, "first_bar": ORIGIN, "beat": round(BEAT, 6), "bar": round(BAR, 6), "quaver": round(Q, 6), "bars": BARS,
+        "lines": lines,
+        "sea_road": {
+            "shot_start": round(shot, 3), "shot_end": round(shot + 6.5, 3),
+            "cannon": round(at(30, 8), 3), "wave": round(at(31, 6), 3), "spires_open": round(at(SPIRES), 3),
+            "in_shot": {"cannon": round(at(30, 8) - shot, 3), "wave": round(at(31, 6) - shot, 3), "spires_open": round(at(SPIRES) - shot, 3)},
+        },
+        "accents": {"first_shot": round(at(13), 3), "held_breath": round(at(23, 9), 3), "fight": round(at(24), 3), "tune_over_fight": round(at(26), 3), "silence_before_title": round(at(38, 9), 3), "title_hit": round(at(39), 3), "last_piano": round(at(40, 6), 3)},
+        "clues": [round(at(*c), 3) for c in CLUES],
+        "bar_starts": [round(at(b), 3) for b in range(BARS + 1)],
+    }  # fmt: skip

@@ -14,7 +14,6 @@ import numpy as np
 import strings
 import sustained
 from dsp import curve_ir, eq, fade, pitched, recording, seconds, through, wet
-from theme import LENGTH
 
 KEEP = Path(tempfile.gettempdir()) / "mrow-tale-music"
 
@@ -131,8 +130,8 @@ def _work(job):
 class Stage:
     """Collects jobs, then renders them onto tracks as long as the piece."""
 
-    def __init__(self):
-        self.jobs = []
+    def __init__(self, length):
+        self.jobs, self.length = [], length
 
     def add(self, track, start, made, /, *args, gain=1.0, **kw):
         name = hashlib.sha1(repr((_code(made), made, args, sorted(kw.items()))).encode()).hexdigest()
@@ -156,7 +155,7 @@ class Stage:
                 list(pool.map(_work, todo))
         tracks = {}
         for track, start, gain, (_, _, _, path) in self.jobs:
-            out = tracks.setdefault(track, np.zeros((seconds(LENGTH), 2)))
+            out = tracks.setdefault(track, np.zeros((seconds(self.length), 2)))
             x, i = np.load(path), seconds(start)
             skip = max(0, -i)
             x = x[skip : skip + len(out) - max(i, 0)]

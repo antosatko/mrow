@@ -119,6 +119,10 @@ def strike(kind, arg, vel, turn):
         return layer("timpani", close=f"Timpani{arg}_")
     if kind == "gong":
         return layer("gong", dur=6.0)
+    if kind == "swell":  # a mallet roll, cut to end at its height
+        x = layer("swell", dur=8.0)
+        top = int(np.argmax(np.convolve(np.abs(x).max(1), np.ones(4800) / 4800, "same")))
+        return x[max(0, top - seconds(1.35)) : top]
     if kind == "boom":
         return both((layer("bigdrum"), 0.5), (boom(take), 0.6))
     if kind == "slam":

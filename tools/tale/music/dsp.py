@@ -15,7 +15,6 @@ from scipy.signal import butter, lfilter, oaconvolve, resample_poly, sosfilt, so
 
 R = 48000
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / "trailer" / "new" / "music"
 
 
 def hz(midi):

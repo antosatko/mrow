@@ -4,7 +4,7 @@ import json
 import sys
 
 import numpy as np
-from dsp import OUT, R, blocks, high, loudness, low, true_peak
+from dsp import ROOT, R, blocks, high, loudness, low, true_peak
 from scipy.signal import stft
 
 
@@ -27,9 +27,9 @@ def clicks(x):
 
 
 def main():
-    name = sys.argv[1] if len(sys.argv) > 1 else "tale"
-    x, cue = read(OUT / f"{name}.wav"), json.loads((OUT / "cues.json").read_text(encoding="utf-8"))
-    stems = {k: read(OUT / f"{name}-{k}.wav") for k in ("theme", "rhythm", "low", "atmosphere")}
+    name, out = "tale", ROOT / "trailer" / "new" / (sys.argv[1] if len(sys.argv) > 1 else "music-2")
+    x, cue = read(out / f"{name}.wav"), json.loads((out / "cues.json").read_text(encoding="utf-8"))
+    stems = {k: read(out / f"{name}-{k}.wav") for k in ("theme", "rhythm", "low", "atmosphere")}
     print(f"length {len(x) / R:.3f} s   {loudness(x):.2f} LUFS   true peak {true_peak(x):.2f} dBTP   samples at full scale {int((np.abs(x) >= 0.9999).sum())}")
     print(f"mean offset {np.abs(x.mean(0)).max():.5f}   stems minus mix {20 * np.log10(np.abs(sum(stems.values()) - x).max() + 1e-9):.0f} dB")
     mid, side = x.mean(1), (x[:, 0] - x[:, 1]) / 2
@@ -47,7 +47,7 @@ def main():
         part = [10 * np.log10(s[(f >= lo) & (f < hi)].sum() / s.sum() + 1e-9) for lo, hi in ((20, 60), (60, 250), (250, 2000), (2000, 6000), (6000, 20000))]
         crest = 20 * np.log10(np.abs(y).max() / np.sqrt((y**2).mean()))
         print(f"{c['line'][:46]:46} {c['start']:5.1f} {loudness(y):6.1f} {crest:5.1f} | " + " ".join(f"{p:5.0f}" for p in part) + " | " + " ".join(f"{loudness(v[a:b]):6.1f}" for v in stems.values()))
-    picture(x, stems, cue, OUT / f"{name}.png")
+    picture(x, stems, cue, out / f"{name}.png")
 
 
 def picture(x, stems, cue, path):
