@@ -10,6 +10,7 @@ use bevy::{
 };
 use mrow_ui::{
     CarbonInline, CarbonReferenceIndex, CarbonReveal, CarbonRichText, CarbonStrings, CarbonTab,
+    set_display,
 };
 
 use crate::{forecast::weather_name, gun_building::utility_name};
@@ -322,9 +323,7 @@ pub(crate) fn races_projection(
         } else {
             (Display::None, Visibility::Hidden)
         };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, display);
         visibility.set_if_neq(visible);
     }
 }

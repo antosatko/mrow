@@ -7,7 +7,7 @@ use mrow_gameplay::{
     journal::{Category, Journal, Subject},
     ui_stack::{UiLayer, UiStack},
 };
-use mrow_ui::{CarbonStrings, CarbonTab, CarbonTheme};
+use mrow_ui::{CarbonStrings, CarbonTab, CarbonTheme, set_display};
 
 /// The page shown and the entry shown large. Kept while the game runs.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -201,9 +201,7 @@ pub(crate) fn journal_projection(
         } else {
             (Display::None, Visibility::Hidden)
         };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, display);
         visibility.set_if_neq(visible);
     }
 }

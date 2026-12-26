@@ -2,7 +2,7 @@
 //! where the guide leads, the cargo on board, a siege, and the next weather a forecast told of: their ViewModel and projection.
 
 use bevy::prelude::*;
-use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme};
+use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme, show_node};
 
 use crate::{
     forecast::{duration, weather_name},
@@ -348,9 +348,6 @@ pub(crate) fn utility_hud_projection(
             }
             _ => continue,
         };
-        let display = if shown { Display::Flex } else { Display::None };
-        if node.display != display {
-            node.display = display;
-        }
+        show_node(&mut node, shown);
     }
 }

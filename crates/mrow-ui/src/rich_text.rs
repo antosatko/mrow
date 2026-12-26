@@ -20,6 +20,7 @@ use bevy::{picking::cursor::EntityCursor, prelude::*, window::SystemCursorIcon};
 use crate::{
     CarbonHighlight, CarbonIcon, CarbonReference, CarbonReferenceTrigger, CarbonReveal,
     CarbonStatus, CarbonTextTone, CarbonTheme,
+    display::show_node,
     markup::{CarbonReferenceIndex, intern},
     reference::{ReferenceLink, reference_click},
     strings::CarbonStrings,
@@ -448,14 +449,14 @@ pub(crate) fn project_rich_text(
                 {
                     background.set_if_neq(BackgroundColor(bar));
                     let word = token.filter(|_| icon.is_none()).map(|token| &token.word);
-                    set_display(&mut node, word.is_some());
+                    show_node(&mut node, word.is_some());
                     let word = word.map_or("", String::as_str);
                     if text.0 != word {
                         text.0 = word.to_owned();
                     }
                     text_color.set_if_neq(TextColor(text_tone));
                 } else if let Ok((mut node, mut image)) = icons.get_mut(*part) {
-                    set_display(&mut node, icon.is_some());
+                    show_node(&mut node, icon.is_some());
                     if let Some(icon) = icon {
                         let rect = Some(icon.atlas_rect());
                         if image.rect != rect || image.color != color {
@@ -466,12 +467,5 @@ pub(crate) fn project_rich_text(
                 }
             }
         }
-    }
-}
-
-fn set_display(node: &mut Node, shown: bool) {
-    let display = if shown { Display::Flex } else { Display::None };
-    if node.display != display {
-        node.display = display;
     }
 }

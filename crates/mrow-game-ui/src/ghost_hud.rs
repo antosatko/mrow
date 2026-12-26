@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use mrow_gameplay::{Act, Fate, GhostLine, Grudge, Story, SwampEvent, car::Car, ui_stack::UiStack};
-use mrow_ui::{CarbonInline, CarbonStrings};
+use mrow_ui::{CarbonInline, CarbonStrings, show_node};
 
 use crate::strings::number;
 
@@ -212,9 +212,6 @@ pub(crate) fn ghost_hud_projection(
             GhostPart::ErrandBox => view_model.errand.is_some(),
             _ => continue,
         };
-        let display = if shown { Display::Flex } else { Display::None };
-        if node.display != display {
-            node.display = display;
-        }
+        show_node(&mut node, shown);
     }
 }

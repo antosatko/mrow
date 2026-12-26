@@ -6,6 +6,7 @@
 use bevy::{prelude::*, ui::InteractionDisabled, ui_widgets::Activate};
 use mrow_ui::{
     CarbonInline, CarbonReferenceIndex, CarbonReveal, CarbonRichText, CarbonStatus, CarbonStrings,
+    set_display,
 };
 
 use crate::{
@@ -333,9 +334,7 @@ pub(crate) fn shop_projection(
         } else {
             (Display::None, Visibility::Hidden)
         };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, display);
         visibility.set_if_neq(shown);
     }
     for (entity, button, disabled) in &buttons {

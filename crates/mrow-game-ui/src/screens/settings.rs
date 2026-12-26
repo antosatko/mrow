@@ -10,7 +10,7 @@ use bevy::{
 };
 use mrow_ui::{
     CarbonButtonTone, CarbonDropdownChanged, CarbonStrings, CarbonTab, WindowSize, WindowSpec,
-    action_button, dropdown, screen_tab, screen_tabs, window_actions, window_section,
+    action_button, dropdown, screen_tab, screen_tabs, set_display, window_actions, window_section,
 };
 
 use crate::{
@@ -255,9 +255,7 @@ pub(crate) fn settings_tabs_projection(
         } else {
             (Display::None, Visibility::Hidden)
         };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, display);
         visibility.set_if_neq(visible);
     }
 }

@@ -1,27 +1,18 @@
 //! Reference card systems: trigger clicks, hover tracking, keyboard and scroll
 //! input, projection, and positioning.
 
-use crate::strings::CarbonText;
 use bevy::{
-    feathers::focus::FocusIndicator,
     input::mouse::{MouseScrollUnit, MouseWheel},
-    input_focus::{InputFocus, InputFocusVisible, tab_navigation::TabIndex},
-    picking::{cursor::EntityCursor, events::PointerClick, hover::Hovered, pointer::PointerButton},
-    prelude::*,
+    input_focus::{InputFocus, InputFocusVisible},
+    picking::{events::PointerClick, hover::Hovered, pointer::PointerButton},
     ui::UiGlobalTransform,
-    ui_widgets::{Activate, Button},
-    window::{PrimaryWindow, SystemCursorIcon},
+    window::PrimaryWindow,
 };
 
 use super::*;
 use crate::{
-    CarbonButtonTone, CarbonHighlight, CarbonIcon, CarbonInline, CarbonRichText, CarbonTerm,
-    CarbonTextTone, CarbonTheme,
-    markup::{CarbonReferenceIndex, Markup, MarkupContext},
-    rich_text::rich_text_links,
+    CarbonRichText, CarbonTheme, display::show_node, markup::CarbonReferenceIndex,
     strings::CarbonStrings,
-    theme::CarbonButtonStyle,
-    widgets::{CARBON_ICON_ATLAS_PATH, GlyphTone, carbon_icon},
 };
 
 /// Click handler for terms, tip markers, and links inside the card: a link
@@ -234,10 +225,7 @@ pub(crate) fn project_reference_card(
             _ => None,
         };
         if let (Some(shown), Some(mut node)) = (shown, node) {
-            let display = if shown { Display::Flex } else { Display::None };
-            if node.display != display {
-                node.display = display;
-            }
+            show_node(&mut node, shown);
         }
 
         let value = match *part {

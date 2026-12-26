@@ -9,7 +9,7 @@ use bevy::{
     prelude::*,
     text::{EditableText, TextEdit},
 };
-use mrow_ui::{CarbonInline, CarbonStrings};
+use mrow_ui::{CarbonInline, CarbonStrings, show_node};
 
 use crate::{
     forecast::weather_name,
@@ -312,15 +312,8 @@ pub(crate) fn console_projection(
             text.0.clone_from(&view_model.text);
         }
     }
-    let display = if view_model.running {
-        Display::Flex
-    } else {
-        Display::None
-    };
     for mut node in &mut stops {
-        if node.display != display {
-            node.display = display;
-        }
+        show_node(&mut node, view_model.running);
     }
 }
 

@@ -14,7 +14,7 @@ use bevy::{
     text::{EditableText, TextEdit},
     ui::InteractionDisabled,
 };
-use mrow_ui::{CarbonInline, CarbonStrings};
+use mrow_ui::{CarbonInline, CarbonStrings, show_node};
 
 use crate::{races::mode_name, strings::number};
 use mrow_gameplay::{SaveSlot, SaveSlots, SaveSummary, ui_stack::UiStack};
@@ -197,7 +197,7 @@ pub(super) fn save_slots_projection(
             SaveSlotButtonKind::Load => (true, filled),
             SaveSlotButtonKind::Delete | SaveSlotButtonKind::Rename => (filled, filled),
         };
-        set_display(&mut node, shown);
+        show_node(&mut node, shown);
         if enabled && disabled {
             commands.entity(entity).remove::<InteractionDisabled>();
         } else if !enabled && !disabled {
@@ -205,7 +205,7 @@ pub(super) fn save_slots_projection(
         }
     }
     for mut node in &mut empty_lines {
-        set_display(&mut node, !view_model.any);
+        show_node(&mut node, !view_model.any);
     }
 }
 
@@ -280,13 +280,13 @@ pub(super) fn save_rename_projection(
     }
     let editing = |slot: SaveSlot| rename.editing == Some(slot);
     for (row, mut node) in &mut labels {
-        set_display(&mut node, !editing(row.0));
+        show_node(&mut node, !editing(row.0));
     }
     for (row, mut node) in &mut actions {
-        set_display(&mut node, !editing(row.0));
+        show_node(&mut node, !editing(row.0));
     }
     for (row, mut node) in &mut controls {
-        set_display(&mut node, editing(row.0));
+        show_node(&mut node, editing(row.0));
     }
 }
 
@@ -334,11 +334,4 @@ pub(super) fn stop_save_rename_on_window_change(
 
 pub(super) fn reset_save_rename(mut rename: ResMut<SaveRenameState>) {
     rename.stop();
-}
-
-fn set_display(node: &mut Node, shown: bool) {
-    let display = if shown { Display::Flex } else { Display::None };
-    if node.display != display {
-        node.display = display;
-    }
 }

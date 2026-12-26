@@ -6,7 +6,7 @@
 use bevy::{picking::events::PointerClick, prelude::*, ui_widgets::Activate};
 use mrow_ui::{
     CarbonInline, CarbonReferenceIndex, CarbonReveal, CarbonRichLabel, CarbonRichText,
-    CarbonStatus, CarbonStrings, CarbonTab, CarbonTheme,
+    CarbonStatus, CarbonStrings, CarbonTab, CarbonTheme, set_display,
 };
 
 use crate::{shop::utility_kind, strings::number};
@@ -381,9 +381,7 @@ pub(crate) fn garage_projection(
         } else {
             (Display::None, Visibility::Hidden)
         };
-        if node.display != display {
-            node.display = display;
-        }
+        set_display(&mut node, display);
         visibility.set_if_neq(visible);
     }
     for mut label in &mut descriptions {

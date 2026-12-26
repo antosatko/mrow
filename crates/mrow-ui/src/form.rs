@@ -26,7 +26,7 @@ use bevy::{
     ui_widgets::{SetSelected, ValueChange},
 };
 
-use crate::{CarbonTheme, strings::CarbonText};
+use crate::{CarbonTheme, display::show_node, strings::CarbonText};
 
 /// Options and selection of a [`dropdown`]. Written by the owning screen's
 /// projection; options beyond the dropdown's slot count are not shown.
@@ -181,10 +181,7 @@ pub(crate) fn sync_dropdowns(
         for descendant in children.iter_descendants(dropdown) {
             if let Ok((row, mut node, selected, disabled)) = rows.get_mut(descendant) {
                 let used = row.0 < model.options.len();
-                let display = if used { Display::Flex } else { Display::None };
-                if node.display != display {
-                    node.display = display;
-                }
+                show_node(&mut node, used);
                 if used == disabled {
                     if used {
                         commands.entity(descendant).remove::<InteractionDisabled>();

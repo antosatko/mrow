@@ -3,7 +3,7 @@
 //! and projection.
 
 use bevy::prelude::*;
-use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme};
+use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme, show_node};
 
 use crate::{
     races::{medal_name, race_time},
@@ -212,14 +212,7 @@ pub(crate) fn race_hud_projection(
         };
         write(&mut text, next);
         // An empty line leaves no gap in the row.
-        let display = if next.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        show_node(&mut node, !next.is_empty());
         if *part == RacePart::Left {
             let wanted = if view_model.hurry {
                 theme.danger

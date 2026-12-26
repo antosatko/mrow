@@ -6,6 +6,7 @@
 
 #![allow(unused)]
 
+mod display;
 mod drag;
 mod form;
 mod item_drag;
@@ -19,6 +20,7 @@ mod strings;
 mod theme;
 mod widgets;
 
+pub use display::{set_display, show_node};
 pub use drag::{CarbonDragHandle, CarbonDraggable};
 pub use form::{
     CarbonDropdown, CarbonDropdownChanged, CarbonTextChanged, CarbonTextField, dropdown, text_field,

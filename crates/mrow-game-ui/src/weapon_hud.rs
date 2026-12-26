@@ -3,7 +3,7 @@
 //! charge, shells, or reload), and their projection.
 
 use bevy::prelude::*;
-use mrow_ui::CarbonTheme;
+use mrow_ui::{CarbonTheme, show_node};
 
 use mrow_gameplay::weapons::{GaugeKind, GunGauge, WeaponControls, WeaponHit};
 
@@ -148,14 +148,7 @@ pub(crate) fn weapon_hud_projection(
         }
     }
     for mut node in &mut tracks {
-        let display = if view_model.gauge.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        show_node(&mut node, view_model.gauge.is_some());
     }
     for (mut node, mut background) in &mut fills {
         let Some((kind, share)) = view_model.gauge else {

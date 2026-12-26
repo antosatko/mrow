@@ -20,7 +20,7 @@ use bevy::{
     prelude::*,
     ui_widgets::{Activate, Button},
 };
-use mrow_ui::{CarbonInline, CarbonNavigation, CarbonStrings};
+use mrow_ui::{CarbonInline, CarbonNavigation, CarbonStrings, show_node};
 
 use crate::{
     confirm::{ConfirmButton, confirm_activation},
@@ -594,13 +594,6 @@ pub(super) fn sync_keybinds_view_model(
         if text.0 != view_model.warning {
             text.0.clone_from(&view_model.warning);
         }
-        let display = if view_model.warning.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if node.display != display {
-            node.display = display;
-        }
+        show_node(&mut node, !view_model.warning.is_empty());
     }
 }
