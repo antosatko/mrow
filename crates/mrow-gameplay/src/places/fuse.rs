@@ -1,4 +1,4 @@
-//! The box a station's clock is wired to in Survival, the hint that shooting
+//! The box a station's clock is wired to in Adventure, the hint that shooting
 //! the clock sets something off: a red lamp on it blinks with every tick of
 //! the clock, and goes dark for good once that is broken.
 

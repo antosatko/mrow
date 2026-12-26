@@ -1,7 +1,7 @@
 # Hunters: the tank, its spotter and the helicopter (`gameplay/hunters.rs`)
 
 A tank with its spotter, and a helicopter, hunt the player away from the places
-raiders hold, in Survival only and one of each at a time. `Prowl` counts the driving until the tank
+raiders hold, in Adventure only and one of each at a time. `Prowl` counts the driving until the tank
 comes again, and `enemies off` stops it; the helicopter comes only when the
 transmitter calls it. The console's `spawn tank` and `spawn heli` order one.
 Each is a kinematic body that places itself every physics

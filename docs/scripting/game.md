@@ -7,7 +7,7 @@ windowed, on the cheapest graphics and in Zen, where no raiders come.
     tools/mrow.py build                    # when Rust code changed
     tools/mrow.py start                    # waits for free memory first
     tools/mrow.py start night --tp forest --set shadows=high --set render-scale=100
-    tools/mrow.py start fight --mode survival --seed 42
+    tools/mrow.py start fight --mode adventure --seed 42
     tools/mrow.py start old --save path/to/quicksave.txt
     tools/mrow.py games
     tools/mrow.py stop

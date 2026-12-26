@@ -28,7 +28,7 @@ use super::{
 /// The parts `mode` has use for.
 pub(crate) fn hud(mode: GameMode) -> impl Scene {
     let hint = match mode {
-        GameMode::Survival => "hud.hint.survival",
+        GameMode::Adventure => "hud.hint.adventure",
         GameMode::Race => "hud.hint.race",
         GameMode::Zen => "hud.hint.zen",
     };

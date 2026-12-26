@@ -54,7 +54,7 @@ shop sells it: it comes from the armoured train
 
 ## The transmitter (`gameplay/transmitter.rs`)
 
-In Survival each radio mast ([landmarks.md](landmarks.md)) has one piece of it, taken with
+In Adventure each radio mast ([landmarks.md](landmarks.md)) has one piece of it, taken with
 `Interact` by a car standing there. Every piece brings light raiders
 (`EnemyOrders::scouts`), one more each time. `PIECES` of them make the
 `Transmitter` utility, which no shop sells and no drive starts with

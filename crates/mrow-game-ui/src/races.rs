@@ -103,7 +103,7 @@ pub(crate) struct RacesViewModel {
 
 pub(crate) const fn mode_name(mode: GameMode) -> &'static str {
     match mode {
-        GameMode::Survival => "mode.survival.name",
+        GameMode::Adventure => "mode.adventure.name",
         GameMode::Race => "mode.race.name",
         GameMode::Zen => "mode.zen.name",
     }

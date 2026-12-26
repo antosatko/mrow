@@ -197,7 +197,7 @@ pub enum ConsoleOutcome {
     },
     /// The ghost of the swamp was moved on.
     Ghost,
-    /// Fireflies gather in Survival only.
+    /// Fireflies gather in Adventure only.
     NoGathering,
     /// No spot near the car where they would.
     NoSwamp,

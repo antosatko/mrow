@@ -1,6 +1,6 @@
 //! Vehicles: the models the player picks in the garage, each with its own
 //! range per stat and a budget of upgrade points to spend within those
-//! ranges, and the `CarTuning` a build turns into. In Survival the levels come
+//! ranges, and the `CarTuning` a build turns into. In Adventure the levels come
 //! from the car's parts instead (`parts.rs`). The chosen build is the
 //! `VehicleBuild` resource and is saved with the game.
 

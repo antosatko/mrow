@@ -1,6 +1,6 @@
 # Deliveries (`gameplay/deliveries.rs`)
 
-In Survival every farm, warehouse and town has one job at a time: cargo for
+In Adventure every farm, warehouse and town has one job at a time: cargo for
 another such place at least `FAR` metres off. `ask_for_work` finds the nearest
 one along the roads on the async pool (`RoadMap::way`) as the car comes to a
 place, so the job, its length and its pay are known before the shop window

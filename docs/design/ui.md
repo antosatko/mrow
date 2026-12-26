@@ -6,7 +6,7 @@ documents the widget library.
 - **Main menu**: Continue (when an autosave exists), Play, Load game,
   Settings, Credits, Exit.
 - **Starting a game**: Play opens the mode screen (`screens/modes.rs`), one
-  card per `GameMode`, and each mode its own setup. Survival and Zen go to
+  card per `GameMode`, and each mode its own setup. Adventure and Zen go to
   the garage (`screens/garage.rs`), which shows only what the mode has, and
   start in a world with a random seed. Race goes to the race screen
   (`screens/races.rs`): the list of challenges, the chosen one's details and
@@ -14,7 +14,7 @@ documents the widget library.
   garage ([racing.md](racing.md)). A new mode needs its rules in
   `gameplay/mode.rs`, its strings and where its card leads.
 - **Garage**: the car on its stage beside one page at a time (`GaragePage`:
-  Car, Gun, Utility, Drive); see [vehicles.md](vehicles.md). In Survival the
+  Car, Gun, Utility, Drive); see [vehicles.md](vehicles.md). In Adventure the
   Car page is the part and paint editor ([car-parts.md](car-parts.md#the-editor)),
   which the vehicle designer shows too.
 - **Loading**: the step under way, a bar with the share done, and a tip that

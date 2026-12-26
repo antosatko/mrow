@@ -73,10 +73,10 @@ drives relative to it.
 ## The station clock and the armoured train
 
 A clock hangs in each station's gable, shows the hour and breaks when shot
-(`gameplay/places/clock.rs`). In Survival, as a hint, it is wired to a red box
+(`gameplay/places/clock.rs`). In Adventure, as a hint, it is wired to a red box
 by the door whose lamp blinks with its loud ticking, and it runs backwards
 (`places/fuse.rs`); the lamp goes dark once the clock is broken. `Visits::stopped` keeps it broken until the next
-day. In Survival, breaking one calls the Legion's armoured train
+day. In Adventure, breaking one calls the Legion's armoured train
 (`railways/armoured.rs`). It comes in off one line, slows at the platforms and
 goes on down the railway; from the end of a railway it goes back the way it
 came, so a station with a line to one side only will do (`railways/route.rs`).

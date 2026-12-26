@@ -31,7 +31,7 @@ picked for one is not taken into another. The gun, the first utility and the
 drive's rules have pages of their own (`ui/garage.rs`), beside the car's
 picture. Loading a save replaces the build with the saved one.
 
-In modes with parts (`GameMode::has_parts`, Survival) the car is a hatchback
+In modes with parts (`GameMode::has_parts`, Adventure) the car is a hatchback
 put together from parts, which alone set its stats: `VehicleBuild::custom`,
 see [car-parts.md](car-parts.md). Its garage has the part and paint editor in
 place of the models and points. The console can still swap in another model;
@@ -46,7 +46,7 @@ not only when a drive starts. Races refuse it.
 ## Game modes (`gameplay/mode.rs`)
 
 `GameMode` says what each mode has (weapons, enemies, trade, damage, saving);
-systems ask it instead of testing for a mode. Survival has everything, and
+systems ask it instead of testing for a mode. Adventure has everything, and
 `DriveRules` (saved) set its threat and weather. Races are in
 [racing.md](racing.md).
 
@@ -83,5 +83,5 @@ begins and as it goes on, so "try again" never lands in an older world.
 Saves store the build and durability share (version 2 on); version 1 saves
 load with the stock hatchback at full durability. Saves before version 3
 have five stats; Energy and Gunnery load at the model's lowest level.
-Version 11 adds `part` and `paint` lines; an older Survival save
+Version 11 adds `part` and `paint` lines; an older Adventure save
 loads with the all-stock hatchback.

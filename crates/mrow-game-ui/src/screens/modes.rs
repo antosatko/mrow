@@ -28,7 +28,7 @@ pub(crate) fn scene() -> impl SceneList {
 
 const fn description(mode: GameMode) -> &'static str {
     match mode {
-        GameMode::Survival => "mode.survival.description",
+        GameMode::Adventure => "mode.adventure.description",
         GameMode::Race => "mode.race.description",
         GameMode::Zen => "mode.zen.description",
     }

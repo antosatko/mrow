@@ -147,7 +147,7 @@ The user works on this machine while agents run, so keep long CPU load low.
   workspace once at the end. Avoid `cargo clean`, and flags, features or
   profiles that rebuild Bevy, unless the task needs them.
 - Always test the game in Zen mode (`mode zen` in the scratch save): in
-  Survival raiders hunt the car and wreck the test.
+  Adventure raiders hunt the car and wreck the test.
 - Stop builds, games and scripts you started once they are no longer needed.
 
 ## Trying things out

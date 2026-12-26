@@ -1,6 +1,6 @@
 # The ghost of the swamp
 
-A Survival event at a gathering of fireflies ([swamps.md](swamps.md)):
+An Adventure event at a gathering of fireflies ([swamps.md](swamps.md)):
 `gameplay/swamp.rs` and `swamp/`. `Event` holds the act that is on; `Story` is
 what a save keeps. The HUD side is `ui/ghost_hud.rs`.
 

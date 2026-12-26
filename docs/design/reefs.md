@@ -95,14 +95,14 @@ it in. It works in every mode but races.
 
 `ships.rs` lays them out with the ships of the Spires, marked `Wrecked`: they
 roll and creak, but have no lamps, engine, horn or fire. Their forward guns,
-which still turn, point at the lighthouse. In Survival they lie buried under
+which still turn, point at the lighthouse. In Adventure they lie buried under
 the sea floor instead (`wake/lure.rs`). By night a faint glow breathes over
 each, brighter while the lighthouse is out, unless they were sunk
 tonight.
 
 ## The fight with the wrecks (`ships/wake.rs`)
 
-A long hide and seek, in Survival only. The wrecks are not after the player:
+A long hide and seek, in Adventure only. The wrecks are not after the player:
 they look for the light that would have brought them home, and hunt who put
 it out. The game never says so; their lamp does, in Morse (`morse.rs`), and so
 does what they do.

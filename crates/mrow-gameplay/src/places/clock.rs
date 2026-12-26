@@ -1,5 +1,5 @@
 //! The clocks in the gables of railway stations: they show the hour, and
-//! break when shot. In Survival, where that has a price, they are wired
+//! break when shot. In Adventure, where that has a price, they are wired
 //! (`places/fuse.rs`) and run backwards, a minute every second. A broken one
 //! hangs there until the next day (`Visits::stopped`); what breaking it calls up is `railways/armoured.rs`.
 

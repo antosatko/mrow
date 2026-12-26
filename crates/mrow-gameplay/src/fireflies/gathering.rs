@@ -1,4 +1,4 @@
-//! The gathering: some nights, in Survival, fireflies from all around draw
+//! The gathering: some nights, in Adventure, fireflies from all around draw
 //! together over one spot in a swamp and hang there until dawn. Which swamps
 //! and where is set by the world's seed and the night, so it is there before
 //! the player comes and stays when they turn back. `Gathering` tells the rest

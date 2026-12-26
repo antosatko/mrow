@@ -23,8 +23,8 @@
   "mode": {
     "title": "Choose a mode",
     "choose": "Choose",
-    "survival": {
-      "name": "Survival",
+    "adventure": {
+      "name": "Adventure",
       "description": "Armed enemies hunt you. Earn {em: scrap}, build up your {em: gun}, and see how far you get."
     },
     "race": {
@@ -581,7 +581,7 @@
     "mph": "mph",
     "odometer": "{distance} km",
     "hint": {
-      "survival": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-fire-main} fire · {key-aim} aim · {key-gun-building} build · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera",
+      "adventure": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-fire-main} fire · {key-aim} aim · {key-gun-building} build · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera",
       "race": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-use-front} / {key-use-side} / {key-use-back} utilities · {key-reset-car} reset · {key-camera-view} camera",
       "zen": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-gun-building} utilities · {key-navigate} guide · {key-take-photo} photo · {key-journal} journal · {key-reset-car} reset · {key-camera-view} camera"
     },
@@ -642,12 +642,12 @@
   },
   "garage": {
     "title": {
-      "survival": "Set up your drive",
+      "adventure": "Set up your drive",
       "race": "Set up your car",
       "zen": "Set up your drive"
     },
     "help": {
-      "survival": [
+      "adventure": [
         "Every part changes how the car looks and what it can do. Point at one to compare it with what is fitted.",
         "You can rebuild and repaint the car during the drive with {key-gun-building}."
       ],
@@ -1233,7 +1233,7 @@
       "Your gun grows from left to right. Fit upgrades into its [sockets](socket); some open sockets of their own.",
       "Pick a part, then a lit socket, or drag it there. Drag one fitted part onto another to swap them.",
       "Pick another of your guns to put it on the car. Each keeps its own upgrades.",
-      "In Survival, {em: Car} at the top changes the car's parts and paint.",
+      "In Adventure, {em: Car} at the top changes the car's parts and paint.",
       "The drive is paused."
     ],
     "utilities_title": "Utilities",
@@ -1812,7 +1812,7 @@
       "hour": "hour <0 to 24> - stops the day at that hour: 12 is noon, 23 is night. hour auto lets the day go by again.",
       "hear": "hear <sound> or hear calm, watch, fleet, or deep - plays a sound file by its name, as in hear thunder, or changes what the score plays once you close the console.",
       "fx": "fx <effect> - shows an effect ahead of the car once you close the console: gun, cannon, rail, arc, explosion, bomblet, shockwave, fire, dirt, wood, stone, splash, waterfall, dust, burnout, spray, engine, or rocket.",
-      "fireflies": "fireflies - has fireflies gather over a spot in the swamp you are in. Survival only, and only after dark: try hour 23.",
+      "fireflies": "fireflies - has fireflies gather over a spot in the swamp you are in. Adventure only, and only after dark: try hour 23.",
       "ghost": "ghost forget|hook|free|parts|engine|bless - moves the ghost of the swamp on: forgets all of it, fires the hooks, breaks the turrets, puts the lost parts or the engine in your car, or sets the ghost free.",
       "raft": "raft, raft gun, raft mine, or raft back - sends out the raft of the nearest President Masaryk, empty, with a machine gun, or with a mine, or calls it back.",
       "stop": "stop - stops a tp started with & that is still searching.",
@@ -1861,7 +1861,7 @@
     "ghost": "Done, as far as the ghost is there for it.",
     "fireflies_left": "left",
     "fireflies_right": "right",
-    "no_gathering": "Fireflies only gather in Survival.",
+    "no_gathering": "Fireflies only gather in Adventure.",
     "no_swamp": "No spot for that near here. Try tp swamp first.",
     "raft_on": "The raft goes out when you close the console.",
     "raft_off": "The raft comes back when you close the console.",

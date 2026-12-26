@@ -5,7 +5,7 @@
   const FRAMES = 24, STATS = ["Power", "Top speed", "Grip", "Handling", "Armor", "Energy", "Gunnery"];
   // From `VehicleSpec`: the lowest and highest level of each stat, points, kg.
   const CARS = {
-    hatchback: { name: "Hatchback", ranges: [[3, 8], [4, 8], [4, 8], [6, 10], [2, 6], [3, 8], [5, 10]], points: 17, mass: 1050, line: "Light and nimble, with a sharp aim. Fragile. Every Survival drive starts in it." },
+    hatchback: { name: "Hatchback", ranges: [[3, 8], [4, 8], [4, 8], [6, 10], [2, 6], [3, 8], [5, 10]], points: 17, mass: 1050, line: "Light and nimble, with a sharp aim. Fragile. Every Adventure drive starts in it." },
     rally: { name: "Rally", ranges: [[4, 10], [4, 10], [4, 9], [3, 8], [2, 6], [3, 7], [3, 8]], points: 19, mass: 1250, line: "Fast, grippy, the biggest budget. Keep it off the rocks." },
     truck: { name: "Truck", ranges: [[4, 9], [1, 5], [3, 8], [1, 5], [6, 10], [5, 10], [1, 6]], points: 16, mass: 2100, line: "Shrugs off crashes. Heavy, slow, and entirely fine with that." },
     buggy: { name: "Buggy", ranges: [[6, 10], [5, 9], [4, 8], [5, 9], [1, 3], [2, 6], [3, 7]], points: 16, mass: 720, line: "Quick, and at home off the road. A few hits wreck it." },

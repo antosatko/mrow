@@ -1,5 +1,5 @@
 //! BSN scene for the garage, where a game is set up: the vehicle, turning
-//! on its stage with all that is chosen, beside a page per topic. Survival
+//! on its stage with all that is chosen, beside a page per topic. Adventure
 //! has the car's parts and paint, a gun, a utility and the drive's rules, but no choice of car; a
 //! race only the stats that matter for driving and the utility it allows; zen
 //! no stats.
@@ -49,9 +49,9 @@ pub(crate) fn spawn(world: &mut World) -> Result {
 /// `utility`: whether the car may carry one.
 fn scene(mode: GameMode, utility: bool) -> impl SceneList {
     let (title, help, back) = match mode {
-        GameMode::Survival => (
-            "garage.title.survival",
-            "garage.help.survival",
+        GameMode::Adventure => (
+            "garage.title.adventure",
+            "garage.help.adventure",
             AppState::ModeSelect,
         ),
         GameMode::Race => (
@@ -250,7 +250,7 @@ fn figure(value: GarageText, label: &'static str) -> impl Scene {
 /// The utilities `mode` has a use for, by where they go.
 fn utilities(mode: GameMode) -> impl SceneList {
     let help = match mode {
-        GameMode::Survival => "garage.utility_help",
+        GameMode::Adventure => "garage.utility_help",
         GameMode::Race => "garage.utility_help_race",
         GameMode::Zen => "garage.utility_help_zen",
     };

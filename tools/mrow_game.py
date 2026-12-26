@@ -222,7 +222,7 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
             if app == "MainMenu":
                 game.call("mrow.play")
             game.wait_ready(180)
-            # A save the game cannot read gives a new world in Survival, where
+            # A save the game cannot read gives a new world in Adventure, where
             # raiders would spoil whatever is tried.
             wanted = re.search(r"^seed (\d+)$", text, re.M)
             if wanted and game.state()["seed"] != int(wanted[1]):

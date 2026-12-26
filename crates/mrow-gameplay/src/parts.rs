@@ -1,4 +1,4 @@
-//! Car parts: what the Survival car is put together from (`CustomCar`), what
+//! Car parts: what the Adventure car is put together from (`CustomCar`), what
 //! the parts add up to, and the request to refit the car being driven. The
 //! parts themselves are listed in `parts/catalogue.rs`, paint lives in
 //! `parts/paint.rs`, and `car/look.rs` draws the result.

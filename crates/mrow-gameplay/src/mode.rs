@@ -11,7 +11,7 @@ use crate::{parts::CustomCar, vehicle::VehicleBuild, weather::WeatherKind};
 pub enum GameMode {
     /// Enemies, damage, shops, and a build within the vehicle's budget.
     #[default]
-    Survival,
+    Adventure,
     /// A challenge over a course (`race`), without guns or damage.
     Race,
     /// Free exploration: every stat at the top level, every peaceful
@@ -22,18 +22,22 @@ pub enum GameMode {
 
 impl GameMode {
     /// Every mode, in the order the mode screen lists them.
-    pub const ALL: [Self; 3] = [Self::Survival, Self::Race, Self::Zen];
+    pub const ALL: [Self; 3] = [Self::Adventure, Self::Race, Self::Zen];
 
     /// Stable id for strings and save files.
     pub const fn key(self) -> &'static str {
         match self {
-            Self::Survival => "survival",
+            Self::Adventure => "adventure",
             Self::Race => "race",
             Self::Zen => "zen",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
+        // What older saves call it.
+        if key == "survival" {
+            return Some(Self::Adventure);
+        }
         Self::ALL.into_iter().find(|mode| mode.key() == key)
     }
 
@@ -47,26 +51,26 @@ impl GameMode {
 
     /// A gun on the roof, and the upgrades and reactor that go with it.
     pub fn has_weapons(self) -> bool {
-        self == Self::Survival
+        self == Self::Adventure
     }
 
     pub fn has_enemies(self) -> bool {
-        self == Self::Survival
+        self == Self::Adventure
     }
 
     /// Scrap, shops and repairs.
     pub fn has_trade(self) -> bool {
-        self == Self::Survival
+        self == Self::Adventure
     }
 
     pub fn takes_damage(self) -> bool {
-        self == Self::Survival
+        self == Self::Adventure
     }
 
     /// Whether the player's car is put together from parts, and not one of
     /// the whole models.
     pub fn has_parts(self) -> bool {
-        self == Self::Survival
+        self == Self::Adventure
     }
 
     /// Whether a game can be saved and continued later.
@@ -149,7 +153,7 @@ pub struct DriveRules {
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameSetup {
     /// One per mode, so a car picked for one is not taken into another.
-    survival: VehicleBuild,
+    adventure: VehicleBuild,
     zen: VehicleBuild,
     /// The car for races, where the points of the fighting stats stay
     /// spent as the model has them and do not show.
@@ -160,7 +164,7 @@ pub struct GameSetup {
 impl Default for GameSetup {
     fn default() -> Self {
         Self {
-            survival: VehicleBuild::refitted(CustomCar::default()),
+            adventure: VehicleBuild::refitted(CustomCar::default()),
             zen: VehicleBuild::default(),
             race: VehicleBuild::default(),
             rules: DriveRules::default(),
@@ -171,7 +175,7 @@ impl Default for GameSetup {
 impl GameSetup {
     pub fn build(&self, mode: GameMode) -> &VehicleBuild {
         match mode {
-            GameMode::Survival => &self.survival,
+            GameMode::Adventure => &self.adventure,
             GameMode::Race => &self.race,
             GameMode::Zen => &self.zen,
         }
@@ -179,7 +183,7 @@ impl GameSetup {
 
     pub fn build_mut(&mut self, mode: GameMode) -> &mut VehicleBuild {
         match mode {
-            GameMode::Survival => &mut self.survival,
+            GameMode::Adventure => &mut self.adventure,
             GameMode::Race => &mut self.race,
             GameMode::Zen => &mut self.zen,
         }

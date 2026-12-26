@@ -87,7 +87,7 @@ and outside swamps there are none and nothing runs.
 
 ### The gathering (`fireflies/gathering.rs`)
 
-Some nights, in Survival, a dense swarm hangs over one spot, with a
+Some nights, in Adventure, a dense swarm hangs over one spot, with a
 thin plume rising from it that shows over banks and bushes, and strays
 drifting to it from up to 75 m around. Every square of 1024 m with a fitting
 spot has a 45% chance each night, set by the world's seed and the night, so it

@@ -33,7 +33,7 @@ A queued test runs in the build and with the settings of that game. `queue`
 prints both the commit and when it was built. Start your own (`start`) if
 
 - your test is about Rust code you changed and built since,
-- it needs other settings, another save or Survival, or
+- it needs other settings, another save or Adventure, or
 - you want to work by hand for a while.
 
 Games are shared within one checkout; a worktree has its own.

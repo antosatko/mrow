@@ -420,7 +420,8 @@ def parser():
     made.add_argument("name", nargs="?")
     made.add_argument("--tp", metavar="TARGET", help="where to go first")
     made.add_argument("--seed", type=int, default=3008233170)
-    made.add_argument("--mode", default="zen", choices=["zen", "survival"])
+    made.add_argument("--mode", default="zen", choices=["zen", "adventure", "survival"],
+                      help="survival is the old name of adventure")
     made.add_argument("--set", action="append", default=[], metavar="SETTING=VALUE",
                       help="a line of settings.txt, such as shadows=high; also "
                            "player-input=true and focus-pause=true")

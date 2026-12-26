@@ -1,4 +1,4 @@
-//! The event under a gathering of fireflies, in Survival only. A ghost's
+//! The event under a gathering of fireflies, in Adventure only. A ghost's
 //! wreck lies in the mud there, and turrets hidden around it
 //! (`swamp/turrets.rs`) hook the car that comes to look (`swamp/cables.rs`).
 //! Then the ghost comes (`swamp/ghost.rs`) and asks for help
