@@ -138,7 +138,9 @@ opaque material must write the G-buffer (`deferred_output`) and be passed to
 which shows no such reflections itself. Without TAA they are
 grainy. Leaves and other rough things are left out, and see-through ones keep
 the sky's reflection only if smoother than 0.105 or rougher than 0.6. `tune`
-lists `mirror-depth` and `mirror-steps`.
+lists `mirror-depth` and `mirror-steps`. Bevy's shader adds the sky's reflection
+a second time to what is outside that range, so `mirrors.rs` mends it as it
+loads and logs an error if a new Bevy has changed it.
 
 With the `raytracing` feature (`cargo cinematic`) and a card that can, the
 Cinematic preset lights the world by rays instead (`graphics/raytracing.rs`):

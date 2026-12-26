@@ -7,6 +7,7 @@ use bevy::{
     core_pipeline::prepass::{DeferredPrepass, DepthPrepass},
     pbr::{DefaultOpaqueRendererMethod, ScreenSpaceReflections},
     prelude::*,
+    shader::{Shader, Source},
 };
 
 use crate::{
@@ -29,11 +30,23 @@ struct Leaving(u32);
 
 const LEAVING: u32 = 30;
 
+/// Bevy's shader of the reflections, and the line after which it should leave
+/// alone what is too rough or too smooth. It does not, and what the lighting
+/// pass gave the sky's reflection already gets it a second time: grass turned
+/// grey, and paint blotchy where its roughness crosses the limit.
+const SHADER: &str = "embedded://bevy_pbr/ssr.wesl";
+const AFTER: &str = "let perceptual_roughness = pbr_input.material.perceptual_roughness;";
+const LEAVE_ALONE: &str = "
+    if (perceptual_roughness > ssr_settings.max_perceptual_roughness
+        || perceptual_roughness < ssr_settings.min_perceptual_roughness) {
+        return fragment;
+    }";
+
 pub(super) fn plugin(app: &mut App) {
     // After `Update`, where raytracing switches on and off: it draws deferred
     // too, and this has the last word on how things are drawn.
     app.init_resource::<Deferred>()
-        .add_systems(PostUpdate, (leave, mirror).chain());
+        .add_systems(PostUpdate, ((leave, mirror).chain(), mend));
     redraw_with_mirrors::<StandardMaterial>(app);
     redraw_with_mirrors::<GroundMaterial>(app);
     redraw_with_mirrors::<ImposterMaterial>(app);
@@ -105,6 +118,30 @@ fn mirror(
             camera.insert(Leaving(LEAVING));
         }
     }
+}
+
+/// Adds `LEAVE_ALONE` to Bevy's shader once that is loaded.
+fn mend(mut done: Local<bool>, server: Res<AssetServer>, mut shaders: ResMut<Assets<Shader>>) {
+    if *done {
+        return;
+    }
+    let Some(handle) = server.get_handle::<Shader>(SHADER) else {
+        return;
+    };
+    let Some(mut shader) = shaders.get_mut(&handle) else {
+        return;
+    };
+    *done = true;
+    let mended = match &shader.source {
+        Source::Wesl(text) if text.matches(AFTER).count() == 1 => {
+            text.replace(AFTER, &format!("{AFTER}{LEAVE_ALONE}"))
+        }
+        _ => {
+            error!("Bevy's {SHADER} has changed: check whether it still needs mending");
+            return;
+        }
+    };
+    shader.source = Source::Wesl(mended.into());
 }
 
 fn leave(mut cameras: Query<(Entity, &mut Leaving, Has<PreviewCamera>)>, mut commands: Commands) {
