@@ -4,12 +4,11 @@
 //! nearest `MistLamp`s, such as fireflies, light it from within, and beams of
 //! the moon or the sun fall into it through gaps in the clouds and trees. Like the
 //! mist of the Spires (`mist.rs`) it needs the depth of what is behind, and
-//! is left out on settings without it.
+//! is left out on light settings (`GraphicsSettings::fog_banks`).
 
 use bevy::{
     asset::embedded_asset,
     camera::visibility::NoFrustumCulling,
-    core_pipeline::prepass::DepthPrepass,
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::MeshVertexBufferLayoutRef,
     pbr::{MaterialPipeline, MaterialPipelineKey},
@@ -20,6 +19,8 @@ use bevy::{
     shader::ShaderRef,
 };
 use mrow_core::state::AppState;
+
+use crate::settings::PlayerSettings;
 
 use super::{
     Sun,
@@ -160,7 +161,8 @@ pub(super) fn lay_fog(
     terrain: Res<Terrain>,
     weather: Res<Weather>,
     lightning: Res<Lightning>,
-    cameras: Query<(&GlobalTransform, Has<DepthPrepass>), With<GameplayCamera>>,
+    cameras: Query<&GlobalTransform, With<GameplayCamera>>,
+    settings: Res<PlayerSettings>,
     suns: Query<&GlobalTransform, With<Sun>>,
     lamps: Query<(&MistLamp, &GlobalTransform)>,
     mut sheets: Query<
@@ -173,7 +175,7 @@ pub(super) fn lay_fog(
     >,
     mut materials: ResMut<Assets<FogMaterial>>,
 ) {
-    let (Ok((camera, depth)), Ok((mut sheet, mut visibility, material))) =
+    let (Ok(camera), Ok((mut sheet, mut visibility, material))) =
         (cameras.single(), sheets.single_mut())
     else {
         return;
@@ -183,7 +185,7 @@ pub(super) fn lay_fog(
     let much = (BY_DAY + (1.0 - BY_DAY) * day.night)
         * (1.0 - WASHED * look.rain)
         * tune("ground-fog", 1.0);
-    let pools = if depth && much > 0.0 {
+    let pools = if settings.graphics.fog_banks() && much > 0.0 {
         pools(&terrain, eye.xz())
     } else {
         Vec::new()

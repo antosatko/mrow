@@ -16,6 +16,7 @@ use bevy::{
     },
     asset::RenderAssetUsages,
     camera::Exposure,
+    core_pipeline::prepass::MotionVectorPrepass,
     light::{
         AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
         DirectionalLightShadowMap,
@@ -293,6 +294,15 @@ impl GraphicsSettings {
         }
     }
 
+    /// Whether banks of fog and mist are drawn, which shade much of the
+    /// screen many times over. Any of the costlier effects brings them.
+    pub fn fog_banks(&self) -> bool {
+        self.ambient_occlusion != Quality::Off
+            || self.antialiasing == AntiAliasing::Taa
+            || self.motion_blur > 0.0
+            || self.cinematic
+    }
+
     /// How far from the camera grass is drawn, in metres.
     pub fn grass_reach(&self) -> f32 {
         if self.grass { self.grass_distance } else { 0.0 }
@@ -387,6 +397,13 @@ fn draw_camera(
             });
         } else {
             camera.remove::<MotionBlur>();
+        }
+        // Effects bring the motion prepass, but leave it behind.
+        if graphics.motion_blur <= 0.0
+            && graphics.antialiasing != AntiAliasing::Taa
+            && !graphics.cinematic
+        {
+            camera.remove::<MotionVectorPrepass>();
         }
         if graphics.sharpening > 0.0 {
             camera.insert(ContrastAdaptiveSharpening {

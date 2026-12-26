@@ -1,13 +1,12 @@
 //! The mist that lies on the water of the Spires and hangs in belts around
 //! their shoulders, whatever the weather: a sheet over the whole view whose
 //! shader (`mist.wesl`) walks each pixel's line of sight through it. That needs the
-//! depth of what is behind, which the camera only keeps for some graphics
-//! settings; without it there is just the even haze of `air.rs`.
+//! depth of what is behind. On light settings (`GraphicsSettings::fog_banks`)
+//! there is just the even haze of `air.rs`.
 
 use bevy::{
     asset::embedded_asset,
     camera::visibility::NoFrustumCulling,
-    core_pipeline::prepass::DepthPrepass,
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{MaterialPipeline, MaterialPipelineKey},
@@ -20,7 +19,10 @@ use bevy::{
 use mrow_core::state::AppState;
 
 use super::{Sun, air::mist_light, lightning::Lightning};
-use crate::{camera::GameplayCamera, terrain::Terrain, tuning::tune, weather::Weather};
+use crate::{
+    camera::GameplayCamera, settings::PlayerSettings, terrain::Terrain, tuning::tune,
+    weather::Weather,
+};
 
 const SHADER: &str = "embedded://mrow_gameplay/environment/mist.wesl";
 /// How far from a crossing's middle its mist can be seen.
@@ -163,7 +165,8 @@ pub(super) fn lay_mist(
     terrain: Res<Terrain>,
     weather: Res<Weather>,
     lightning: Res<Lightning>,
-    cameras: Query<(&GlobalTransform, Has<DepthPrepass>), With<GameplayCamera>>,
+    cameras: Query<&GlobalTransform, With<GameplayCamera>>,
+    settings: Res<PlayerSettings>,
     suns: Query<&GlobalTransform, With<Sun>>,
     lamps: Query<(&MistLamp, &GlobalTransform)>,
     beams: Query<(&MistBeam, &GlobalTransform)>,
@@ -177,7 +180,7 @@ pub(super) fn lay_mist(
     >,
     mut materials: ResMut<Assets<MistMaterial>>,
 ) {
-    let (Ok((camera, depth)), Ok((mut sheet, mut visibility, material))) =
+    let (Ok(camera), Ok((mut sheet, mut visibility, material))) =
         (cameras.single(), sheets.single_mut())
     else {
         return;
@@ -186,7 +189,7 @@ pub(super) fn lay_mist(
     let near = (terrain.height.biomes.crossings(eye.xz(), eye.xz(), SEEN))
         .into_iter()
         .map(|(_, crossing)| crossing)
-        .filter(|_| depth)
+        .filter(|_| settings.graphics.fog_banks())
         .min_by(|a, b| {
             let away = |at: Vec2| at.distance(eye.xz());
             away(a.center()).total_cmp(&away(b.center()))

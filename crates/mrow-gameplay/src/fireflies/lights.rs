@@ -2,13 +2,14 @@
 //! the eye and the gathering, and the glow of the mist about each. Where fog
 //! is drawn on the pools (`environment/ground_fog.rs`), they light it up.
 
-use bevy::{core_pipeline::prepass::DepthPrepass, prelude::*};
+use bevy::prelude::*;
 use mrow_core::state::AppState;
 
 use crate::{
     camera::GameplayCamera,
     environment::MistLamp,
     particles::{Glint, Look, Particles},
+    settings::PlayerSettings,
     tuning::tune,
 };
 
@@ -122,7 +123,8 @@ pub(super) fn spawn_lamps(mut commands: Commands) {
 pub(super) fn shine(
     mut shines: ResMut<Shines>,
     mut particles: ResMut<Particles>,
-    cameras: Query<(&GlobalTransform, Has<DepthPrepass>), With<GameplayCamera>>,
+    cameras: Query<&GlobalTransform, With<GameplayCamera>>,
+    settings: Res<PlayerSettings>,
     mut lamps: Query<(
         &Lamp,
         &mut PointLight,
@@ -131,13 +133,13 @@ pub(super) fn shine(
         &mut Visibility,
     )>,
 ) {
-    let Ok((camera, fogged)) = cameras.single() else {
+    let Ok(camera) = cameras.single() else {
         return;
     };
     let eye = camera.translation();
     let gain = LUMENS * tune("firefly-light", 1.0);
     // Fog that is drawn shows their light itself.
-    let mist = if fogged {
+    let mist = if settings.graphics.fog_banks() {
         0.0
     } else {
         tune("firefly-mist", 1.0)

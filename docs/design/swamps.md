@@ -58,8 +58,8 @@ own banks. About a third of a swamp lies under pool water.
   pools it crosses, and the 12 `MistLamp`s that show most light it from within:
   the lights of fireflies and glowing plants carry one each. The moon, and faintly the sun, falls into
   it in slanting beams: noise carried along its light, cut by one look at its
-  shadow map per step, so trees break them. Without a depth prepass (Low settings)
-  there is none. `tune` lists `ground-fog`, `ground-fog-glow` and
+  shadow map per step, so trees break them. On light settings
+  (`GraphicsSettings::fog_banks`) there is none. `tune` lists `ground-fog`, `ground-fog-glow` and
   `moonbeams`.
 
 ## Fireflies (`gameplay/fireflies.rs`)

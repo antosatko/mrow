@@ -13,6 +13,7 @@ mod freecam;
 use avian3d::prelude::*;
 use bevy::{
     camera::ShadowLodOrigin,
+    core_pipeline::prepass::{DepthPrepass, NormalPrepass},
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     prelude::*,
     transform::TransformSystems,
@@ -215,6 +216,12 @@ fn spawn_camera(mut commands: Commands, settings: Res<PlayerSettings>) {
         }),
         // Ambient occlusion and TAA (`graphics`) need MSAA off.
         Msaa::Off,
+        // Depth first, so that what is hidden is never shaded: the ground
+        // and leaves cost far more per pixel than drawing them twice.
+        // Without normals Bevy skips the prepass fragment shader of opaque
+        // materials, and what fades out between levels of detail would leave
+        // its depth behind as holes in the ground.
+        (DepthPrepass, NormalPrepass),
         Transform::from_xyz(0.0, 10.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
         GameplayCamera::default(),
         // The HUD's camera also draws to the window; without this the sun's

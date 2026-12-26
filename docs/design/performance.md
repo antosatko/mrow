@@ -34,6 +34,19 @@ second above. Without the feature both stay empty.
 
 Measure in release: `cargo run --release --features profile`.
 
+## Drawing
+
+The graphics card is what limits an integrated one, and nearly all of its time
+goes into shading solid things. `tools/mrow.py perf` lists its passes.
+
+- The gameplay camera always has `DepthPrepass`, so hidden ground and leaves
+  are not shaded, and `NormalPrepass` with it. The normals are needed: without
+  them Bevy skips the prepass fragment shader of opaque materials, so what
+  `ground_prepass.wesl` and cross-fading props should drop leaves its depth,
+  and the ground gets holes.
+- The ground and rock shaders read only the sides of a surface that show, and
+  one of the two anti-tiling offsets where the other has no share.
+
 ## Memory
 
 One minute into a scratch world at the lowest settings the game takes about
