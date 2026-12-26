@@ -15,9 +15,10 @@ use bevy::{
 };
 use mrow_ui::{
     CarbonButtonTone, CarbonDropTarget, CarbonRichText, CarbonTextTone, CarbonTheme, WindowSize,
-    WindowSpec, action_button, rich_label, rich_text,
+    WindowSpec, action_button, rich_label, rich_text, screen_tabs,
 };
 
+use crate::car_editor::{EditorBox, EditorButton};
 use crate::gun_building::{
     BuildButton, BuildLine, BuildPart, BuildText, CAR, CARD, FILTERS, NODES, TRAY,
     activate_build_button, drop_part,
@@ -25,17 +26,21 @@ use crate::gun_building::{
 use mrow_gameplay::ui_stack::UiLayer;
 
 use super::{
+    car_editor::{car_stage, choice, editor_box, editor_pages},
     preview::car_preview,
     window::{game_window, when},
 };
 
 /// Width kept for a column's scrollbar.
 const GUTTER: f32 = 12.0;
+/// Width of the car on the editor's page.
+const CAR_STAGE: f32 = 600.0;
 /// The most sockets an upgrade fits.
 const EDGES: usize = 3;
 
 /// Without `weapons` the car has only its utilities.
-pub(crate) fn gun_building_panel(weapons: bool) -> impl Scene {
+/// With `parts` the car itself can be rebuilt on a second page.
+pub(crate) fn gun_building_panel(weapons: bool, parts: bool) -> impl Scene {
     let (title, help, size) = if weapons {
         ("gun_building.title", "gun_building.help", WindowSize::Wide)
     } else {
@@ -48,9 +53,24 @@ pub(crate) fn gun_building_panel(weapons: bool) -> impl Scene {
     let spec = WindowSpec::new(title, size)
         .with_help(title, help)
         .closable();
+    let pages = when(
+        parts,
+        bsn_list! {
+            @screen_tabs()
+            Children [
+                @choice("car_editor.designer", EditorButton::Open(false))
+                --
+                @choice("car_editor.editor", EditorButton::Open(true))
+            ]
+        },
+    );
+    let editor = when(parts, bsn_list! { @editor() });
     let energy = when(weapons, bsn_list! { @energy() });
     bsn! {
         @game_window(31, UiLayer::GunBuilding, spec, bsn_list! {
+            {pages}
+            --
+            @editor_box(EditorBox::Designer, bsn_list! {
             {energy}
             --
             @canvas()
@@ -67,7 +87,41 @@ pub(crate) fn gun_building_panel(weapons: bool) -> impl Scene {
                 --
                 @details()
             ]
+            })
+            Node { flex_grow: 1.0, row_gap: px(12) }
+            --
+            {editor}
         })
+    }
+}
+
+/// The car and its stats beside its parts and paint.
+fn editor() -> impl Scene {
+    bsn! {
+        @editor_box(EditorBox::Editor, bsn_list! {
+            Node {
+                width: px(CAR_STAGE),
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+            }
+            Children [ {car_stage(CAR_STAGE)} ]
+            --
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(380),
+                min_width: px(300),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+            }
+            Children [ {editor_pages()} ]
+        })
+        Node {
+            flex_direction: FlexDirection::Row,
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: px(22),
+            row_gap: px(16),
+        }
     }
 }
 

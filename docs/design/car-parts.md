@@ -19,6 +19,28 @@ and description to the strings (`part.<slot>.<key>`).
 Every part is unlocked for now. `CustomCar::unlocked` is the one place to ask;
 shops or finds can narrow it later.
 
+## On the car
+
+`CarLook` (`gameplay/car/look.rs`) says what a car, driven or in the preview,
+wears. Its systems spawn the parts' meshes, put paint on them and swap only
+what changed. Without the stock parts' files the whole hatchback stands in.
+`car/paint.wesl` mixes the two colours by a pattern laid out in car space and
+applies the finish; bare metal keeps its own colour.
+
+`RefitRequest` changes the car being driven, also while the drive is paused
+(`car/refit.rs`): build, tuning, mass, and durability and energy at the same
+share as before. The console's `part <slot> <part>` and `paint <slot or all>
+<colour> ...` send it, and work in Zen as well.
+
+## The editor
+
+`ui/car_editor.rs` edits the garage's car before a drive (`GameSetup`) and the
+one driven after (`RefitRequest`), so its page in the garage and in the
+vehicle designer is the same scene (`screens/car_editor.rs`). Parts are cards
+by slot; pointing at one compares its stats with what is fitted. Paint goes on
+the whole car or one slot. Rims are left out of the whole car's paint and take
+no pattern.
+
 ## Files
 
 A part is `assets/parts/<slot>-<key>.glb`, and its picture in the editor

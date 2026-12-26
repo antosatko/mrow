@@ -1,22 +1,17 @@
-//! Swapping the car being driven for another model, live.
+//! Swapping the car being driven for another, live.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
 use super::{Car, CarDamage, CarTuning, player_tuning, spawn_player};
-use crate::{
-    GameMode,
-    parts::CustomCar,
-    vehicle::{VehicleBuild, VehicleModel},
-    weapons::arm_vehicle,
-};
+use crate::{GameMode, vehicle::VehicleBuild, weapons::arm_vehicle};
 
-/// Replaces the player's car with a stock `model` (at its best in Zen), in
+/// Replaces the player's car with the build `next` (at its best in Zen), in
 /// the same place, at the same speed and as worn. The old car goes with all
 /// that hangs on it; the new one gets its body, lights, gun, utilities and
 /// engine as a car at the start of a drive does.
 pub(crate) fn swap_car(
-    In(model): In<VehicleModel>,
+    In(next): In<VehicleBuild>,
     mut commands: Commands,
     mode: Res<GameMode>,
     mut build: ResMut<VehicleBuild>,
@@ -36,11 +31,7 @@ pub(crate) fn swap_car(
     let Ok((old, position, rotation, linear, angular)) = cars.single() else {
         return;
     };
-    *build = if mode.has_parts() && model == VehicleModel::Hatchback {
-        VehicleBuild::refitted(CustomCar::default())
-    } else {
-        VehicleBuild::stock(model)
-    };
+    *build = next;
     if mode.is_zen() {
         *build = build.maxed();
     }

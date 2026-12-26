@@ -3,7 +3,7 @@
 ## The gun and loadout (`gameplay/weapons/turret.rs`)
 
 In modes with weapons a car has one gun, on its roof
-(`VehicleSpec::gun_mount`, car-local).
+(`VehicleBuild::mounts`, car-local).
 `Loadout` (a resource, saved) holds it as a `MountedTurret`, beside the spare
 guns the player owns, each with its own upgrades. A new run starts with
 `Loadout::starting(kind)`, the gun picked in the garage. `add` takes a bought

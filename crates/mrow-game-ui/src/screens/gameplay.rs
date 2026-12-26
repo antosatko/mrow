@@ -30,7 +30,7 @@ fn scene(mode: GameMode) -> impl SceneList {
     );
     let refit = when(
         mode.refits(),
-        bsn_list! { @super::gun_building::gun_building_panel(mode.has_weapons()) },
+        bsn_list! { @super::gun_building::gun_building_panel(mode.has_weapons(), mode.has_parts()) },
     );
     let shop = when(mode.has_trade(), bsn_list! { @super::shop::shop_panel() });
     let journal = when(

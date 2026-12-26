@@ -12,8 +12,10 @@ To add one, add a variant, its slot and activation, its effect, its parts in
 
 A utility is drawn from `assets/utilities/<key>.glb`, built by
 `tools/blender_gadgets.py`, or from primitives without the file. Flames and
-the shield's bubble are always primitives. `VehicleSpec` says where they go:
-`hood_mount` on the hood, `back_mount` in the middle of the tail's face.
+the shield's bubble are always primitives. `Mounts` says where they go: on
+the hood, and in the middle of the tail's face. A whole model's come from its
+`VehicleSpec`, a car of parts has them from its parts, and what is fitted is
+built anew when they change.
 
 `Utilities` (saved) is what the player owns and has fitted. All owned ones
 are kept, and fitted or taken off in the vehicle designer (`SlotRequests`). A new run

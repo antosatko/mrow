@@ -9,7 +9,7 @@ use super::{Car, CarDamage, CarTuning, player_tuning, swap::swap_car};
 use crate::{
     GameMode,
     parts::RefitRequest,
-    vehicle::{VehicleBuild, VehicleModel, WeaponTuning},
+    vehicle::{VehicleBuild, WeaponTuning},
     weapons::WeaponEnergy,
 };
 
@@ -24,11 +24,6 @@ pub(super) fn refit(
     mut energy: ResMut<WeaponEnergy>,
     mut cars: Query<&mut Mass, With<Car>>,
 ) {
-    // Only the hatchback takes parts: another car makes way for it first.
-    if request.0.is_some() && build.model != VehicleModel::Hatchback {
-        commands.run_system_cached_with(swap_car, VehicleModel::Hatchback);
-        return;
-    }
     let Some(custom) = request.bypass_change_detection().0.take() else {
         return;
     };
@@ -37,6 +32,11 @@ pub(super) fn refit(
         return;
     }
     let mut next = VehicleBuild::refitted(custom);
+    // One of the whole models takes no parts: it makes way for one that does.
+    if build.custom.is_none() {
+        commands.run_system_cached_with(swap_car, next);
+        return;
+    }
     if mode.is_zen() {
         next = next.maxed();
     }

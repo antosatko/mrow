@@ -33,7 +33,7 @@ use crate::{
     enemies::{Enemy, EnemyOrders},
     fireflies::Gathering,
     particles::Demo,
-    parts::RefitRequest,
+    parts::{CustomCar, RefitRequest},
     ships::{Raft, RaftOrder, RaftTask},
     shops::Scrap,
     swamp::GhostOrders,
@@ -410,7 +410,12 @@ impl Game<'_, '_> {
             }
             Command::Car(_) | Command::Refit(_) if self.car.is_empty() => ConsoleOutcome::NoCar,
             Command::Car(model) => {
-                self.commands.run_system_cached_with(swap_car, model);
+                let build = if self.mode.has_parts() && model == VehicleModel::Hatchback {
+                    VehicleBuild::refitted(CustomCar::default())
+                } else {
+                    VehicleBuild::stock(model)
+                };
+                self.commands.run_system_cached_with(swap_car, build);
                 ConsoleOutcome::Swapped(model)
             }
             Command::Refit(change) => {

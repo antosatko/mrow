@@ -1,5 +1,6 @@
 //! BSN screen definitions and their registration.
 
+mod car_editor;
 pub(super) mod console;
 pub(super) mod credits;
 pub(super) mod forecast;

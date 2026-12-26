@@ -31,9 +31,11 @@ picked for one is not taken into another. The gun, the first utility and the
 drive's rules have pages of their own (`ui/garage.rs`), beside the car's
 picture. Loading a save replaces the build with the saved one.
 
-A new Survival drive always starts in the car `GameMode::starter` names, the
-hatchback, and its garage offers no choice of model. There is no way yet to
-come by another, but saves with one load as they are.
+In modes with parts (`GameMode::has_parts`, Survival) the car is a hatchback
+put together from parts, which alone set its stats: `VehicleBuild::custom`,
+see [car-parts.md](car-parts.md). Its garage has the part and paint editor in
+place of the models and points. The console can still swap in another model;
+fitting a part to one swaps the hatchback back.
 
 The console's `car <model>` swaps the car being driven (`car/swap.rs`): it
 despawns the car with all that hangs on it and spawns a stock one (maxed in
@@ -81,3 +83,5 @@ begins and as it goes on, so "try again" never lands in an older world.
 Saves store the build and durability share (version 2 on); version 1 saves
 load with the stock hatchback at full durability. Saves before version 3
 have five stats; Energy and Gunnery load at the model's lowest level.
+Version 11 adds `part` and `paint` lines; an older Survival save
+loads with the all-stock hatchback.

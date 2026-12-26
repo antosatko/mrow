@@ -48,6 +48,7 @@ This file holds the rules every change follows. Feature designs live in
 | [characters.md](docs/design/characters.md) | Lore, or anything that names, voices or adds a character: the premise and the groups |
 | [driving.md](docs/design/driving.md) | Car physics, controls, camera, HUD |
 | [vehicles.md](docs/design/vehicles.md) | Vehicle models, stat budgets, garage, game modes and zen, durability, wreck screen |
+| [car-parts.md](docs/design/car-parts.md) | The Survival car's parts, their stats, models and mounts, paint, and the editor |
 | [racing.md](docs/design/racing.md) | Race challenges, courses and gates, medals and records, rivals |
 | [weapons.md](docs/design/weapons.md) | Turrets and their behaviour, the loadout, projectiles |
 | [particles.md](docs/design/particles.md) | Fire, smoke, dust, spray and other particles, their lights, how they are lit and drawn |

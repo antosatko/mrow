@@ -1,6 +1,7 @@
 //! UI plugin composition and system ordering.
 
 mod boss_hud;
+mod car_editor;
 mod components;
 mod confirm;
 mod console;
@@ -32,7 +33,7 @@ mod weapon_hud;
 use bevy::prelude::*;
 
 use mrow_core::{UiSet, state::AppState};
-use mrow_gameplay::ui_stack as stack;
+use mrow_gameplay::{GameMode, ui_stack as stack};
 
 pub struct UiPlugin;
 
@@ -57,6 +58,8 @@ impl Plugin for UiPlugin {
             .init_resource::<console::ConsoleInput>()
             .init_resource::<console::ConsoleViewModel>()
             .init_resource::<screens::settings::ShownSettings>()
+            .init_resource::<car_editor::CarEditorState>()
+            .init_resource::<car_editor::CarEditorViewModel>()
             .init_resource::<garage::GarageViewModel>()
             .init_resource::<garage::ShownPage>()
             .init_resource::<hud::HudViewModel>()
@@ -150,7 +153,11 @@ impl Plugin for UiPlugin {
             .add_systems(OnEnter(AppState::Credits), screens::credits::scene.spawn())
             .add_systems(
                 OnEnter(AppState::Garage),
-                (garage::reset_page, screens::garage::spawn),
+                (
+                    garage::reset_page,
+                    car_editor::reset_car_editor,
+                    screens::garage::spawn,
+                ),
             )
             .add_systems(OnEnter(AppState::ModeSelect), screens::modes::scene.spawn())
             .add_systems(OnEnter(AppState::RaceSelect), screens::races::scene.spawn())
@@ -167,6 +174,21 @@ impl Plugin for UiPlugin {
                     .chain()
                     .in_set(UiSet::Projection)
                     .run_if(in_state(AppState::Garage)),
+            )
+            // In the garage, and in the vehicle designer's window.
+            .add_systems(
+                Update,
+                (
+                    car_editor::track_hovered_card,
+                    car_editor::sync_car_editor_view_model,
+                    car_editor::car_editor_projection,
+                )
+                    .chain()
+                    .in_set(UiSet::Projection)
+                    .run_if(|mode: Res<GameMode>, state: Res<State<AppState>>| {
+                        matches!(state.get(), AppState::Garage | AppState::InGame)
+                            && mode.has_parts()
+                    }),
             )
             .add_systems(
                 OnEnter(AppState::Loading),
@@ -220,6 +242,7 @@ impl Plugin for UiPlugin {
                 (
                     screens::gameplay::spawn,
                     gun_building::reset_gun_building,
+                    car_editor::reset_car_editor,
                     notifications::reset_notifications,
                     saves::reset_save_rename,
                 ),
@@ -352,6 +375,7 @@ mod tests {
         assert_parameters_are_valid(screens::setting_controls::setting_controls_projection);
         assert_parameters_are_valid(screens::settings::settings_tabs_projection);
         assert_parameters_are_valid(garage::garage_projection);
+        assert_parameters_are_valid(car_editor::car_editor_projection);
         assert_parameters_are_valid(journal::journal_projection);
         assert_parameters_are_valid(systems::hud_visibility_projection);
         assert_parameters_are_valid(races::races_projection);

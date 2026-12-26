@@ -14,7 +14,9 @@ documents the widget library.
   garage ([racing.md](racing.md)). A new mode needs its rules in
   `gameplay/mode.rs`, its strings and where its card leads.
 - **Garage**: the car on its stage beside one page at a time (`GaragePage`:
-  Car, Gun, Utility, Drive); see [vehicles.md](vehicles.md).
+  Car, Gun, Utility, Drive); see [vehicles.md](vehicles.md). In Survival the
+  Car page is the part and paint editor ([car-parts.md](car-parts.md#the-editor)),
+  which the vehicle designer shows too.
 - **Loading**: the step under way, a bar with the share done, and a tip that
   changes every few seconds. `gameplay/loading.rs` reports both in
   `LoadingProgress`; the steps' shares of the bar follow how long they take,

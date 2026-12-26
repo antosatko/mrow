@@ -299,7 +299,7 @@ pub(crate) fn sync_garage_view_model(
 }
 
 /// What a stat's level comes to on this car, as arguments of its line.
-fn effect(
+pub(crate) fn effect(
     build: &VehicleBuild,
     stat: Stat,
     settings: &PlayerSettings,

@@ -1,6 +1,6 @@
 //! BSN scene for the garage, where a game is set up: the vehicle, turning
 //! on its stage with all that is chosen, beside a page per topic. Survival
-//! has stats, a gun, a utility and the drive's rules, but no choice of car; a
+//! has the car's parts and paint, a gun, a utility and the drive's rules, but no choice of car; a
 //! race only the stats that matter for driving and the utility it allows; zen
 //! no stats.
 
@@ -29,6 +29,7 @@ use mrow_gameplay::{
 };
 
 use super::{
+    car_editor::{car_stage, editor_pages},
     preview::car_preview,
     races::weather_label,
     window::{app_window, when},
@@ -85,6 +86,17 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
             Children [ {models} ]
         },
     );
+    // A car put together from parts shows what they add up to.
+    let stage: Box<dyn SceneList> = if mode.has_parts() {
+        Box::new(car_stage(STAGE))
+    } else {
+        Box::new(bsn_list! {
+            @car_preview(STAGE)
+            --
+            @rich_label("garage.description.hatchback", 32, 15.0, CarbonTextTone::Muted)
+            ModelDescription
+        })
+    };
     let pages = [
         (GaragePage::Stats, "garage.page.stats", !mode.is_zen()),
         (GaragePage::Gun, "garage.page.gun", mode.has_weapons()),
@@ -96,7 +108,7 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
         .filter(|(_, _, wanted)| *wanted)
         .map(|(page, label, _)| page_tab(page, label))
         .collect();
-    let stats = when(!mode.is_zen(), page(GaragePage::Stats, stats(mode)));
+    let stats = when(!mode.is_zen(), page(GaragePage::Stats, car(mode)));
     let gun = when(mode.has_weapons(), page(GaragePage::Gun, gun()));
     let utilities = when(utility, page(GaragePage::Utility, utilities(mode)));
     let rules = when(!mode.is_race(), page(GaragePage::Drive, rules(mode)));
@@ -118,10 +130,7 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
             Children [
                 {models}
                 --
-                @car_preview(STAGE)
-                --
-                @rich_label("garage.description.hatchback", 32, 15.0, CarbonTextTone::Muted)
-                ModelDescription
+                {stage}
             ]
             --
             Node {
@@ -169,6 +178,15 @@ fn page(page: GaragePage, contents: impl SceneList) -> impl SceneList {
         }
         template(move |_| Ok(Page(page)))
         Children [ {contents} ]
+    }
+}
+
+/// What there is to change about the car.
+fn car(mode: GameMode) -> Box<dyn SceneList> {
+    if mode.has_parts() {
+        Box::new(editor_pages())
+    } else {
+        Box::new(stats(mode))
     }
 }
 

@@ -646,8 +646,8 @@
     },
     "help": {
       "survival": [
-        "Every level above a car's lowest costs one point. Click a bar, or use − and +.",
-        "Dark steps are out of this car's reach. Point at a stat's name to read what it does."
+        "Every part changes how the car looks and what it can do. Point at one to compare it with what is fitted.",
+        "You can rebuild and repaint the car during the drive with {key-gun-building}."
       ],
       "race": [
         "Every level above a car's lowest costs one point. Click a bar, or use − and +.",
@@ -824,12 +824,414 @@
     "found": "Found {upgrade}. Fit it with {key-gun-building}.",
     "over_budget": "Over budget: a shot costs {energy}, your reactor holds {budget}."
   },
+  "car_editor": {
+    "designer": "Gun and utilities",
+    "editor": "Car",
+    "parts": "Parts",
+    "paint": "Paint",
+    "whole_car": "Whole car",
+    "finish": "Finish",
+    "pattern": "Pattern",
+    "color": "Colour",
+    "main_color": "Main",
+    "second_color": "Pattern",
+    "hue": "Hue",
+    "saturation": "Saturation",
+    "lightness": "Lightness",
+    "mass": "Weighs {mass} kg",
+    "off_road": "Holds off the road",
+    "no_change": "No change"
+  },
+  "paint": {
+    "finish": {
+      "gloss": "Gloss",
+      "matte": "Matte",
+      "metallic": "Metallic",
+      "worn": "Worn"
+    },
+    "pattern": {
+      "plain": "Plain",
+      "stripes": "Stripes",
+      "band": "Band",
+      "two-tone": "Two-tone",
+      "camouflage": "Camouflage",
+      "flames": "Flames",
+      "checker": "Checker",
+      "hazard": "Hazard"
+    }
+  },
+  "part": {
+    "slot": {
+      "cabin": "Cabin",
+      "nose": "Nose",
+      "sides": "Sides",
+      "tail": "Tail",
+      "front-bumper": "Front bumper",
+      "rear-bumper": "Rear bumper",
+      "arches": "Arches",
+      "skirts": "Skirts",
+      "armour": "Armor",
+      "wing": "Wing",
+      "rims": "Rims",
+      "tyres": "Tyres",
+      "engine": "Engine",
+      "reactor": "Reactor",
+      "turret-drive": "Turret drive"
+    },
+    "cabin": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "The roof it left the works with."
+      },
+      "saloon": {
+        "name": "Saloon",
+        "description": "Three boxes and a proper boot. Runs straighter, turns slower."
+      },
+      "fastback": {
+        "name": "Fastback",
+        "description": "A long sloping rear that slips through the air."
+      },
+      "estate": {
+        "name": "Estate",
+        "description": "A long roof, with room for a bigger battery bank."
+      },
+      "van": {
+        "name": "Panel van",
+        "description": "Tall, boxed in and full of batteries. {bad: Catches the wind.}"
+      },
+      "pickup": {
+        "name": "Pickup",
+        "description": "A short cab and an open bed. {good: Nothing in the gun's way.}"
+      },
+      "cage": {
+        "name": "Roll cage",
+        "description": "Tubes instead of a roof. {good: Very light.} {bad: Nothing stops a bullet.}"
+      },
+      "bunker": {
+        "name": "Bunker",
+        "description": "Welded plate and vision slits. {good: Tough.} {bad: Heavy.}"
+      }
+    },
+    "nose": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "The stock bonnet and grille."
+      },
+      "retro": {
+        "name": "Retro",
+        "description": "Round lamps and chrome from an older car."
+      },
+      "wedge": {
+        "name": "Wedge",
+        "description": "Low, sharp and thin."
+      },
+      "muscle": {
+        "name": "Muscle",
+        "description": "Quad lamps and a scoop that feeds the engine."
+      },
+      "offroad": {
+        "name": "Off-road",
+        "description": "Upright and high, with big round lamps."
+      },
+      "rally": {
+        "name": "Rally",
+        "description": "Vents and a pod of extra lamps."
+      },
+      "plated": {
+        "name": "Plated",
+        "description": "Steel over everything but two slits for the lamps."
+      }
+    },
+    "sides": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "Plain doors and sills."
+      },
+      "sport": {
+        "name": "Sport",
+        "description": "Smooth skins, cut thin."
+      },
+      "woody": {
+        "name": "Woody",
+        "description": "Timber panels, and a battery behind them."
+      },
+      "stripped": {
+        "name": "Stripped",
+        "description": "No trim, no glass, bare metal."
+      },
+      "plated": {
+        "name": "Plated",
+        "description": "Steel sheets bolted over the doors."
+      }
+    },
+    "tail": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "The stock hatch."
+      },
+      "retro": {
+        "name": "Retro",
+        "description": "Round lamps, and weight over the rear wheels."
+      },
+      "sport": {
+        "name": "Sport",
+        "description": "A clean cut-off tail with a slim strip of light."
+      },
+      "utility": {
+        "name": "Utility",
+        "description": "Barn doors, with a battery box inside."
+      },
+      "plated": {
+        "name": "Plated",
+        "description": "A steel door with small, shielded lamps."
+      }
+    },
+    "front-bumper": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "The stock bumper."
+      },
+      "none": {
+        "name": "None",
+        "description": "Bare mounts."
+      },
+      "splitter": {
+        "name": "Splitter",
+        "description": "A lip that presses the front wheels down."
+      },
+      "chrome": {
+        "name": "Chrome",
+        "description": "Shiny. That is all it does."
+      },
+      "bullbar": {
+        "name": "Bull bar",
+        "description": "Steel tubes for whatever is in the way."
+      },
+      "skid": {
+        "name": "Skid plate",
+        "description": "A thick plate under the nose."
+      }
+    },
+    "rear-bumper": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "The stock bumper."
+      },
+      "none": {
+        "name": "None",
+        "description": "Saves weight and lets the exhaust breathe."
+      },
+      "diffuser": {
+        "name": "Diffuser",
+        "description": "Fins that smooth the air behind the car."
+      },
+      "chrome": {
+        "name": "Chrome",
+        "description": "Goes with the front one."
+      },
+      "bar": {
+        "name": "Steel bar",
+        "description": "A beam with tow hooks."
+      }
+    },
+    "arches": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "The stock arches."
+      },
+      "none": {
+        "name": "None",
+        "description": "Clean wheel cut-outs."
+      },
+      "wide": {
+        "name": "Wide",
+        "description": "Flared, for wider wheels."
+      },
+      "bolted": {
+        "name": "Bolted",
+        "description": "Rough flares held on with bolts."
+      },
+      "fenders": {
+        "name": "Fenders",
+        "description": "Steel guards over the wheels."
+      }
+    },
+    "skirts": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "The stock sills."
+      },
+      "none": {
+        "name": "None",
+        "description": "Nothing under the doors."
+      },
+      "sport": {
+        "name": "Sport",
+        "description": "Low skirts that keep the car steady."
+      },
+      "sliders": {
+        "name": "Rock sliders",
+        "description": "Steel tubes that take the rocks."
+      }
+    },
+    "armour": {
+      "none": {
+        "name": "None",
+        "description": "No extra plates."
+      },
+      "light": {
+        "name": "Light plates",
+        "description": "A few plates where it matters."
+      },
+      "heavy": {
+        "name": "Heavy plates",
+        "description": "Thick steel all round. {bad: Heavy.}"
+      },
+      "slat": {
+        "name": "Slat cage",
+        "description": "Bars that set shells off early. They get in the gun's way."
+      }
+    },
+    "wing": {
+      "hatch": {
+        "name": "Hatchback",
+        "description": "The small stock spoiler."
+      },
+      "none": {
+        "name": "None",
+        "description": "No wing."
+      },
+      "ducktail": {
+        "name": "Ducktail",
+        "description": "A little lip that steadies the tail."
+      },
+      "gt": {
+        "name": "GT wing",
+        "description": "A blade on tall stands."
+      },
+      "rally": {
+        "name": "Rally wing",
+        "description": "Two decks. {good: Presses hard.} {bad: Drags hard.}"
+      }
+    },
+    "rims": {
+      "alloy": {
+        "name": "Alloy",
+        "description": "The stock five-spokes."
+      },
+      "steel": {
+        "name": "Steel",
+        "description": "Dull, heavy and hard to bend."
+      },
+      "mesh": {
+        "name": "Mesh",
+        "description": "Fine spokes, light on the steering."
+      },
+      "deep": {
+        "name": "Deep dish",
+        "description": "Wide lips, for more tyre on the road."
+      },
+      "turbine": {
+        "name": "Turbine",
+        "description": "Bladed covers that cut drag."
+      },
+      "beadlock": {
+        "name": "Beadlock",
+        "description": "Bolted rings that hold the tyre on."
+      },
+      "wire": {
+        "name": "Wire",
+        "description": "Thin spokes from another age."
+      }
+    },
+    "tyres": {
+      "road": {
+        "name": "Road",
+        "description": "A bit of everything."
+      },
+      "slick": {
+        "name": "Slick",
+        "description": "No tread at all. {bad: Punctures easily.}"
+      },
+      "gravel": {
+        "name": "Gravel",
+        "description": "Blocky tread that holds on loose ground."
+      },
+      "mud": {
+        "name": "Mud",
+        "description": "Deep lugs. {good: Best off the road.} {bad: Worst on it.}"
+      },
+      "whitewall": {
+        "name": "Whitewall",
+        "description": "Road tyres with a white band."
+      }
+    },
+    "engine": {
+      "stock": {
+        "name": "Stock",
+        "description": "It starts every morning."
+      },
+      "tuned": {
+        "name": "Tuned",
+        "description": "More of everything, except cooling."
+      },
+      "v8": {
+        "name": "V8",
+        "description": "Big, loud and thirsty."
+      },
+      "diesel": {
+        "name": "Diesel",
+        "description": "Pulls like a tractor, and is about as fast."
+      },
+      "turbine": {
+        "name": "Turbine",
+        "description": "Slow to get going. {good: Then nothing keeps up.}"
+      }
+    },
+    "reactor": {
+      "stock": {
+        "name": "Stock",
+        "description": "Feeds the gun."
+      },
+      "compact": {
+        "name": "Compact",
+        "description": "Smaller and lighter."
+      },
+      "heavy": {
+        "name": "Heavy",
+        "description": "A bigger store of [energy], in a bigger box."
+      },
+      "overclocked": {
+        "name": "Overclocked",
+        "description": "Runs far too hot, with its shielding off."
+      }
+    },
+    "turret-drive": {
+      "stock": {
+        "name": "Stock",
+        "description": "Turns the gun."
+      },
+      "servo": {
+        "name": "Servo",
+        "description": "Fast motors that take power from the reactor."
+      },
+      "gyro": {
+        "name": "Gyro",
+        "description": "Heavy flywheels that steady the aim."
+      },
+      "hardened": {
+        "name": "Hardened",
+        "description": "Armored gears. Slow, but they keep turning."
+      }
+    }
+  },
   "gun_building": {
     "title": "Build",
     "help": [
       "Your gun grows from left to right. Fit upgrades into its [sockets](socket); some open sockets of their own.",
       "Pick a part, then a lit socket, or drag it there. Drag one fitted part onto another to swap them.",
       "Pick another of your guns to put it on the car. Each keeps its own upgrades.",
+      "In Survival, {em: Car} at the top changes the car's parts and paint.",
       "The drive is paused."
     ],
     "utilities_title": "Utilities",
