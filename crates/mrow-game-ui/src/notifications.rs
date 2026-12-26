@@ -5,25 +5,32 @@ use std::collections::VecDeque;
 use bevy::{picking::hover::Hovered, prelude::*};
 use mrow_ui::{
     CarbonInline, CarbonReferenceIndex, CarbonReveal, CarbonRichText, CarbonStatus, CarbonStrings,
-    CarbonToast, ReferenceText,
+    ReferenceText,
 };
 
-use crate::strings::number;
+use crate::{
+    hud_look::{ACTIVE, DANGER, GOOD, HudIcon, MUTED, show_icon},
+    strings::number,
+};
 use mrow_gameplay::{
     SaveSlot,
     journal::PhotoOutcome,
     notifications::{GameNotice, SaveOutcome},
+    utilities::Utility,
 };
 
 /// Number of toast slots authored in the gameplay scene.
 pub(super) const NOTIFICATION_SLOTS: usize = 3;
 const NOTIFICATION_SECONDS: f32 = 3.5;
+/// Characters up to which a notice stays on one line.
+const SHORT: usize = 34;
 /// Word slots per toast; sized for the longest notice plus a repeat count.
 pub(super) const NOTIFICATION_WORD_SLOTS: usize = 18;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Toast {
     pub(super) status: CarbonStatus,
+    icon: HudIcon,
     pub(super) text: CarbonRichText,
     /// `text` with the repeat count, as shown.
     pub(super) label: CarbonRichText,
@@ -63,6 +70,7 @@ impl NotificationViewModel {
         }
         self.toasts.push_front(Toast {
             status,
+            icon: icon(&notice),
             label: text.clone(),
             text,
             repeats: 1,
@@ -141,9 +149,13 @@ fn describe(notice: GameNotice, context: &ReferenceText) -> (CarbonStatus, Carbo
             (Positive, line("town_saved", &[("scrap", number(scrap))]))
         }
         GameNotice::TownLost => (Danger, line("town_lost", &[])),
+        // The first explains what they are.
         GameNotice::Piece { found, of } => (
             Warning,
-            line("piece", &[("found", number(found)), ("of", number(of))]),
+            line(
+                if found == 1 { "piece" } else { "piece_next" },
+                &[("found", number(found)), ("of", number(of))],
+            ),
         ),
         GameNotice::Transmitter => (Warning, line("transmitter", &[])),
         GameNotice::Answered => (Danger, line("answered", &[])),
@@ -224,12 +236,53 @@ fn describe(notice: GameNotice, context: &ReferenceText) -> (CarbonStatus, Carbo
     }
 }
 
+/// The picture beside a notice.
+fn icon(notice: &GameNotice) -> HudIcon {
+    match notice {
+        GameNotice::Save(SaveOutcome::Saved(_)) => HudIcon::Saved,
+        GameNotice::Save(SaveOutcome::Failed) => HudIcon::Warning,
+        GameNotice::CarReset | GameNotice::Repaired => HudIcon::Hull,
+        GameNotice::Cleared { .. } | GameNotice::Delivered { .. } => HudIcon::Done,
+        GameNotice::Salvaged { .. } => HudIcon::Scrap,
+        GameNotice::Alarm | GameNotice::WagonMended | GameNotice::Disarmed => HudIcon::Train,
+        GameNotice::RepairKit => HudIcon::Utility(Utility::RepairKit),
+        GameNotice::Dark | GameNotice::LastRun | GameNotice::Laid | GameNotice::Rested => {
+            HudIcon::Ship
+        }
+        GameNotice::CargoLost(cargo) => HudIcon::from(*cargo),
+        GameNotice::CargoAmbush | GameNotice::VranaHunt | GameNotice::VranaDown => HudIcon::Raider,
+        GameNotice::Besieged | GameNotice::TownSaved { .. } | GameNotice::TownLost => {
+            HudIcon::Siege
+        }
+        GameNotice::Piece { .. } | GameNotice::Transmitter => {
+            HudIcon::Utility(Utility::Transmitter)
+        }
+        GameNotice::Answered
+        | GameNotice::SkyWon
+        | GameNotice::DrivenOff
+        | GameNotice::FriendCalled => HudIcon::Helicopter,
+        GameNotice::GhostFled
+        | GameNotice::GhostBeaten
+        | GameNotice::GhostHook
+        | GameNotice::GhostFreed
+        | GameNotice::Spared => HudIcon::Ghost,
+        GameNotice::LostPart(_) | GameNotice::StolenEngine => HudIcon::Engine,
+        GameNotice::Found(_) => HudIcon::Gift,
+        GameNotice::OverBudget { .. } => HudIcon::Reactor,
+        GameNotice::Photo(_) => HudIcon::Photo,
+        GameNotice::Praise { .. } => HudIcon::Praise,
+    }
+}
+
 /// Toast slot root; slot 0 shows the newest notice.
 #[derive(Component, Clone, Copy, Default)]
 pub(super) struct NotificationSlot(pub(super) usize);
 
 #[derive(Component, Clone, Copy, Default)]
 pub(super) struct NotificationText(pub(super) usize);
+
+#[derive(Component, Clone, Copy, Default)]
+pub(super) struct NotificationIcon(pub(super) usize);
 
 /// Turns new gameplay notices into toasts and expires old ones. Hovered
 /// toasts do not count down.
@@ -266,16 +319,22 @@ pub(super) fn collect_notifications(
     }
 }
 
+/// Whether a toast fits on one line, and is only as wide as that.
+fn short(toast: &Toast) -> bool {
+    toast.label.plain_text().chars().count() <= SHORT
+}
+
 /// Projects the toast queue onto the fixed toast slots.
 pub(super) fn notification_projection(
     view_model: Res<NotificationViewModel>,
-    mut slots: Query<(&NotificationSlot, &mut Visibility, &mut CarbonToast)>,
-    mut texts: Query<(&NotificationText, &mut CarbonRichText)>,
+    mut slots: Query<(&NotificationSlot, &mut Visibility, &mut Node), Without<NotificationText>>,
+    mut icons: Query<(&NotificationIcon, &mut ImageNode)>,
+    mut texts: Query<(&NotificationText, &mut CarbonRichText, &mut Node)>,
 ) {
     if !view_model.is_changed() {
         return;
     }
-    for (slot, mut visibility, mut toast) in &mut slots {
+    for (slot, mut visibility, mut node) in &mut slots {
         let next = if view_model.toasts.get(slot.0).is_some() {
             Visibility::Inherited
         } else {
@@ -284,14 +343,36 @@ pub(super) fn notification_projection(
         if *visibility != next {
             *visibility = next;
         }
-        if let Some(entry) = view_model.toasts.get(slot.0)
-            && toast.status != entry.status
-        {
-            toast.status = entry.status;
+        if let Some(entry) = view_model.toasts.get(slot.0) {
+            let width = if short(entry) { auto() } else { percent(100) };
+            if node.width != width {
+                node.width = width;
+            }
         }
     }
-    for (slot, mut text) in &mut texts {
+    for (slot, mut image) in &mut icons {
         if let Some(entry) = view_model.toasts.get(slot.0) {
+            let color = match entry.status {
+                CarbonStatus::Positive => GOOD,
+                CarbonStatus::Warning => ACTIVE,
+                CarbonStatus::Danger => DANGER,
+                _ => MUTED,
+            };
+            show_icon(&mut image, entry.icon, color);
+        }
+    }
+    for (slot, mut text, mut node) in &mut texts {
+        if let Some(entry) = view_model.toasts.get(slot.0) {
+            let (wrap, grow) = if short(entry) {
+                (FlexWrap::NoWrap, 0.0)
+            } else {
+                (FlexWrap::Wrap, 1.0)
+            };
+            if node.flex_wrap != wrap {
+                node.flex_wrap = wrap;
+                node.flex_grow = grow;
+                node.flex_basis = if grow > 0.0 { px(0) } else { auto() };
+            }
             if *text != entry.label {
                 *text = entry.label.clone();
             }

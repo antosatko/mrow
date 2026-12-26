@@ -1,7 +1,9 @@
 //! UI plugin composition and system ordering.
 
 mod boss_hud;
+mod calls;
 mod car_editor;
+mod compass;
 mod components;
 mod confirm;
 mod console;
@@ -11,6 +13,7 @@ mod ghost_hud;
 mod glossary;
 mod gun_building;
 mod hud;
+mod hud_look;
 mod journal;
 mod keybinds;
 mod minimap;
@@ -64,6 +67,8 @@ impl Plugin for UiPlugin {
             .init_resource::<garage::ShownPage>()
             .init_resource::<hud::HudViewModel>()
             .init_resource::<boss_hud::BossHudViewModel>()
+            .init_resource::<calls::CallViewModel>()
+            .init_resource::<compass::CompassViewModel>()
             .init_resource::<ghost_hud::GhostHudViewModel>()
             .init_resource::<race_hud::RaceHudViewModel>()
             .init_resource::<races::RacesViewModel>()
@@ -307,6 +312,10 @@ impl Plugin for UiPlugin {
                         weapon_hud::weapon_hud_projection,
                         boss_hud::sync_boss_hud_view_model,
                         boss_hud::boss_hud_projection,
+                        compass::sync_compass_view_model,
+                        compass::compass_projection,
+                        calls::sync_call_view_model,
+                        calls::call_projection,
                         ghost_hud::sync_ghost_hud_view_model,
                         ghost_hud::ghost_hud_projection,
                     )
@@ -368,6 +377,8 @@ mod tests {
         assert_parameters_are_valid(hud::hud_projection);
         assert_parameters_are_valid(weapon_hud::weapon_hud_projection);
         assert_parameters_are_valid(boss_hud::boss_hud_projection);
+        assert_parameters_are_valid(compass::compass_projection);
+        assert_parameters_are_valid(calls::call_projection);
         assert_parameters_are_valid(ghost_hud::ghost_hud_projection);
         assert_parameters_are_valid(gun_building::gun_building_projection);
         assert_parameters_are_valid(utility_hud::utility_hud_projection);

@@ -1,48 +1,53 @@
-//! BSN scene for the driving HUD, with the parts the game mode uses: speedometer, odometer, scrap, and the
-//! durability and weapon energy bars in the bottom right, the control hint in
-//! the bottom left with a race's minimap above it, the utility cards beside the speedometer, a place's prompt
-//! above the car, and the crosshair in the centre with its hit marker and the gun's gauge, and how a
-//! race stands at the top.
+//! BSN scene for the driving HUD, with the parts the game mode uses: speed,
+//! durability, energy, the gun and the utilities at the bottom, the compass and
+//! what is being fought at the top, cargo and weather in the left corner and
+//! scrap in the right one. Its look is in `hud_look.rs`.
+
+mod race;
+mod sight;
 
 use bevy::prelude::*;
-use mrow_ui::{CarbonText, CarbonTextTone, CarbonTheme, rich_label};
+use mrow_ui::{CarbonTextTone, rich_label};
 
 use crate::{
-    boss_hud::{BossBar, BossFill, BossName},
+    boss_hud::BossPart,
+    calls::CallPart,
+    compass::{self, CompassPart},
     components::HudRoot,
-    hud::{DurabilityFill, EnergyFill, OdometerText, SpeedText, SpeedUnitText},
-    minimap::MinimapFace,
-    race_hud::RacePart,
+    hud::{BAR_WIDTH, ENERGY_HEIGHT, HULL_HEIGHT, HudPart, SPEED_SIZE},
+    hud_look::{
+        ACTIVE, DANGER, ENERGY, GOOD, HULL, HudIcon, INK, NOTCH, TRACK, energy_fill, fade_alarm,
+        fade_left, fade_right, fade_sides, glow, hud_icon, hud_text, hull_fill, low_fill,
+        underline,
+    },
     utility_hud::UtilityPart,
-    way_arrow::WayArrowFace,
-    weapon_hud::{CrosshairFrame, GaugeFill, GaugeTrack, HitMarkerTick, WIDE},
 };
 use mrow_core::state::AppState;
-use mrow_gameplay::GameMode;
+use mrow_gameplay::{GameMode, weapons::TurretKind};
 
 use super::{
-    ghost_hud::{errand_pill, ghost_hud},
+    ghost_hud::{errand_line, ghost_hud},
     window::when,
 };
 
+/// Px from the screen's lower edge to the bars, and from its middle to where
+/// they start beside the speed.
+const FLOOR: f32 = 14.0;
+const BESIDE: f32 = 56.0;
+/// The middle's size in px.
+const MIDDLE: Vec2 = Vec2::new(700.0, 112.0);
+
 /// The parts `mode` has use for.
 pub(crate) fn hud(mode: GameMode) -> impl Scene {
-    let hint = match mode {
-        GameMode::Adventure => "hud.hint.adventure",
-        GameMode::Race => "hud.hint.race",
-        GameMode::Zen => "hud.hint.zen",
-    };
-    let bars = when(mode.has_weapons(), bsn_list! { @bars() });
-    let crosshair = when(mode.has_weapons(), bsn_list! { @crosshair() });
-    let boss = when(mode.has_enemies(), bsn_list! { @boss_bar() });
     let ghost = when(mode.has_enemies(), ghost_hud());
+    let crosshair = when(mode.has_weapons(), bsn_list! { @sight::crosshair() });
     let guide = when(
         !mode.is_race(),
-        bsn_list! { @guide() -- @place_prompt() -- @harpoon_sight() },
+        bsn_list! { @top(mode) -- @place_prompt() -- @sight::harpoon() },
     );
     let race = when(
         mode.is_race(),
-        bsn_list! { @race_status() -- @race_call() -- @minimap() },
+        bsn_list! { @race::status() -- @race::call() },
     );
     bsn! {
         HudRoot
@@ -57,281 +62,381 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
         Children [
             {ghost}
             --
-            Node {
-                position_type: PositionType::Absolute,
-                right: px(20),
-                bottom: px(20),
-                min_width: px(130),
-                padding: UiRect::axes(px(16), px(10)),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::FlexEnd,
-                border_radius: BorderRadius::all(px(10)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.82))))
-            Children [
-                Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Baseline, column_gap: px(6) }
-                Children [
-                    Text("0")
-                    SpeedText
-                    TextFont { font_size: px(44) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
-                    --
-                    Text("")
-                    SpeedUnitText
-                    TextFont { font_size: px(15) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-                ]
-                --
-                Text("")
-                OdometerText
-                TextFont { font_size: px(13) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-                --
-                Text("")
-                UtilityPart::Scrap
-                TextFont { font_size: px(15) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().warning)))
-                --
-                {bars}
-            ]
-            --
             {crosshair}
-            --
-            {boss}
             --
             {guide}
             --
             {race}
             --
-            @utility_cards()
+            @middle(mode)
             --
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(20),
-                bottom: px(20),
-                padding: UiRect::axes(px(12), px(7)),
-                border_radius: BorderRadius::all(px(8)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.7))))
-            Children [
-                @rich_label(hint, 48, 13.0, CarbonTextTone::Quiet)
-            ]
+            @left_corner(mode)
+            --
+            @scrap()
         ]
     }
 }
 
-/// Who the big fight is with, and what is left of them, at the top.
-fn boss_bar() -> impl Scene {
-    bsn! {
-        BossBar
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            right: px(0),
-            top: px(22),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(6),
-            display: Display::None,
-        }
-        Pickable::IGNORE
-        Children [
-            Text("")
-            BossName
-            TextFont { font_size: px(18) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
-            --
-            Node {
-                width: px(440),
-                max_width: percent(70),
-                height: px(9),
-                overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(px(4)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
-            Children [
-                Node { width: percent(100), height: percent(100), border_radius: BorderRadius::all(px(4)) }
-                BackgroundColor(Color::NONE)
-                BossFill
-            ]
-        ]
-    }
-}
-
-/// Durability and reactor energy.
-fn bars() -> impl Scene {
-    bsn! {
-        Node { width: percent(100), margin: UiRect::top(px(8)), flex_direction: FlexDirection::Column, row_gap: px(3) }
-        Children [
-            Text("")
-            CarbonText("hud.durability")
-            TextFont { font_size: px(11) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-            --
-            Node {
-                width: percent(100),
-                height: px(6),
-                overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(px(3)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
-            Children [
-                Node { width: percent(100), height: percent(100), border_radius: BorderRadius::all(px(3)) }
-                BackgroundColor(Color::NONE)
-                DurabilityFill
-            ]
-            --
-            Text("")
-            CarbonText("hud.energy")
-            TextFont { font_size: px(11) }
-            Node { margin: UiRect::top(px(4)) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-            --
-            Node {
-                width: percent(100),
-                height: px(6),
-                overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(px(3)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
-            Children [
-                Node { width: percent(100), height: percent(100), border_radius: BorderRadius::all(px(3)) }
-                BackgroundColor(Color::NONE)
-                EnergyFill
-            ]
-        ]
-    }
-}
-
-/// How the race stands: the next gate, the place, and the clock, with the
-/// arrow that shows the way.
-fn race_status() -> impl Scene {
+/// Speed with durability on its left and energy on its right, the gun and the
+/// utilities above them.
+fn middle(mode: GameMode) -> impl Scene {
+    let bars = when(
+        mode.has_weapons(),
+        bsn_list! { @hull() -- @energy() -- @gun() },
+    );
     bsn! {
         Node {
             position_type: PositionType::Absolute,
             left: px(0),
             right: px(0),
-            top: px(20),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(6),
-        }
-        Pickable::IGNORE
-        Children [
-            Node {
-                padding: UiRect::axes(px(20), px(8)),
-                column_gap: px(26),
-                align_items: AlignItems::Baseline,
-                border_radius: BorderRadius::all(px(10)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.82))))
-            Children [
-                @race_text(RacePart::Gate, 17.0)
-                --
-                @race_text(RacePart::Left, 28.0)
-                --
-                @race_text(RacePart::Clock, 17.0)
-                --
-                @race_text(RacePart::Place, 17.0)
-            ]
-            --
-            @race_text(RacePart::Bearing, 14.0)
-            Node {
-                padding: UiRect::axes(px(14), px(6)),
-                border_radius: BorderRadius::all(px(8)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.7))))
-            --
-            Node { width: px(150), height: px(150) }
-            WayArrowFace
-        ]
-    }
-}
-
-/// The land around the car, above the control hint.
-fn minimap() -> impl Scene {
-    bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(20),
-            bottom: px(68),
-            width: px(210),
-            height: px(210),
-        }
-        Pickable::IGNORE
-        MinimapFace
-    }
-}
-
-/// The countdown, in large figures over the road ahead.
-fn race_call() -> impl Scene {
-    bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            right: px(0),
-            top: percent(27),
+            bottom: px(0),
             justify_content: JustifyContent::Center,
         }
         Pickable::IGNORE
         Children [
-            @race_text(RacePart::Call, 92.0)
-            TextShadow
+            Node { width: px(MIDDLE.x), height: px(MIDDLE.y), flex_shrink: 0.0 }
+            Pickable::IGNORE
+            HudPart::Glow
+            template(|_| Ok(glow(345.0, 84.0)))
+            Children [
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    bottom: px(0),
+                    height: px(2.0 * FLOOR + HULL_HEIGHT[0]),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                }
+                Pickable::IGNORE
+                Children [
+                    @hud_text(SPEED_SIZE[0], INK)
+                    HudPart::Speed
+                ]
+                --
+                {bars}
+                --
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(MIDDLE.x / 2.0 + 43.0),
+                    bottom: px(FLOOR + 18.0),
+                    align_items: AlignItems::FlexEnd,
+                }
+                Pickable::IGNORE
+                HudPart::Detail
+                Children [ @utility(0) -- @utility(1) -- @utility(2) ]
+            ]
         ]
     }
 }
 
-fn race_text(part: RacePart, size: f32) -> impl Scene {
+/// Both bars empty away from the speed.
+fn hull() -> impl Scene {
     bsn! {
-        Text("")
-        template(move |_| Ok(part))
-        TextFont { font_size: px(size) }
-        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(MIDDLE.x / 2.0 + BESIDE),
+            bottom: px(FLOOR),
+            height: px(HULL_HEIGHT[0]),
+            align_items: AlignItems::Center,
+            column_gap: px(6),
+        }
+        Pickable::IGNORE
+        Children [
+            @hud_icon(HudIcon::Hull, 23.0, HULL)
+            HudPart::HullIcon
+            --
+            Node {
+                width: px(BAR_WIDTH[0]),
+                height: px(HULL_HEIGHT[0]),
+                justify_content: JustifyContent::FlexEnd,
+            }
+            Pickable::IGNORE
+            BackgroundColor(TRACK)
+            HudPart::HullTrack
+            Children [
+                Node { width: percent(100), height: percent(100), border: UiRect::left(px(2)) }
+                BorderColor::all(Color::WHITE)
+                HudPart::HullFill
+                template(|_| Ok(hull_fill()))
+                --
+                @notch(25.0)
+                --
+                @notch(50.0)
+                --
+                @notch(75.0)
+            ]
+        ]
     }
 }
 
-/// Where the arrows on the road lead, and under it the cargo, a siege and the
-/// next weather.
-fn guide() -> impl Scene {
+fn notch(at: f32) -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: percent(at),
+            width: px(2),
+            height: percent(100),
+        }
+        BackgroundColor(NOTCH)
+    }
+}
+
+fn energy() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(MIDDLE.x / 2.0 + BESIDE),
+            bottom: px(FLOOR),
+            height: px(HULL_HEIGHT[0]),
+            align_items: AlignItems::Center,
+            column_gap: px(6),
+        }
+        Pickable::IGNORE
+        Children [
+            Node { width: px(BAR_WIDTH[0]), height: px(ENERGY_HEIGHT[0]) }
+            Pickable::IGNORE
+            BackgroundColor(TRACK)
+            HudPart::EnergyTrack
+            Children [
+                Node { width: percent(100), height: percent(100), border: UiRect::right(px(2)) }
+                BorderColor::all(Color::WHITE)
+                HudPart::EnergyFill
+                template(|_| Ok(energy_fill()))
+            ]
+            --
+            @hud_icon(HudIcon::Reactor, 23.0, ENERGY)
+            HudPart::EnergyIcon
+        ]
+    }
+}
+
+fn gun() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(MIDDLE.x / 2.0 + 85.0),
+            bottom: px(FLOOR + 18.0),
+        }
+        Pickable::IGNORE
+        Children [
+            @hud_icon(HudIcon::Gun(TurretKind::MachineGun), 36.0, INK)
+            HudPart::Gun
+        ]
+    }
+}
+
+/// A slot's utility over its charge, one stretch per use, and its key.
+fn utility(slot: usize) -> impl Scene {
+    bsn! {
+        Node {
+            width: px(52),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(3),
+            display: Display::None,
+        }
+        Pickable::IGNORE
+        template(move |_| Ok(UtilityPart::Slot(slot)))
+        Children [
+            @hud_text(11.0, INK)
+            TextLayout { linebreak: LineBreak::NoWrap }
+            template(move |_| Ok(UtilityPart::Key(slot)))
+            HudPart::Hint
+            --
+            @hud_icon(HudIcon::Scrap, 27.0, INK)
+            template(move |_| Ok(UtilityPart::Icon(slot)))
+            --
+            Node { width: px(26), height: px(3) }
+            Pickable::IGNORE
+            template(move |_| Ok(UtilityPart::Charge(slot)))
+            template(|_| Ok(underline(1.0, 1, INK)))
+        ]
+    }
+}
+
+/// The compass, and under it what goes on.
+fn top(mode: GameMode) -> impl Scene {
+    let fights = when(
+        mode.has_enemies(),
+        bsn_list! { @boss() -- @siege() -- @call() -- @errand_line() },
+    );
     bsn! {
         Node {
             position_type: PositionType::Absolute,
             left: px(0),
             right: px(0),
-            top: px(20),
+            top: px(10),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(6),
+            row_gap: px(7),
         }
         Pickable::IGNORE
         Children [
-            @pill(UtilityPart::GuideBox, UtilityPart::Guide)
+            @compass()
             --
-            @pill(UtilityPart::CargoBox, UtilityPart::Cargo)
-            --
-            @errand_pill()
-            --
-            @pill(UtilityPart::SiegeBox, UtilityPart::Siege)
-            --
-            @pill(UtilityPart::WeatherBox, UtilityPart::Weather)
+            {fights}
         ]
     }
 }
 
-fn pill(frame: UtilityPart, line: UtilityPart) -> impl Scene {
+fn compass() -> impl Scene {
+    // A tick each eighth; the one straight ahead is the longest.
+    let ticks: Vec<_> = (1..8)
+        .map(|eighth| {
+            let (height, color) = match eighth {
+                4 => (13.0, INK),
+                2 | 6 => (9.0, TRACK),
+                _ => (6.0, TRACK),
+            };
+            let left = compass::WIDTH * eighth as f32 / 8.0 - 1.0;
+            bsn! {
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(left),
+                    top: px((26.0 - height) / 2.0),
+                    width: px(2),
+                    height: px(height),
+                }
+                BackgroundColor(color)
+            }
+        })
+        .collect();
+    let marks: Vec<_> = (0..compass::MARKS)
+        .map(|index| {
+            bsn! {
+                @hud_icon(HudIcon::Hunting, 20.0, DANGER)
+                Node { position_type: PositionType::Absolute, top: px(0), display: Display::None }
+                template(move |_| Ok(CompassPart::Mark(index)))
+            }
+        })
+        .collect();
+    bsn! {
+        Node { width: px(compass::WIDTH), height: px(42) }
+        Pickable::IGNORE
+        Children [
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: px(26),
+                display: Display::None,
+            }
+            Pickable::IGNORE
+            CompassPart::Scale
+            template(|_| Ok(fade_sides()))
+            Children [ {ticks} ]
+            --
+            {marks}
+            --
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(12),
+                width: px(compass::GOAL_WIDTH),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                display: Display::None,
+            }
+            Pickable::IGNORE
+            CompassPart::Goal
+            template(|_| Ok(fade_sides()))
+            Children [
+                @hud_icon(HudIcon::Pointer, 18.0, ACTIVE)
+                Node { margin: UiRect::vertical(px(-4)) }
+                --
+                @hud_icon(HudIcon::Farm, compass::GOAL_SIZE, ACTIVE)
+                CompassPart::GoalIcon
+            ]
+        ]
+    }
+}
+
+/// Who the big fight is with, and what is left of them.
+fn boss() -> impl Scene {
+    bsn! {
+        @fight_row()
+        BossPart::Bar
+        Children [
+            @hud_icon(HudIcon::Helicopter, 30.0, INK)
+            BossPart::Icon
+            --
+            Node { width: px(170), height: px(7) }
+            BackgroundColor(TRACK)
+            Children [
+                Node { width: percent(100), height: percent(100), border: UiRect::right(px(2)) }
+                BorderColor::all(Color::WHITE)
+                BossPart::Fill
+                template(|_| Ok(low_fill()))
+            ]
+        ]
+    }
+}
+
+fn fight_row() -> impl Scene {
     bsn! {
         Node {
-            padding: UiRect::axes(px(14), px(7)),
-            border_radius: BorderRadius::all(px(8)),
+            padding: UiRect::axes(px(26), px(3)),
+            align_items: AlignItems::Center,
+            column_gap: px(8),
             display: Display::None,
         }
-        template(move |_| Ok(frame))
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.82))))
+        Pickable::IGNORE
+        template(|_| Ok(fade_sides()))
+    }
+}
+
+/// How the town's market holds, the wave, and the raiders left of it.
+fn siege() -> impl Scene {
+    bsn! {
+        @fight_row()
+        UtilityPart::SiegeBox
         Children [
-            Text("")
-            template(move |_| Ok(line))
-            TextFont { font_size: px(14) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
+            @hud_icon(HudIcon::Siege, 24.0, HULL)
+            --
+            Node { width: px(130), height: px(7) }
+            BackgroundColor(TRACK)
+            Children [
+                Node { width: percent(100), height: percent(100), border: UiRect::right(px(2)) }
+                BorderColor::all(Color::WHITE)
+                UtilityPart::Hold
+                template(|_| Ok(hull_fill()))
+            ]
+            --
+            @hud_text(15.0, INK)
+            UtilityPart::Wave
+            --
+            Node { align_items: AlignItems::Center, column_gap: px(3), display: Display::None }
+            Pickable::IGNORE
+            UtilityPart::LeftBox
+            Children [
+                @hud_icon(HudIcon::Raider, 22.0, DANGER)
+                --
+                @hud_text(15.0, INK)
+                UtilityPart::Left
+            ]
+        ]
+    }
+}
+
+/// A picture and a word when danger comes.
+fn call() -> impl Scene {
+    bsn! {
+        Node {
+            min_width: px(240),
+            padding: UiRect::axes(px(44), px(4)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            column_gap: px(10),
+            display: Display::None,
+        }
+        Pickable::IGNORE
+        CallPart::Banner
+        template(|_| Ok(fade_alarm()))
+        Children [
+            @hud_icon(HudIcon::Raider, 30.0, INK)
+            CallPart::Icon
+            --
+            @hud_text(20.0, INK)
+            CallPart::Word
         ]
     }
 }
@@ -343,249 +448,118 @@ fn place_prompt() -> impl Scene {
             position_type: PositionType::Absolute,
             left: px(0),
             right: px(0),
-            top: percent(20),
+            top: percent(23),
             justify_content: JustifyContent::Center,
         }
         Pickable::IGNORE
         Children [
-            Node {
-                padding: UiRect::axes(px(18), px(10)),
-                border_radius: BorderRadius::all(px(8)),
-                display: Display::None,
-            }
+            Node { padding: UiRect::axes(px(44), px(7)), display: Display::None }
+            Pickable::IGNORE
             UtilityPart::PromptBox
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.9))))
+            template(|_| Ok(fade_sides()))
             Children [
-                Text("")
+                @hud_text(17.0, INK)
                 UtilityPart::Prompt
-                TextFont { font_size: px(18) }
-                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
             ]
         ]
     }
 }
 
-/// A card per fitted utility, left of the speedometer.
-fn utility_cards() -> impl Scene {
+/// The keys at the start, a race's map, the next weather, and the cargo.
+fn left_corner(mode: GameMode) -> impl Scene {
+    let hint = match mode {
+        GameMode::Adventure => "hud.hint.adventure",
+        GameMode::Race => "hud.hint.race",
+        GameMode::Zen => "hud.hint.zen",
+    };
+    let map = when(mode.is_race(), bsn_list! { @race::minimap() });
     bsn! {
         Node {
             position_type: PositionType::Absolute,
-            right: px(190),
-            bottom: px(20),
-            column_gap: px(10),
-            align_items: AlignItems::FlexEnd,
-        }
-        Pickable::IGNORE
-        Children [
-            @utility_card(0)
-            --
-            @utility_card(1)
-            --
-            @utility_card(2)
-        ]
-    }
-}
-
-/// A slot's utility: its name, its key, and its charge.
-fn utility_card(slot: usize) -> impl Scene {
-    bsn! {
-        Node {
-            width: px(150),
-            padding: UiRect::axes(px(12), px(8)),
+            left: px(0),
+            bottom: px(FLOOR - 4.0),
             flex_direction: FlexDirection::Column,
-            row_gap: px(3),
-            border_radius: BorderRadius::all(px(8)),
-            display: Display::None,
-        }
-        template(move |_| Ok(UtilityPart::Card(slot)))
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.82))))
-        Children [
-            Text("")
-            template(move |_| Ok(UtilityPart::Name(slot)))
-            TextFont { font_size: px(14) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
-            --
-            Text("")
-            template(move |_| Ok(UtilityPart::Key(slot)))
-            TextFont { font_size: px(11) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-            --
-            Node {
-                width: percent(100),
-                height: px(5),
-                margin: UiRect::top(px(3)),
-                overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(px(2)),
-            }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
-            Children [
-                Node { width: percent(0), height: percent(100), border_radius: BorderRadius::all(px(2)) }
-                BackgroundColor(Color::NONE)
-                template(move |_| Ok(UtilityPart::Charge(slot)))
-            ]
-        ]
-    }
-}
-
-/// The sight of a manned harpoon gun: a dot between two short bars.
-fn harpoon_sight() -> impl Scene {
-    bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            display: Display::None,
-        }
-        UtilityPart::Sight
-        Pickable::IGNORE
-        Children [
-            Node { width: px(34), height: px(4) }
-            Children [
-                @tick(0.0, 0.0, 9.0, 4.0)
-                --
-                @tick(15.0, 0.0, 4.0, 4.0)
-                --
-                @tick(25.0, 0.0, 9.0, 4.0)
-            ]
-        ]
-    }
-}
-
-/// A small plus in the centre of the screen: four ticks around a dot, light
-/// with a dark outline so it reads on sky and ground.
-fn crosshair() -> impl Scene {
-    bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
+            align_items: AlignItems::FlexStart,
+            row_gap: px(6),
         }
         Pickable::IGNORE
         Children [
-            // Its ticks stand wide, and close in while the player aims.
-            Node {
-                position_type: PositionType::Absolute,
-                width: px(WIDE),
-                height: px(WIDE),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-            }
-            CrosshairFrame
+            Node { width: px(370),
+                flex_direction: FlexDirection::Column, padding: UiRect { left: px(16), right: px(30), top: px(6), bottom: px(6) } }
+            Pickable::IGNORE
+            HudPart::Hint
+            template(|_| Ok(fade_left()))
             Children [
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: px(4),
-                    height: percent(100),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::SpaceBetween,
-                }
-                Children [ @arm(4.0, 7.0) -- @arm(4.0, 7.0) ]
-                --
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: percent(100),
-                    height: px(4),
-                    justify_content: JustifyContent::SpaceBetween,
-                }
-                Children [ @arm(7.0, 4.0) -- @arm(7.0, 4.0) ]
+                @rich_label(hint, 48, 13.0, CarbonTextTone::Ink)
             ]
             --
-            Node { width: px(22), height: px(22) }
+            {map}
+            --
+            @corner_row()
+            UtilityPart::WeatherBox
             Children [
-                @tick(9.0, 9.0, 4.0, 4.0)
+                @hud_icon(HudIcon::Clear, 24.0, INK)
+                UtilityPart::WeatherIcon
                 --
-                @hit_tick(-9.0, -9.0)
-                --
-                @hit_tick(25.0, -9.0)
-                --
-                @hit_tick(-9.0, 25.0)
-                --
-                @hit_tick(25.0, 25.0)
+                @hud_text(14.0, INK)
+                UtilityPart::Weather
             ]
             --
-            // The gun's gauge, below the crosshair.
-            Node {
-                position_type: PositionType::Absolute,
-                top: percent(50),
-                left: px(0),
-                right: px(0),
-                margin: UiRect::top(px(30)),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(4),
-            }
+            @corner_row()
+            UtilityPart::CargoBox
             Children [
-                @gauge()
+                @hud_icon(HudIcon::Glass, 26.0, INK)
+                UtilityPart::CargoIcon
+                --
+                Node { width: px(76), height: px(7) }
+                BackgroundColor(TRACK)
+                Children [
+                    Node { width: percent(100), height: percent(100), border: UiRect::right(px(2)) }
+                    BorderColor::all(Color::WHITE)
+                    UtilityPart::CargoFill
+                    template(|_| Ok(hull_fill()))
+                ]
             ]
         ]
     }
 }
 
-fn arm(width: f32, height: f32) -> impl Scene {
+fn corner_row() -> impl Scene {
     bsn! {
         Node {
-            width: px(width),
-            height: px(height),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(1)),
-        }
-        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.9))
-        BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.55))
-    }
-}
-
-fn tick(left: f32, top: f32, width: f32, height: f32) -> impl Scene {
-    bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(left),
-            top: px(top),
-            width: px(width),
-            height: px(height),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(1)),
-        }
-        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.9))
-        BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.55))
-    }
-}
-
-/// A corner of the hit marker, invisible until a shot hits something.
-fn hit_tick(left: f32, top: f32) -> impl Scene {
-    bsn! {
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(left),
-            top: px(top),
-            width: px(6),
-            height: px(6),
-            border_radius: BorderRadius::all(px(1)),
-        }
-        BackgroundColor(Color::NONE)
-        HitMarkerTick
-    }
-}
-
-/// A slim bar for the gun's heat, charge, shells or reload.
-fn gauge() -> impl Scene {
-    bsn! {
-        Node {
-            width: px(64),
-            height: px(5),
-            overflow: Overflow::clip(),
-            border_radius: BorderRadius::all(px(2)),
+            padding: UiRect { left: px(16), right: px(30), top: px(2), bottom: px(2) },
+            align_items: AlignItems::Center,
+            column_gap: px(8),
             display: Display::None,
         }
-        GaugeTrack
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep.with_alpha(0.7))))
+        Pickable::IGNORE
+        template(|_| Ok(fade_left()))
+    }
+}
+
+/// The notifications stack above it.
+fn scrap() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(0),
+            bottom: px(FLOOR - 4.0),
+            padding: UiRect { left: px(34), right: px(16), top: px(2), bottom: px(2) },
+            align_items: AlignItems::Center,
+            column_gap: px(7),
+            display: Display::None,
+        }
+        Pickable::IGNORE
+        UtilityPart::ScrapBox
+        template(|_| Ok(fade_right()))
         Children [
-            Node { width: percent(0), height: percent(100), border_radius: BorderRadius::all(px(2)) }
-            BackgroundColor(Color::NONE)
-            GaugeFill
+            @hud_text(15.0, GOOD)
+            UtilityPart::Gain
+            --
+            @hud_text(18.0, INK)
+            UtilityPart::Scrap
+            --
+            @hud_icon(HudIcon::Scrap, 22.0, ACTIVE)
         ]
     }
 }

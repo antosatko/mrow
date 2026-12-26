@@ -579,40 +579,16 @@
   "hud": {
     "kmh": "km/h",
     "mph": "mph",
-    "odometer": "{distance} km",
     "hint": {
       "adventure": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-fire-main} fire · {key-aim} aim · {key-gun-building} build · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera",
       "race": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-use-front} / {key-use-side} / {key-use-back} utilities · {key-reset-car} reset · {key-camera-view} camera",
       "zen": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-gun-building} utilities · {key-navigate} guide · {key-take-photo} photo · {key-journal} journal · {key-reset-car} reset · {key-camera-view} camera"
     },
-    "durability": "Durability",
-    "energy": "Energy",
-    "guide": {
-      "delivery": "delivery",
-      "grudge": "raider Vrana",
-      "guns": "gun shop",
-      "farm": "farm",
-      "gas": "gas station",
-      "station": "forecast station",
-      "searching": "Looking for a {place}...",
-      "guiding": "Follow the arrows to the {place}",
-      "behind": "Turn around: the {place} is behind you",
-      "no_way": "No road leads to a {place} from here"
-    },
-    "scrap": "{scrap} scrap",
-    "cargo": "{cargo} {place}: {distance} km, {whole}% whole",
-    "siege": {
-      "coming": "Raiders are coming for the market",
-      "wave": "Wave {wave} of {waves}: {left} raiders left. The market holds at {hold}%",
-      "rest": "More are coming. The market holds at {hold}%"
-    },
-    "weather": "{weather} in {time}",
-    "scrap_gained": "+{gain}   {scrap} scrap",
+    "wave": "{wave}/{waves}",
     "utility": {
       "front": "{key-use-front}",
       "side": "{key-use-side}",
-      "back": "{key-use-back}",
-      "passive": "Always on"
+      "back": "{key-use-back}"
     },
     "prompt": {
       "farm": "{key-interact}   Farm: utilities",
@@ -739,8 +715,8 @@
   },
   "notice": {
     "repeats": " (×{count})",
-    "saved": "Game saved to slot {slot}.",
-    "autosaved": "Game saved.",
+    "saved": "Slot {slot}",
+    "autosaved": "Saved",
     "save_failed": "Could not save the game. See the log.",
     "car_reset": "Car back on its wheels.",
     "repaired": "Good as new.",
@@ -751,7 +727,7 @@
       "nothing": "Nothing for the journal in this one.",
       "failed": "That photo did not come out."
     },
-    "delivered": "Delivered, {whole}% whole. +{scrap} scrap.",
+    "delivered": "{whole}%   +{scrap}",
     "cargo_lost": {
       "glass": "The glass is all in pieces. Nobody will pay for it.",
       "machinery": "The machine parts are scrap metal now. Nobody will pay for them.",
@@ -761,8 +737,8 @@
     "besieged": "Raiders are about to attack this town. Keep them off the market!",
     "town_saved": "The town is safe. +{scrap} scrap, and its shops will always charge you less.",
     "town_lost": "The town has fallen. Its shops are shut until tomorrow.",
-    "cleared": "Place cleared. +{scrap} scrap.",
-    "salvaged": "+{scrap} scrap.",
+    "cleared": "+{scrap}",
+    "salvaged": "+{scrap}",
     "alarm": "The clock was wired. An armoured train is coming through. It leaves you alone if you leave it alone.",
     "wagon_mended": "The engineers got a wagon going again. Knock out their workshop, or finish off every gun on the train.",
     "disarmed": "The train has given up. Its engineers have a repair kit: pull up beside the workshop wagon.",
@@ -781,6 +757,13 @@
     "laid": "They lie still, for tonight.",
     "rested": "They are home. She left you her lamp.",
     "piece": "Transmitter part {found} of {of}. Each radio mast has one, up on the hills. Raiders heard you: they are on their way.",
+    "piece_next": "{found}/{of}",
+    "call": {
+      "ambush": "Ambush",
+      "siege": "Siege",
+      "gunship": "Gunship",
+      "town_lost": "Town lost"
+    },
     "transmitter": "The transmitter is complete. Fit it to your car and call someone. Raiders heard you: they are on their way.",
     "answered": "A gunship heard your call, and it is not friendly.",
     "driven_off": "Your gunship is shot up and has to leave.",

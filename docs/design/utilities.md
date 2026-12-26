@@ -108,8 +108,8 @@ it may have to route roads. Places with nothing left to sell and the one the
 car is in are passed over. Where two roads share a trunk the way turns off at
 the fork. Climbs to stations are looked for along every road travelled, and a
 car on one is first led down it. Arrows lie at fixed spots on the road ahead, after a row leading to
-the road when the car is off it; the HUD names the goal, or says to turn
-around when the arrows are behind the camera, and never gives a distance.
+the road when the car is off it; the HUD's compass shows the goal, or a sign to
+turn around when the arrows are behind the camera, and never gives a distance.
 Straying 70 m searches again; arriving ends the guide. It is not saved.
 
 ## Saves

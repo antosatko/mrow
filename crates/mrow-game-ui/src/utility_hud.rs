@@ -1,20 +1,19 @@
-//! The HUD's utility cards, scrap count, the prompt at a place of interest,
-//! where the guide leads, the cargo on board, a siege, and the next weather a forecast told of: their ViewModel and projection.
+//! The HUD's utilities, scrap, the prompt at a place of interest, the cargo on
+//! board, a siege, and the next weather a forecast told of: their ViewModel and
+//! projection.
 
 use bevy::prelude::*;
-use mrow_ui::{CarbonInline, CarbonStrings, CarbonTheme, show_node};
+use mrow_ui::{CarbonStrings, show_node};
 
 use crate::{
-    forecast::{duration, weather_name},
-    gun_building::utility_name,
-    shop::destination_label,
+    forecast::duration,
+    hud_look::{ACTIVE, HudIcon, INK, MUTED, READY, hull_fill, low_fill, show_icon, underline},
     strings::number,
 };
 use mrow_gameplay::{
     BodyPrompt, GameMode, Siege, SwampEvent,
-    car::{Car, CarDamage},
-    deliveries::Deliveries,
-    navigation::{Goal, GuideState, Navigation},
+    car::CarDamage,
+    deliveries::{Cargo, Deliveries},
     railways::KitPrompt,
     reefs::ReefPrompt,
     shops::{NearbyPlace, Scrap},
@@ -23,64 +22,85 @@ use mrow_gameplay::{
     ui_stack::UiStack,
     utilities::{Activation, Utilities, Utility, UtilitySlot, UtilitySlots},
     visits::Visits,
-    weather::Weather,
+    weather::{Weather, WeatherKind},
 };
 
 /// Seconds the last earnings show beside the scrap count.
 const GAIN_TIME: f32 = 2.5;
+/// Percent up to which cargo and a besieged market are in danger.
+const LOW: u8 = 35;
 
 /// A part of the utility HUD the projection writes.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum UtilityPart {
-    /// A slot's card, shown while something is fitted there.
-    Card(usize),
-    Name(usize),
-    /// The slot's key, or that it works by itself.
+    /// A slot, shown while something is fitted there.
+    Slot(usize),
+    Icon(usize),
     Key(usize),
     Charge(usize),
+    /// Shown in modes with trade.
+    ScrapBox,
     #[default]
     Scrap,
+    /// What was just earned.
+    Gain,
     PromptBox,
     Prompt,
     /// The sight of a manned harpoon gun or of the winch, where the mode has
     /// no crosshair.
     Sight,
-    GuideBox,
-    /// Where the arrows on the road lead.
-    Guide,
+    /// What the car carries, and how whole it is.
     CargoBox,
-    /// What the car carries, how whole it is and how far it has to go.
-    Cargo,
-    SiegeBox,
+    CargoIcon,
+    CargoFill,
     /// How the siege of the town goes.
-    Siege,
-    WeatherBox,
+    SiegeBox,
+    Hold,
+    Wave,
+    LeftBox,
+    Left,
     /// The next weather, once a station has told of it.
+    WeatherBox,
+    WeatherIcon,
     Weather,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Card {
-    name: String,
+#[derive(Clone, Debug, PartialEq)]
+struct Slot {
+    utility: Utility,
+    /// Empty if it works by itself.
     key: String,
-    /// Charge left, in whole percent.
+    /// Charge left, in whole percent, and the uses a full one holds.
     charge: u8,
+    uses: u8,
+    passive: bool,
     on: bool,
     /// A press would do something.
     ready: bool,
 }
 
+#[derive(Debug, PartialEq)]
+struct SiegeView {
+    /// What is left of the market, in whole percent.
+    hold: u8,
+    /// Empty before the first wave.
+    wave: String,
+    left: usize,
+}
+
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct UtilityHudViewModel {
-    cards: [Option<Card>; UtilitySlot::COUNT],
-    /// Empty in modes without trade.
-    scrap: String,
+    slots: [Option<Slot>; UtilitySlot::COUNT],
+    /// None in modes without trade.
+    scrap: Option<u32>,
+    gain: u32,
     prompt: Option<String>,
     sight: bool,
-    guide: Option<String>,
-    cargo: Option<String>,
-    siege: Option<String>,
-    weather: Option<String>,
+    /// With how whole it is, in percent.
+    cargo: Option<(Cargo, u8)>,
+    siege: Option<SiegeView>,
+    /// With the time until then.
+    weather: Option<(WeatherKind, String)>,
 }
 
 /// The scrap last seen, and the earnings being shown.
@@ -122,46 +142,38 @@ pub(crate) fn sync_utility_hud_view_model(
     (damage, visits): (Res<CarDamage>, Res<Visits>),
     (mode, siege): (Res<GameMode>, Res<Siege>),
     ui: Res<UiStack>,
-    navigation: Res<Navigation>,
-    (deliveries, cars): (Res<Deliveries>, Query<&Transform, With<Car>>),
+    deliveries: Res<Deliveries>,
     (weather, terrain): (Res<Weather>, Res<Terrain>),
     strings: Res<CarbonStrings>,
     mut earnings: Local<Earnings>,
     mut view_model: ResMut<UtilityHudViewModel>,
 ) {
     earnings.update(scrap.0, time.delta_secs());
-    let cards = UtilitySlot::ALL.map(|slot| {
+    let slots = UtilitySlot::ALL.map(|slot| {
         let utility = utilities.fitted(slot)?;
-        let state = slots.0[slot.index()];
-        let key = match (utility.activation(), slot) {
-            (Activation::Passive, _) => "hud.utility.passive",
-            (_, UtilitySlot::Front) => "hud.utility.front",
-            (_, UtilitySlot::Side) => "hud.utility.side",
-            (_, UtilitySlot::Back) => "hud.utility.back",
+        let state = &slots.0[slot.index()];
+        let passive = utility.activation() == Activation::Passive;
+        let key = match slot {
+            _ if passive => String::new(),
+            UtilitySlot::Front => strings.plain("hud.utility.front", &[]),
+            UtilitySlot::Side => strings.plain("hud.utility.side", &[]),
+            UtilitySlot::Back => strings.plain("hud.utility.back", &[]),
         };
-        let needed = match utility.activation() {
-            Activation::Press { uses, .. } => 1.0 / f32::from(uses) - 1e-3,
-            Activation::Timed { .. } => 1.0,
-            _ => 0.0,
+        let (uses, needed) = match utility.activation() {
+            Activation::Press { uses, .. } => (uses.max(1), 1.0 / f32::from(uses) - 1e-3),
+            Activation::Timed { .. } => (1, 1.0),
+            _ => (1, 0.0),
         };
-        Some(Card {
-            name: utility_name(&strings, utility),
-            key: strings.plain(key, &[]),
-            charge: (state.charge * 100.0) as u8,
-            on: state.on && utility.activation() != Activation::Passive,
+        Some(Slot {
+            utility,
+            key,
+            charge: (state.charge * 100.0).round() as u8,
+            uses,
+            passive,
+            on: state.on && !passive,
             ready: state.charge >= needed,
         })
     });
-    let scrap = if !mode.has_trade() {
-        String::new()
-    } else if earnings.left > 0.0 {
-        strings.plain(
-            "hud.scrap_gained",
-            &[("scrap", number(scrap.0)), ("gain", number(earnings.gain))],
-        )
-    } else {
-        strings.plain("hud.scrap", &[("scrap", number(scrap.0))])
-    };
     // A window covers the prompt and takes its key.
     let open = ui.is_empty();
     let prompt = nearby.0.as_ref().filter(|_| open).map(|place| {
@@ -212,76 +224,36 @@ pub(crate) fn sync_utility_hud_view_model(
         BodyPrompt::Loot => Some(strings.plain("hud.prompt.wreck", &[])),
         BodyPrompt::Rob => Some(strings.plain("hud.prompt.wreck_watched", &[])),
     };
-    let guide = navigation.target.map(|goal| {
-        let place = strings.text(match goal {
-            Goal::Delivery => "hud.guide.delivery",
-            Goal::Grudge => "hud.guide.grudge",
-            Goal::Nearest(kind) => match kind {
-                SiteKind::Station => "hud.guide.station",
-                SiteKind::Warehouse | SiteKind::Town => "hud.guide.guns",
-                SiteKind::Farm => "hud.guide.farm",
-                SiteKind::GasStation => "hud.guide.gas",
-            },
-        });
-        let line = match navigation.state {
-            GuideState::Searching => "hud.guide.searching",
-            GuideState::Guiding => "hud.guide.guiding",
-            GuideState::Behind => "hud.guide.behind",
-            GuideState::NoWay => "hud.guide.no_way",
-        };
-        strings.plain(line, &[("place", CarbonInline::text(place))])
-    });
-    let cargo = deliveries.haul.as_ref().zip(cars.single().ok());
-    let cargo = cargo.map(|(haul, car)| {
-        let text = |key: &str| CarbonInline::text(strings.text(key));
-        let left = haul.left(car.translation) / 1000.0;
-        let whole = (haul.whole * 100.0).round() as u32;
-        let arguments = [
-            (
-                "cargo",
-                text(&format!("cargo.{}.name", haul.job.cargo.key())),
-            ),
-            ("place", text(destination_label(haul.job.kind))),
-            ("whole", number(whole)),
-            ("distance", number(format!("{left:.1}"))),
-        ];
-        strings.plain("hud.cargo", &arguments)
-    });
-    let siege = siege.front().map(|front| {
-        let hold = ("hold", number((front.hold * 100.0).ceil() as u32));
-        if front.wave == 0 {
-            return strings.plain("hud.siege.coming", &[]);
-        }
-        if front.left == 0 {
-            return strings.plain("hud.siege.rest", &[hold]);
-        }
-        let arguments = [
-            hold,
-            ("wave", number(front.wave)),
-            ("waves", number(front.waves)),
-            ("left", number(front.left)),
-        ];
-        strings.plain("hud.siege.wave", &arguments)
+    let cargo =
+        (deliveries.haul.as_ref()).map(|haul| (haul.job.cargo, (haul.whole * 100.0).round() as u8));
+    let siege = siege.front().map(|front| SiegeView {
+        hold: (front.hold * 100.0).ceil() as u8,
+        wave: if front.wave == 0 {
+            String::new()
+        } else {
+            let arguments = [("wave", number(front.wave)), ("waves", number(front.waves))];
+            strings.plain("hud.wave", &arguments)
+        },
+        left: front.left,
     });
     let weather = weather.known_change(terrain.seed).map(|next| {
-        let time = duration(&strings, next.start - weather.clock.now);
-        let arguments = [
-            (
-                "weather",
-                CarbonInline::text(weather_name(&strings, next.kind)),
-            ),
-            ("time", CarbonInline::text(time)),
-        ];
-        strings.plain("hud.weather", &arguments)
+        (
+            next.kind,
+            duration(&strings, next.start - weather.clock.now),
+        )
     });
     view_model.set_if_neq(UtilityHudViewModel {
-        cards,
-        scrap,
+        slots,
+        scrap: mode.has_trade().then_some(scrap.0),
+        gain: if earnings.left > 0.0 {
+            earnings.gain
+        } else {
+            0
+        },
         prompt,
         sight: open
             && !mode.has_weapons()
             && (*reefs == ReefPrompt::Manned || utilities.has_fitted(Utility::Winch)),
-        guide,
         cargo,
         siege,
         weather,
@@ -291,64 +263,109 @@ pub(crate) fn sync_utility_hud_view_model(
 #[allow(clippy::type_complexity)]
 pub(crate) fn utility_hud_projection(
     view_model: Res<UtilityHudViewModel>,
-    theme: Res<CarbonTheme>,
     added: Query<(), Added<UtilityPart>>,
-    mut texts: Query<(&UtilityPart, &mut Text)>,
-    mut boxes: Query<(&UtilityPart, &mut Node, Option<&mut BackgroundColor>), Without<Text>>,
+    mut parts: Query<(
+        &UtilityPart,
+        &mut Node,
+        Option<&mut Text>,
+        Option<&mut ImageNode>,
+        Option<&mut BackgroundGradient>,
+    )>,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;
     }
-    let card = |slot: usize| view_model.cards[slot].as_ref();
-    for (part, mut text) in &mut texts {
-        let next = match *part {
-            UtilityPart::Name(slot) => card(slot).map_or("", |card| &card.name),
-            UtilityPart::Key(slot) => card(slot).map_or("", |card| &card.key),
-            UtilityPart::Scrap => &view_model.scrap,
-            UtilityPart::Prompt => view_model.prompt.as_deref().unwrap_or(""),
-            UtilityPart::Guide => view_model.guide.as_deref().unwrap_or(""),
-            UtilityPart::Cargo => view_model.cargo.as_deref().unwrap_or(""),
-            UtilityPart::Siege => view_model.siege.as_deref().unwrap_or(""),
-            UtilityPart::Weather => view_model.weather.as_deref().unwrap_or(""),
-            _ => continue,
+    let slot = |slot: usize| view_model.slots[slot].as_ref();
+    let siege = view_model.siege.as_ref();
+    for (part, mut node, text, image, gradient) in &mut parts {
+        let write = |next: &str| {
+            if let Some(mut text) = text
+                && text.0 != next
+            {
+                next.clone_into(&mut text.0);
+            }
         };
-        if text.0 != next {
-            next.clone_into(&mut text.0);
-        }
-    }
-    for (part, mut node, background) in &mut boxes {
-        let shown = match *part {
-            UtilityPart::Card(slot) => card(slot).is_some(),
-            UtilityPart::PromptBox => view_model.prompt.is_some(),
-            UtilityPart::Sight => view_model.sight,
-            UtilityPart::GuideBox => view_model.guide.is_some(),
-            UtilityPart::CargoBox => view_model.cargo.is_some(),
-            UtilityPart::SiegeBox => view_model.siege.is_some(),
-            UtilityPart::WeatherBox => view_model.weather.is_some(),
-            UtilityPart::Charge(slot) => {
-                let Some(card) = card(slot) else {
+        let show = |icon: HudIcon, color: Color| {
+            if let Some(mut image) = image {
+                show_icon(&mut image, icon, color);
+            }
+        };
+        match *part {
+            UtilityPart::Slot(index) => show_node(&mut node, slot(index).is_some()),
+            UtilityPart::ScrapBox => show_node(&mut node, view_model.scrap.is_some()),
+            UtilityPart::PromptBox => show_node(&mut node, view_model.prompt.is_some()),
+            UtilityPart::Sight => show_node(&mut node, view_model.sight),
+            UtilityPart::CargoBox => show_node(&mut node, view_model.cargo.is_some()),
+            UtilityPart::SiegeBox => show_node(&mut node, siege.is_some()),
+            UtilityPart::LeftBox => {
+                show_node(&mut node, siege.is_some_and(|siege| siege.left > 0));
+            }
+            UtilityPart::WeatherBox => show_node(&mut node, view_model.weather.is_some()),
+            UtilityPart::Key(index) => write(slot(index).map_or("", |slot| &slot.key)),
+            UtilityPart::Scrap => write(&view_model.scrap.unwrap_or(0).to_string()),
+            UtilityPart::Gain => {
+                show_node(&mut node, view_model.gain > 0);
+                write(&format!("+{}", view_model.gain));
+            }
+            UtilityPart::Prompt => write(view_model.prompt.as_deref().unwrap_or("")),
+            UtilityPart::Wave => write(siege.map_or("", |siege| &siege.wave)),
+            UtilityPart::Left => {
+                write(&siege.map_or(0, |siege| siege.left).to_string());
+            }
+            UtilityPart::Weather => {
+                write(view_model.weather.as_ref().map_or("", |(_, time)| time));
+            }
+            UtilityPart::Icon(index) => {
+                if let Some(slot) = slot(index) {
+                    let color = match slot {
+                        Slot { on: true, .. } => ACTIVE,
+                        Slot { ready: true, .. } => INK,
+                        _ => MUTED.with_alpha(0.55),
+                    };
+                    show(HudIcon::Utility(slot.utility), color);
+                }
+            }
+            UtilityPart::CargoIcon => {
+                if let Some((cargo, _)) = view_model.cargo {
+                    show(HudIcon::from(cargo), INK);
+                }
+            }
+            UtilityPart::WeatherIcon => {
+                if let Some((kind, _)) = view_model.weather {
+                    show(HudIcon::from(kind), INK);
+                }
+            }
+            UtilityPart::Charge(index) => {
+                let (Some(slot), Some(mut gradient)) = (slot(index), gradient) else {
                     continue;
                 };
-                let width = percent(f32::from(card.charge));
+                // One that works by itself has none, but keeps the space.
+                let next = if slot.passive {
+                    BackgroundGradient::default()
+                } else {
+                    let color = if slot.on { ACTIVE } else { READY };
+                    underline(f32::from(slot.charge) / 100.0, slot.uses, color)
+                };
+                gradient.set_if_neq(next);
+            }
+            UtilityPart::CargoFill | UtilityPart::Hold => {
+                let share = match part {
+                    UtilityPart::Hold => siege.map(|siege| siege.hold),
+                    _ => view_model.cargo.map(|(_, whole)| whole),
+                };
+                let (Some(share), Some(mut gradient)) = (share, gradient) else {
+                    continue;
+                };
+                let width = percent(f32::from(share));
                 if node.width != width {
                     node.width = width;
                 }
-                let color = if card.on {
-                    theme.accent
-                } else if card.ready {
-                    theme.positive
+                gradient.set_if_neq(if share <= LOW {
+                    low_fill()
                 } else {
-                    theme.muted
-                };
-                if let Some(mut background) = background
-                    && background.0 != color
-                {
-                    background.0 = color;
-                }
-                continue;
+                    hull_fill()
+                });
             }
-            _ => continue,
-        };
-        show_node(&mut node, shown);
+        }
     }
 }

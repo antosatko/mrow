@@ -1,69 +1,58 @@
-//! The bar at the top of the HUD that says who the big fight is with and how
-//! much of them is left: its ViewModel and projection.
+//! The bar at the top of the HUD that says how much is left of the big fight's
+//! boss: its ViewModel and projection. `calls.rs` calls out the name.
 
 use bevy::prelude::*;
-use mrow_gameplay::bosses::BossFight;
-use mrow_ui::{CarbonStrings, CarbonTheme};
+use mrow_gameplay::bosses::{Boss, BossFight};
+use mrow_ui::show_node;
 
-/// The bar's root, its name, and the filled part.
-#[derive(Component, Clone, Copy, Default)]
-pub(crate) struct BossBar;
+use crate::hud_look::{HudIcon, INK, show_icon};
 
-#[derive(Component, Clone, Copy, Default)]
-pub(crate) struct BossName;
-
-#[derive(Component, Clone, Copy, Default)]
-pub(crate) struct BossFill;
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum BossPart {
+    #[default]
+    Bar,
+    Icon,
+    Fill,
+}
 
 #[derive(Resource, Debug, Default, PartialEq, Eq)]
 pub(crate) struct BossHudViewModel {
-    /// Empty without a fight.
-    name: String,
-    /// Health left, in tenths of a percent.
-    left: u16,
+    /// Who, and the health left in tenths of a percent.
+    fight: Option<(Boss, u16)>,
 }
 
 pub(crate) fn sync_boss_hud_view_model(
     fight: Res<BossFight>,
-    strings: Res<CarbonStrings>,
     mut view_model: ResMut<BossHudViewModel>,
 ) {
-    let next = fight
-        .0
-        .map_or_else(BossHudViewModel::default, |(boss, share)| {
-            BossHudViewModel {
-                name: strings.text(&format!("boss.{}", boss.key())),
-                left: (share.clamp(0.0, 1.0) * 1000.0).ceil() as u16,
-            }
-        });
-    view_model.set_if_neq(next);
+    let fight =
+        (fight.0).map(|(boss, share)| (boss, (share.clamp(0.0, 1.0) * 1000.0).ceil() as u16));
+    view_model.set_if_neq(BossHudViewModel { fight });
 }
 
 pub(crate) fn boss_hud_projection(
     view_model: Res<BossHudViewModel>,
-    theme: Res<CarbonTheme>,
-    added: Query<(), Added<BossBar>>,
-    mut bars: Query<&mut Node, (With<BossBar>, Without<BossFill>)>,
-    mut names: Query<&mut Text, With<BossName>>,
-    mut fills: Query<(&mut Node, &mut BackgroundColor), (With<BossFill>, Without<BossBar>)>,
+    added: Query<(), Added<BossPart>>,
+    mut parts: Query<(&BossPart, &mut Node, Option<&mut ImageNode>)>,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;
     }
-    for mut node in &mut bars {
-        node.display = if view_model.name.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-    }
-    for mut text in &mut names {
-        if text.0 != view_model.name {
-            text.0.clone_from(&view_model.name);
+    for (part, mut node, image) in &mut parts {
+        if *part == BossPart::Bar {
+            show_node(&mut node, view_model.fight.is_some());
         }
-    }
-    for (mut node, mut color) in &mut fills {
-        node.width = percent(f32::from(view_model.left) / 10.0);
-        color.set_if_neq(BackgroundColor(theme.danger));
+        let Some((boss, left)) = view_model.fight else {
+            continue;
+        };
+        match part {
+            BossPart::Bar => {}
+            BossPart::Icon => {
+                if let Some(mut image) = image {
+                    show_icon(&mut image, HudIcon::from(boss), INK);
+                }
+            }
+            BossPart::Fill => node.width = percent(f32::from(left) / 10.0),
+        }
     }
 }

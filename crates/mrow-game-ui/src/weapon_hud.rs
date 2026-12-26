@@ -3,16 +3,15 @@
 //! charge, shells, or reload), and their projection.
 
 use bevy::prelude::*;
-use mrow_ui::{CarbonTheme, show_node};
+use mrow_ui::show_node;
 
+use crate::hud_look::{ACTIVE, DANGER, ENERGY, INK, MUTED, READY};
 use mrow_gameplay::weapons::{GaugeKind, GunGauge, WeaponControls, WeaponHit};
 
 /// Seconds the hit marker shows after a hit, and after a hit that knocked
 /// something over.
 const HIT_TIME: f32 = 0.2;
 const TOPPLE_TIME: f32 = 0.45;
-/// The railgun's charge colour.
-const CHARGE: Color = Color::srgb(0.45, 0.82, 1.0);
 
 /// How wide the crosshair stands (px), at ease and while the player aims, and
 /// how fast it changes, per second.
@@ -104,7 +103,6 @@ pub(crate) fn sync_weapon_hud_view_model(
 #[allow(clippy::type_complexity)]
 pub(crate) fn weapon_hud_projection(
     view_model: Res<WeaponHudViewModel>,
-    theme: Res<CarbonTheme>,
     added: Query<
         (),
         Or<(
@@ -130,7 +128,7 @@ pub(crate) fn weapon_hud_projection(
         return;
     }
     let base = if view_model.toppled {
-        theme.danger
+        DANGER
     } else {
         Color::WHITE
     };
@@ -148,20 +146,24 @@ pub(crate) fn weapon_hud_projection(
         }
     }
     for mut node in &mut tracks {
-        show_node(&mut node, view_model.gauge.is_some());
+        // A cold gun needs no gauge.
+        let shown = (view_model.gauge).is_some_and(|(kind, share)| {
+            share > 0 || !matches!(kind, GaugeKind::Heat | GaugeKind::Charge)
+        });
+        show_node(&mut node, shown);
     }
     for (mut node, mut background) in &mut fills {
         let Some((kind, share)) = view_model.gauge else {
             continue;
         };
         let color = match kind {
-            GaugeKind::Heat if share >= 75 => theme.danger,
-            GaugeKind::Heat => theme.warning,
-            GaugeKind::Jammed => theme.danger,
-            GaugeKind::Charge => CHARGE,
-            GaugeKind::Shells => theme.ink,
-            GaugeKind::Reload if share >= 100 => theme.positive,
-            GaugeKind::Reload => theme.muted,
+            GaugeKind::Heat if share >= 75 => DANGER,
+            GaugeKind::Heat => ACTIVE,
+            GaugeKind::Jammed => DANGER,
+            GaugeKind::Charge => ENERGY,
+            GaugeKind::Shells => INK,
+            GaugeKind::Reload if share >= 100 => READY,
+            GaugeKind::Reload => MUTED,
         };
         let width = percent(f32::from(share));
         if node.width != width {

@@ -91,7 +91,9 @@ documents the widget library.
   beyond all reason is reset, so that damage costs only what it hit
   (`parse_save`). A file with no seed or position gives way to its backup; if
   that is no better, it is set aside as `.broken` and a new game starts.
-- **Toasts**: `GameNotice` messages worded from `notice.*` strings.
+- **Toasts**: `GameNotice` messages worded from `notice.*` strings, each with
+  a picture (`ui/notifications.rs`). Rewards are only numbers; sentences are
+  for what the player must be told.
 
 Menu screens (every `AppState` but Loading and InGame) update only on window
 and keyboard events, plus a 100 ms tick for UI timers (`ui/update_mode.rs`;

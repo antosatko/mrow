@@ -182,13 +182,30 @@ for the flight. `TerrainFocus` follows the camera, and `TerrainAnchor` keeps
 land under the car. The HUD is hidden meanwhile; the
 `show_hud` setting hides it while driving too.
 
-## HUD (`ui/hud.rs`, `ui/screens/hud.rs`)
+## HUD (`ui/screens/hud.rs`, `ui/hud.rs`)
 
-Speed (km/h or mph, from Settings), distance driven, the durability and
-weapon energy bars, a control hint whose keys follow the bindings, and
-the crosshair with the weapon hit marker and the gun's gauge
-([weapons.md](weapons.md)). `ui/utility_hud.rs` adds the scrap count, a card
-per fitted utility with its key and charge, and the prompt at a place.
+Pictures rather than words, without panels: parts stand on fades of one dark
+violet and share the colours, icons and fades of `ui/hud_look.rs`. Red is kept
+for what can wreck the car, amber for what is working or shows the way. Icons
+come from `assets/ui/icons/driving-icons.png`, white with a dark halo and
+tinted in code; its SVG says how to render it again.
+
+- **Bottom middle** (`ui/hud.rs`): speed, durability to its left and energy to
+  its right, both emptying away from it, and above them the gun and the
+  utilities with a charge line, a stretch per use.
+- **Top** (`ui/compass.rs`): the compass shows the full circle as the camera
+  sees it, straight ahead in its middle, behind at both ends. Hunting enemies
+  are filled, the larger the nearer; raiders unaware of the player are
+  outlined (`gameplay/threats.rs`). The guide's goal hangs below it, and never
+  gives a distance. Under that a boss's or a siege's bar, and the call
+  (`ui/calls.rs`): a picture and a word for a few seconds when danger comes.
+- **Corners** (`ui/utility_hud.rs`): cargo with how whole it is and the next
+  weather on the left, scrap on the right with the notifications above it.
+
+While nothing goes on, the middle shrinks to the speed and two thin bars, and
+the gun and the utilities go (`HudViewModel::busy`); a race always shows them.
+The keys show for the first 25 s of a drive. `ui/weapon_hud.rs` is in
+[weapons.md](weapons.md).
 
 ## Feedback effects (`gameplay/car/effects.rs`)
 

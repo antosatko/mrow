@@ -5,7 +5,10 @@
 use bevy::prelude::*;
 use mrow_ui::{CarbonText, CarbonTextTone, CarbonTheme, rich_label};
 
-use crate::ghost_hud::{GhostPart, edges};
+use crate::{
+    ghost_hud::{GhostPart, edges},
+    hud_look::{fade_sides, hud_text},
+};
 
 /// The word and the ghost's own light on it.
 const COLD: Color = Color::srgb(0.62, 0.88, 1.0);
@@ -62,7 +65,7 @@ fn speech() -> impl Scene {
             position_type: PositionType::Absolute,
             left: px(0),
             right: px(0),
-            bottom: percent(17),
+            bottom: percent(19),
             justify_content: JustifyContent::Center,
         }
         Pickable::IGNORE
@@ -99,21 +102,16 @@ fn speech() -> impl Scene {
     }
 }
 
-/// How the errand stands, among the lines at the top.
-pub(super) fn errand_pill() -> impl Scene {
+/// How the errand stands, below the compass.
+pub(super) fn errand_line() -> impl Scene {
     bsn! {
-        Node {
-            padding: UiRect::axes(px(14), px(7)),
-            border_radius: BorderRadius::all(px(8)),
-            display: Display::None,
-        }
+        Node { padding: UiRect::axes(px(40), px(5)), display: Display::None }
+        Pickable::IGNORE
         GhostPart::ErrandBox
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel.with_alpha(0.82))))
+        template(|_| Ok(fade_sides()))
         Children [
-            Text("")
+            @hud_text(14.0, COLD)
             GhostPart::Errand
-            TextFont { font_size: px(14) }
-            TextColor(COLD)
         ]
     }
 }
