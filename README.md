@@ -61,9 +61,9 @@ cargo quick  # nearly so, but sooner built
 ```
 
 To release, set the version in `Cargo.toml`, commit, and push a tag for it
-(`v0.1.0`). `.github/workflows/release.yml` then builds the game and leaves a
-draft release to try and publish. `cargo dist` and `tools/package.py` make the
-same zip on Windows, with the sounds if they are in `assets/audio/`.
+(`v0.1.0`). `cargo dist` and then `tools/package.py` make the zip on Windows,
+with the sounds if they are in `assets/audio/`; attach it to a release on GitHub
+by hand.
 
 On Linux, `cargo dist-windows` replaces `cargo dist`. It needs clang and LLD on
 the `PATH` (on Debian and Ubuntu they may sit in `/usr/lib/llvm-<version>/bin`),
