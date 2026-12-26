@@ -1,6 +1,6 @@
 //! The mist that lies on the water of the Spires and hangs in belts around
 //! their shoulders, whatever the weather: a sheet over the whole view whose
-//! shader (`mist.wesl`) walks each pixel's line of sight through it. That needs the
+//! shader (`mist.wesl`, `mist_air.wesl`) walks each pixel's line of sight through it. That needs the
 //! depth of what is behind. On light settings (`GraphicsSettings::fog_banks`)
 //! there is just the even haze of `air.rs`.
 
@@ -14,7 +14,7 @@ use bevy::{
     render::render_resource::{
         AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
     },
-    shader::ShaderRef,
+    shader::{ShaderRef, load_shader_library},
 };
 use mrow_core::state::AppState;
 
@@ -29,18 +29,20 @@ const SHADER: &str = "embedded://mrow_gameplay/environment/mist.wesl";
 const SEEN: f32 = 2400.0;
 
 pub(super) fn plugin(app: &mut App) {
+    load_shader_library!(app, "mist_air.wesl");
     embedded_asset!(app, "mist.wesl");
-    app.add_plugins(MaterialPlugin::<MistMaterial>::default());
+    app.init_resource::<MistUniform>()
+        .add_plugins(MaterialPlugin::<MistMaterial>::default());
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone)]
 pub(crate) struct MistMaterial {
-    #[uniform(0)]
+    #[uniform(10)]
     mist: MistUniform,
 }
 
 /// Most lamps and beams that show in the mist at once, the nearest first;
-/// `mist.wesl` has the same numbers.
+/// `mist_air.wesl` has the same numbers.
 const LAMPS: usize = 40;
 const BEAMS: usize = 4;
 /// How far away they show.
@@ -62,8 +64,9 @@ pub(crate) struct MistBeam {
     pub length: f32,
 }
 
-#[derive(Clone, Copy, PartialEq, ShaderType)]
-struct MistUniform {
+/// The mist as it is now, also for what is drawn after it; none by default.
+#[derive(Resource, Clone, Copy, PartialEq, ShaderType)]
+pub(crate) struct MistUniform {
     /// The middle of the Spires, and the way their road runs.
     place: Vec4,
     /// The mist's colour, and how much of it there is, 0 to 1.
@@ -176,6 +179,7 @@ pub(super) fn lay_mist(
     beams: Query<(&MistBeam, &GlobalTransform)>,
     mut sheets: Query<(&mut Visibility, &MeshMaterial3d<MistMaterial>), With<Mist>>,
     mut materials: ResMut<Assets<MistMaterial>>,
+    mut now: ResMut<MistUniform>,
 ) {
     let (Ok(camera), Ok((mut visibility, material))) = (cameras.single(), sheets.single_mut())
     else {
@@ -192,6 +196,7 @@ pub(super) fn lay_mist(
         });
     let Some(crossing) = near else {
         visibility.set_if_neq(Visibility::Hidden);
+        now.set_if_neq(default());
         return;
     };
     visibility.set_if_neq(Visibility::Visible);
@@ -223,6 +228,7 @@ pub(super) fn lay_mist(
         mist.shades[i] = beam.tint.to_vec4() * gain;
         mist.lights.y += 1.0;
     }
+    now.set_if_neq(mist);
     if materials.get(material).is_some_and(|now| now.mist != mist)
         && let Some(mut material) = materials.get_mut(material)
     {

@@ -26,7 +26,7 @@ use super::{Look, MOST, Particles, lights::LAMPS};
 use crate::{
     camera::GameplayCamera,
     draw_order,
-    environment::{Lightning, Sun, daylight},
+    environment::{Lightning, MistUniform, Sun, daylight},
     tuning::tune,
     weather::Weather,
 };
@@ -54,6 +54,9 @@ pub(crate) struct ParticleMaterial {
     sides: Handle<Image>,
     #[texture(5)]
     ends: Handle<Image>,
+    /// Particles are drawn after the mist, but may be behind some of it.
+    #[uniform(10)]
+    mist: MistUniform,
 }
 
 #[derive(Clone, Copy, Default, ShaderType)]
@@ -167,6 +170,7 @@ pub(super) fn spawn_sheet(
             fire: load("textures/effects/fire.webp", true),
             sides: load("textures/effects/puff_sides.png", false),
             ends: load("textures/effects/puff_ends.png", false),
+            mist: default(),
         })),
         // Drawn through loading, so its shader is compiled before the first
         // shot.
@@ -182,6 +186,7 @@ pub(super) fn show(
     particles: Res<Particles>,
     weather: Res<Weather>,
     lightning: Res<Lightning>,
+    mist: Res<MistUniform>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
     suns: Query<&GlobalTransform, (With<Sun>, Without<GameplayCamera>)>,
     sheets: Query<&MeshMaterial3d<ParticleMaterial>, With<Sheet>>,
@@ -271,6 +276,7 @@ pub(super) fn show(
         light.shines[index] = (flare.tint * flare.left()).extend(0.0);
     }
     material.light = light;
+    material.mist = *mist;
     if data.is_empty() {
         // A buffer cannot be empty.
         data.extend([Vec4::ZERO; 4]);

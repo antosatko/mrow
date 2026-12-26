@@ -4,6 +4,7 @@
 //! sparks, rings and drops are drawn from noise. The colour is premultiplied:
 //! what glows adds light without covering anything.
 
+import package::environment::mist_air::mist_before;
 import bevy_pbr::render::{
     mesh_view_bindings::{view, globals, lights},
     mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
@@ -67,6 +68,8 @@ struct Corner {
     // Light of the flares.
     @location(4) @interpolate(flat) shine: vec3<f32>,
     @location(5) world: vec3<f32>,
+    // The mist before it, and how much of it that hides.
+    @location(6) mist: vec4<f32>,
 }
 
 // Sunlight where the pixel is.
@@ -208,6 +211,9 @@ fn vertex(@location(0) position: vec3<f32>) -> Corner {
         shine += light.shines[i].rgb * near * near / (1.0 + 60.0 * away * away) * 5.0;
     }
     out.shine = shine;
+    let to = world - eye;
+    let far = max(length(to), 1e-3);
+    out.mist = mist_before(eye, to / far, far, 0.5, 0.0);
     return out;
 }
 
@@ -473,6 +479,9 @@ fn fragment(in: Corner) -> @location(0) vec4<f32> {
     let clear_ = exp(-fog.be.x * distance(in.world, view.world_position.xyz));
     out = vec4(mix(fog.base_color.rgb * out.a, out.rgb, clear_), out.a);
 }
+    // The mist is drawn already, all of it as if behind this: what is before
+    // it is put back where this covers it, and dims what shines through.
+    out = vec4(out.rgb * (1.0 - in.mist.a) + in.mist.rgb * out.a, out.a);
     if max(max(out.r, out.g), max(out.b, out.a)) < 0.002 {
         discard;
     }

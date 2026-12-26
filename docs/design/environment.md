@@ -71,7 +71,9 @@ What is see-through writes no depth, so what is drawn later covers it. Layers
 too large to sort by the distance of their middles have a fixed place, from
 `gameplay/draw_order.rs`: clouds, the sea, rivers, then everything else by
 distance, then the mist of the Spires, the swamps' ground fog, particles, and
-rain. A new layer of that kind gets a constant there, returned from its
+rain. Particles come after the mist but may be within or behind it, so their
+shader puts back the mist and the beams before each of them
+(`mist_before` in `mist_air.wesl`). A new layer of that kind gets a constant there, returned from its
 material's `depth_bias`. Do not order a mesh by moving it: Bevy looks up its
 middle only when its mesh or material changes. A `StandardMaterial` also
 moves its surface by the bias, so an extension of it must set the pipeline's

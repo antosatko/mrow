@@ -27,7 +27,7 @@ pub(crate) use sea::tell_water;
 pub(crate) use sea::{RiverWater, Sea, SeaMaterial, Waves, surf_material};
 pub(crate) use sky::Sun;
 
-pub(crate) use mist::{MistBeam, MistLamp};
+pub(crate) use mist::{MistBeam, MistLamp, MistUniform};
 
 pub struct EnvironmentPlugin;
 
