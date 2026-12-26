@@ -76,7 +76,7 @@ class Water:
         at, v, when = crest(190000, 0.5)
         self.throw(when, at, v, 0.008 + 0.055 * r.random(len(at)) ** 5, r.uniform(0.2, 0.8, len(at)))
         at, v, when = crest(270, 0.8)
-        self.puff(when, at, v * 0.95, r.uniform(0.4, 1.1, 270), r.uniform(0.9, 1.9, 270), 0.8, r.uniform(0.35, 0.8, 270), r.uniform(1.0, 1.9, 270), glow=0.012)
+        self.puff(when, at, v * 0.95, r.uniform(0.4, 1.1, 270), r.uniform(0.9, 1.9, 270), 0.8, r.uniform(0.35, 0.8, 270), r.uniform(1.0, 1.9, 270), glow=0.017)
 
     def tyres(self, run, step, until, hero):
         """What the wheels throw up from the wet road."""

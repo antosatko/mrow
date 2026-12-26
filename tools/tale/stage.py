@@ -810,7 +810,7 @@ def puffs():
         water = n.add("ShaderNodeMixShader", {0: 0.55})
         n.set(water.inputs[1], white.outputs[0])
         n.set(water.inputs[2], through.outputs[0])
-        fire = n.add("ShaderNodeEmission", {0: n.mix(n.ramp(info[2], 0.04, 0.12), rgba(1.0, 0.66, 0.36), rgba(1.0, 0.42, 0.10)), 1: n.math("MULTIPLY", info[2], 30.0)})
+        fire = n.add("ShaderNodeEmission", {0: n.mix(n.ramp(info[2], 0.04, 0.12), rgba(1.0, 0.76, 0.55), rgba(1.0, 0.42, 0.10)), 1: n.math("MULTIPLY", info[2], 30.0)})
         lit = n.add("ShaderNodeAddShader")
         n.set(lit.inputs[0], water.outputs[0])
         n.set(lit.inputs[1], fire.outputs[0])

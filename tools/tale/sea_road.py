@@ -117,7 +117,7 @@ def main():
     flashes.append((SHOT, tuple(muzzle), 9000, 0.12))
     water.tyres(run, STEP, LENGTH, hero)
     # What breaks over the road and streams off the car as it comes through.
-    n = 42000
+    n = 15000
     born = WAVE + r.random(n) ** 1.6 * 1.3
     i = np.minimum((born / STEP).astype(int), len(run["x"]) - 1)
     c, d = np.cos(run["heading"][i]), np.sin(run["heading"][i])
