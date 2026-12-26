@@ -8,12 +8,12 @@ it is kept for them a little longer than each command takes.
 """
 
 import contextlib
-import fcntl
 import json
 import os
 import time
 
 import mrow_game as mrow
+import mrow_system as system
 from mrow_game import GameError
 
 # Seconds the game stays the owner's after a command of theirs.
@@ -45,8 +45,8 @@ def tickets(game):
     found = []
     for file in sorted((game.folder / "queue").glob("*.json")):
         with contextlib.suppress(OSError, ValueError):
-            ticket = json.loads(file.read_text())
-            if os.path.exists(f"/proc/{ticket['pid']}"):
+            ticket = json.loads(file.read_text(encoding="utf-8"))
+            if system.born(ticket["pid"]) is not None:
                 found.append(ticket)
             else:
                 file.unlink(missing_ok=True)
@@ -62,7 +62,7 @@ def keep(game):
 def kept(game):
     """Seconds the game is still kept for its owner."""
     with contextlib.suppress(OSError, ValueError):
-        return max(0.0, float((game.folder / "kept").read_text()) - time.time())
+        return max(0.0, float((game.folder / "kept").read_text(encoding="utf-8")) - time.time())
     return 0.0
 
 
@@ -108,8 +108,7 @@ def turn(game, what, direct=True, patience=1800):
                     before = [other for other in before if other["direct"] or not left]
                     left = 0
                 if not before and not left:
-                    with contextlib.suppress(BlockingIOError):
-                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    if system.try_lock(lock):
                         break
                 if time.time() > end:
                     raise GameError(f"no turn within {patience:.0f} s")

@@ -11,7 +11,6 @@ Standard library only.
 """
 
 import contextlib
-import fcntl
 import hashlib
 import http.client
 import json
@@ -20,16 +19,17 @@ import pathlib
 import queue
 import re
 import shutil
-import signal
 import socket
 import subprocess
 import threading
 import time
 
+import mrow_system as system
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLAY = ROOT / "target" / "mrow-play"
 SDK = ROOT / "scripts" / "sdk"
-BINARY = ROOT / "target" / "quick" / "mrow"
+BINARY = ROOT / "target" / "quick" / ("mrow.exe" if system.WINDOWS else "mrow")
 # Whose games these are: one agent session does not touch another's.
 OWNER = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 # Megabytes that must be free before a game starts (it takes some 4500 with
@@ -37,8 +37,6 @@ OWNER = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 NEEDED, LIMIT = 5000, 10000
 # A game that leaves less than so many megabytes while it loads is given up.
 SPARE = 400
-# Held while a game starts, by every checkout on this machine.
-ONE_GAME = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"mrow-start-{os.getuid()}"
 
 # The lowest graphics, every feature off, silent and windowed. Reflections
 # cannot be off: the game would ignore that and take its default.
@@ -79,26 +77,15 @@ class GameError(Exception):
     """The game refused, is gone, or took too long."""
 
 
-def memory_free():
-    """Megabytes, or None where that cannot be read."""
-    with contextlib.suppress(OSError):
-        for line in open("/proc/meminfo"):
-            if line.startswith("MemAvailable"):
-                return int(line.split()[1]) // 1024
-    return None
-
-
 # ---------------------------------------------------------------- games
 
 def no_room():
     """Why a game should not start now, if it should not."""
-    free = memory_free()
+    free = system.memory_free()
     if free is not None and free < NEEDED:
         return (f"only {free} MB of memory free, {NEEDED} needed: "
                 "other programs are using it")
-    states = subprocess.run(["ps", "-C", "mrow", "-o", "stat="],
-                            capture_output=True, text=True).stdout.split()
-    if any(not state.startswith("Z") for state in states):
+    if system.any_running("mrow"):
         return "a game is running already, and only one may run at a time"
     return None
 
@@ -106,7 +93,7 @@ def no_room():
 def sources():
     """The commit checked out, and whether files differ from it."""
     done = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT,
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding="utf-8")
     return done.stdout.strip() or "unknown"
 
 
@@ -115,23 +102,11 @@ def games():
     found = []
     for file in sorted(PLAY.glob("*/game.json")):
         with contextlib.suppress(ValueError, OSError):
-            found.append(json.loads(file.read_text()))
+            found.append(json.loads(file.read_text(encoding="utf-8")))
     return found
 
 
-def running(record):
-    """Whether its process lives, and is still that game."""
-    process = pathlib.Path(f"/proc/{record['pid']}")
-    try:
-        while not (command := (process / "cmdline").read_bytes()):
-            # Empty once it has ended, but also for a moment while it launches,
-            # when one program replaces another.
-            if (process / "stat").read_text().rpartition(")")[2].split()[0] in "ZX":
-                return False
-            time.sleep(0.001)
-    except OSError:
-        return False
-    return record["folder"].encode() in command
+running = system.running
 
 
 def connect(name=None, force=False):
@@ -159,16 +134,17 @@ def start(*arguments, wait=300, **named):
     """Starts a game as `_start` does, once no other runs on this machine and
     there is memory for it; `wait` is how many seconds to wait for that."""
     until = time.time() + wait
-    with open(ONE_GAME, "w") as lock:
+    with open(system.ONE_GAME, "w") as lock:
         while True:
             problem = "another game is starting"
-            with contextlib.suppress(BlockingIOError):
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                problem = no_room()
-                if not problem:
-                    # Held until the game is up and seen by everybody.
-                    return _start(*arguments, **named)
-                fcntl.flock(lock, fcntl.LOCK_UN)
+            if system.try_lock(lock):
+                try:
+                    problem = no_room()
+                    if not problem:
+                        # Held until the game is up and seen by everybody.
+                        return _start(*arguments, **named)
+                finally:
+                    system.unlock(lock)
             if time.time() > until:
                 raise GameError(f"{problem}; queue the test in it (tools/mrow.py "
                                 "queue FILE) or try again later")
@@ -182,7 +158,8 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     binary = pathlib.Path(binary or BINARY).resolve()
     if not binary.exists():
         raise GameError(f"{binary} is not built: tools/mrow.py build")
-    unknown = set(settings or {}) - set(SETTINGS)
+    settings = settings or {}
+    unknown = set(settings) - set(SETTINGS)
     if unknown:
         raise GameError(f"no setting {', '.join(unknown)}; there are {', '.join(SETTINGS)}")
     name = name or f"game-{os.getpid()}"
@@ -194,10 +171,10 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     if not keep:
         shutil.rmtree(folder / "data", ignore_errors=True)
     (folder / "data" / "saves").mkdir(parents=True, exist_ok=True)
-    chosen = SETTINGS | (settings or {})
+    chosen = SETTINGS | settings
     (folder / "data" / "settings.txt").write_text(
         "".join(f"{key}={value}\n" for key, value in chosen.items()))
-    text = pathlib.Path(save).read_text() if save else SAVE.format(seed=seed, mode=mode)
+    text = pathlib.Path(save).read_text(encoding="utf-8") if save else SAVE.format(seed=seed, mode=mode)
     (folder / "data" / "saves" / AUTOSAVE).write_text(text)
 
     with socket.socket() as probe:
@@ -207,14 +184,9 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     for left in ("kept", "closing"):
         (folder / left).unlink(missing_ok=True)
     shutil.rmtree(folder / "queue", ignore_errors=True)
-    # The shell notes how the game ended, for `events` and `died`.
+    # Whoever looks after the game notes how it ended, for `events` and `died`.
     ended = folder / "exit"
     ended.unlink(missing_ok=True)
-    command = ["sh", "-c", '"$1"; echo $? > "$2"', "sh", str(binary), str(ended)]
-    if shutil.which("systemd-run"):
-        # Short of memory, this game is stopped rather than someone's work.
-        command = ["systemd-run", "--user", "--scope", "-q", "-p",
-                   f"MemoryMax={LIMIT}M", *command]
     environment = os.environ | {
         "MROW_DATA": str(folder / "data"), "MROW_PORT": str(port),
         "MROW_IDLE_QUIT": str(idle), "BEVY_ASSET_ROOT": str(ROOT),
@@ -222,11 +194,10 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     for variable in ("MROW_SHOTS", "MROW_ORDERS", "MROW_REPLAY"):
         environment.pop(variable, None)
     with open(folder / "log.txt", "w") as log:
-        process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=log,
-                                   stderr=log, stdin=subprocess.DEVNULL,
-                                   start_new_session=True)
+        process = system.launch(binary, ended, LIMIT, cwd=ROOT, env=environment,
+                                stdout=log, stderr=log, stdin=subprocess.DEVNULL)
     built = time.localtime(binary.stat().st_mtime)
-    record = {"name": name, "pid": process.pid, "port": port, "owner": OWNER,
+    record = {"name": name, "pid": process.pid, "born": system.born(process.pid), "port": port, "owner": OWNER,
               "folder": str(folder), "binary": str(binary), "started": time.time(),
               "private": private,
               "sources": f"{sources()}, built {time.strftime('%d %b %H:%M', built)}"}
@@ -307,7 +278,7 @@ class Game:
         while True:
             problem = None
             if self.watch_memory:
-                free = memory_free()
+                free = system.memory_free()
                 short = short + 1 if free is not None and free < SPARE else 0
                 if short > 20:
                     raise GameError("memory ran short while loading, so the game "
@@ -473,7 +444,7 @@ class Game:
                 link.close()
 
     def _trouble(self, found, over):
-        with open(self.folder / "log.txt", errors="replace") as log:
+        with open(self.folder / "log.txt", encoding="utf-8", errors="replace") as log:
             log.seek(0, os.SEEK_END)
             while not over.is_set():
                 line = log.readline()
@@ -487,7 +458,7 @@ class Game:
     # -- the log, and the end
 
     def log(self, pattern=None, last=40):
-        lines = COLOURS.sub("", (self.folder / "log.txt").read_text(errors="replace"))
+        lines = COLOURS.sub("", (self.folder / "log.txt").read_text(encoding="utf-8", errors="replace"))
         lines = [line for line in lines.splitlines()
                  if pattern is None or re.search(pattern, line)]
         return lines[-last:]
@@ -495,23 +466,22 @@ class Game:
     def died(self):
         """How the game ended, with the last errors from its log."""
         try:
-            code = (self.folder / "exit").read_text().strip()
+            code = (self.folder / "exit").read_text(encoding="utf-8").strip()
         except OSError:
             code = "unknown: it was killed"
-        trouble = self.log(TROUBLE.pattern, 8) if code != "0" else []
+        trouble = self.log(TROUBLE.pattern, 8)
         return "\n".join([f"the game closed (exit code {code})", *trouble])
 
     def stop(self):
         """Closes it, by force if it does not."""
         with contextlib.suppress(GameError):
             self.call("mrow.quit", timeout=5)
-        for wait, kind in ((8, signal.SIGTERM), (3, signal.SIGKILL)):
+        for wait, force in ((8, False), (3, True)):
             end = time.time() + wait
             while running(self.record) and time.time() < end:
                 time.sleep(0.1)
             if running(self.record):
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(self.record["pid"], kind)
+                system.end(self.record["pid"], force)
 
     # -- WebAssembly scripts
 
@@ -537,7 +507,7 @@ class CompileError(Exception):
 
 def _rustc(arguments):
     done = subprocess.run(["rustc", "--edition", "2024", *map(str, arguments)],
-                          cwd=ROOT, capture_output=True, text=True)
+                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
         raise CompileError(done.stderr.strip())
     return done.stderr.strip()
@@ -547,7 +517,7 @@ def _wasm_target():
     """The installed WebAssembly target, its library folder, and how to link
     a plain module for it."""
     sysroot = subprocess.run(["rustc", "--print", "sysroot"], cwd=ROOT,
-                             capture_output=True, text=True, check=True).stdout.strip()
+                             capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
     rustlib = pathlib.Path(sysroot) / "lib" / "rustlib"
     for target in ("wasm32-unknown-unknown", "wasm32-wasip1", "wasm32-wasip2"):
         if (rustlib / target / "lib").exists():
@@ -575,8 +545,7 @@ def compile_script(script):
     sources = b"".join(file.read_bytes() for file in sorted(SDK.glob("*.rs")))
     stamp = hashlib.sha1(sources + sysroot.encode() + target.encode()).hexdigest()[:12]
     library = out / f"sdk-{stamp}" / "libmrow.rlib"
-    with open(out / "lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with system.locked(out / "lock"):
         if not library.exists():
             library.parent.mkdir(exist_ok=True)
             _rustc([SDK / "mrow.rs", "--crate-name", "mrow", "--crate-type", "rlib",
@@ -591,7 +560,7 @@ def compile_script(script):
                        "--crate-type", "cdylib", *options, *linker,
                        "-C", "strip=debuginfo", "--extern", f"mrow={library}",
                        "-o", partial])
-        partial.rename(module)
+        partial.replace(module)
         if said:
             print(said)
     return module

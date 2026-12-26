@@ -4,7 +4,6 @@ scratch game, then drive, look, listen and script it. Manual, with examples:
 docs/scripting.md. Every command has --help."""
 
 import argparse
-import fcntl
 import json
 import os
 import pathlib
@@ -16,6 +15,7 @@ import time
 
 import mrow_game as mrow
 import mrow_queue
+import mrow_system as system
 from mrow_game import CompileError, GameError
 
 STARTERS = mrow.ROOT / "scripts" / "starters"
@@ -43,14 +43,17 @@ def told(event):
 def build(args):
     """Builds the game the way `start` wants it."""
     until = time.time() + args.wait
-    while subprocess.run(["pgrep", "-x", "rustc"], stdout=subprocess.DEVNULL).returncode == 0:
+    while system.any_running("rustc"):
         if time.time() > until:
             raise GameError("something else is still compiling; try again later")
         time.sleep(3)
-    done = subprocess.run(
-        ["nice", "cargo", "build", "--profile", "quick", "--no-default-features",
-         "--features", "tools", "--message-format", "short"],
-        cwd=mrow.ROOT, stderr=subprocess.PIPE, text=True)
+    aside = system.make_room(mrow.BINARY)
+    command, options = system.polite(
+        ["cargo", "build", "--profile", "quick", "--no-default-features",
+         "--features", "tools", "--message-format", "short"])
+    done = subprocess.run(command, cwd=mrow.ROOT, stderr=subprocess.PIPE, text=True, encoding="utf-8", **options)
+    if aside and not mrow.BINARY.exists():
+        shutil.copy2(aside, mrow.BINARY)  # It did not compile: keep what there was.
     lines = [line for line in done.stderr.splitlines() if "Compiling" not in line]
     print("\n".join(lines[-args.lines:]))
     return done.returncode
@@ -180,7 +183,7 @@ def new(args):
     starters = {file.stem: file for file in sorted(STARTERS.iterdir())}
     if args.starter not in starters:
         for name, file in starters.items():
-            text = file.read_text().lstrip()
+            text = file.read_text(encoding="utf-8").lstrip()
             about = text.removeprefix("//! ").removeprefix('"""').split("\n")[0].rstrip('"')
             print(f"{name:12} {file.suffix[1:]:3} {about}")
         if args.starter:
@@ -275,9 +278,8 @@ def queue(args):
 def find_game(args):
     """The game to queue in; starts one if asked to and there is none."""
     mrow.PLAY.mkdir(parents=True, exist_ok=True)
-    with open(mrow.PLAY / "starting", "w") as lock:
-        # Whoever comes second finds the game the first has started.
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    # Whoever comes second finds the game the first has started.
+    with system.locked(mrow.PLAY / "starting"):
         if record := mrow_queue.choose(args.game):
             return record
         if not args.start:
@@ -496,6 +498,9 @@ def parser():
 
 def main():
     args = parser().parse_args()
+    # Windows would write its own old encoding into a pipe.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     try:
         if args.connects:
             args.on = mrow.connect(args.game, args.force)

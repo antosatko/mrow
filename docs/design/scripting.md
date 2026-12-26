@@ -11,6 +11,7 @@ it.
 | Command line and dev server | `tools/mrow.py` |
 | Turns and the test queue: tickets, the lock, keeping a game for its owner | `tools/mrow_queue.py` |
 | Python library: games, asking, events, compiling | `tools/mrow_game.py` |
+| What differs between Linux and Windows: locks, processes, launching | `tools/mrow_system.py` |
 | What scripts are written with | `scripts/sdk/` |
 | Methods, events, the WebAssembly host | `crates/mrow-script/` |
 
