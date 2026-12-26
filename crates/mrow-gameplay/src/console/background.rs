@@ -11,8 +11,9 @@ use std::{
 use bevy::prelude::*;
 
 use super::{
-    ConsoleLog, ConsoleOutcome, TeleportHold, TeleportTarget, dropped_at, find,
+    ConsoleLog, ConsoleOutcome, TeleportHold, TeleportTarget,
     pace::{Pace, Shared},
+    teleport::{dropped_at, find},
 };
 use crate::terrain::{Terrain, TerrainHeight};
 
