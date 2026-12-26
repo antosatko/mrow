@@ -16,6 +16,7 @@
 mod binding;
 mod names;
 pub(crate) mod pad;
+mod presence;
 pub(crate) mod wheel;
 
 use bevy::{ecs::system::SystemParam, input_focus::InputFocus, prelude::*, text::EditableText};
@@ -27,6 +28,7 @@ use crate::{
 };
 pub use binding::Binding;
 pub use pad::{ActivePad, PadBinds, PadCapture, PadInput, PadKind, PadMenu, Pads};
+pub use presence::PlayerPresence;
 
 /// How fast the right stick, fully pushed, turns the view, in radians a
 /// second.

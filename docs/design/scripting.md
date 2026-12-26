@@ -37,6 +37,13 @@ cut off; the Python side connects again and fetches what it missed by number.
 
 A game quits when nobody asked it anything for `MROW_IDLE_QUIT` seconds.
 
+A scripted run takes no input from the player and does not pause on losing
+focus, unless `MROW_PLAYER_INPUT` and `MROW_FOCUS_PAUSE` are `1`
+(`PlayerPresence` in gameplay's controls). `keys.rs` clears the player's input
+messages as each frame begins, then delivers what scripts pressed, which it
+keeps in a queue of its own until then; new input methods must send through
+that queue (`tell`).
+
 ## WebAssembly
 
 `wasmi` interprets scripts: plain Rust, quick to build, and able to suspend a

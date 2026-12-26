@@ -22,6 +22,7 @@ use bevy_remote::{
     BrpError, BrpResult, RemotePlugin, error_codes,
     http::{HostPort, RemoteHttpPlugin},
 };
+use mrow_gameplay::controls::PlayerPresence;
 use serde_json::Value;
 
 /// Variable naming the port to listen on.
@@ -30,10 +31,18 @@ const PORT_VARIABLE: &str = "MROW_PORT";
 /// so that one an agent forgot does not run on. 0 never quits.
 const IDLE_VARIABLE: &str = "MROW_IDLE_QUIT";
 const IDLE_DEFAULT: u64 = 900;
+/// Variables that, set to `1`, let the player's keyboard, mouse and
+/// controllers into the run, and pause it when its window loses focus.
+const INPUT_VARIABLE: &str = "MROW_PLAYER_INPUT";
+const FOCUS_VARIABLE: &str = "MROW_FOCUS_PAUSE";
 
 /// The port this run is scripted through, if it is.
 pub fn port() -> Option<u16> {
     std::env::var(PORT_VARIABLE).ok()?.parse().ok()
+}
+
+fn switched_on(variable: &str) -> bool {
+    std::env::var_os(variable).is_some_and(|value| value == "1")
 }
 
 /// Adds scripting when `MROW_PORT` is set.
@@ -84,6 +93,10 @@ impl Plugin for ScriptPlugin {
             wasm::plugin,
         ))
         .insert_resource(LastRequest(Instant::now()))
+        .insert_resource(PlayerPresence {
+            input: switched_on(INPUT_VARIABLE),
+            pauses_unfocused: switched_on(FOCUS_VARIABLE),
+        })
         .init_resource::<api::Tuned>()
         .add_systems(
             Last,

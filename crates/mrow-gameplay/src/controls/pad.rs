@@ -23,7 +23,7 @@ use bevy_sdl_gamepad::{SdlGamepad, SdlGamepadPlugin};
 use binds::{ACTIONS, wheel_axis, wheel_button};
 pub use binds::{PadBinds, PadInput};
 
-use super::{InputAction, Keybinds, wheel::Wheels};
+use super::{InputAction, Keybinds, PlayerPresence, presence::player_has_input, wheel::Wheels};
 use crate::settings::PlayerSettings;
 
 /// A stick's dead zone, and its response: finer near the middle.
@@ -170,10 +170,11 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_plugins((SdlGamepadPlugin::default(), super::wheel::plugin))
         .init_resource::<Pads>()
         .init_resource::<ActivePad>()
+        .init_resource::<PlayerPresence>()
         .init_resource::<super::Asked>()
         .add_systems(
             PreUpdate,
-            (tune, sample)
+            (tune, sample.run_if(player_has_input))
                 .chain()
                 .after(InputSystems)
                 .after(super::wheel::read),

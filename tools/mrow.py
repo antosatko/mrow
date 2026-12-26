@@ -422,7 +422,8 @@ def parser():
     made.add_argument("--seed", type=int, default=3008233170)
     made.add_argument("--mode", default="zen", choices=["zen", "survival"])
     made.add_argument("--set", action="append", default=[], metavar="SETTING=VALUE",
-                      help="a line of settings.txt, such as shadows=high")
+                      help="a line of settings.txt, such as shadows=high; also "
+                           "player-input=true and focus-pause=true")
     made.add_argument("--save", help="a save file to continue instead")
     made.add_argument("--keep", action="store_true",
                       help="keep what the last game of this name saved, but its drive")

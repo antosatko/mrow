@@ -12,7 +12,8 @@ use crate::{
 };
 use mrow_core::state::AppState;
 use mrow_gameplay::{
-    camera::Freecam, journal::Shutter, settings::PlayerSettings, ui_stack::UiStack,
+    camera::Freecam, controls::PlayerPresence, journal::Shutter, settings::PlayerSettings,
+    ui_stack::UiStack,
 };
 
 /// Projection systems run every frame; writing only on change keeps Bevy from
@@ -97,14 +98,16 @@ pub fn ui_scale_slider_projection(
 }
 
 /// Captures and hides the cursor while driving, so the mouse looks around;
-/// frees it whenever a window is open or outside play.
+/// frees it whenever a window is open, outside play, or in a run that takes no
+/// input from the player, who would otherwise lose the pointer to it.
 pub fn cursor_projection(
     state: Res<State<AppState>>,
     ui: Res<UiStack>,
+    presence: Res<PlayerPresence>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
     let driving = *state.get() == AppState::InGame && ui.is_empty();
-    let (visible, grab_mode) = if driving {
+    let (visible, grab_mode) = if driving && presence.input {
         (false, CursorGrabMode::Locked)
     } else {
         (true, CursorGrabMode::None)

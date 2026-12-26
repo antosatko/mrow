@@ -52,6 +52,9 @@ SETTINGS = {
     "camera-follow": "true", "aim-toggle": "false",
     "speed-unit": "kmh", "pronouns": "they",
 }
+# What the person at the machine can do to the game, and the variable that says
+# so. Off, only the window's own buttons work: minimise, maximise and close.
+PRESENCE = {"player-input": "MROW_PLAYER_INPUT", "focus-pause": "MROW_FOCUS_PAUSE"}
 # The file of the save that `mrow.play` continues.
 AUTOSAVE = "quicksave.txt"
 SAVE = """version 8
@@ -158,10 +161,14 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     binary = pathlib.Path(binary or BINARY).resolve()
     if not binary.exists():
         raise GameError(f"{binary} is not built: tools/mrow.py build")
-    settings = settings or {}
+    settings = dict(settings or {})
+    presence = {key: settings.pop(key, "false") for key in PRESENCE}
+    if wrong := [key for key, value in presence.items() if value not in ("true", "false")]:
+        raise GameError(f"{', '.join(wrong)} must be true or false")
     unknown = set(settings) - set(SETTINGS)
     if unknown:
-        raise GameError(f"no setting {', '.join(unknown)}; there are {', '.join(SETTINGS)}")
+        raise GameError(f"no setting {', '.join(unknown)}; there are "
+                        f"{', '.join([*SETTINGS, *PRESENCE])}")
     name = name or f"game-{os.getpid()}"
     if not re.fullmatch(r"[\w-]+", name) or name in ("wasm", "sdk"):
         raise GameError("a name may only have letters, digits, - and _")
@@ -190,6 +197,7 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     environment = os.environ | {
         "MROW_DATA": str(folder / "data"), "MROW_PORT": str(port),
         "MROW_IDLE_QUIT": str(idle), "BEVY_ASSET_ROOT": str(ROOT),
+        **{PRESENCE[key]: "1" if value == "true" else "0" for key, value in presence.items()},
     }
     for variable in ("MROW_SHOTS", "MROW_ORDERS", "MROW_REPLAY"):
         environment.pop(variable, None)

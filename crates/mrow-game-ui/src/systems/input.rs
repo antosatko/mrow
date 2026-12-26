@@ -6,7 +6,7 @@ use mrow_ui::{CarbonReferenceCard, CarbonWindow, WindowCloseRequested};
 use mrow_gameplay::{
     GameMode,
     car::CarWrecked,
-    controls::{ActionInput, InputAction},
+    controls::{ActionInput, InputAction, PlayerPresence},
     race::RaceEnded,
     shops::NearbyPlace,
     terrain::SiteKind,
@@ -97,10 +97,14 @@ pub fn handle_ui_input(
 
 /// Opens the pause window when the game window loses focus during play, so
 /// the car does not drive on while the player is away. Any open window
-/// already pauses, so it is left as it is.
-pub fn pause_on_focus_loss(mut focus: MessageReader<WindowFocused>, mut ui: ResMut<UiStack>) {
+/// already pauses, so it is left as it is. A scripted run drives on.
+pub fn pause_on_focus_loss(
+    mut focus: MessageReader<WindowFocused>,
+    presence: Res<PlayerPresence>,
+    mut ui: ResMut<UiStack>,
+) {
     let lost = focus.read().any(|event| !event.focused);
-    if lost && ui.is_empty() {
+    if lost && presence.pauses_unfocused && ui.is_empty() {
         ui.push(UiLayer::Pause);
     }
 }

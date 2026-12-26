@@ -26,6 +26,16 @@ windowed, on the cheapest graphics and in Zen, where no raiders come.
   start afresh.
 - `--binary` runs another build, such as a worktree's or a player's bug.
 
+## You at the keyboard
+
+The game ignores the keyboard, mouse, controllers and wheels, does not catch
+the pointer, and drives on when its window loses focus. Only the window's own
+buttons work: minimise, maximise and close. Scripts still press keys and point
+with `mrow.press`, `mrow.menu`, `mrow.mouse` and `mrow.look`. To join in:
+
+    tools/mrow.py start --set player-input=true   # keyboard, mouse, controllers
+    tools/mrow.py start --set focus-pause=true    # pause when the window loses focus
+
 ## Settings
 
 A scripted game always runs on the lowest settings, with every graphics
