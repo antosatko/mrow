@@ -227,6 +227,11 @@ def spires(s):
         a, m, z = CHORDS[c][1]
         glitter += [(at(b + i, q / 2), Q * 0.45, 71 + (a, m, z, m + 12, z, m)[q % 6], 0.55 + 0.15 * (q % 6 == 0)) for q in range(24)]
     s.play("spiccato", "phrase", glitter, "violins", 73, style="short", gain=0.7)
+    for i, line in enumerate(voices(names, b, 59, 0.9)):
+        s.play("organ", "phrase", line, "organ", 100 + i, swell=0.05)
+    s.play("organ", "phrase", under, "organ", 103, swell=0.05)
+    s.play("low", "phrase", under, "tuba", 104)
+    s.play("timpani", "hits", [(at(b + i, q), f"timpani:{d}", v, 0.6) for i, d in enumerate((3, 2, 4, 3)) for q, v in ((0, 1.0), (10, 0.5), (11, 0.75))], 105)
     kit = [(at(b + i, q), "kick", v, 0.5) for i in range(4) for q, v in ((0, 1.0), (5, 0.8), (9, 0.85), (11, 0.7))] + [(at(b + i, 6), "snare", 1.0, 0.5) for i in range(4)]
     kit += [(at(b + i, k * 6), "cymbal:crash", 0.95 - 0.25 * k, 0.3 + 0.4 * k) for i in range(4) for k in (0, 1)]
     kit += [(at(b + i, q), "cymbal:ride", 0.6, 0.65) for i in range(4) for q in range(0, 12, 3)]
@@ -267,6 +272,8 @@ def title(s):
     s.play("kit", "hits", kit, 87)
     s.play("toms", "hits", [(at(b, q), f"tom:{f}", 0.9, 0.5) for q, f in ((0, 62), (2, 62), (3, 78), (6, 78), (8, 62), (9, 62))], 88)
     s.play("boom", "hits", [(at(b), "slam", 1.0, 0.5), (at(b), "boom", 1.0, 0.5), (at(b, 9), "boom", 1.0, 0.5), (at(b, 9), "slam", 0.6, 0.5)], 89)
+    s.play("timpani", "hits", [(at(b, q), "timpani:4", 1.0, 0.6) for q in (0, 3, 9)], 106)
+    s.play("low", "phrase", [(at(b, q), n * Q, 35 + m, 1.0) for q, n, m in blows], "tuba", 107)
     s.play("pad", "phrase", [(at(40), 1.6 * BAR, 47, 0.3)], "violas", 90, swell=0.2)
     s.play("piano", "piano", [(at(40, 6), 3.4 * Q, 80, 0.42), (at(40, 9), 9 * Q, 78, 0.36), (at(40, 6), 12 * Q, 47, 0.24)], 91)
     s.add("clue", at(41), "glass", 65, 1.9, 1, gain=0.8)

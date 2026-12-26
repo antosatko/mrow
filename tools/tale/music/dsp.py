@@ -44,6 +44,12 @@ def recording(name, start=0.0, length=None, mono=True):
     return x / max(np.abs(x).max(), 1e-9)
 
 
+def sound(path, most=60):
+    """A sound file as stereo at our rate, at its own level."""
+    cmd = ["ffmpeg", "-v", "error", "-threads", "1", "-t", str(most), "-i", str(path), "-ac", "2", "-ar", str(R), "-f", "f32le", "-"]
+    return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).reshape(-1, 2).astype(np.float64)
+
+
 def write(path, x):
     """24-bit WAV, or an MP3, by the file's ending."""
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -7,6 +7,7 @@ from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
+import band
 import drums
 import dsp
 import numpy as np
@@ -32,13 +33,13 @@ def glass(midi, dur, seed=0):
 
 
 def phrase(section, notes, length, seed=0, **how):
-    return sustained.play(section, notes, length, seed, **how)
+    return band.play(section, notes, length, seed, **how)
 
 
 def piano(notes, length, seed=0):
     rng, out = np.random.default_rng(seed), np.zeros((seconds(length), 2))
     for i, (t, dur, m, vel) in enumerate(notes):
-        y = strings.piano(m, vel * rng.uniform(0.92, 1.06), dur, seed + i)
+        y = band.piano(m, min(0.99, vel * rng.uniform(0.92, 1.06)), dur, i)
         k = seconds(max(0, t + rng.normal(0, 0.008)))
         y = y[: max(0, len(out) - k)]
         out[k : k + len(y)] += y
@@ -55,8 +56,8 @@ def rhythm_guitars(events, length, seed=0, gain=26.0):
 
 
 def lead_guitar(notes, length, seed=0, shift=0):
-    y = strings.amplifier(strings.lead_di(notes, length, seed, shift), 15, 2 + seed, 160)
-    return through(y, curve_ir(((80, -20), (250, -3), (700, 1), (1800, 2), (3500, 0), (6000, -12))))
+    y = strings.amplifier(strings.lead_di(notes, length, seed, shift), 9, 2 + seed, 160)
+    return through(y, curve_ir(((80, -20), (250, -1), (700, 2), (1500, 0), (2500, -5), (4000, -10), (7000, -24))))
 
 
 def clean_guitar(notes, length, seed=0):
@@ -64,7 +65,7 @@ def clean_guitar(notes, length, seed=0):
     for i, side in enumerate((0.22, 0.78)):
         di = np.zeros(len(out))
         for t, dur, m, vel in notes[i::2]:
-            y = strings.pluck(m, dur, vel * rng.uniform(0.85, 1.1), 2.2, 0.38, 0.22, rng=rng, release=0.08)
+            y = strings.pluck(("guitar-green", "guitar-black")[i], m, dur, min(0.99, vel * rng.uniform(0.85, 1.1)), release=0.08)
             k = seconds(max(0, t + rng.normal(0, 0.005)))
             y = y[: max(0, len(di) - k)]
             di[k : k + len(y)] += y
@@ -82,10 +83,9 @@ def hits(events, length, seed=0):
     rng, out = np.random.default_rng(seed), np.zeros((seconds(length), 2))
     for i, (t, name, vel, side) in enumerate(sorted(events)):
         kind, _, arg = name.partition(":")
-        take = i % 3
-        x = drums.cymbal(arg, take) if kind == "cymbal" else drums.tom(int(arg), take) if kind == "tom" else drums.slam() if kind == "slam" else getattr(drums, kind)(int(arg) if arg else take)
         vel = float(np.clip(vel * rng.uniform(0.92, 1.05), 0, 1))
-        if vel < 0.7 and kind not in ("cymbal", "boom"):
+        x = drums.strike(kind, arg, vel, i)
+        if vel < 0.7 and kind == "iron":
             x = eq(x, (100, 0), (1500, 0), (5000, -14 * (0.7 - vel)), (12000, -26 * (0.7 - vel)))
         x = x if x.ndim == 2 else x[:, None] * np.sqrt((1 - side, side)) * 1.414
         k = seconds(max(0, t + rng.normal(0, 0.003 if vel > 0.6 else 0.005)))
@@ -111,8 +111,9 @@ def inhale(section, notes, length, seed=0, **how):
 @lru_cache(None)
 def _code(made):
     """The source a part depends on, so that an edit renders only its own instrument again."""
-    module = {"hits": drums, "phrase": sustained, "inhale": sustained}.get(made, strings if made not in ("tape", "glass") else dsp)
-    return hashlib.sha1((inspect.getsource(module) + inspect.getsource(globals()[made])).encode()).hexdigest()
+    take = (band.takes, band.load, band.choose, band.stretch, band.longer, band.note)
+    used = {"hits": (drums, *take, band.struck), "phrase": (sustained, *take, band.play), "piano": (*take, band.piano), "inhale": (sustained,)}.get(made, (strings, *take) if made not in ("tape", "glass") else (dsp,))
+    return hashlib.sha1(("".join(map(inspect.getsource, used)) + inspect.getsource(globals()[made])).encode()).hexdigest()
 
 
 def _work(job):

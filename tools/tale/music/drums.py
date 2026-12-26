@@ -1,9 +1,11 @@
-"""The kit of the trailer score: modelled drums and cymbals under the project's real drum, gun and metal recordings."""
+"""The kit of the trailer score: recorded drums and cymbals, stiffened with modelled skins and the project's gun and metal recordings."""
 
 from functools import lru_cache
 
+import band
 import numpy as np
-from dsp import R, band, fade, high, low, pitched, recording, seconds
+from dsp import R, fade, high, low, pitched, recording, seconds
+from dsp import band as between
 
 
 def _norm(x):
@@ -50,7 +52,7 @@ def snare(take=0):
     rng = np.random.default_rng(200 + take)
     shell = _head(182 * rng.uniform(0.99, 1.01), 0.5, 0.012, 0.075, 0.4, take, ((1, 1.0), (1.59, 0.55), (2.14, 0.3), (2.92, 0.2)))
     t = np.arange(seconds(0.45)) / R
-    wires = band(rng.standard_normal(len(t)), 1300, 9500) * (0.75 * np.exp(-t / 0.055) + 0.25 * np.exp(-t / 0.15))
+    wires = between(rng.standard_normal(len(t)), 1300, 9500) * (0.75 * np.exp(-t / 0.055) + 0.25 * np.exp(-t / 0.15))
     crack = _at_hit(recording("Model 12 K_17P.wav"))[: seconds(0.16)]
     crack = fade(high(crack, 250), 0.0005, 0.12)
     steel = _at_hit(recording("Metal_Sheets_Sledgehammer_Hit_02.wav"))[: seconds(0.25)]
@@ -63,34 +65,10 @@ def tom(midi_hz, take=0):
     rng = np.random.default_rng(300 + take + int(midi_hz))
     body = _head(midi_hz, 0.45, 0.035, 0.24, 0.9, take, ((1, 1.0), (1.59, 0.35), (2.14, 0.18)))
     n = seconds(0.05)
-    stick = band(rng.standard_normal(n), 700, 5000) * np.exp(-np.arange(n) / R / 0.008)
+    stick = between(rng.standard_normal(n), 700, 5000) * np.exp(-np.arange(n) / R / 0.008)
     skin = _at_hit(recording("03 Hit Big Drum.wav"))[: seconds(0.8)]
     skin = pitched(fade(high(skin, 45), 0.001, 0.4), midi_hz / 62)
     return _norm(np.tanh(1.3 * _stack((body, 0.9), (_norm(stick), 0.2), (_norm(skin), 0.45))))
-
-
-@lru_cache(None)
-def cymbal(kind, take=0):
-    """Hundreds of unrelated modes, the high ones dying first, blurred by the
-    wash that builds after the stick. Stereo."""
-    dur, count, lo, hi, long, bow = {
-        "crash": (4.0, 520, 330, 15500, 1.25, 0.9), "china": (2.6, 420, 420, 13000, 0.6, 1.2), "ride": (2.2, 300, 480, 13500, 0.7, 0.35),
-        "hat": (0.22, 260, 2300, 15500, 0.035, 0.5), "open": (0.9, 300, 1500, 15500, 0.26, 0.8),
-    }[kind]  # fmt: skip
-    rng = np.random.default_rng(400 + take * 17 + len(kind))
-    n = seconds(dur)
-    t = np.arange(n, dtype=np.float32) / R
-    out = np.zeros((n, 2), np.float32)
-    for f in np.exp(rng.uniform(np.log(lo), np.log(hi), count)):
-        g = rng.exponential(1) * (f / 3000) ** -0.25 * min(1.0, (f / (lo * 2)) ** 1.2)
-        life = long * (f / 3000) ** -0.55 * rng.uniform(0.6, 1.5)
-        y = g * np.sin(np.float32(2 * np.pi * f) * t + rng.uniform(0, 6.28)) * np.exp(-t / np.float32(life))
-        s = rng.uniform(0.2, 0.8)
-        out += y[:, None] * np.sqrt(np.array((1 - s, s), np.float32))
-    wash = high(rng.standard_normal((n, 2)), 3500) * ((1 - np.exp(-t / 0.012)) * np.exp(-t / (long * 0.55)))[:, None]
-    tick = high(rng.standard_normal((n, 2)), 5000) * np.exp(-t / 0.003)[:, None]
-    out = out / np.abs(out).max() + bow * 0.09 * wash + 0.12 * tick
-    return _norm(fade(high(out, lo * 0.8), 0.0004, dur * 0.25))
 
 
 @lru_cache(None)
@@ -115,3 +93,41 @@ def slam():
     a = _at_hit(recording("Trailer Hit Cavernous 10 Filtered_ Low End.wav"))
     b = _at_hit(recording("Boom 091.wav"))[: seconds(3.5)]
     return _norm(fade(_stack((_norm(a), 0.7), (_norm(b), 0.5), (_norm(low(iron(1), 3000)), 0.3)), 0.0005, 1.5))
+
+
+TOMS = ((74, "tom_floor"), (96, "tom_mlow"), (120, "tom_xmed"), (999, "tom_vhi"))
+
+
+@lru_cache(400)
+def strike(kind, arg, vel, turn):
+    """Any hit of the kit by name. The recording gives it air and life, the
+    model below it the weight and the edge that a loud mix asks for."""
+    layer = lambda *a, **k: band.struck(a[0], vel, turn, **k)  # noqa: E731
+    both = lambda *parts: _mix([(p if p.ndim == 2 else np.stack([p, p], 1), g) for p, g in parts])  # noqa: E731
+    take = turn % 3
+    if kind == "kick":
+        return both((layer("kick-in", close="dirty"), 0.55), (layer("kick-oh", close="dirty"), 0.2), (kick(take), 0.6))
+    if kind == "snare":
+        top = "rimshot" if vel > 0.8 else "basic"
+        return both((layer("snare-top", close=top), 0.6), (layer("snare-oh", close=top), 0.5), (snare(take), 0.45))
+    if kind == "tom":
+        name = next(n for top, n in TOMS if int(arg) < top)
+        return both((layer(name), 0.75), (tom(int(arg), take), 0.5))
+    if kind == "cymbal":
+        return layer({"hat": "hat_closed", "open": "hat_open"}.get(arg, arg), dur=3.5)
+    if kind == "timpani":
+        return layer("timpani", close=f"Timpani{arg}_")
+    if kind == "gong":
+        return layer("gong", dur=6.0)
+    if kind == "boom":
+        return both((layer("bigdrum"), 0.5), (boom(take), 0.6))
+    if kind == "slam":
+        return both((slam(), 0.8), (layer("gong", dur=5.0), 0.25))
+    return iron(int(arg))
+
+
+def _mix(parts):
+    out = np.zeros((max(len(p) for p, _ in parts), 2))
+    for p, g in parts:
+        out[: len(p)] += p * g
+    return out / np.abs(out).max()

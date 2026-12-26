@@ -1,82 +1,15 @@
-"""Struck and plucked strings of the trailer score: felt piano, clean and distorted guitar, bass."""
+"""Guitars and bass of the trailer score: recorded strings, played into modelled amplifiers."""
 
+import band
 import numpy as np
-from dsp import R, curve_ir, eq, fade, high, hz, low, resample_poly, seconds, through
+from dsp import R, curve_ir, eq, fade, high, low, resample_poly, seconds, through
 from numba import njit
 
 
-def piano(midi, vel=0.5, dur=2.0, seed=0):
-    """A felted upright: three slightly unequal strings to a note, a soft
-    hammer, the thud of the key. Stereo."""
-    rng = np.random.default_rng(seed + int(midi) * 131)
-    f0, n = float(hz(midi)), seconds(dur + 1.2)
-    t = np.arange(n) / R
-    stiff = 0.00035 * 2 ** ((midi - 60) / 14)
-    cut = 750 + 2600 * vel**1.6
-    out = np.zeros((n, 2))
-    for k in range(1, 40):
-        f = k * f0 * np.sqrt(1 + stiff * k * k)
-        if f > 9000:
-            break
-        a = np.abs(np.sin(np.pi * k * 0.118)) / k**0.7 * np.exp(-((f / cut) ** 1.1))
-        if a < 1e-5:
-            continue
-        fast, slow = 1.5 * (f0 / 260) ** -0.5 / (1 + f / 2500), 7.0 * (f0 / 260) ** -0.55 / (1 + f / 1500)
-        for s in (-1, 0, 1):
-            w = f * 2 ** ((s * 0.55 + rng.normal(0, 0.2)) / 1200)
-            env = 0.72 * 10 ** (-3 * t / fast) + 0.28 * 10 ** (-3 * t / slow)
-            tone = a * env * np.sin(2 * np.pi * w * t + rng.uniform(0, 0.8))
-            side = 0.5 + 0.16 * s + rng.uniform(-0.12, 0.12) + (midi - 72) * 0.004
-            out += tone[:, None] * np.sqrt((1 - side, side))
-    rise = np.clip(t / (0.0045 - 0.002 * vel), 0, 1)
-    out *= (rise * rise * (3 - 2 * rise))[:, None]
-    off = seconds(dur)
-    out[off:] *= np.exp(-np.arange(n - off) / R / 0.16)[:, None]
-    thud = low(rng.standard_normal((n, 2)), 240, 3) * np.exp(-t / 0.028)[:, None] * 0.55
-    felt = high(low(rng.standard_normal((n, 2)), 2400), 500) * np.exp(-t / 0.012)[:, None] * 0.05
-    return fade(through(out + thud + felt, WOOD) * (0.25 + vel), 0.0005, 0.1)
-
-
-WOOD = curve_ir(((30, -14), (70, -2), (150, 1), (400, 0), (1200, -1), (3000, -3), (7000, -9), (16000, -24)), ripple=2.6, seed=3)
-
-
-@njit(cache=True)
-def _string(freq, noise, damp, loss):
-    n = len(freq)
-    out, line = np.zeros(n), np.zeros(8192)
-    w, lp, dc = 0, 0.0, 0.0
-    for i in range(n):
-        d = R / freq[i] - damp / (1 - damp) - 0.5
-        k = int(d)
-        fr = d - k
-        a, b = line[(w - k) & 8191], line[(w - k - 1) & 8191]
-        x = a + fr * (b - a)
-        lp = (1 - damp) * x + damp * lp
-        dc += 0.0008 * (lp - dc)
-        v = lp * loss[i] - dc * 0.02 + (noise[i] if i < len(noise) else 0.0)
-        w = (w + 1) & 8191
-        line[w] = v
-        out[i] = v
-    return out
-
-
-def pluck(midi, dur, vel=0.8, ring=3.0, damp=0.25, pick=0.13, bend=None, rng=None, release=0.03):
-    """A plucked string. `damp` darkens it, `ring` is its decay in seconds,
-    `bend` moves the pitch in half tones over time."""
-    rng = rng or np.random.default_rng(0)
-    n = seconds(dur + release)
-    t = np.arange(n) / R
-    cents = 14 * vel * np.exp(-t / 0.05) + rng.normal(0, 2.5)
-    freq = hz(midi) * 2 ** (cents / 1200 + (0 if bend is None else bend(t) / 12))
-    period = R / float(hz(midi))
-    burst = rng.standard_normal(int(period)) + 1.5 * np.linspace(1, -1, int(period))
-    burst = low(np.concatenate((burst, np.zeros(int(period)))), 1800 + 7500 * vel, 1)
-    comb = np.zeros(len(burst) + int(period * pick) + 1)
-    comb[: len(burst)] += burst
-    comb[int(period * pick) : int(period * pick) + len(burst)] -= burst
-    loss = np.full(n, 10 ** (-3 / float(hz(midi)) / ring))
-    y = _string(freq, comb * vel, damp, loss)
-    return fade(y / 2.5, 0.0005, release)
+def pluck(kind, midi, dur, vel, turn=0, bend=None, release=0.03):
+    """One recorded string, straight from the pickup, in mono."""
+    y = band.note(kind, midi, dur + release, vel, turn, bend=bend)[0].mean(1)
+    return fade(y * vel**0.7, 0.0005, release)
 
 
 def guitar_di(events, length, seed):
@@ -88,10 +21,13 @@ def guitar_di(events, length, seed):
         at = max(0, at + rng.normal(0, 0.0035))
         for j, m in enumerate(notes):
             v = vel * rng.uniform(0.88, 1.06)
-            y = pluck(m, dur, v, 0.32 if muted else 5.5, 0.5 if muted else 0.2, rng.uniform(0.09, 0.15), rng=rng, release=0.012 if muted else 0.03)
+            kind = ("mute-" if muted else "guitar-") + ("green", "black")[seed % 2]
+            y = pluck(kind, m, dur, min(v, 0.99), rng.integers(2), release=0.012 if muted else 0.03)
+            if muted:  # the palm on the strings
+                y *= np.exp(-np.arange(len(y)) / R / 0.09)
             i = seconds(at + j * rng.uniform(0.001, 0.004))
             y = y[: max(0, len(out) - i)]
-            out[i : i + len(y)] += y * (1.25 if muted else 0.8)
+            out[i : i + len(y)] += y * (1.3 if muted else 1.0)
     return out
 
 
@@ -107,8 +43,8 @@ def lead_di(notes, length, seed, shift=0):
         def bend(t, slide=slide, rate=rate, deep=deep, phase=phase):
             return slide * np.exp(-t / 0.022) + deep * np.clip((t - 0.16) / 0.25, 0, 1) * np.sin(2 * np.pi * rate * t + phase)
 
-        y = pluck(m, dur + 0.02, vel, 14, 0.12, 0.2, bend, rng, 0.04)
-        y = y * np.minimum(1, 0.75 + np.arange(len(y)) / R * 2)
+        y = pluck(("guitar-green", "guitar-black")[seed % 2], m, dur + 0.02, min(vel, 0.99), seed, bend, 0.04)
+        y = y * np.minimum(1, 0.35 + np.arange(len(y)) / R * 16)  # a soft pick
         i = seconds(max(0, at + rng.normal(0, 0.005)))
         y = y[: max(0, len(out) - i)]
         out[i : i + len(y)] += y
@@ -158,8 +94,8 @@ def bass(events, length, seed=1, dirt=0.5):
     """Picked bass: the clean low string and a growl of its mids."""
     rng = np.random.default_rng(seed)
     di = np.zeros(seconds(length))
-    for at, dur, m, vel in events:
-        y = pluck(m, dur, vel, 3.5, 0.32, 0.1, rng=rng, release=0.025)
+    for j, (at, dur, m, vel) in enumerate(events):
+        y = pluck("bass", m, dur, min(vel, 0.99), j, release=0.025)
         i = seconds(max(0, at + rng.normal(0, 0.003)))
         y = y[: max(0, len(di) - i)]
         di[i : i + len(y)] += y
