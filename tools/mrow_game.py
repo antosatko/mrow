@@ -234,9 +234,13 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     game = Game(record)
     try:
         game.watch_memory = True
-        game.until(lambda: game.state()["app"] == "MainMenu", 90, "the main menu")
+        # Someone at the keyboard may have pressed Continue already.
+        begun = ("MainMenu", "Loading", "InGame")
+        app = game.until(lambda: (app := game.state()["app"]) in begun and app,
+                         90, "the main menu")
         if play:
-            game.call("mrow.play")
+            if app == "MainMenu":
+                game.call("mrow.play")
             game.wait_ready(180)
             # A save the game cannot read gives a new world in Survival, where
             # raiders would spoil whatever is tried.
