@@ -262,6 +262,7 @@ pub struct CarPlugin;
 
 impl Plugin for CarPlugin {
     fn build(&self, app: &mut App) {
+        crate::graphics::redraw_with_mirrors::<look::PaintMaterial>(app);
         app.add_plugins(preview::plugin)
             .add_plugins(look::plugin)
             .init_resource::<RefitRequest>()

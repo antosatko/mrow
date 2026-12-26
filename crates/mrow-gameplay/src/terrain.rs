@@ -75,7 +75,6 @@ pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
 pub use height::{MUD, TerrainHeight, WATER_LEVEL, smoothstep};
 #[cfg(feature = "raytracing")]
-#[cfg(feature = "raytracing")]
 pub(crate) use imposters::Detail;
 pub(crate) use imposters::ImposterMaterial;
 pub use imposters::Imposters;

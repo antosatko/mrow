@@ -19,11 +19,11 @@ use crate::{
 
 const PAINT: &str = "embedded://mrow_gameplay/car/paint.wesl";
 
-type PaintMaterial = ExtendedMaterial<StandardMaterial, PaintExtension>;
+pub(super) type PaintMaterial = ExtendedMaterial<StandardMaterial, PaintExtension>;
 
 /// The player's paint over a part's own baked material.
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
-struct PaintExtension {
+pub(super) struct PaintExtension {
     #[uniform(100)]
     coat: Coat,
 }

@@ -158,6 +158,8 @@ fn settings_contents() -> impl SceneList {
                 --
                 @choice_setting(ChoiceSetting::Reflections)
                 --
+                @toggle_setting(ToggleSetting::ScreenReflections)
+                --
                 @number_setting(NumberSetting::ViewDistance)
                 --
                 @toggle_setting(ToggleSetting::Grass)

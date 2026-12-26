@@ -57,6 +57,10 @@ pub(crate) fn to_text(settings: &PlayerSettings) -> String {
         ("grass-density", graphics.grass_density.to_string()),
         ("grass-shadows", graphics.grass_shadows.to_string()),
         ("reflections", graphics.reflections.key().into()),
+        (
+            "screen-reflections",
+            graphics.screen_reflections.to_string(),
+        ),
         ("cinematic", graphics.cinematic.to_string()),
         ("raindrops", graphics.raindrops.to_string()),
         ("sharpening", graphics.sharpening.to_string()),
@@ -137,6 +141,7 @@ fn from_text(text: &str, defaults: PlayerSettings) -> PlayerSettings {
                 &mut graphics.reflections,
                 quality.filter(|quality| *quality != Quality::Off),
             ),
+            "screen-reflections" => set(&mut graphics.screen_reflections, flag),
             "cinematic" => set(&mut graphics.cinematic, flag),
             "raindrops" => set(&mut graphics.raindrops, flag),
             "sharpening" => set(&mut graphics.sharpening, number(SHARPENING_RANGE)),

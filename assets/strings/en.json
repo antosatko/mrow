@@ -286,6 +286,8 @@
       "How sharp the sky looks in water. From {em: Medium}, water mirrors the land too.",
       "{good: Low helps slower GPUs most.}"
     ],
+    "screen_reflections": "Screen-space reflections",
+    "screen_reflections_tip": "Wet roads, mud and car paint mirror what is around them. Grainy without {em: TAA}.",
     "grass": "Grass",
     "grass_tip": "Grass and crops in the fields. {good: Off saves a lot.}",
     "grass_distance": "Grass distance (m)",

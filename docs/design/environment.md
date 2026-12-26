@@ -59,8 +59,8 @@ From Medium reflections up, water also mirrors what is on the screen: the
 camera's `ScreenSpaceTransmission` has Bevy draw water after copying the
 picture without it, and `sea.wesl` marches the mirrored ray through the depth
 prepass with Bevy's `ssr::raymarch` and looks it up in that copy. What it does
-not find comes from the sky's reflection map. Bevy's own
-`ScreenSpaceReflections` would only mirror what is drawn deferred. DLSS below
+not find comes from the sky's reflection map. Everything else that is smooth
+gets screen-space reflections from Bevy (see graphics settings). DLSS below
 full resolution misplaces the water, as Bevy's pass ignores the smaller size.
 
 River water fades per pixel over `visible_range`, like the ground.
@@ -125,6 +125,18 @@ camera, contact shadows, a lens's fringes and dark corners, and exposure that
 makes up for a third of what the picture is brighter or darker than usual, so
 storms stay dark. The free camera also focuses, on what is in the middle of
 the picture; driving keeps everything sharp.
+
+Screen-space reflections (`graphics/mirrors.rs`, on from High) have wet roads,
+mud and car paint mirror what is on the screen, by Bevy's
+`ScreenSpaceReflections`. Those need opaque things drawn deferred, so this and
+raytracing share that way of drawing, and `mirrors.rs` decides on it. A new
+opaque material must write the G-buffer (`deferred_output`) and be passed to
+`redraw_with_mirrors`; a new camera that shows such things needs a
+`DepthPrepass` and `DeferredPrepass` meanwhile, as the car preview's does,
+which shows no such reflections itself. Without TAA they are
+grainy. Leaves and other rough things are left out, and see-through ones keep
+the sky's reflection only if smoother than 0.105 or rougher than 0.6. `tune`
+lists `mirror-depth` and `mirror-steps`.
 
 With the `raytracing` feature (`cargo cinematic`) and a card that can, the
 Cinematic preset lights the world by rays instead (`graphics/raytracing.rs`):

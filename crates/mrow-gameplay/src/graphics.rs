@@ -2,6 +2,7 @@
 //! that apply it to the camera, the sun's shadows, the grass and the window.
 
 mod cinematic;
+mod mirrors;
 #[cfg(feature = "raytracing")]
 mod raytracing;
 
@@ -33,6 +34,7 @@ use bevy::{
 
 use crate::{camera::GameplayCamera, environment::Sun, settings::PlayerSettings};
 
+pub(crate) use mirrors::redraw_with_mirrors;
 #[cfg(feature = "raytracing")]
 pub use raytracing::prepare as prepare_raytracing;
 #[cfg(feature = "raytracing")]
@@ -168,6 +170,8 @@ pub struct GraphicsSettings {
     /// How fine the sky's reflection map is, which also lights the scene.
     /// It is drawn again every frame. Never `Off`.
     pub reflections: Quality,
+    /// What is smooth mirrors what is on the screen (`graphics/mirrors.rs`).
+    pub screen_reflections: bool,
     /// Sunbeams, adapting exposure and a film camera's lens
     /// (`graphics/cinematic.rs`).
     pub cinematic: bool,
@@ -200,6 +204,7 @@ impl Default for GraphicsSettings {
             grass_density: 70.0,
             grass_shadows: true,
             reflections: Quality::High,
+            screen_reflections: true,
             cinematic: false,
             raindrops: true,
             sharpening: 20.0,
@@ -230,6 +235,7 @@ impl GraphicsSettings {
             grass_density: 100.0,
             grass_shadows: true,
             reflections: Quality::High,
+            screen_reflections: true,
             cinematic: false,
             ..self
         };
@@ -252,6 +258,7 @@ impl GraphicsSettings {
                 grass_density: 40.0,
                 grass_shadows: false,
                 reflections: Quality::Low,
+                screen_reflections: false,
                 ..high
             },
             Preset::Medium => Self {
@@ -262,6 +269,7 @@ impl GraphicsSettings {
                 grass_density: 70.0,
                 grass_shadows: false,
                 reflections: Quality::Medium,
+                screen_reflections: false,
                 ..high
             },
             Preset::High => high,
@@ -308,17 +316,18 @@ pub(super) fn plugin(app: &mut App) {
     #[cfg(feature = "raytracing")]
     app.add_plugins(raytracing::plugin);
     app.add_systems(PreUpdate, retune);
-    app.add_plugins(cinematic::plugin).add_systems(
-        Update,
-        (
-            draw_camera,
-            draw_shadows,
-            draw_reflections,
-            mirror_in_water,
-            show_window,
-            crate::terrain::set_grass,
-        ),
-    );
+    app.add_plugins((cinematic::plugin, mirrors::plugin))
+        .add_systems(
+            Update,
+            (
+                draw_camera,
+                draw_shadows,
+                draw_reflections,
+                mirror_in_water,
+                show_window,
+                crate::terrain::set_grass,
+            ),
+        );
 }
 
 /// How strongly falling rain and drops on the lens show, on a camera with TAA

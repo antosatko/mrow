@@ -78,6 +78,7 @@ pub(crate) struct ReefsPlugin;
 
 impl Plugin for ReefsPlugin {
     fn build(&self, app: &mut App) {
+        crate::graphics::redraw_with_mirrors::<look::RockMaterial>(app);
         app.add_plugins(look::plugin)
             .init_resource::<ReefRocks>()
             .init_resource::<ReefSurf>()

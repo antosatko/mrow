@@ -84,6 +84,9 @@ impl PreviewCar {
 #[derive(Component)]
 struct Stage;
 
+#[derive(Component)]
+pub(crate) struct PreviewCamera;
+
 pub(super) fn plugin(app: &mut App) {
     let image = app
         .world_mut()
@@ -141,6 +144,7 @@ fn set_stage(
     };
     commands.spawn((
         Name::new("Car preview camera"),
+        PreviewCamera,
         Stage,
         Camera3d::default(),
         Camera {
