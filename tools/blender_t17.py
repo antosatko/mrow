@@ -53,6 +53,9 @@ TURRET = Vector(PLATES["at"]["turret"]) + Z * UP
 GUNS = Vector(PLATES["at"]["guns"])
 # The gun: its line beside the axis, where the barrel begins and ends.
 SIDE, BREECH, MUZZLE = 0.0158, 0.171, 3.971
+# The middle of the reflector's glass, on the guns; `LAMP` of
+# `gameplay/hunters/reflector.rs` is the same place.
+LAMP = Vector((-0.27, 0.56, 0.5))
 
 
 # ---- Its parts ----
@@ -247,7 +250,27 @@ def guns():
     part.lathe("gun", (0.235, 0.42, 0.0), Y, [(0, 0.022), (0.3, 0.022), (0.3, 0.009), (0.2, 0.009)], 10)
     bough(part, line + Vector((0, 1.0, 0.09)), Vector((-0.5, 0.8, -0.2)), 0.75)
     bough(part, line + Vector((0, 0.9, 0.09)), Vector((0.6, 0.6, -0.25)), 0.65)
+    reflector(part, Skin(PLATES["guns"]))
     return part
+
+
+def reflector(part, skin):
+    """A searchlight with red glass on the mantlet, to see through smoke."""
+    part.lathe("olive", LAMP - Y * 0.34, Y, [(0, 0), (0, 0.07), (0.03, 0.125), (0.12, 0.195), (0.2, 0.216), (0.35, 0.222), (0.35, 0.205), (0.325, 0.205), (0.325, 0)], 36, 0.003)
+    glass(part, LAMP - Y * 0.016, Y, 0.205, 3, "red-lens")
+    part.ring("iron", LAMP + Y * 0.008, Y, 0.215, 0.012, 36, 6)
+    # Bars before the glass; ribs where it cools.
+    part.rods("iron", [(LAMP + Vector((x, 0.028, -h)), LAMP + Vector((x, 0.028, h)), 0.006) for x, h in ((-0.1, 0.188), (0, 0.213), (0.1, 0.188))], 6)
+    for k in range(3):
+        part.ring("olive", LAMP - Y * (0.13 - 0.034 * k), Y, 0.219, 0.008, 36, 6)
+    # Its fork, on a foot welded to the casting.
+    foot, out = skin.cast(LAMP + Vector((0.08, -0.27, 2)), -Z)
+    low = LAMP + Vector((0, -0.17, -0.255))
+    part.hull("olive", [foot + Vector((s * 0.085, t * 0.05, -0.04)) for s in (-1, 1) for t in (-1, 1)] + [low + Vector((s * 0.065, t * 0.035, 0)) for s in (-1, 1) for t in (-1, 1)], 0.005)
+    part.beams("olive", [(low - X * 0.247, low + X * 0.247, 0.06, 0.018, Z)] + [(low + X * s * 0.24, LAMP + Vector((s * 0.24, -0.17, 0.04)), 0.06, 0.016, X) for s in (-1, 1)])
+    part.rods("iron", [(LAMP + Vector((s * 0.21, -0.17, 0)), LAMP + Vector((s * 0.272, -0.17, 0)), 0.024) for s in (-1, 1)], 8)
+    # The cable, into the casting beside the gun.
+    part.cable("rubber", [LAMP + Vector((0, -0.335, 0)), LAMP + Vector((0.04, -0.39, -0.06)), LAMP + Vector((0.12, -0.36, -0.2)), foot + Vector((0.1, -0.06, -0.03))], 0.014)
 
 
 def road_wheel():

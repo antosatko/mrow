@@ -34,6 +34,7 @@ LOOKS = {
     "faded": Surface("paint", (0.66, 0.64, 0.58), 0.55, rough=3.0, chips=1.0, contrast=0.9),
     # Glass gone milky.
     "lens": Surface("concrete", (0.6, 0.66, 0.63), 0.35, rough=0.35, contrast=1.1, bump=0.15),
+    "red-lens": Surface("concrete", (0.5, 0.045, 0.035), 0.35, rough=0.3, contrast=1.1, bump=0.15),
     "sawn": Surface("timber", (0.5, 0.37, 0.23), 0.5, contrast=1.1, rough=0.95, grime=1.2),
     "net": Surface("canvas", (0.2, 0.2, 0.125), 0.2, contrast=1.4, rough=1.1),
 }
