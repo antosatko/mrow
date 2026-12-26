@@ -4,7 +4,7 @@
   const $ = (s) => document.querySelector(s);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const PREY = {
-    tank: ["The tank", "It lives in the woods, under fir boughs. Its crew sees little, but it hears an engine close by, and it remembers.", "A T-34 turret on a camouflaged tank among pines in morning mist"],
+    tank: ["The tank", "It lives in the woods, under fir boughs. It sees little, but it hears an engine close by, and it remembers.", "A T-34 turret on a camouflaged tank among pines in morning mist"],
     heli: ["The helicopter", "Only the transmitter calls it. Shoot it down once, and from then on the same call brings one that fights for you.", "A helicopter with a searchlight low over a pine forest at sunset"],
     train: ["The armoured train", "Gun turrets, an assault car, and nowhere it has to stop. It keeps to its rails. You had better not.", "An armoured train coming head on with its lamp lit"],
     wreck: ["The wrecks", "Derelict gunboats off a rare rocky coast. Their crews are long gone. Their guns are not. There is a harpoon at the end of the pier.", "A rusting river gunboat in the swell below a lighthouse"],

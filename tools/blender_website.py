@@ -506,8 +506,8 @@ def tank_at(at, turn, look):
         if o.name.startswith("turret"):
             pose(o, POSES[o] @ Matrix.Rotation(math.radians(look), 4, "Z"))
         elif o.name.startswith("guns"):
-            o.matrix_local = Matrix.Translation(game(0, 1.67, -0.55)) @ Matrix.Rotation(math.radians(look), 4, "Z") @ Matrix.Translation(game(0, 0.37, -0.72))
-    circles = [(2.6, 0.68, 0.27), (-2.62, 0.66, 0.28)] + [(y, 0.45, 0.45) for y in (1.86, 0.93, 0, -0.93, -1.86)]
+            o.matrix_local = Matrix.Translation(game(0, 1.772, 0.186)) @ Matrix.Rotation(math.radians(look), 4, "Z") @ Matrix.Translation(game(0, 0.332, -1.338))
+    circles = [(2.313, 0.848, 0.335), (-2.754, 0.665, 0.36)] + [(y, 0.47, 0.47) for y in (1.545, 0.391, -0.763, -1.917)]
     points = [(y + r * math.cos(a), z + r * math.sin(a)) for y, z, r in circles for a in (math.tau * i / 48 for i in range(48))]
     points = sorted(set(points))
 
@@ -528,7 +528,7 @@ def tank_at(at, turn, look):
         while k * pitch < travelled + length:
             t = (k * pitch - travelled) / length
             along = math.atan2(z1 - z0, y1 - y0)
-            for x in (-1.22, 1.22):
+            for x in (-1.07, 1.07):
                 copy = bpy.data.objects.new("shoe", link.data)
                 scene.collection.objects.link(copy)
                 copy.parent = root
