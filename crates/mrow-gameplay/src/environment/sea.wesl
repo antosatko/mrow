@@ -497,6 +497,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     lit = vec4(lit.rgb * shown, alpha);
 
     var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(pbr_input, lit);
+    // Bevy mixes in the air's fog as if the colour were not premultiplied,
+    // which would light up water that is clear or fading out.
+    let cover = max(lit.a, 1e-4);
+    let fogged = main_pass_post_lighting_processing(pbr_input, vec4(lit.rgb / cover, lit.a));
+    out.color = vec4(fogged.rgb * cover, lit.a);
     return out;
 }
