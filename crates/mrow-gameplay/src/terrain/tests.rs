@@ -1,3 +1,5 @@
+//! Tests of the terrain's collider, chunks and streaming.
+
 use super::*;
 
 /// The collider must match the rendered surface: a ray straight down at a

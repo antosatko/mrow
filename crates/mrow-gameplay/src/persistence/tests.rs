@@ -1,3 +1,5 @@
+//! Tests that saves keep their format.
+
 use super::*;
 
 fn sample() -> SaveData {
