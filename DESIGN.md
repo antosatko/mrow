@@ -76,7 +76,7 @@ This file holds the rules every change follows. Feature designs live in
 | [towns.md](docs/design/towns.md) | Towns (old river cities and market towns): where they stand, how streets and houses are laid out, how they fit the world |
 | [journal.md](docs/design/journal.md) | The photo journal of Zen: its subjects, how a photo is taken and judged, where it is kept, its window |
 | [ui.md](docs/design/ui.md) | Menus, settings, keybinds, saves, toasts, windows |
-| [trailer.md](docs/design/trailer.md) | Plan for the next trailer: what to keep, the steps and who approves them |
+| [trailer.md](docs/design/trailer.md) | The next trailer: its story, how it is filmed in the game, the steps |
 | [dev-console.md](docs/design/dev-console.md) | Command-oriented developer console shell, native scripting, safety, and script library |
 | [scripting.md](docs/design/scripting.md) | How scripts reach the running game, the WebAssembly host, what mods would need (using it: [docs/scripting.md](docs/scripting.md)) |
 | [audio.md](docs/design/audio.md) | Sounds: cues, loops, volume, sound files |
