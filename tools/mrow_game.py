@@ -196,7 +196,8 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
     ended.unlink(missing_ok=True)
     environment = os.environ | {
         "MROW_DATA": str(folder / "data"), "MROW_PORT": str(port),
-        "MROW_IDLE_QUIT": str(idle), "BEVY_ASSET_ROOT": str(ROOT),
+        # The game refuses to be scripted by whoever launches it by hand.
+        "MROW_LAUNCHER": "mrow.py", "MROW_IDLE_QUIT": str(idle), "BEVY_ASSET_ROOT": str(ROOT),
         **{PRESENCE[key]: "1" if value == "true" else "0" for key, value in presence.items()},
     }
     for variable in ("MROW_SHOTS", "MROW_ORDERS", "MROW_REPLAY"):

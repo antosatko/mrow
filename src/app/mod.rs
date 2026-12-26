@@ -43,6 +43,11 @@ fn start_loader_threads() {
 
 /// Builds and runs the Bevy application.
 pub fn run() {
+    #[cfg(feature = "tools")]
+    if let Some(reason) = mrow_script::refusal() {
+        eprintln!("{reason}");
+        std::process::exit(2);
+    }
     memory::return_freed_memory();
     start_loader_threads();
     let mut app = App::new();

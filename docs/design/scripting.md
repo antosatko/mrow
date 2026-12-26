@@ -35,6 +35,11 @@ In such a run Skein does not open the port Blender uses.
 `mrow.events+watch` streams each frame's events. A reader too slow for it is
 cut off; the Python side connects again and fetches what it missed by number.
 
+A game with `MROW_PORT` or `MROW_DATA` set refuses to start unless
+`tools/mrow.py` launched it (`refusal` in `mrow-script`), so that none gets
+around taking turns and the memory check. The screenshot tour and recorded
+drives may still set `MROW_DATA`.
+
 A game quits when nobody asked it anything for `MROW_IDLE_QUIT` seconds.
 
 A scripted run takes no input from the player and does not pause on losing

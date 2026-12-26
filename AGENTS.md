@@ -152,6 +152,11 @@ The user works on this machine while agents run, so keep long CPU load low.
 
 ## Trying things out
 
+Start test games only with `tools/mrow.py` (`python tools/mrow.py` on Windows):
+do not launch the binary with `MROW_PORT` or `MROW_DATA` (it refuses), write its
+`settings.txt` by hand or make your own client for its port. If the tool fails,
+repair it or tell the user; do not work around it.
+
 Do not write harnesses for launching, driving or photographing the game, and
 do not rebuild to try a value or a position. `tools/mrow.py` does this against
 a running scratch game. [docs/scripting.md](docs/scripting.md) is a short index

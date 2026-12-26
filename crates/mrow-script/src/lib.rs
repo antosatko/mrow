@@ -31,6 +31,8 @@ const PORT_VARIABLE: &str = "MROW_PORT";
 /// so that one an agent forgot does not run on. 0 never quits.
 const IDLE_VARIABLE: &str = "MROW_IDLE_QUIT";
 const IDLE_DEFAULT: u64 = 900;
+/// Variable `tools/mrow.py` sets for the games it starts.
+const LAUNCHER_VARIABLE: &str = "MROW_LAUNCHER";
 /// Variables that, set to `1`, let the player's keyboard, mouse and
 /// controllers into the run, and pause it when its window loses focus.
 const INPUT_VARIABLE: &str = "MROW_PLAYER_INPUT";
@@ -39,6 +41,21 @@ const FOCUS_VARIABLE: &str = "MROW_FOCUS_PAUSE";
 /// The port this run is scripted through, if it is.
 pub fn port() -> Option<u16> {
     std::env::var(PORT_VARIABLE).ok()?.parse().ok()
+}
+
+/// Why this run must not go on, if somebody set it up by hand: such games
+/// ignore whose turn it is, how much memory is free and the quiet settings.
+/// The screenshot tour and played recordings may choose their data folder.
+pub fn refusal() -> Option<&'static str> {
+    let set = |variable| std::env::var_os(variable).is_some_and(|value| !value.is_empty());
+    let chosen_data = set("MROW_DATA") && !set("MROW_SHOTS") && !set("MROW_REPLAY");
+    let by_hand = (set(PORT_VARIABLE) || chosen_data) && !set(LAUNCHER_VARIABLE);
+    by_hand.then_some(
+        "MROW_PORT and MROW_DATA are for tools/mrow.py. Start a test game with\n    \
+         python tools/mrow.py start\n\
+         or add a test to the one that runs with `queue FILE`; see docs/scripting.md.\n\
+         If the tool fails, repair it rather than launching the game by hand.",
+    )
 }
 
 fn switched_on(variable: &str) -> bool {
