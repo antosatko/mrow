@@ -529,4 +529,5 @@ def main():
         export(ASSETS / "props" / "semi-truck.glb", finish_baked([semi_truck()], folder, 2048, 0.3))
 
 
-main()
+if __name__ == "__main__":
+    main()

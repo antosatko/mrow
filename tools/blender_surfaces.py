@@ -432,10 +432,23 @@ def _covered(mesh):
     return total
 
 
-def bake(objects, surfaces, folder, size, reach, samples=12):
+def _tuck(mesh, hidden, by=0.12):
+    """Shrinks the unwrapped faces with the face attribute `hidden` set. They
+    must share no edge with the others."""
+    if hidden not in mesh.attributes:
+        return
+    uv = mesh.uv_layers["atlas"].uv
+    for face, flag in zip(mesh.polygons, mesh.attributes[hidden].data):
+        for loop in face.loop_indices if flag.value else ():
+            uv[loop].vector *= by
+
+
+def bake(objects, surfaces, folder, size, reach, samples=12, hidden=None, packing="AABB"):
     """Unwraps `objects` together and bakes their surfaces (one material slot
     per entry of `surfaces`, a name to `Surface` map) into one material, which
-    replaces the slots. `reach` is the scale of wear and grime in metres."""
+    replaces the slots. `reach` is the scale of wear and grime in metres.
+    Faces with the attribute `hidden` get little of the texture, and `packing`
+    is how closely the unwrapped pieces are fitted."""
     scene = bpy.context.scene
     _use_gpu(scene)
     scene.cycles.samples = samples
@@ -459,7 +472,12 @@ def bake(objects, surfaces, folder, size, reach, samples=12):
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0)
     bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(margin=2.5 / size, margin_method="ADD", shape_method="AABB")
+    if hidden:
+        bpy.ops.object.mode_set(mode="OBJECT")
+        for obj in objects:
+            _tuck(obj.data, hidden)
+        bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.uv.pack_islands(margin=2.5 / size, margin_method="ADD", shape_method=packing)
     bpy.ops.object.mode_set(mode="OBJECT")
     share = sum(_covered(obj.data) for obj in objects)
     assert share > 0.25, f"only {share:.0%} of the texture is used"

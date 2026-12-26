@@ -46,18 +46,23 @@ def disc(y, z, radius, x0, x1, sides=40):
 class Shell:
     """The body below the windows, lofted through sections across the car."""
 
-    def __init__(self, part, surface, stations, width, top, sill, crease, crown=0.03, tuck=0.05, shoulder=0.06, cuts=(), paint=None):
+    def __init__(self, part, surface, stations, width, top, sill, crease, crown=0.03, tuck=0.05, shoulder=0.06, cuts=(), paint=None, shape=None):
         """`width`, `top` and `sill` give the half width and the heights at a
-        station; `crease` is the height of the widest line. `paint` may name
-        another surface for a face by its middle."""
+        station; `crease` is the height of the widest line. It and the three
+        after it may be functions of the station too. `paint` may name
+        another surface for a face by its middle, and `shape` change the half
+        section at a station: a list of (x, z) from the sill to the crown."""
         bm = bmesh.new()
         rings = []
         for y in stations:
             w, t, s = width(y), top(y), sill(y)
-            c = min(crease, t - 0.08)
-            half = [(w - tuck - 0.03, s), (w - tuck * 0.55, s + 0.035), (w - tuck * 0.2, s + (c - s) * 0.45), (w, c - 0.012), (w - 0.006, c + 0.006),
-                    (w - shoulder * 0.35, t - shoulder * 0.8), (w - shoulder * 0.6, t - shoulder * 0.3), (w - shoulder * 1.2, t - 0.004), (w * 0.72, t + crown * 0.55), (w * 0.36, t + crown * 0.9)]
-            ring = [(x, z) for x, z in half] + [(0, t + crown)] + [(-x, z) for x, z in reversed(half)]
+            line, crown_, tuck_, round_ = (v(y) if callable(v) else v for v in (crease, crown, tuck, shoulder))
+            c = min(line, t - 0.08)
+            half = [(w - tuck_ - 0.03, s), (w - tuck_ * 0.55, s + 0.035), (w - tuck_ * 0.2, s + (c - s) * 0.45), (w, c - 0.012), (w - 0.006, c + 0.006),
+                    (w - round_ * 0.35, t - round_ * 0.8), (w - round_ * 0.6, t - round_ * 0.3), (w - round_ * 1.2, t - 0.004), (w * 0.72, t + crown_ * 0.55), (w * 0.36, t + crown_ * 0.9)]
+            if shape:
+                half = shape(y, half)
+            ring = [(x, z) for x, z in half] + [(0, t + crown_)] + [(-x, z) for x, z in reversed(half)]
             rings.append([bm.verts.new((x, y, z)) for x, z in ring])
         for a, b in zip(rings, rings[1:]):
             for i in range(len(a)):
