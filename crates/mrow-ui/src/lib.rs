@@ -4,8 +4,6 @@
 //! presentation primitives and small presentation-only behaviours; it does not
 //! own game state or game navigation.
 
-#![allow(unused)]
-
 mod display;
 mod drag;
 mod form;

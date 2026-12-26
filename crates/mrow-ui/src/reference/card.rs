@@ -4,22 +4,16 @@
 use crate::strings::CarbonText;
 use bevy::{
     feathers::focus::FocusIndicator,
-    input::mouse::{MouseScrollUnit, MouseWheel},
-    input_focus::{InputFocus, InputFocusVisible, tab_navigation::TabIndex},
-    picking::{cursor::EntityCursor, events::PointerClick, hover::Hovered, pointer::PointerButton},
-    prelude::*,
-    ui::UiGlobalTransform,
+    input_focus::tab_navigation::TabIndex,
+    picking::{cursor::EntityCursor, hover::Hovered},
     ui_widgets::{Activate, Button},
-    window::{PrimaryWindow, SystemCursorIcon},
+    window::SystemCursorIcon,
 };
 
 use super::*;
 use crate::{
-    CarbonButtonTone, CarbonHighlight, CarbonIcon, CarbonInline, CarbonRichText, CarbonTerm,
-    CarbonTextTone, CarbonTheme,
-    markup::{CarbonReferenceIndex, Markup, MarkupContext},
+    CarbonButtonTone, CarbonIcon, CarbonTextTone, CarbonTheme,
     rich_text::rich_text_links,
-    strings::CarbonStrings,
     theme::CarbonButtonStyle,
     widgets::{CARBON_ICON_ATLAS_PATH, GlyphTone, carbon_icon},
 };

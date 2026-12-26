@@ -107,15 +107,6 @@ impl CarbonTheme {
         }
     }
 
-    pub(crate) fn button_foreground(&self, tone: CarbonButtonTone) -> Color {
-        match tone {
-            CarbonButtonTone::Primary => Color::srgb(0.086, 0.098, 0.118),
-            CarbonButtonTone::Secondary => self.ink,
-            CarbonButtonTone::Ghost => self.muted,
-            CarbonButtonTone::Danger => self.danger,
-        }
-    }
-
     pub(crate) fn status_color(&self, status: CarbonStatus) -> Color {
         match status {
             CarbonStatus::Neutral => self.muted,

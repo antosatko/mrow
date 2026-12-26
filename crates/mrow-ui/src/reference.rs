@@ -32,27 +32,7 @@
 //! game declares its glossary as `static` items that may link to each other
 //! in cycles. Spawn `reference_card` once; it serves every screen.
 
-use crate::strings::CarbonText;
-use bevy::{
-    feathers::focus::FocusIndicator,
-    input::mouse::{MouseScrollUnit, MouseWheel},
-    input_focus::{InputFocus, InputFocusVisible, tab_navigation::TabIndex},
-    picking::{cursor::EntityCursor, events::PointerClick, hover::Hovered, pointer::PointerButton},
-    prelude::*,
-    ui::UiGlobalTransform,
-    ui_widgets::{Activate, Button},
-    window::{PrimaryWindow, SystemCursorIcon},
-};
-
-use crate::{
-    CarbonButtonTone, CarbonHighlight, CarbonIcon, CarbonInline, CarbonRichText, CarbonTerm,
-    CarbonTextTone, CarbonTheme,
-    markup::{CarbonReferenceIndex, Markup, MarkupContext},
-    rich_text::rich_text_links,
-    strings::CarbonStrings,
-    theme::CarbonButtonStyle,
-    widgets::{CARBON_ICON_ATLAS_PATH, GlyphTone, carbon_icon},
-};
+use bevy::prelude::*;
 
 mod card;
 mod model;
@@ -60,7 +40,7 @@ mod systems;
 
 pub use card::*;
 pub use model::*;
-pub use systems::*;
+pub(crate) use systems::*;
 
 /// Hover dwell before a card opens, in seconds.
 const OPEN_DELAY_SECONDS: f32 = 0.6;

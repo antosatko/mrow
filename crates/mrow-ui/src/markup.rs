@@ -28,8 +28,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::{
-    CarbonHighlight, CarbonInline, CarbonReference, CarbonReveal, CarbonRichText, CarbonStatus,
-    CarbonTerm,
+    CarbonInline, CarbonReference, CarbonReveal, CarbonRichText, CarbonStatus, CarbonTerm,
 };
 
 /// What a gate does with its content until its key is known.

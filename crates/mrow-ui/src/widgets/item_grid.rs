@@ -1,31 +1,10 @@
 //! Responsive item grids (`CarbonItemGrid`): column fitting, grid cells, and
 //! grid tiles.
 
-use crate::strings::{CarbonText, CarbonUppercase};
-use bevy::{
-    app::Propagate,
-    feathers::focus::FocusIndicator,
-    feathers::{
-        controls::{ButtonVariant, FeathersButton},
-        display::caption,
-        theme::{SurfaceLevel, ThemeBackgroundColor, ThemeContext},
-        tokens,
-    },
-    input_focus::tab_navigation::TabIndex,
-    picking::cursor::EntityCursor,
-    picking::hover::Hovered,
-    prelude::*,
-    ui_widgets::Button,
-    window::SystemCursorIcon,
-};
+use bevy::{feathers::focus::FocusIndicator, input_focus::tab_navigation::TabIndex};
 
 use super::*;
-use crate::{
-    CarbonButtonTone, CarbonDragItem, CarbonHighlight, CarbonReference, CarbonReferenceTrigger,
-    CarbonSelection, CarbonStatus, CarbonTheme,
-    reference::{ReferenceLink, reference_click},
-    theme::{CarbonButtonStyle, CarbonTab},
-};
+use crate::{CarbonDragItem, CarbonTheme};
 
 pub(super) const ITEM_GRID_GAP: f32 = 4.0;
 /// `item_grid`'s padding and border on each side.

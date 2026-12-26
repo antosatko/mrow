@@ -22,7 +22,7 @@ use bevy::{
 use crate::{
     CarbonButtonTone, CarbonTheme, action_button,
     drag::{CarbonDragHandle, CarbonDraggable},
-    help_affordance, key_hint,
+    help_affordance,
 };
 
 /// Window footprint. Wide windows hold a canvas (the vehicle designer);

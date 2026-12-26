@@ -1,27 +1,13 @@
 //! Reference entries (`CarbonReference`), their text and details, resolution,
 //! glossary link types, and triggers.
 
-use crate::strings::CarbonText;
-use bevy::{
-    feathers::focus::FocusIndicator,
-    input::mouse::{MouseScrollUnit, MouseWheel},
-    input_focus::{InputFocus, InputFocusVisible, tab_navigation::TabIndex},
-    picking::{cursor::EntityCursor, events::PointerClick, hover::Hovered, pointer::PointerButton},
-    prelude::*,
-    ui::UiGlobalTransform,
-    ui_widgets::{Activate, Button},
-    window::{PrimaryWindow, SystemCursorIcon},
-};
+use bevy::picking::hover::Hovered;
 
 use super::*;
 use crate::{
-    CarbonButtonTone, CarbonHighlight, CarbonIcon, CarbonInline, CarbonRichText, CarbonTerm,
-    CarbonTextTone, CarbonTheme,
+    CarbonHighlight, CarbonIcon, CarbonInline, CarbonRichText, CarbonTerm,
     markup::{CarbonReferenceIndex, Markup, MarkupContext},
-    rich_text::rich_text_links,
     strings::CarbonStrings,
-    theme::CarbonButtonStyle,
-    widgets::{CARBON_ICON_ATLAS_PATH, GlyphTone, carbon_icon},
 };
 
 /// A run of description text: plain words, or a link to another entry shown

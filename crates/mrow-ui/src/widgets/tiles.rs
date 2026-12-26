@@ -1,30 +1,17 @@
 //! Item art tiles, item tiles, badges, stat bars, resource cells, and tile
 //! grids.
 
-use crate::strings::{CarbonText, CarbonUppercase};
+use crate::strings::CarbonText;
 use bevy::{
-    app::Propagate,
-    feathers::focus::FocusIndicator,
-    feathers::{
-        controls::{ButtonVariant, FeathersButton},
-        display::caption,
-        theme::{SurfaceLevel, ThemeBackgroundColor, ThemeContext},
-        tokens,
-    },
-    input_focus::tab_navigation::TabIndex,
-    picking::cursor::EntityCursor,
-    picking::hover::Hovered,
-    prelude::*,
-    ui_widgets::Button,
+    feathers::focus::FocusIndicator, input_focus::tab_navigation::TabIndex,
+    picking::cursor::EntityCursor, picking::hover::Hovered, ui_widgets::Button,
     window::SystemCursorIcon,
 };
 
 use super::*;
 use crate::{
-    CarbonButtonTone, CarbonDragItem, CarbonHighlight, CarbonReference, CarbonReferenceTrigger,
-    CarbonSelection, CarbonStatus, CarbonTheme,
-    reference::{ReferenceLink, reference_click},
-    theme::{CarbonButtonStyle, CarbonTab},
+    CarbonButtonTone, CarbonHighlight, CarbonReference, CarbonReferenceTrigger, CarbonSelection,
+    CarbonStatus, CarbonTheme, theme::CarbonButtonStyle,
 };
 
 /// A square image-first inventory tile. No popup is opened by selecting it.

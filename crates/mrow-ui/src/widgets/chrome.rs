@@ -14,15 +14,13 @@ use bevy::{
     input_focus::tab_navigation::TabIndex,
     picking::cursor::EntityCursor,
     picking::hover::Hovered,
-    prelude::*,
     ui_widgets::Button,
     window::SystemCursorIcon,
 };
 
 use super::*;
 use crate::{
-    CarbonButtonTone, CarbonDragItem, CarbonHighlight, CarbonReference, CarbonReferenceTrigger,
-    CarbonSelection, CarbonStatus, CarbonTheme,
+    CarbonButtonTone, CarbonReference, CarbonReferenceTrigger, CarbonStatus, CarbonTheme,
     reference::{ReferenceLink, reference_click},
     theme::{CarbonButtonStyle, CarbonTab},
 };

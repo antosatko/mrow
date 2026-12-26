@@ -1,30 +1,9 @@
 //! Equipment and gear slots and the paper doll layout.
 
-use crate::strings::{CarbonText, CarbonUppercase};
-use bevy::{
-    app::Propagate,
-    feathers::focus::FocusIndicator,
-    feathers::{
-        controls::{ButtonVariant, FeathersButton},
-        display::caption,
-        theme::{SurfaceLevel, ThemeBackgroundColor, ThemeContext},
-        tokens,
-    },
-    input_focus::tab_navigation::TabIndex,
-    picking::cursor::EntityCursor,
-    picking::hover::Hovered,
-    prelude::*,
-    ui_widgets::Button,
-    window::SystemCursorIcon,
-};
+use crate::strings::CarbonText;
 
 use super::*;
-use crate::{
-    CarbonButtonTone, CarbonDragItem, CarbonHighlight, CarbonReference, CarbonReferenceTrigger,
-    CarbonSelection, CarbonStatus, CarbonTheme,
-    reference::{ReferenceLink, reference_click},
-    theme::{CarbonButtonStyle, CarbonTab},
-};
+use crate::{CarbonReference, CarbonReferenceTrigger, CarbonTheme};
 
 /// Empty equipment slot identified only by its icon.
 pub fn equipment_slot(icon: CarbonIcon) -> impl Scene {
