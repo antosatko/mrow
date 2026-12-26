@@ -19,17 +19,19 @@ from theme import LENGTH
 KEEP = Path(tempfile.gettempdir()) / "mrow-tale-music"
 
 
-def glass(midi, dur, seed=0):
-    """The clue's voice: the recorded song of a rubbed glass, tuned."""
-    x = recording("Crystal_ Glass_ Huge_ Tone_ Rubbing_ Musical_04.wav", 8.0, 14.0)
+def glass(midi, dur):
+    """The clue's voice: a rubbed glass left to ring, tuned. The recording
+    throbs while the finger moves, so only what follows is used, its slow
+    dying away held up in part."""
+    x = recording("Crystal_ Glass_ Huge_ Tone_ Rubbing_ Musical_04.wav", 28.2, 8.0)
+    x = x * 10 ** (np.minimum(np.arange(len(x)) / 48000 * 7, 21) / 20)
     s = np.abs(np.fft.rfft(x * np.hanning(len(x)), 1 << 21))
     lo, hi = (int(f * (1 << 21) / 48000) for f in (230, 290))
     f0 = (lo + s[lo:hi].argmax()) * 48000 / (1 << 21)
-    ratio = 440 * 2 ** ((midi - 69) / 12) / f0
-    skip = seconds(0.7 * (seed % 4))
-    sides = [pitched(x[skip + seconds(d) :][: seconds((dur + 1) * ratio)], ratio) for d in (0.0, 0.9)]
-    n = min(map(len, sides))
-    return fade(np.stack([s[:n] for s in sides], 1), 0.16, min(1.4, dur * 0.6))
+    y = pitched(x, 440 * 2 ** ((midi - 69) / 12) / f0)
+    n = min(len(y) - seconds(0.05), seconds(dur + 0.8))
+    y = np.stack((y[:n], y[seconds(0.05) :][:n]), 1)
+    return fade(y / y.std(), min(0.25, dur * 0.35), dur * 0.7 + 0.5)
 
 
 def phrase(section, notes, length, seed=0, **how):
@@ -65,7 +67,7 @@ def clean_guitar(notes, length, seed=0):
     for i, side in enumerate((0.22, 0.78)):
         di = np.zeros(len(out))
         for t, dur, m, vel in notes[i::2]:
-            y = strings.pluck(("guitar-green", "guitar-black")[i], m, dur, min(0.99, vel * rng.uniform(0.85, 1.1)), release=0.08)
+            y = strings.pluck(("guitar-green", "guitar-black")[i], m, dur, min(0.99, vel * rng.uniform(0.85, 1.1)), release=0.9)
             k = seconds(max(0, t + rng.normal(0, 0.005)))
             y = y[: max(0, len(di) - k)]
             di[k : k + len(y)] += y
@@ -122,7 +124,7 @@ def _work(job):
         x = globals()[made](*args, **kw)
         x = x if x.ndim == 2 else np.stack([x, x], 1)
         part = path.with_suffix(".part.npy")
-        np.save(part, fade(x, 0.0005, 0.12).astype(np.float32))
+        np.save(part, fade(x, 0.0005, 0.4).astype(np.float32))
         part.replace(path)
 
 
@@ -136,7 +138,7 @@ class Stage:
         name = hashlib.sha1(repr((_code(made), made, args, sorted(kw.items()))).encode()).hexdigest()
         self.jobs.append((track, start, gain, (made, args, kw, KEEP / f"{name}.npy")))
 
-    def play(self, track, made, notes, *args, tail=0.6, **kw):
+    def play(self, track, made, notes, *args, tail=1.5, **kw):
         """Adds a part whose events carry their own times in the piece."""
         t0 = max(0.0, min(n[0] for n in notes) - 0.15)
         end = max(n[0] + (n[1] if not isinstance(n[1], str) else 3.0) for n in notes)

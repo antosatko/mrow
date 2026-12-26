@@ -4,12 +4,16 @@ import band
 import numpy as np
 from dsp import R, curve_ir, eq, fade, high, low, resample_poly, seconds, through
 from numba import njit
+from sustained import ease
 
 
 def pluck(kind, midi, dur, vel, turn=0, bend=None, release=0.03):
     """One recorded string, straight from the pickup, in mono."""
     y = band.note(kind, midi, dur + release, vel, turn, bend=bend)[0].mean(1)
-    return fade(y * vel**0.7, 0.0005, release)
+    n = seconds(release)
+    y = y * vel**0.7
+    y[-n:] *= ease(np.linspace(0, 1, n))
+    return fade(y, 0.0005, 0.002)
 
 
 def guitar_di(events, length, seed):
@@ -22,9 +26,9 @@ def guitar_di(events, length, seed):
         for j, m in enumerate(notes):
             v = vel * rng.uniform(0.88, 1.06)
             kind = ("mute-" if muted else "guitar-") + ("green", "black")[seed % 2]
-            y = pluck(kind, m, dur, min(v, 0.99), rng.integers(2), release=0.012 if muted else 0.03)
+            y = pluck(kind, m, dur, min(v, 0.99), rng.integers(2), release=0.14 if muted else 0.16 if dur < 1 else 0.5)
             if muted:  # the palm on the strings
-                y *= np.exp(-np.arange(len(y)) / R / 0.09)
+                y *= np.exp(-np.arange(len(y)) / R / 0.11)
             i = seconds(at + j * rng.uniform(0.001, 0.004))
             y = y[: max(0, len(out) - i)]
             out[i : i + len(y)] += y * (1.3 if muted else 1.0)
@@ -35,7 +39,7 @@ def lead_di(notes, length, seed, shift=0):
     """A sung lead line `(time, seconds, midi, velocity)` with late vibrato and small slides."""
     rng = np.random.default_rng(seed)
     out, before = np.zeros(seconds(length)), None
-    for at, dur, m, vel in notes:
+    for j, (at, dur, m, vel) in enumerate(notes):
         m = m + shift
         rate, deep, phase = rng.uniform(5.1, 5.7), rng.uniform(0.2, 0.3), rng.uniform(0, 6)
         slide = 0 if before is None or abs(before - m) > 5 else (before - m) * 0.6
@@ -43,8 +47,8 @@ def lead_di(notes, length, seed, shift=0):
         def bend(t, slide=slide, rate=rate, deep=deep, phase=phase):
             return slide * np.exp(-t / 0.022) + deep * np.clip((t - 0.16) / 0.25, 0, 1) * np.sin(2 * np.pi * rate * t + phase)
 
-        y = pluck(("guitar-green", "guitar-black")[seed % 2], m, dur + 0.02, min(vel, 0.99), seed, bend, 0.04)
-        y = y * np.minimum(1, 0.35 + np.arange(len(y)) / R * 16)  # a soft pick
+        y = pluck(("guitar-green", "guitar-black")[seed % 2], m, dur + 0.02, min(vel, 0.99), seed, bend, 0.9 if j == len(notes) - 1 else 0.14)
+        y = y * np.minimum(1, 0.2 + np.arange(len(y)) / R * 13)  # a soft pick
         i = seconds(max(0, at + rng.normal(0, 0.005)))
         y = y[: max(0, len(out) - i)]
         out[i : i + len(y)] += y
@@ -78,8 +82,9 @@ def amplifier(di, gain=26.0, seed=0, tight=120):
 def _gate(x):
     y, e, g = np.empty_like(x), 0.0, 0.0
     for i in range(len(x)):
-        e = max(x[i], e * 0.9993)
-        g += (min(1.0, max(0.0, (e - 0.004) / 0.01)) - g) * 0.01
+        e = max(x[i], e * 0.9998)
+        want = min(1.0, max(0.0, (e - 0.0015) / 0.006))
+        g += (want - g) * (0.01 if want > g else 0.0006)
         y[i] = g
     return y
 
@@ -95,7 +100,7 @@ def bass(events, length, seed=1, dirt=0.5):
     rng = np.random.default_rng(seed)
     di = np.zeros(seconds(length))
     for j, (at, dur, m, vel) in enumerate(events):
-        y = pluck("bass", m, dur, min(vel, 0.99), j, release=0.025)
+        y = pluck("bass", m, dur, min(vel, 0.99), j, release=0.12)
         i = seconds(max(0, at + rng.normal(0, 0.003)))
         y = y[: max(0, len(di) - i)]
         di[i : i + len(y)] += y

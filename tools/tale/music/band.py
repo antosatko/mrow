@@ -98,13 +98,15 @@ def play(section, notes, length, seed=0, style="legato", vowel=None, swell=0.12,
         follows = style == "legato" and j + 1 < len(notes) and abs(notes[j + 1][0] - at - dur) < 0.02
         for desk in range(1 if solo else 2):
             skip = 0.1 if tied and section != "organ" else 0.0
-            y, speaks = note(name, m, dur + 0.45, min(vel, 0.99), j + desk, desk, skip=skip)
+            y, speaks = note(name, m, dur + 1.0, min(vel, 0.99), j + desk, desk, skip=skip)
             t = np.arange(len(y)) / R
             if style == "short":
                 env = np.interp(t, (0, dur * 1.1, dur * 1.1 + 0.2), (1, 1, 0))
             else:
-                end = dur + (0.04 if follows else 0.0)
-                env = np.interp(t, (0, 0.05 if tied else 0.004, max(0.06, dur * 0.5), end, end + (0.09 if follows else 0.3)), (0, 1 - swell, 1, 1 - swell * 0.8, 0))
+                end = dur - 0.02
+                rise = 0.11 if tied else 0.02 + 0.1 * (1 - min(vel, 1))
+                env = np.interp(t, (0, rise, max(rise + 0.01, dur * 0.5), end), (0, 1 - swell, 1, 1 - swell * 0.8))
+                env *= sustained.ease((t - end) / (0.17 if follows else 0.75))
             y = fade(y * env[:, None] * vel**1.3, 0.001, 0.02)
             at_ = at - min(speaks, early) + (0 if solo else rng.normal(0, 0.007) + 0.009 * desk)
             side = np.clip(seat + (0.22 if desk else -0.12) * (0 if solo else 1), 0, 1)

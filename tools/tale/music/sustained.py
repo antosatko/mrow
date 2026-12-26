@@ -32,6 +32,12 @@ def _bodies(name):
     return [curve_ir(points, 2048, rough, 40 + i, 0.045) for i in range(3)]
 
 
+def ease(u):
+    """From 1 at `u` = 0 to 0 at 1: quick at first and then slow, as a string or a room dies away."""
+    u = np.clip(u, 0, 1)
+    return (0.5 + 0.5 * np.cos(np.pi * u)) * np.exp(-1.6 * u)
+
+
 @njit(cache=True)
 def _player(freq, amp, cut, hiss, noise):
     """A saw without aliasing, through a filter that opens with force, and the
@@ -99,8 +105,8 @@ def play(section, notes, length, seed=0, style="legato", vowel=AH, glide=0.035, 
                 rise = attack * rng.uniform(0.8, 1.25) * (1.25 - 0.5 * vel) * (0.5 if tied else 1)
                 rise = min(rise, dur * 0.4)
                 peak = a + rise + (dur - rise) * 0.45
-                x = (a - (0.03 if tied else 0), a + rise, max(peak, a + rise + 0.001), a + dur, a + dur + (0.05 if tied else 0.16))
-                y = (0, vel * (1 - swell), vel, vel * (1 - swell * 0.8), 0)
+                x = (a - (0.03 if tied else 0), a + rise, max(peak, a + rise + 0.001), a + dur, a + dur + 0.16, a + dur + 0.6)
+                y = (0, vel * (1 - swell), vel, vel * (1 - swell * 0.8), vel * 0.3, 0)
             i, k = max(0, seconds(x[0]) - 1), min(n, seconds(x[-1]) + 1)
             if k > i:
                 amp[i:k] = np.maximum(amp[i:k], np.interp(t[i:k], x, y))

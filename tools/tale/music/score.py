@@ -91,7 +91,7 @@ def ghost_and_gun(s):
     s.play("piano", "piano", [(at(10, 3), 4 * Q, 59, 0.4), (at(10, 5), 3 * Q, 54, 0.3), (at(10, 6), 6 * Q, 62, 0.42), (at(11, 6), 3 * Q, 60, 0.4), (at(11, 8), 3 * Q, 54, 0.3), (at(11, 9), 6 * Q, 65, 0.44)], 15)
     s.play("choir", "phrase", [(at(11), 2 * BAR - 4 * Q, 54, 0.3)], "men", 16, vowel=OOH, swell=0.8)
     s.add("texture", at(10, 9), "tape", "INSTRU STRING Double Bass_ Bowed_ Harmonic_ Low_ Slide_ Whale Call 01.wav", 2.6, ratio=0.7, gain=0.5)
-    s.add("texture", at(11, 9), "tape", "EFX SD Cymbal MEINL 22 China Bowl Bowed 04 B.wav", 2.4, ratio=0.6, fade_in=0.5, fade_out=0.05, gain=0.4)
+    s.add("texture", at(11, 9), "tape", "EFX SD Cymbal MEINL 22 China Bowl Bowed 04 B.wav", 2.4, ratio=0.6, fade_in=0.7, fade_out=0.5, gain=0.4)
     beat = [(at(b, q), "boom", 0.42 + 0.1 * (b - 10) - 0.12 * (q % 6 > 0), 0.5) for b in (10, 11, 12) for q in (0, 1, 6, 7) if (b, q) not in ((12, 7),)]
     s.play("boom", "hits", beat, 17)
 
@@ -158,7 +158,7 @@ def bird(s):
     drum = [(at(21 + i // 24, (i % 24) / 2), f"tom:{(62, 62, 84, 62, 84, 110)[i % 6]}", min(1, 0.3 + i / 66 * 0.55 + 0.2 * (i % 6 == 0)), 0.3 + 0.08 * (i % 6)) for i in range(66)]
     s.play("toms", "hits", drum, 44)
     s.play("kit", "hits", [(at(23, i / 2), "snare", 0.3 + i * 0.034, 0.5) for i in range(18)] + [(at(22, q), "kick", 0.8, 0.5) for q in (0, 3, 6, 9)] + [(at(23, q), "kick", 0.9, 0.5) for q in range(9)], 45)
-    s.add("texture", at(23, 9) - 5.4, "tape", "Bluezone-BC0212-rise-001.wav", 5.4, start=9.8, fade_in=2.0, fade_out=0.02, gain=0.6)
+    s.add("texture", at(23, 9) - 5.4, "tape", "Bluezone-BC0212-rise-001.wav", 5.4, start=9.8, fade_in=2.0, fade_out=0.22, gain=0.6)
     s.play("bass", "bass_guitar", [(at(21, q), Q * 0.9, 35, 0.6) for q in range(12)] + [(at(22, q), Q * 0.9, 36, 0.75) for q in range(12)] + [(at(23, q), Q * 0.9, 41, 0.9) for q in range(9)])
 
 
@@ -171,8 +171,8 @@ def manners(s):
         pattern = GALLOP if b < 26 else DRIVE
         pattern = "X.mmmmX.mm.mX.--X...----" if b == 30 else "X.mmX.mmX.mmX..........." if b == 31 else pattern
         part += riff(b, pattern, r, 0.97)
-    s.play("guitars", "rhythm_guitars", part, 46, tail=1.2)
-    s.play("bass", "bass_guitar", [(t, d, m - 12 if m > 41 else m, v) for t, d, m, v in follow(part, 0.95)], tail=1.2)
+    s.play("guitars", "rhythm_guitars", part, 46)
+    s.play("bass", "bass_guitar", [(t, d, m - 12 if m > 41 else m, v) for t, d, m, v in follow(part, 0.95)])
     tune = sung(THEME, 26, 71, 0.8) + sung([ANSWER[0], ANSWER[1][:3]], 30, 71, 0.9)
     s.play("lead", "lead_guitar", tune, 0)
     third = {0: 3, -5: -2, 3: 7, 2: 5, 7: 10, 9: 14, 5: 9, 10: 14, 12: 15, 15: 19, 14: 17}
@@ -221,7 +221,7 @@ def spires(s):
     s.play("low", "phrase", [(t, d, m + 12, v) for t, d, m, v in under], "cellos", 71)
     s.play("bass", "bass_guitar", [(t + k * 6 * Q, 5.8 * Q, m, 0.9) for t, _, m, _ in under for k in (0, 1)])
     wall = [(t + k * 6 * Q, 5.9 * Q, (m, m + 7, m + 12), 0.95, False) for t, _, m, _ in under for k in (0, 1)]
-    s.play("guitars", "rhythm_guitars", wall, 72, gain=0.8, tail=1.6)
+    s.play("guitars", "rhythm_guitars", wall, 72, gain=0.8, tail=2.0)
     glitter = []
     for i, c in enumerate(names):
         a, m, z = CHORDS[c][1]
@@ -255,7 +255,7 @@ def waiting(s):
     beat = [(at(b, q), "boom", v, 0.5) for b, q, v in ((36, 0, 0.8), (36, 6, 0.4), (36, 7, 0.5), (37, 0, 0.6), (37, 1, 0.7), (37, 6, 0.65), (37, 7, 0.75), (38, 0, 0.75), (38, 1, 0.8), (38, 3, 0.8), (38, 4, 0.85), (38, 6, 0.9), (38, 7, 0.95), (38, 8, 1.0))]
     s.play("boom", "hits", beat, 84)
     s.add("texture", at(36, 6), "tape", "INSTRU STRING Double Bass_ Bowed_ Harmonic_ Low_ Slide_ Whale Call 01.wav", 3.4, ratio=0.5, gain=0.8)
-    s.add("texture", at(38, 9) - 3.6, "tape", "EFX SD Cymbal MEINL 22 China Bowl Bowed 04 B.wav", 3.6, start=0.4, backwards=False, ratio=0.8, fade_in=2.4, fade_out=0.02, gain=0.6)
+    s.add("texture", at(38, 9) - 3.6, "tape", "EFX SD Cymbal MEINL 22 China Bowl Bowed 04 B.wav", 3.6, start=0.4, backwards=False, ratio=0.8, fade_in=2.4, fade_out=0.7, gain=0.6)
     s.add("texture", at(37), "tape", "metal_ heavy creaks_ shipwreck_ submarine deformation under pressure 07.wav", 3.6, ratio=0.8, fade_in=0.6, fade_out=0.1, gain=0.6)
 
 
@@ -264,10 +264,10 @@ def title(s):
     finger, and the last note of the tune is not played."""
     b, blows = 39, [(0, 2, 0), (2, 1, -5), (3, 3, 3), (6, 2, 2), (8, 1, 0), (9, 5, 7)]
     wall = [(at(b, q), n * Q * (0.96 if n < 5 else 1), (LOW + m + (12 if m < 0 else 0), LOW + 7 + m + (12 if m < 0 else 0), LOW + 12 + m + (12 if m < 0 else 0)), 1.0, False) for q, n, m in blows]
-    s.play("guitars", "rhythm_guitars", wall, 85, tail=1.0)
-    s.play("bass", "bass_guitar", [(t, d, n[0], 0.95) for t, d, n, _, _ in wall], tail=1.0)
+    s.play("guitars", "rhythm_guitars", wall, 85)
+    s.play("bass", "bass_guitar", [(t, d, n[0], 0.95) for t, d, n, _, _ in wall])
     for section, octave, track in (("horns", 59, "brass"), ("trombones", 47, "brass"), ("violins", 83, "strings"), ("violas", 71, "strings"), ("women", 71, "choir"), ("men", 59, "choir"), ("basses", 35, "low")):
-        s.play(track, "phrase", [(at(b, q), n * Q, octave + m, 1.0) for q, n, m in blows], section, 86, tail=0.9)
+        s.play(track, "phrase", [(at(b, q), n * Q, octave + m, 1.0) for q, n, m in blows], section, 86)
     kit = [(at(b, q), n, 1.0, 0.5) for q, _, _ in blows for n in ("kick", "snare")] + [(at(b, q), "cymbal:crash", 0.95, p) for q, p in ((0, 0.3), (3, 0.7), (9, 0.5))]
     s.play("kit", "hits", kit, 87)
     s.play("toms", "hits", [(at(b, q), f"tom:{f}", 0.9, 0.5) for q, f in ((0, 62), (2, 62), (3, 78), (6, 78), (8, 62), (9, 62))], 88)
@@ -276,7 +276,7 @@ def title(s):
     s.play("low", "phrase", [(at(b, q), n * Q, 35 + m, 1.0) for q, n, m in blows], "tuba", 107)
     s.play("pad", "phrase", [(at(40), 1.6 * BAR, 47, 0.3)], "violas", 90, swell=0.2)
     s.play("piano", "piano", [(at(40, 6), 3.4 * Q, 80, 0.42), (at(40, 9), 9 * Q, 78, 0.36), (at(40, 6), 12 * Q, 47, 0.24)], 91)
-    s.add("clue", at(41), "glass", 65, 1.9, 1, gain=0.8)
+    s.add("clue", at(41), "glass", 65, 1.9, gain=0.8)
 
 
 def clues(s):
@@ -288,7 +288,7 @@ def clues(s):
         tune = list(enumerate(CLUE[:2] if (bar, q) == (38, 6) else CLUE))
         for k, n in tune:
             long = 2.2 if k == 2 and not near else step * Q * 1.5
-            s.add("clue", at(bar, q + k * step) - 0.05, "glass", 71 - 12 * (i % 2 == 1 and near) + n, round(long, 3), k, gain=(0.55 if not near else 0.8) * (1, 0.9, 1.05)[k])
+            s.add("clue", at(bar, q + k * step) - 0.05, "glass", 71 - 12 * (i % 2 == 1 and near) + n, round(long * 1.3, 3), gain=(0.55 if not near else 0.8) * (1, 0.9, 1.05)[k])
         if bar in (5, 12, 35) or near:
             s.play("piano", "piano", [(at(bar, q + k * step), (1.2 if bar == 38 else 5) * Q, 71 + n + (12 if near else 0), 0.3 + 0.12 * near) for k, n in tune], 95 + i)
 
