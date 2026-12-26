@@ -1,5 +1,5 @@
 """Soviet tank turrets of the first years of the war: the T-34's of 1941 and the
-KV-1's, as `blender_armoured_train.py` and `blender_hunters.py` mount them.
+KV-1's, as `blender_armoured_train.py` mounts them.
 
 Each is a drum that turns about its upright axis, standing on its ring at
 height 0 with the front to +Y, and the gun with its mantlet, which tilts about

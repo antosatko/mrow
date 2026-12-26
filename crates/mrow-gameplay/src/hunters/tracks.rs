@@ -1,6 +1,6 @@
-//! The tank's running gear: its wheels rise and fall with the ground and
-//! roll, and the links of each track are laid round them, moved on by as far
-//! as that track has run. Measures are those of `tools/blender_hunters.py`.
+//! The running gear of the tracked hunters: their wheels rise and fall with
+//! the ground and roll, and the links of each track are laid round them, moved
+//! on by as far as that track has run.
 
 use std::f32::consts::{PI, TAU};
 
@@ -8,30 +8,86 @@ use bevy::{prelude::*, world_serialization::WorldInstanceReady};
 
 use super::{
     Look,
-    tank::{Gun, Tank, Turret},
+    drive::Crawler,
+    tank::{Gun, Turret},
 };
 
-/// Places of the road wheels ahead of the middle, and their radius.
-pub(super) const WHEELS: [f32; 5] = [1.86, 0.93, 0.0, -0.93, -1.86];
-const WHEEL: f32 = 0.4;
-/// The wheels at the ends of a track: ahead, up, and radius.
-const IDLER: [f32; 3] = [2.6, 0.68, 0.24];
-const SPROCKET: [f32; 3] = [-2.62, 0.66, 0.27];
-/// How far a track's middle is off the tank's, and how thick a link is.
-pub(super) const TRACK: f32 = 1.22;
-const THICK: f32 = 0.05;
-/// Length of a link. A few more or less than fit are stretched to close.
-const PITCH: f32 = 0.172;
-const LINKS: usize = 74;
-/// How far the upper run hangs down.
-const SAG: f32 = 0.07;
+/// The most road wheels a side can have.
+pub(super) const MOST: usize = 6;
+
+/// The measures of one kind of running gear, and how it drives.
+pub(super) struct Gear {
+    /// The road wheels' places ahead of the origin, from the front one back,
+    /// and their radius.
+    pub wheels: &'static [f32],
+    wheel: f32,
+    /// Radius of the rollers under a track's upper run.
+    roller: f32,
+    /// The wheels at the ends of a track: ahead, up, and radius.
+    front: [f32; 3],
+    rear: [f32; 3],
+    /// Whether the front one is the sprocket.
+    pulled: bool,
+    /// How far a track's middle is off the hull's, and how thick a link is.
+    pub track: f32,
+    thick: f32,
+    /// Length of a link. A few more or less than fit are stretched to close.
+    pitch: f32,
+    links: usize,
+    /// How it gains speed (m/s²), and how fast it turns (radians/s).
+    pub gain: f32,
+    pub swing: f32,
+    /// How far its road wheels rise and fall.
+    pub travel: f32,
+    /// What it runs trees down with.
+    pub bulk: Vec3,
+}
+
+/// As in `tools/blender_t17.py`.
+pub(super) static TANK: Gear = Gear {
+    wheels: &[1.545, 0.391, -0.763, -1.917],
+    wheel: 0.41,
+    roller: 0.1,
+    front: [2.313, 0.848, 0.275],
+    rear: [-2.754, 0.665, 0.3],
+    pulled: false,
+    track: 1.07,
+    thick: 0.06,
+    pitch: 0.17,
+    links: 74,
+    gain: 2.2,
+    swing: 0.6,
+    travel: 0.16,
+    bulk: Vec3::new(2.9, 1.4, 6.2),
+};
+
+/// As in `tools/blender_mu6.py`.
+pub(super) static SPOTTER: Gear = Gear {
+    wheels: &[1.085, 0.679, 0.288, -0.118, -0.509, -0.915],
+    wheel: 0.15,
+    roller: 0.075,
+    front: [1.792, 0.623, 0.275],
+    rear: [-1.574, 0.326, 0.175],
+    pulled: true,
+    track: 0.8,
+    thick: 0.035,
+    pitch: 0.1,
+    links: 85,
+    gain: 3.6,
+    swing: 1.3,
+    travel: 0.07,
+    bulk: Vec3::new(2.1, 1.1, 4.1),
+};
+
+/// How far the upper run hangs down: onto its rollers.
+const SAG: f32 = 0.02;
 /// Past this from the camera (m) the running gear stands still.
 const SEEN: f32 = 220.0;
 
 /// A wheel of any kind, and how its model stands.
 #[derive(Component)]
 pub(super) struct Roller {
-    tank: Entity,
+    of: Entity,
     side: usize,
     /// Which road wheel it is, if it is one.
     road: Option<usize>,
@@ -42,22 +98,26 @@ pub(super) struct Roller {
 /// One link of a track.
 #[derive(Component)]
 pub(super) struct Shoe {
-    tank: Entity,
+    of: Entity,
     side: usize,
     index: usize,
 }
 
-/// Finds the moving parts of a tank's model, and makes its tracks from the
+/// Finds the moving parts of a model, and makes its tracks from the
 /// one link in it.
 pub(super) fn fit(
     ready: On<WorldInstanceReady>,
     looks: Query<&ChildOf, With<Look>>,
+    crawlers: Query<&Crawler>,
     children: Query<&Children>,
     names: Query<(&Name, &Transform)>,
     meshes: Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>)>,
     mut commands: Commands,
 ) {
     let Ok(tank) = looks.get(ready.entity).map(ChildOf::parent) else {
+        return;
+    };
+    let Ok(gear) = crawlers.get(tank).map(|crawler| crawler.gear) else {
         return;
     };
     for part in children.iter_descendants(ready.entity) {
@@ -78,12 +138,12 @@ pub(super) fn fit(
                     .chain([part])
                     .filter_map(|found| meshes.get(found).ok())
                 {
-                    for shoe in 0..2 * LINKS {
+                    for shoe in 0..2 * gear.links {
                         commands.spawn((
                             Shoe {
-                                tank,
-                                side: shoe / LINKS,
-                                index: shoe % LINKS,
+                                of: tank,
+                                side: shoe / gear.links,
+                                index: shoe % gear.links,
                             },
                             mesh.clone(),
                             material.clone(),
@@ -98,15 +158,23 @@ pub(super) fn fit(
                 let Some((kind, place)) = name.split_once('-') else {
                     continue;
                 };
-                let road = place.get(1..).and_then(|digit| digit.parse().ok());
-                let radius = match (kind, road) {
-                    ("wheel", Some(_)) => WHEEL,
-                    ("idler", _) => IDLER[2],
-                    ("sprocket", _) => SPROCKET[2],
+                let (road, radius) = match kind {
+                    "wheel" => {
+                        let place = place.get(1..).and_then(|digit| digit.parse().ok());
+                        let Some(place) = place.filter(|place| *place < gear.wheels.len()) else {
+                            continue;
+                        };
+                        (Some(place), gear.wheel)
+                    }
+                    "roller" => (None, gear.roller),
+                    "idler" if gear.pulled => (None, gear.rear[2]),
+                    "idler" => (None, gear.front[2]),
+                    "sprocket" if gear.pulled => (None, gear.front[2]),
+                    "sprocket" => (None, gear.rear[2]),
                     _ => continue,
                 };
                 commands.entity(part).insert(Roller {
-                    tank,
+                    of: tank,
                     side: usize::from(place.starts_with('r')),
                     road,
                     radius,
@@ -117,41 +185,46 @@ pub(super) fn fit(
     }
 }
 
-/// Turns the wheels and lays the links of the tanks in sight.
+/// Turns the wheels and lays the links of those in sight.
 pub(super) fn lay(
     cameras: Query<&GlobalTransform, With<crate::camera::GameplayCamera>>,
-    tanks: Query<(Entity, &Tank, &GlobalTransform)>,
+    crawlers: Query<(Entity, &Crawler, &GlobalTransform)>,
     mut rollers: Query<(&Roller, &mut Transform), Without<Shoe>>,
     mut shoes: Query<(&Shoe, &mut Transform), Without<Roller>>,
 ) {
     let Some(eye) = cameras.iter().next().map(GlobalTransform::translation) else {
         return;
     };
-    for (entity, tank, place) in &tanks {
+    for (entity, crawler, place) in &crawlers {
         if place.translation().distance(eye) > SEEN {
             continue;
         }
+        let gear = crawler.gear;
         for (roller, mut place) in &mut rollers {
-            if roller.tank != entity {
+            if roller.of != entity {
                 continue;
             }
-            let lift = roller.road.map_or(0.0, |i| tank.lift[roller.side][i]);
-            let rolled = (tank.run[roller.side] / roller.radius) % TAU;
+            let lift = roller.road.map_or(0.0, |i| crawler.lift[roller.side][i]);
+            let rolled = (crawler.run[roller.side] / roller.radius) % TAU;
             place.translation = roller.rest.translation + Vec3::Y * lift;
             place.rotation = Quat::from_rotation_x(-rolled) * roller.rest.rotation;
         }
-        let paths = [0, 1].map(|side| Path::round(&tank.lift[side]));
+        let paths = [0, 1].map(|side| Path::round(gear, &crawler.lift[side]));
         for (shoe, mut place) in &mut shoes {
-            if shoe.tank != entity {
+            if shoe.of != entity {
                 continue;
             }
             let path = &paths[shoe.side];
-            let step = path.length / LINKS as f32;
-            let on = (tank.run[shoe.side] / PITCH).rem_euclid(1.0);
+            let step = path.length / gear.links as f32;
+            let on = (crawler.run[shoe.side] / gear.pitch).rem_euclid(1.0);
             let along = (shoe.index as f32 + on) * step;
             let (a, b) = (path.at(along - step / 2.0), path.at(along + step / 2.0));
             let (at, way) = ((a + b) / 2.0, b - a);
-            let x = if shoe.side == 0 { -TRACK } else { TRACK };
+            let x = if shoe.side == 0 {
+                -gear.track
+            } else {
+                gear.track
+            };
             place.translation = Vec3::new(x, at.y, -at.x);
             // Its horn points in, to the right of the way it runs.
             place.rotation = Quat::from_rotation_x(way.y.atan2(way.x)) * Quat::from_rotation_z(PI);
@@ -169,12 +242,12 @@ struct Path {
 }
 
 impl Path {
-    fn round(lift: &[f32; 5]) -> Self {
-        let circle = |[ahead, up, radius]: [f32; 3]| (Vec2::new(ahead, up), radius + THICK);
-        let mut circles = vec![circle(SPROCKET), circle(IDLER)];
-        circles.extend((WHEELS.iter().zip(lift)).map(|(ahead, lift)| {
-            let up = WHEEL + THICK + lift;
-            (Vec2::new(*ahead, up), WHEEL + THICK)
+    fn round(gear: &Gear, lift: &[f32; MOST]) -> Self {
+        let circle = |[ahead, up, radius]: [f32; 3]| (Vec2::new(ahead, up), radius + gear.thick);
+        let mut circles = vec![circle(gear.rear), circle(gear.front)];
+        circles.extend((gear.wheels.iter().zip(lift)).map(|(ahead, lift)| {
+            let radius = gear.wheel + gear.thick;
+            (Vec2::new(*ahead, radius + lift), radius)
         }));
         // Which way out of each circle the belt to the next one leaves it.
         let count = circles.len();

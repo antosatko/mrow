@@ -55,7 +55,7 @@ This file holds the rules every change follows. Feature designs live in
 | [utilities.md](docs/design/utilities.md) | Utilities and their slots, scrap, shops and repairs at places of interest, the guide along the roads |
 | [deliveries.md](docs/design/deliveries.md) | Delivery jobs: offers, cargo and what harms it, ambushes, pay |
 | [enemies.md](docs/design/enemies.md) | Enemy cars: spawning, AI driving, guns, and upgrades; sieges of towns |
-| [hunters.md](docs/design/hunters.md) | The tank that roams the woods, its tracks, and the helicopter |
+| [hunters.md](docs/design/hunters.md) | The tank that roams the woods, its spotter, their tracks, and the helicopter |
 | [environment.md](docs/design/environment.md) | Sky, sun, haze, sea, clouds, graphics settings and presets |
 | [weather.md](docs/design/weather.md) | Weather schedule, rain, fog, lightning, forecast stations |
 | [roads.md](docs/design/roads.md) | Road network, routing, trunks and forks, bridges, tunnels, railings, ramp trucks |

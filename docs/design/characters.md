@@ -29,6 +29,9 @@ of one.
 
 - **The tank** ([hunters.md](hunters.md)) is a sniper and veteran of the last
   war. It is extremely skilled at hiding in forests, but its eyesight has gone
-  bad, which is why it sees so little. Its model, a poor likeness of a T-34,
-  is to be replaced by one that is more realistic and tells this story.
+  bad, which is why it sees so little. It is a Škoda T-17, and looks through
+  a cracked telescope with a spare lens wired on like a pair of spectacles.
+- **Its spotter** is the tank's apprentice, a small Škoda MU-6 that copies the
+  old sniper in all it can. It is eager, sharp-eyed and has seen little of war;
+  it finds the targets the tank can no longer see, and shields it when it is hurt.
 - **The battleships** among the Spires ([spires.md](spires.md)) are undecided.

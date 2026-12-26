@@ -1,22 +1,13 @@
-"""Builds what hunts the player off the roads, in assets/hunters/: a T-34 hung
-with fir boughs, and an armed transport helicopter after the Mi-4.
+"""Builds assets/hunters/heli.glb: an armed transport helicopter after the
+Mi-4. The tank's builder (`blender_t17.py`) shares its paints and fir boughs.
 
-Each file is a set of named nodes, front to +Y (the game's -Z).
-
-tank.glb stands on the ground at height 0. "hull" holds "turret" (turns about
-its upright axis) and in it "guns" (tilts about X); "wheel-<l|r><0..4>" from
-the front, "idler-<l|r>" and "sprocket-<l|r>", which roll about X; and "link",
-one link of the tracks lying on the ground at the origin, `PITCH` long, which
-the game lays round the wheels (`gameplay/hunters/tracks.rs`, which holds the
-same measures).
-
-heli.glb has its origin in the middle of the cabin under the mast. "hull" holds
-"rotor" (turns about its upright axis), "tail-rotor" (about X), and "mount"
-(turns) with "guns" (tilts) under the belly.
+Named nodes, front to +Y (the game's -Z), with the origin in the middle of the
+cabin under the mast. "hull" holds "rotor" (turns about its upright axis),
+"tail-rotor" (about X), and "mount" (turns) with "guns" (tilts) under the belly.
 
 Usage (Blender 5.x, from the repository root, with the textures of
 `tools/fetch_textures.py`):
-    blender -b --factory-startup -P tools/blender_hunters.py -- <texture folder> [tank,heli]
+    blender -b --factory-startup -P tools/blender_hunters.py -- <texture folder>
 """
 
 import math
@@ -47,12 +38,6 @@ LOOKS = {
     "belly": painted((0.36, 0.42, 0.44), tile=1.9, wear=0.4, grime=1.3),
 }
 
-# The running gear: places ahead of the middle and heights of the axles, and
-# the wheels' radii without the track; the track's middle, width and pitch.
-WHEELS, WHEEL = (1.86, 0.93, 0.0, -0.93, -1.86), 0.4
-IDLER, SPROCKET = (2.6, 0.68, 0.24), (-2.62, 0.66, 0.27)
-TRACK, WIDE, PITCH, THICK = 1.22, 0.5, 0.172, 0.05
-
 
 def bough(part, foot, way, long, flat=Z):
     """A fir bough lying along `way`."""
@@ -71,150 +56,6 @@ def bough(part, foot, way, long, flat=Z):
             b = a + (side * s + way * 0.75).normalized() * reach + Vector(flat) * lots.uniform(-0.035, 0.05)
             slats.append((a, b, 0.024, 0.01, flat))
     part.beams("needles", slats)
-
-
-# ---- The tank ----
-
-def hull():
-    part = new("hull", LOOKS)
-    # The tub between the tracks, and the body that leans in over them.
-    part.side("green", [(2.92, 1.02), (2.42, 0.42), (-2.5, 0.42), (-2.92, 0.98), (-2.4, 1.1), (2.4, 1.1)], -0.93, 0.93, 0.015)
-    part.hull("green", [(s * x, y, z) for s in (-1, 1) for x, y, z in ((1.47, 2.62, 1.06), (1.47, -2.72, 1.06), (0.93, 2.92, 1.0), (0.93, -2.92, 0.98), (1.02, 1.72, 1.68), (1.02, -2.3, 1.62), (1.02, -1.0, 1.68))], 0.02)
-    for s in (-1, 1):
-        # Mudguards, bent down at the front.
-        part.box("green", (s * 1.23, -0.1, 1.05), (0.53, 5.7, 0.024), 0.006)
-        part.hull("green", [(s * x, y, z) for x in (0.965, 1.495) for y, z in ((2.72, 1.062), (2.72, 1.038), (3.06, 0.9), (3.04, 0.885))], 0.006)
-        # Tow hooks, front and back.
-        for y, t in ((2.68, 1), (-2.74, -1)):
-            part.box("olive", (s * 0.62, y, 0.74), (0.08, 0.16, 0.18), 0.02)
-            part.ring("iron", (s * 0.62, y + t * 0.09, 0.72), X, 0.06, 0.02, 12, 6)
-        # Suspension housings in the tub's wall, between the wheels.
-        for y in (1.4, 0.46, -0.46, -1.4):
-            part.box("olive", (s * 0.94, y, 0.72), (0.05, 0.34, 0.4), 0.02)
-        lean = Vector((s * 0.62, 0, 0.45)).normalized()
-        wall = lambda y, z: Vector((s * (1.47 - 0.45 * (z - 1.06) / 0.62), y, z))  # noqa: E731
-        for y in (0.9, -0.75):
-            soviet.grab(part, wall(y + 0.4, 1.46), wall(y - 0.4, 1.46), lean)
-        # Drums of fuel at the back.
-        y0 = -1.55 if s > 0 else -1.75
-        part.lathe("olive", (s * 1.33, y0 - 0.42, 1.36), Y, [(0, 0.16), (0.02, 0.185), (0.82, 0.185), (0.84, 0.16), (0.84, 0)], 20, 0.006)
-        for e in (-0.24, 0.24):
-            part.ring("dark", (s * 1.33, y0 + e, 1.36), Y, 0.19, 0.012, 20, 5)
-            part.beams("dark", [((s * 1.33, y0 + e, 1.08), (s * 1.33, y0 + e, 1.2), 0.24, 0.05, Y)])
-        # Exhausts under armoured hoods.
-        part.lathe("iron", (s * 0.52, -2.55, 1.32), Vector((0, -1, -0.35)), [(0, 0.13), (0.3, 0.105), (0.34, 0.1), (0.34, 0.075), (0.1, 0.075)], 16)
-        part.lathe("green", (s * 0.52, -2.5, 1.35), Vector((0, -1, -0.35)), [(0, 0.2), (0.16, 0.16), (0.18, 0)], 18)
-    # The glacis: the driver's hatch, the hull gun, spare links, a lamp.
-    slope, ahead = Vector((0, -1.2, 0.68)).normalized(), Vector((0, 0.68, 1.2)).normalized()
-    on = lambda x, t, off=0.0: Vector((x, 2.92, 1.0)) + slope * t * 1.38 + ahead * off  # noqa: E731
-    part.hull("green", [on(-0.42 + a * 0.3, t, o) for a in (-1, 1) for t, o in ((0.42, 0.0), (0.42, 0.07), (0.94, 0.0), (0.94, 0.1))], 0.018)
-    part.rods("olive", [(on(-0.42 + e * 0.17 - 0.07, 0.95, 0.09), on(-0.42 + e * 0.17 + 0.07, 0.95, 0.09), 0.035) for e in (-1, 1)], 9)
-    part.beams("black", [(on(-0.42 + e * 0.13 - 0.06, 0.8, 0.1), on(-0.42 + e * 0.13 + 0.06, 0.8, 0.1), 0.05, 0.02, ahead) for e in (-1, 1)])
-    ball = on(0.45, 0.68, -0.02)
-    part.lathe("green", ball, ahead.lerp(Y, 0.6), [(0, 0.23), (0.1, 0.2), (0.16, 0.13), (0.19, 0.06), (0.19, 0)], 20)
-    part.lathe("gun", ball + ahead.lerp(Y, 0.6) * 0.15, Y, [(0, 0.024), (0.3, 0.024), (0.3, 0.009), (0.2, 0.009)], 10)
-    for k in range(3):
-        for t in (0.1, 0.24):
-            plate = on(-0.27 + 0.27 * k, t, 0.03)
-            part.beams("track", [(plate - X * 0.12, plate + X * 0.12, 0.16, 0.04, ahead)])
-    part.lathe("black", on(-0.86, 0.5, 0.05), Y, [(0, 0.05), (0.04, 0.1), (0.12, 0.1), (0.12, 0.085), (0.08, 0.085), (0.08, 0)], 16)
-    rivets(part, "olive", [(on(x, 0.03, 0.0), ahead) for x in (-0.8, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.8)], 0.017)
-    # The engine deck: a raised hatch, louvres over the radiators, a net.
-    part.hull("green", [(s * x, y, z) for s in (-1, 1) for x, y, z in ((0.5, -0.75, 1.66), (0.5, -1.62, 1.64), (0.42, -0.85, 1.76), (0.42, -1.55, 1.74))], 0.015)
-    part.beams("black", [((-0.3, y, 1.757), (0.3, y, 1.757), 0.045, 0.014) for y in (-1.0, -1.12, -1.24, -1.36)])
-    for s in (-1, 1):
-        part.beams("olive", [((s * 0.6, -0.85 - 0.11 * k, 1.68), (s * 0.94, -0.85 - 0.11 * k, 1.68), 0.075, 0.02, Vector((0, 0.5, 1))) for k in range(7)])
-    part.beams("black", [((-0.8, -1.82 - 0.075 * k, 1.645 - 0.004 * k), (0.8, -1.82 - 0.075 * k, 1.645 - 0.004 * k), 0.035, 0.012) for k in range(6)])
-    # A log to climb out of mud with, a rolled sheet, a box of tools, a saw.
-    part.lathe("log", (1.29, 1.95, 1.2), -Y, [(0, 0.1), (1.7, 0.115), (1.7, 0)], 11, 0.01)
-    part.rod("tarp", (-1.27, 1.7, 1.2), (-1.27, 0.55, 1.2), 0.12, sides=12, bevel=0.03)
-    part.box("olive", (-1.27, -0.35, 1.2), (0.32, 0.86, 0.24), 0.015)
-    for y in (1.6, 0.62):
-        part.ring("dark", (1.29, y, 1.2), Y, 0.125, 0.012, 14, 5)
-        part.ring("dark", (-1.27, y, 1.2), Y, 0.13, 0.012, 14, 5)
-    lots = part.random
-    for x, y, z, way in ((-0.9, 2.05, 1.52, (-0.3, 1, -0.5)), (0.8, 2.0, 1.5, (0.4, 1, -0.5)), (1.05, 1.2, 1.62, (1, 0.5, -0.5)), (-1.0, 0.9, 1.66, (-1, 0.1, -0.45)), (1.0, -0.3, 1.66, (1, -0.4, -0.45)), (-1.0, -0.9, 1.66, (-1, -0.5, -0.4)), (0.7, -1.7, 1.68, (0.5, -1, -0.1)), (-0.6, -1.8, 1.68, (-0.3, -1, -0.12)), (0.0, -1.5, 1.8, (0.15, -1, -0.05)), (-1.1, 1.6, 1.45, (-1, 0.5, -0.5))):
-        for _ in range(2):
-            bough(part, (x, y, z), Vector(way) + Vector((lots.uniform(-0.35, 0.35), lots.uniform(-0.35, 0.35), 0)), lots.uniform(0.8, 1.25))
-    return part
-
-
-def road_wheel():
-    """A dished pair with a tyre each, seen from outside at +X."""
-    part = new("wheel", LOOKS)
-    for x in (-0.13, 0.13):
-        part.lathe("rubber", (x - 0.075, 0, 0), X, [(0, 0.33), (0, WHEEL - 0.01), (0.012, WHEEL), (0.138, WHEEL), (0.15, WHEEL - 0.01), (0.15, 0.33), (0, 0.33)], 32)
-        part.lathe("green", (x - 0.07, 0, 0), X, [(0, 0.332), (0.14, 0.332), (0.14, 0.3), (0.09, 0.27), (0.08, 0.1), (0.0, 0.1)], 28)
-    out = 0.13 + 0.07
-    part.lathe("green", (out - 0.06, 0, 0), X, [(0, 0.15), (0.06, 0.13), (0.09, 0.09), (0.1, 0)], 20)
-    part.bolts("olive", (out - 0.03, 0, 0), X, 0.15, 6, 0.017)
-    # Holes between ribs, as on the cast wheels.
-    for i in range(6):
-        a = math.tau * i / 6
-        at = Vector((out - 0.055, 0.215 * math.cos(a), 0.215 * math.sin(a)))
-        part.lathe("black", at, X, [(0, 0.042), (0.004, 0.042), (0.004, 0)], 12)
-        b = a + math.tau / 12
-        rib = Vector((0, math.cos(b), math.sin(b)))
-        part.beams("olive", [(rib * 0.12 + X * (out - 0.045), rib * 0.3 + X * (out - 0.045), 0.035, 0.03, X)])
-    return part
-
-
-def idler():
-    part = new("idler", LOOKS)
-    r = IDLER[2]
-    for x in (-0.12, 0.12):
-        part.lathe("green", (x - 0.06, 0, 0), X, [(0, r - 0.05), (0, r), (0.12, r), (0.12, r - 0.05), (0.07, r - 0.07), (0.07, 0.06), (0, 0.06)], 26)
-    part.lathe("olive", (-0.18, 0, 0), X, [(0, 0.075), (0.36, 0.075), (0.39, 0.05), (0.39, 0)], 16)
-    part.bolts("olive", (0.13, 0, 0), X, 0.12, 6, 0.014)
-    return part
-
-
-def sprocket():
-    """The drive wheel, whose rollers push the links' horns."""
-    part = new("sprocket", LOOKS)
-    r = SPROCKET[2]
-    for x in (-0.13, 0.13):
-        part.lathe("green", (x - 0.05, 0, 0), X, [(0, r), (0.1, r), (0.1, r - 0.06), (0.06, r - 0.08), (0.06, 0.08), (0, 0.08)], 28)
-    part.rods("iron", [((-0.14, (r - 0.05) * math.cos(a), (r - 0.05) * math.sin(a)), (0.14, (r - 0.05) * math.cos(a), (r - 0.05) * math.sin(a)), 0.032) for a in (math.tau * i / 6 for i in range(6))], 10)
-    part.lathe("green", (-0.18, 0, 0), X, [(0, 0.1), (0.36, 0.1), (0.4, 0.07), (0.41, 0)], 18)
-    part.bolts("olive", (0.17, 0, 0), X, 0.15, 12, 0.013)
-    return part
-
-
-def link():
-    """One link lying on the ground, its horn up, where the wheels run."""
-    part = new("link", LOOKS)
-    part.box("track", (0, 0, 0.022), (WIDE, PITCH - 0.022, 0.03), 0.006, segments=1)
-    for s in (-1, 1):
-        part.box("track", (s * 0.15, 0, 0.007), (0.17, 0.045, 0.026), 0.005, segments=1)
-        part.box("track", (s * 0.235, 0, 0.012), (0.028, PITCH - 0.03, 0.024), 0.004, segments=1)
-    part.hull("track", [(s * x, y, z) for s in (-1, 1) for x, y, z in ((0.03, -0.045, 0.03), (0.03, 0.045, 0.03), (0.016, -0.02, 0.115), (0.016, 0.02, 0.115))], 0.004)
-    for x in (-0.19, -0.065, 0.065, 0.19):
-        part.rod("track", (x - 0.045, PITCH / 2, 0.022), (x + 0.045, PITCH / 2, 0.022), 0.019, sides=7)
-    return part
-
-
-def build_tank(folder):
-    drum, gun = soviet.t34(new, LOOKS, "14")
-    lots = drum.random
-    for s in (-1, 1):
-        for y, z in ((0.25, 0.62), (-0.2, 0.68), (-0.7, 0.66)):
-            bough(drum, (s * 0.6, y, z), (s, lots.uniform(-0.6, 0.2), -0.55), lots.uniform(0.6, 0.95))
-    bough(drum, (0.1, -0.9, 0.76), (0.2, -1, -0.15), 0.9)
-    bough(drum, (-0.3, -0.7, 0.76), (-0.5, -1, -0.15), 0.8)
-    fleet = Fleet(folder)
-    body, drum, gun, wheel, front, back, shoe = fleet.meshes([hull(), drum, gun, road_wheel(), idler(), sprocket(), link()], 2048)
-    body = fleet.node("hull", body)
-    drum = fleet.node("turret", drum, (0, 0.55, 1.67), 0, body)
-    fleet.node("guns", gun, soviet.PIVOT["t34"], 0, drum)
-    for side, s in (("l", -1), ("r", 1)):
-        turn = 0 if s > 0 else math.pi
-        for i, y in enumerate(WHEELS):
-            fleet.node(f"wheel-{side}{i}", wheel, (s * TRACK, y, WHEEL + THICK), turn, body)
-        for name, mesh, (y, z, _) in (("idler", front, IDLER), ("sprocket", back, SPROCKET)):
-            fleet.node(f"{name}-{side}", mesh, (s * TRACK, y, z), turn, body)
-    fleet.node("link", shoe, (0, 0, 0), 0, body)
-    fleet.write(OUT / "tank.glb")
 
 
 # ---- The helicopter ----
@@ -377,12 +218,7 @@ def build_heli(folder):
     fleet.write(OUT / "heli.glb")
 
 
-BUILDS = {"tank": build_tank, "heli": build_heli}
-
-
 if __name__ == "__main__":
-    textures, only = arguments(__doc__)
-    for wanted, make in BUILDS.items():
-        if only is None or wanted in only:
-            reset()
-            make(textures)
+    textures, _ = arguments(__doc__)
+    reset()
+    build_heli(textures)

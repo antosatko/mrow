@@ -1,10 +1,14 @@
 //! What hunts the player away from the places raiders hold: a tank that keeps
-//! to the woods (`hunters/tank.rs`, with its driving below it and its tracks
-//! in `hunters/tracks.rs`), and a helicopter that the transmitter calls
+//! to the woods (`hunters/tank.rs`) with a tankette that spots for it
+//! (`hunters/spotter.rs`), both driven by `hunters/drive.rs` on the tracks of
+//! `hunters/tracks.rs`, and a helicopter that the transmitter calls
 //! (`hunters/heli.rs`). This file owns when the tank comes, how a gun is laid,
-//! and what both pay. Models: `tools/blender_hunters.py`.
+//! and what they pay.
 
+mod drive;
 mod heli;
+mod smoke;
+mod spotter;
 mod tank;
 mod tracks;
 
@@ -24,6 +28,8 @@ use crate::{
     shops::Scrap,
     weapons::{Armory, ShotRng, Upgrade},
 };
+
+pub(crate) use smoke::{Smoke, hides};
 
 /// One of them, and whether it is after the player now, which the music
 /// follows (`enemies/ambush.rs`).
@@ -78,7 +84,9 @@ impl Plugin for HuntersPlugin {
                 Update,
                 (
                     (tank::arrive, tank::think, tank::shoot, tank::hurt),
-                    (tank::burn, tracks::lay),
+                    (spotter::arrive, spotter::think, spotter::shoot),
+                    (spotter::cover, spotter::hurt, spotter::burn),
+                    (tank::burn, tracks::lay, smoke::billow),
                     (heli::arrive, heli::mark, heli::think),
                     (heli::shoot, heli::hurt),
                     heli::turn,
@@ -91,7 +99,8 @@ impl Plugin for HuntersPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                ((tank::drive, tank::place).chain(), heli::fly).run_if(in_state(AppState::InGame)),
+                ((drive::drive, drive::place).chain(), heli::fly)
+                    .run_if(in_state(AppState::InGame)),
             );
     }
 }
@@ -222,9 +231,14 @@ struct Spoils<'w> {
 
 impl Spoils<'_> {
     fn pay(&mut self, scrap: u32, rng: &mut ShotRng, cues: &mut MessageWriter<SoundCue>) {
+        self.salvage(scrap, cues);
+        self.find(rng);
+    }
+
+    /// Scrap alone, for a small one.
+    fn salvage(&mut self, scrap: u32, cues: &mut MessageWriter<SoundCue>) {
         self.scrap.0 += scrap;
         self.notices.write(GameNotice::Salvaged { scrap });
-        self.find(rng);
         cues.write(SoundCue::flat(Sfx::Kill));
     }
 
@@ -252,8 +266,15 @@ mod tests {
         }
         check(tank::arrive);
         check(tank::think);
-        check(tank::drive);
-        check(tank::place);
+        check(drive::drive);
+        check(drive::place);
+        check(spotter::arrive);
+        check(spotter::think);
+        check(spotter::shoot);
+        check(spotter::cover);
+        check(spotter::hurt);
+        check(spotter::burn);
+        check(smoke::billow);
         check(tank::shoot);
         check(tank::hurt);
         check(tank::burn);

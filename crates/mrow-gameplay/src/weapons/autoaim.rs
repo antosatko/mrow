@@ -11,7 +11,7 @@ use crate::{
     car::Car,
     controls::ActionInput,
     enemies::Enemy,
-    hunters::Hunter,
+    hunters::{Hunter, Smoke, hides},
     layers::GameLayer,
     places::StationClock,
     settings::PlayerSettings,
@@ -59,6 +59,7 @@ pub(super) fn auto_aim(
     foes: Query<Foe, IsFoe>,
     bodies: Query<&ColliderOf>,
     spatial: SpatialQuery,
+    smoke: Query<&Smoke>,
     mut controls: ResMut<WeaponControls>,
     mut auto: ResMut<AutoAim>,
 ) {
@@ -92,7 +93,9 @@ pub(super) fn auto_aim(
         // The mortar shoots over what is in the way.
         auto.target = (near.into_iter())
             .find(|(_, foe, place)| {
-                kind == TurretKind::Mortar || in_sight(&spatial, &bodies, from, *foe, *place)
+                kind == TurretKind::Mortar
+                    || (in_sight(&spatial, &bodies, from, *foe, *place)
+                        && !hides(&smoke, from, *place))
             })
             .map(|(_, foe, _)| foe);
     }

@@ -1,7 +1,7 @@
-# Hunters: the tank and the helicopter (`gameplay/hunters.rs`)
+# Hunters: the tank, its spotter and the helicopter (`gameplay/hunters.rs`)
 
-Two enemies hunt the player away from the places raiders hold, in Survival
-only and one of each at a time. `Prowl` counts the driving until the tank
+A tank with its spotter, and a helicopter, hunt the player away from the places
+raiders hold, in Survival only and one of each at a time. `Prowl` counts the driving until the tank
 comes again, and `enemies off` stops it; the helicopter comes only when the
 transmitter calls it. The console's `spawn tank` and `spawn heli` order one.
 Each is a kinematic body that places itself every physics
@@ -10,8 +10,7 @@ step (`railways::shove`, so it pushes the car as a train does), carries
 `Hunter::fighting` says whether it is after the player, for the music, and
 `Hunter::music` which.
 
-`tools/blender_hunters.py` builds `assets/hunters/*.glb`; the game finds the
-moving nodes by name.
+`tools/blender_t17.py`, `blender_mu6.py` and `blender_hunters.py` build them in `assets/hunters/`; the game finds the moving nodes by name.
 
 ## The tank (`hunters/tank.rs`)
 
@@ -25,18 +24,51 @@ It hunts on for `MEMORY` seconds after it lost the player, still from the
 woods. The gun fires `Bombard` shells, the coaxial gun ordinary hostile
 rounds when near.
 
-`tank/drive.rs` drives it: a ray under every road wheel gives the plane it
+`hunters/drive.rs` drives it and the spotter (`Crawler`), each by the measures
+of its `Gear`: a ray under every road wheel gives the plane it
 stands on and each wheel's rise, and it topples the trees in its way that are
 not `sturdy`. A second system writes the body's place, since rays read
 those of all bodies. Killed, it burns and its turret flies off.
 
-## Its tracks (`hunters/tracks.rs`)
+## The spotter (`hunters/spotter.rs`)
+
+A tankette that comes with every tank. It makes up for the tank's bad eyes: it
+sees far and wide, and once it has watched the player for `TELLS` seconds the
+tank knows where to shell. Shaking off or killing the spotter blinds the tank
+again. On the prowl it trails the tank; on the hunt it stands between the tank
+and the player, off the line of fire, and it fights on alone if the tank dies.
+
+Its turret has a machine gun, and the two in its hull fire only at what is
+nearly straight ahead. When the tank or it has been hurt it throws smoke before
+it. `hunters/smoke.rs` hides what is behind the cloud from the player's auto
+aim and from the hunters' own eyes. While the player is near it drops
+`HostileMine`s behind it, a few at a time; shooting one sets it off.
+
+## The tank's model
+
+A Škoda T-17 whose shape was designed for the game in Sprocket.
+`tools/sprocket_plates.py` takes only the plates out of the blueprint, into
+`tools/t17_plates.json`; everything else is modelled in `blender_t17.py`, as
+Sprocket's own parts must not be shipped. A blueprint has flat facets only, so
+the script rounds the turret and mantlet, which are castings.
+
+Its looks tell its story ([characters.md](characters.md)): a very long gun with
+rings for old kills, craters and gouges torn down to the steel, welded patches,
+fir boughs and nets, and bad eyes: boarded and clouded sights, and a cracked
+telescope with a second lens wired on before it. The spotter, a Škoda MU-6 also
+designed in Sprocket, copies its paint and boughs, but is hardly scratched and has
+a clear pair of trench glasses. `blender_tank.py` holds what both share. `blender_battle.py` pushes the
+damage into the plates and marks it for the bake.
+
+The measures of the running gear stand in both the scripts and `tracks.rs`.
+
+## The tracks (`hunters/tracks.rs`)
 
 The model holds one link. The game lays copies along each belt: the outline
-round the sprocket, idler and road wheels is worked out from where the wheels
-are now, the links stand on it at even gaps, and they move along by how far
-that track has run. Nothing is simulated, so the tracks cost only their
-transforms, and only near the camera.
+round the sprocket, idler and road wheels, lying on its rollers above, is
+worked out from where the wheels are now, the links stand on it at even gaps,
+and they move along by how far that track has run. Nothing is simulated, so the
+tracks cost only their transforms, and only near the camera.
 
 ## The helicopter (`hunters/heli.rs`)
 
