@@ -76,7 +76,10 @@ pub(super) fn plugin(app: &mut App) {
             (
                 switch
                     .after(super::draw_camera)
-                    .after(super::cinematic::dress),
+                    .after(super::cinematic::dress)
+                    // Every material turns deferred or back at once.
+                    .before(Tinting),
+                stop_deferring,
                 (share_picture, set_quality, tell_water),
             )
                 .chain(),
@@ -144,11 +147,34 @@ fn switch(
                     },
                 ));
         } else if turned {
-            camera.remove::<(
-                SolariLighting,
-                Dlss<DlssRayReconstructionFeature>,
-                DeferredPrepass,
-            )>();
+            camera
+                .remove::<(SolariLighting, Dlss<DlssRayReconstructionFeature>)>()
+                .insert(Deferring(LINGER));
+        }
+    }
+}
+
+/// Frames a camera goes on drawing deferred after raytracing ends. Bevy
+/// panics at a material still prepared for that when the camera has stopped,
+/// and some may take more than a frame to be prepared again.
+const LINGER: u32 = 30;
+
+#[derive(Component)]
+struct Deferring(u32);
+
+fn stop_deferring(
+    on: Res<Raytracing>,
+    mut cameras: Query<(Entity, &mut Deferring)>,
+    mut commands: Commands,
+) {
+    for (camera, mut left) in &mut cameras {
+        left.0 = left.0.saturating_sub(1);
+        if on.0 {
+            commands.entity(camera).remove::<Deferring>();
+        } else if left.0 == 0 {
+            commands
+                .entity(camera)
+                .remove::<(Deferring, DeferredPrepass)>();
         }
     }
 }
