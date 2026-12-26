@@ -128,7 +128,7 @@ pub static METHODS: &[Method] = &[
     ),
     method(
         "mrow.frames",
-        "{reset?} -> frame times in ms since the last reset",
+        "{reset?} -> frame times in ms since the last reset, and the graphics card's passes",
         pilot::frames,
     ),
     method(

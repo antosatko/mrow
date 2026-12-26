@@ -7,7 +7,7 @@
     tools/mrow.py do 'car buggy'           # swaps the car driven
     tools/mrow.py do 'tune'                # the renderer's numbers to try
     tools/mrow.py near crate --radius 50 --components
-    tools/mrow.py perf 5                   # frame times over 5 s
+    tools/mrow.py perf 5                   # frame times over 5 s, and the graphics card's passes
     tools/mrow.py call mrow.memory '{"limit": 10}'  # what takes memory, in MB
     tools/mrow.py log                      # errors and warnings only
 

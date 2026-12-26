@@ -3,6 +3,7 @@
 
 use avian3d::prelude::*;
 use bevy::{
+    diagnostic::DiagnosticsStore,
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
 };
@@ -11,11 +12,14 @@ use mrow_gameplay::{
     camera::{GameplayCamera, follow_car},
     car::{Car, CarControls, CarTelemetry, CarTuning, heading, steer_limit, upright},
     console::TeleportHold,
+    screenshots::pass_times,
 };
 use serde_json::{Value, json};
 
 use crate::api::{Answer, in_game, need, number, numbers, short, vector};
 
+/// Passes of the graphics card listed there, the longest first.
+const PASSES: usize = 16;
 /// Frame times kept for `mrow.frames`.
 const FRAMES: usize = 20_000;
 
@@ -246,10 +250,18 @@ pub fn frames(world: &mut World, params: &Value) -> Answer {
         return Ok(json!({ "count": 0 }));
     }
     times.sort_by(f32::total_cmp);
+    let passes: Vec<Value> = (world.get_resource::<DiagnosticsStore>())
+        .map(pass_times)
+        .unwrap_or_default()
+        .into_iter()
+        .take(PASSES)
+        .map(|(name, time)| json!([name, short(time as f32)]))
+        .collect();
     let share = |part: f32| short(times[((times.len() - 1) as f32 * part) as usize]);
     Ok(json!({
         "count": times.len(),
         "mean": short(times.iter().sum::<f32>() / times.len() as f32),
         "median": share(0.5), "p99": share(0.99), "worst": share(1.0),
+        "gpu": passes,
     }))
 }

@@ -13,7 +13,11 @@ mod wasm;
 
 use std::time::{Duration, Instant};
 
-use bevy::{prelude::*, render::RenderApp, window::WindowResolution};
+use bevy::{
+    prelude::*,
+    render::{RenderApp, diagnostic::RenderDiagnosticsPlugin},
+    window::WindowResolution,
+};
 use bevy_remote::{
     BrpError, BrpResult, RemotePlugin, error_codes,
     http::{HostPort, RemoteHttpPlugin},
@@ -66,6 +70,10 @@ impl Plugin for ScriptPlugin {
             // windows that cannot be resized alone.
             window.resolution = WindowResolution::new(1280, 720).with_scale_factor_override(1.0);
             window.resizable = false;
+        }
+        // Times each pass for `mrow.frames`; the screenshot tour may have it.
+        if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
+            app.add_plugins(RenderDiagnosticsPlugin);
         }
         app.add_plugins((
             remote,

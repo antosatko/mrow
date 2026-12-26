@@ -154,8 +154,9 @@ fn aim(
     }
 }
 
-/// The passes that took the graphics card longest, in milliseconds.
-fn passes(timings: &DiagnosticsStore) -> String {
+/// Every pass the graphics card ran and the milliseconds it took, longest
+/// first. Needs the `RenderDiagnosticsPlugin`.
+pub fn pass_times(timings: &DiagnosticsStore) -> Vec<(&str, f64)> {
     let mut passes: Vec<_> = (timings.iter())
         .filter_map(|pass| {
             let name = pass.path().as_str().strip_suffix("/elapsed_gpu")?;
@@ -163,7 +164,12 @@ fn passes(timings: &DiagnosticsStore) -> String {
         })
         .collect();
     passes.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let passes: Vec<_> = (passes.iter().take(14))
+    passes
+}
+
+/// The passes that took the graphics card longest, in milliseconds.
+fn passes(timings: &DiagnosticsStore) -> String {
+    let passes: Vec<_> = (pass_times(timings).iter().take(14))
         .map(|(name, time)| format!("{name} {time:.2}"))
         .collect();
     passes.join(", ")
