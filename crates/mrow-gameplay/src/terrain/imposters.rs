@@ -247,7 +247,7 @@ fn cards(frame: Frame) -> Mesh {
 /// pipeline it had, which hides whatever has lost its range.
 pub(super) fn drop_imposter(world: &mut World, root: Entity) {
     let view = world.resource::<PlayerSettings>().graphics.view_chunks();
-    let fade = super::fade_range(view, None, None);
+    let fade = super::fade::fade_range(view, None, None);
     let parts: Vec<Entity> = world
         .get::<Children>(root)
         .map(|children| children.iter().collect())
