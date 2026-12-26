@@ -57,18 +57,21 @@ pub(super) fn spawn(b: &mut Builder, utility: Utility, fit: Fit) {
                 plain(0.06, 0.06, 0.07),
                 at(0.0, -half.y - 0.03, 0.0),
             );
-            let fan = b.part(
-                Cylinder::new(0.4, 0.14),
-                metal(0.5),
-                at(0.0, hood.y + 0.05, hood.z),
-            );
-            b.part_on(
-                fan,
-                Cuboid::new(0.7, 0.16, 0.08),
-                plain(0.1, 0.1, 0.1),
-                Transform::default(),
-            );
-            b.moving(fan, Motion::Spin);
+            for x in [-1.0, 1.0] {
+                let fan = b.part(
+                    Cylinder::new(0.2, 0.08),
+                    metal(0.5),
+                    at(x * half.x, -0.2, 0.05)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+                );
+                b.part_on(
+                    fan,
+                    Cuboid::new(0.35, 0.1, 0.04),
+                    plain(0.1, 0.1, 0.1),
+                    Transform::default(),
+                );
+                b.moving(fan, Motion::Spin);
+            }
         }
         Utility::Shield => {
             for x in [-1.0, 1.0] {

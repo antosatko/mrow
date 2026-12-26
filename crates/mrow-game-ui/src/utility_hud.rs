@@ -72,7 +72,7 @@ struct Card {
 
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct UtilityHudViewModel {
-    cards: [Option<Card>; 2],
+    cards: [Option<Card>; UtilitySlot::COUNT],
     /// Empty in modes without trade.
     scrap: String,
     prompt: Option<String>,
@@ -136,6 +136,7 @@ pub(crate) fn sync_utility_hud_view_model(
         let key = match (utility.activation(), slot) {
             (Activation::Passive, _) => "hud.utility.passive",
             (_, UtilitySlot::Front) => "hud.utility.front",
+            (_, UtilitySlot::Side) => "hud.utility.side",
             (_, UtilitySlot::Back) => "hud.utility.back",
         };
         let needed = match utility.activation() {

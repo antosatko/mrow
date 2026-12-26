@@ -2,8 +2,9 @@
 
 ## Utilities (`gameplay/utilities.rs`)
 
-A car carries one utility at the front or side and one on its back
-(`UtilitySlot`). `Utility` is the catalogue: each has a slot, a stable key
+A car carries one utility at the front, one at the sides and one on its back
+(`UtilitySlot`). What stands on the hood is a front one; what hangs on the
+flanks or goes round the car is a side one, so the slots never collide. `Utility` is the catalogue: each has a slot, a stable key
 (strings, saves, console) and an `Activation`: passive, held, held until it
 runs dry (`Burn`), switched on and off, pressed with a few uses, or timed.
 To add one, add a variant, its slot and activation, its effect, its parts in
@@ -20,7 +21,7 @@ starts with the one picked in the garage (`StarterUtility`); zen drives own
 all but the weapons among them, and a race brings its own.
 
 `read_utility_controls` collects held keys and presses in `Update`
-(`UseFront`, Left Shift or Q; `UseBack`, right mouse or G). `run_slots` then
+(`UseFront`, Left Shift; `UseSide`, Q; `UseBack`, right mouse or G). `run_slots` then
 runs each slot's charge in the fixed step, before `DrivePhysics`, into
 `UtilitySlots`. Everything else asks `UtilitySlots::working`, or reads the
 `UtilityUsed` message for one press. A utility swapped in starts empty, and
@@ -72,7 +73,7 @@ distance only (`UtilitySlots::shown`).
 Wrecked enemies pay `Scrap`. `find_place` keeps the place the car is in
 in `NearbyPlace`, with its stock drawn from the seed and the place's region:
 
-- **Farm**: three utilities, at least one for either slot.
+- **Farm**: three utilities, one for each slot.
 - **Warehouse**, or the market place of a town: four upgrades, and half the
   time a gun. A bought gun goes on the car, and the one there is kept
   (`Loadout::add`).

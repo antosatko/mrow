@@ -68,10 +68,19 @@ fn parts(utility: Utility, fit: Fit) -> Vec<Part> {
         }
         Utility::Suction => {
             let stretch = Vec3::new(half.x / 0.85, 1.0, half.z / 1.9);
+            // Its fans draw air in at the flanks, leaving the hood free.
+            let ducts = both(half.x, -0.2, 0.05).map(|flank| {
+                flank
+                    * Transform::from_rotation(Quat::from_rotation_z(-PI / 2.0))
+                        .with_scale(Vec3::splat(0.5))
+            });
             vec![
                 part(Baked, [at(0.0, -half.y, 0.0).with_scale(stretch)]),
-                part(Baked, [hood(0.0, 0.0)]),
-                moving(Baked, Motion::Spin, hood(0.0, 0.02)),
+                part(Baked, ducts),
+                Part {
+                    motion: Some(Motion::Spin),
+                    ..part(Baked, ducts)
+                },
             ]
         }
         Utility::Shield => {

@@ -374,7 +374,8 @@
     "aim": "Aim",
     "fire-main": "Fire gun",
     "switch-gun": "Switch gun",
-    "use-front": "Use front or side utility",
+    "use-front": "Use front utility",
+    "use-side": "Use side utility",
     "use-back": "Use back utility",
     "interact": "Trade or repair",
     "accept": "Accept (say yes)",
@@ -579,7 +580,7 @@
     "odometer": "{distance} km",
     "hint": {
       "survival": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-fire-main} fire · {key-aim} aim · {key-gun-building} build · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera",
-      "race": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-use-front} / {key-use-back} utilities · {key-reset-car} reset · {key-camera-view} camera",
+      "race": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-use-front} / {key-use-side} / {key-use-back} utilities · {key-reset-car} reset · {key-camera-view} camera",
       "zen": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-gun-building} utilities · {key-navigate} guide · {key-take-photo} photo · {key-journal} journal · {key-reset-car} reset · {key-camera-view} camera"
     },
     "durability": "Durability",
@@ -607,6 +608,7 @@
     "scrap_gained": "+{gain}   {scrap} scrap",
     "utility": {
       "front": "{key-use-front}",
+      "side": "{key-use-side}",
       "back": "{key-use-back}",
       "passive": "Always on"
     },
@@ -691,7 +693,7 @@
       "railgun": "{em: Hold} fire to charge, {em: release} to shoot a beam through everything in its path. {good: A full charge wrecks cars.}",
       "mortar": "{em: Lock on} near an enemy and fire: shells climb over hills and chase it. Big blasts."
     },
-    "utility_help": "The first of two [utilities](utility). Farms sell the rest.",
+    "utility_help": "The first of three [utilities](utility). Farms sell the rest.",
     "utility_help_race": "Yours for the whole race.",
     "utility_help_zen": "You have them all. Swap while driving with {key-gun-building}.",
     "threat": {
@@ -831,7 +833,7 @@
       "The drive is paused."
     ],
     "utilities_title": "Utilities",
-    "utilities_help": "The car carries one [utility] at the front or side and one on its back. The drive is paused.",
+    "utilities_help": "The car carries one [utility] at the front, one at the sides and one on its back. The drive is paused.",
     "hint": "Pick a part, then a {good: lit socket}. Or pick a socket to see what fits it.",
     "only": "{turret} only",
     "fitted": "Fitted",
@@ -901,7 +903,7 @@
     "town": "Upgrades, and sometimes a gun.",
     "gunsmith": "Guns and upgrades.",
     "grateful": "25% off: you saved this town.",
-    "outfitter": "[Utilities](utility) for the front and back of your car.",
+    "outfitter": "[Utilities](utility) for the front, sides and back of your car.",
     "warehouse": "Guns and upgrades.",
     "buy": "Buy for {price} scrap",
     "short": "{price} scrap ({missing} short)",
@@ -913,12 +915,15 @@
     "scrap": "{scrap} [scrap]"
   },
   "utility_kind": {
-    "front": "Front or side",
+    "front": "Front",
+    "side": "Side",
     "back": "Back",
     "passive": "always on",
     "hold_front": "hold {key-use-front}",
+    "hold_side": "hold {key-use-side}",
     "hold_back": "hold {key-use-back}",
     "press_front": "press {key-use-front}",
+    "press_side": "press {key-use-side}",
     "press_back": "press {key-use-back}"
   },
   "utility": {
@@ -1536,7 +1541,7 @@
     "utility": {
       "title": "Utility",
       "category": "Car",
-      "body": "A gadget such as a glider or a shield. The car carries one at the {em: front or side} and one on its {em: back}."
+      "body": "A gadget such as a glider or a shield. The car carries one at the {em: front}, one at its {em: sides} and one on its {em: back}."
     },
     "durability": {
       "title": "Durability",

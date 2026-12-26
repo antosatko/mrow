@@ -88,6 +88,7 @@ pub(crate) fn utility_kind(strings: &CarbonStrings, utility: Utility) -> Vec<Car
     let slot = slot_label(utility.slot());
     let (hold, press) = match utility.slot() {
         UtilitySlot::Front => ("utility_kind.hold_front", "utility_kind.press_front"),
+        UtilitySlot::Side => ("utility_kind.hold_side", "utility_kind.press_side"),
         UtilitySlot::Back => ("utility_kind.hold_back", "utility_kind.press_back"),
     };
     let how = match utility.activation() {

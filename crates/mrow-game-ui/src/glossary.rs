@@ -120,6 +120,7 @@ pub(crate) fn socket_name(strings: &CarbonStrings, socket: Socket) -> String {
 pub(crate) const fn slot_label(slot: UtilitySlot) -> &'static str {
     match slot {
         UtilitySlot::Front => "utility_kind.front",
+        UtilitySlot::Side => "utility_kind.side",
         UtilitySlot::Back => "utility_kind.back",
     }
 }

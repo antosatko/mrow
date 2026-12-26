@@ -182,6 +182,8 @@ fn default_for(kind: PadKind, action: InputAction) -> Option<PadInput> {
             InputAction::Aim => B::LeftTrigger,
             InputAction::FireMain => B::RightTrigger,
             InputAction::UseFront => B::West,
+            // Shared with the free camera, where utilities rest.
+            InputAction::UseSide => B::LeftThumb,
             InputAction::UseBack => B::East,
             InputAction::Interact => B::North,
             InputAction::GunBuilding => B::Select,
@@ -199,6 +201,7 @@ fn default_for(kind: PadKind, action: InputAction) -> Option<PadInput> {
             InputAction::FireMain => 4,
             InputAction::Handbrake => 5,
             InputAction::GunBuilding => 6,
+            InputAction::UseSide => 7,
             _ => return None,
         })),
     };

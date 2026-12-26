@@ -1,5 +1,5 @@
 //! The designer's tree: the car's places for parts as nodes (the front slot,
-//! the gun and its sockets, the back slot), which of them take the part being
+//! the gun and its sockets, the side and back slots), which of them take the part being
 //! carried, and where each is drawn. It grows from the car to the right, a
 //! column per level; leaves take a row each and a parent sits in the middle
 //! of its children.
@@ -10,9 +10,9 @@ use mrow_gameplay::{
     weapons::{MountedTurret, Socket, SocketPath, TurretKind, Upgrade},
 };
 
-/// Nodes authored in the window: both slots, the gun, and its five sockets
+/// Nodes authored in the window: the slots, the gun, and its five sockets
 /// with chains down to the deepest level, as no upgrade opens more than one.
-pub(crate) const NODES: usize = 28;
+pub(crate) const NODES: usize = 29;
 
 /// Size of a node's card, and from one card to the next.
 pub(crate) const CARD: Vec2 = Vec2::new(154.0, 48.0);
@@ -206,6 +206,7 @@ pub(crate) fn nodes(
             });
         }
     }
+    nodes.push(slot(UtilitySlot::Side));
     nodes.push(slot(UtilitySlot::Back));
     arrange(&mut nodes);
     nodes

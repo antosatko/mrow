@@ -40,7 +40,7 @@ pub(crate) enum Filter {
 }
 
 /// The tray's tabs.
-pub(crate) const FILTERS: [Filter; 9] = [
+pub(crate) const FILTERS: [Filter; 10] = [
     Filter::All,
     Filter::Gun,
     Filter::Socket(Socket::Barrel),
@@ -49,6 +49,7 @@ pub(crate) const FILTERS: [Filter; 9] = [
     Filter::Socket(Socket::Hit),
     Filter::Socket(Socket::Blast),
     Filter::Slot(UtilitySlot::Front),
+    Filter::Slot(UtilitySlot::Side),
     Filter::Slot(UtilitySlot::Back),
 ];
 

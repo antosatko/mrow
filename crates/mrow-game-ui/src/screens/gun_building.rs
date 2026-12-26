@@ -34,7 +34,7 @@ const GUTTER: f32 = 12.0;
 /// The most sockets an upgrade fits.
 const EDGES: usize = 3;
 
-/// Without `weapons` the car has only its two utilities.
+/// Without `weapons` the car has only its utilities.
 pub(crate) fn gun_building_panel(weapons: bool) -> impl Scene {
     let (title, help, size) = if weapons {
         ("gun_building.title", "gun_building.help", WindowSize::Wide)

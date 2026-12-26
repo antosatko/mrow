@@ -30,8 +30,7 @@ use crate::{
 
 /// How far outside a place's pad the car still counts as there, in metres.
 const MARGIN: f32 = 6.0;
-/// Utilities a farm stocks, and upgrades a warehouse or town does.
-const FARM_STOCK: usize = 3;
+/// Upgrades a warehouse or town stocks.
 const TOWN_UPGRADES: u32 = 4;
 /// Chance that one of those also has a gun.
 const GUN_CHANCE: f32 = 0.5;
@@ -212,24 +211,23 @@ fn stock(seed: u32, region: IVec2, kind: SiteKind) -> Vec<Ware> {
     }
 }
 
-/// Different utilities, always one for either slot.
+/// Different utilities, one for each slot.
 fn utilities(seed: u32, region: IVec2, first_salt: u32) -> Vec<Ware> {
     let mut left: Vec<Utility> = Utility::sold().collect();
-    let mut draw = |salt: u32, slot: Option<UtilitySlot>| {
+    let mut draw = |salt: u32, slot: UtilitySlot| {
         let fitting: Vec<Utility> = left
             .iter()
             .copied()
-            .filter(|utility| slot.is_none_or(|slot| utility.slot() == slot))
+            .filter(|utility| utility.slot() == slot)
             .collect();
         let pick = fitting[hash(seed, region, salt) as usize % fitting.len()];
         left.retain(|utility| *utility != pick);
         Ware::Utility(pick)
     };
-    [Some(UtilitySlot::Front), Some(UtilitySlot::Back), None]
+    UtilitySlot::ALL
         .into_iter()
         .zip(first_salt..)
         .map(|(slot, salt)| draw(salt, slot))
-        .take(FARM_STOCK)
         .collect()
 }
 

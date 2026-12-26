@@ -55,8 +55,10 @@ pub enum InputAction {
     FireMain,
     /// Puts the next gun the player owns on the car.
     SwitchGun,
-    /// Works the front or side utility.
+    /// Works the front utility.
     UseFront,
+    /// Works the side utility.
+    UseSide,
     /// Works the back utility.
     UseBack,
     /// Trades or repairs at the place the car is in.
@@ -94,7 +96,7 @@ pub enum ActionContext {
 
 impl InputAction {
     /// Every action, in the order the keybinds menu lists them.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Accelerate,
         Self::Brake,
         Self::SteerLeft,
@@ -108,6 +110,7 @@ impl InputAction {
         Self::FireMain,
         Self::SwitchGun,
         Self::UseFront,
+        Self::UseSide,
         Self::UseBack,
         Self::Interact,
         Self::Accept,
@@ -148,6 +151,7 @@ impl InputAction {
             Self::FireMain => "fire-main",
             Self::SwitchGun => "switch-gun",
             Self::UseFront => "use-front",
+            Self::UseSide => "use-side",
             Self::UseBack => "use-back",
             Self::Interact => "interact",
             Self::Accept => "accept",
@@ -225,7 +229,8 @@ impl InputAction {
             Self::Aim => [Some(Key(KeyCode::ControlLeft)), Some(Key(KeyCode::KeyV))],
             Self::FireMain => [Some(Mouse(MouseButton::Left)), Some(Key(KeyCode::KeyF))],
             Self::SwitchGun => [Some(Key(KeyCode::KeyX)), None],
-            Self::UseFront => [Some(Key(KeyCode::ShiftLeft)), Some(Key(KeyCode::KeyQ))],
+            Self::UseFront => [Some(Key(KeyCode::ShiftLeft)), None],
+            Self::UseSide => [Some(Key(KeyCode::KeyQ)), None],
             Self::UseBack => [Some(Mouse(MouseButton::Right)), Some(Key(KeyCode::KeyG))],
             Self::Interact => [Some(Key(KeyCode::KeyE)), None],
             Self::Accept => [Some(Key(KeyCode::KeyY)), None],
@@ -255,8 +260,9 @@ pub struct Swap {
 }
 
 /// Version written to `keybinds.txt`. Until version 2 the middle mouse button
-/// aimed and left Ctrl sank the free camera.
-const KEYBINDS_VERSION: u32 = 2;
+/// aimed and left Ctrl sank the free camera. Until version 3 one action worked
+/// the front and the side utility.
+const KEYBINDS_VERSION: u32 = 3;
 
 /// Current bindings: a primary and secondary slot per action, and one input
 /// each on a controller and a wheel.
@@ -399,6 +405,13 @@ impl Keybinds {
         }
         if version < 2 {
             keybinds.move_aim();
+        }
+        if version < 3 {
+            // Q, a second key for the one slot, now works the side.
+            let front = &mut keybinds.slots[InputAction::UseFront.index()];
+            if front[0].is_some() && front[1] == Some(Binding::Key(KeyCode::KeyQ)) {
+                front[1] = None;
+            }
         }
         for action in InputAction::ALL {
             if loaded[action.index()] {

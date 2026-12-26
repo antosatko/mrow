@@ -1,11 +1,10 @@
-//! Utilities: gadgets bought at farms, one fitted at the front or side of
-//! the car and one on its back. This holds the catalogue, what the player
+//! Utilities: gadgets bought at farms, one fitted at the front, one at the
+//! sides and one on the back of the car. This holds the catalogue, what the player
 //! owns and has fitted (`Utilities`, saved with the game), and each slot's
 //! charge and whether it is working (`UtilitySlots`). Their pushes on the
 //! car live in `utilities/physics.rs`, their looks in `utilities/model.rs`,
 //! the repair kit in `utilities/repair.rs`, the winch in
-//! `utilities/winch.rs`,
-//! and the ones that fight in `weapons/gadgets.rs`.
+//! `utilities/winch.rs`, and the ones that fight in `weapons/gadgets.rs`.
 
 mod model;
 mod physics;
@@ -35,11 +34,14 @@ use crate::{
 pub enum UtilitySlot {
     #[default]
     Front,
+    /// The flanks, or all round the car.
+    Side,
     Back,
 }
 
 impl UtilitySlot {
-    pub const ALL: [Self; 2] = [Self::Front, Self::Back];
+    pub const COUNT: usize = Self::ALL.len();
+    pub const ALL: [Self; 3] = [Self::Front, Self::Side, Self::Back];
 
     pub const fn index(self) -> usize {
         self as usize
@@ -49,6 +51,7 @@ impl UtilitySlot {
     pub const fn action(self) -> InputAction {
         match self {
             Self::Front => InputAction::UseFront,
+            Self::Side => InputAction::UseSide,
             Self::Back => InputAction::UseBack,
         }
     }
@@ -75,7 +78,7 @@ pub enum Activation {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Utility {
-    // Front or side.
+    // Side.
     /// A lifebuoy round the car: soft landings, and it skips over water.
     FloatRing,
     /// A fan under the car that presses it onto the ground, even a wall.
@@ -84,12 +87,13 @@ pub enum Utility {
     Shield,
     /// The reactor refills faster.
     Battery,
+    /// Throws the car straight up.
+    Springs,
+    // Front.
     /// Turns the car level in the air, ready to land.
     Gyro,
     /// Shoots down shells, mortar rounds and bombs coming at the car.
     PointDefense,
-    /// Throws the car straight up.
-    Springs,
     /// Ramming hurts enemies, and trees and rocks slow the car less.
     RamPlate,
     /// Throws everything nearby away.
@@ -123,9 +127,9 @@ impl Utility {
         Self::Suction,
         Self::Shield,
         Self::Battery,
+        Self::Springs,
         Self::Gyro,
         Self::PointDefense,
-        Self::Springs,
         Self::RamPlate,
         Self::Pulse,
         Self::LuckyCat,
@@ -205,6 +209,9 @@ impl Utility {
             | Self::Mines
             | Self::Glider
             | Self::RepairKit => UtilitySlot::Back,
+            Self::FloatRing | Self::Suction | Self::Shield | Self::Battery | Self::Springs => {
+                UtilitySlot::Side
+            }
             _ => UtilitySlot::Front,
         }
     }
@@ -260,7 +267,7 @@ impl Utility {
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Utilities {
     owned: BTreeSet<Utility>,
-    fitted: [Option<Utility>; 2],
+    fitted: [Option<Utility>; UtilitySlot::COUNT],
 }
 
 /// How far raiders see with the drowned lamp burning, as a share.
@@ -274,9 +281,10 @@ impl Utilities {
         utilities
     }
 
-    /// Adds every utility, with a free slot getting the float ring or the
-    /// rocket boost.
+    /// Adds every utility, with free slots getting the gyro, the float ring
+    /// and the rocket boost.
     pub fn own_everything(&mut self) {
+        self.add(Utility::Gyro);
         self.add(Utility::FloatRing);
         self.add(Utility::RocketBoost);
         self.owned.extend(Utility::ALL);
@@ -428,9 +436,9 @@ impl SlotState {
     }
 }
 
-/// Both slots at work, for physics, weapons and the HUD.
+/// All slots at work, for physics, weapons and the HUD.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
-pub struct UtilitySlots(pub [SlotState; 2]);
+pub struct UtilitySlots(pub [SlotState; UtilitySlot::COUNT]);
 
 impl UtilitySlots {
     /// How far raiders see the car, as a share of what the weather lets them.
@@ -457,8 +465,8 @@ pub struct UtilityUsed(pub Utility);
 /// the next fixed step.
 #[derive(Resource, Debug, Default)]
 struct UtilityControls {
-    held: [bool; 2],
-    pressed: [bool; 2],
+    held: [bool; UtilitySlot::COUNT],
+    pressed: [bool; UtilitySlot::COUNT],
 }
 
 pub struct UtilitiesPlugin;
@@ -524,10 +532,10 @@ fn read_utility_controls(
     (mode, race): (Res<GameMode>, Res<Race>),
     mut controls: ResMut<UtilityControls>,
     // The click that closed a window does nothing until it is let go.
-    mut held_over: Local<[bool; 2]>,
+    mut held_over: Local<[bool; UtilitySlot::COUNT]>,
 ) {
     if !ui.is_empty() || input.typing() {
-        *held_over = [true; 2];
+        *held_over = [true; UtilitySlot::COUNT];
         *controls = UtilityControls::default();
         return;
     }

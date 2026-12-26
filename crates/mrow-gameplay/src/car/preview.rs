@@ -12,7 +12,7 @@ use bevy::{
 
 use super::visual::{ModelParts, REST, wheel_pose};
 use crate::{
-    utilities::{self, Utility},
+    utilities::{self, Utility, UtilitySlot},
     vehicle::{VehicleBuild, VehicleModel},
     weapons::{TurretKind, spawn_display_gun},
 };
@@ -32,8 +32,8 @@ const BACKDROP: Color = Color::srgb(0.114, 0.145, 0.180);
 pub struct PreviewCar {
     pub model: VehicleModel,
     pub gun: Option<TurretKind>,
-    /// At the front or side, and on the back.
-    pub utilities: [Option<Utility>; 2],
+    /// By `UtilitySlot`.
+    pub utilities: [Option<Utility>; UtilitySlot::COUNT],
 }
 
 #[derive(Resource, Debug)]

@@ -380,6 +380,8 @@ fn utility_cards() -> impl Scene {
             @utility_card(0)
             --
             @utility_card(1)
+            --
+            @utility_card(2)
         ]
     }
 }

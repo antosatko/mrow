@@ -42,7 +42,7 @@ const KEPT: usize = 10;
 const JUMP: f32 = 30.0;
 /// The actions played back. Those that open windows are left out: a window
 /// pauses the drive, and nothing would close it.
-const PLAYED: [InputAction; 7] = [
+const PLAYED: [InputAction; 8] = [
     InputAction::Handbrake,
     InputAction::ResetCar,
     InputAction::CameraView,
@@ -50,6 +50,7 @@ const PLAYED: [InputAction; 7] = [
     InputAction::FireMain,
     InputAction::UseFront,
     InputAction::UseBack,
+    InputAction::UseSide,
 ];
 
 /// Records every drive, or plays the recording `MROW_REPLAY` names.
