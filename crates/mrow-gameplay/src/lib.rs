@@ -49,6 +49,7 @@ mod swamp;
 mod systems;
 pub mod terrain;
 mod textures;
+pub mod threats;
 pub mod transmitter;
 mod tuning;
 mod tunnels;
@@ -145,6 +146,7 @@ impl Plugin for GameplayPlugin {
                 hunters::HuntersPlugin,
                 race::RacePlugin,
                 bosses::plugin,
+                threats::plugin,
             ),
             audio::AudioPlugin,
         ))

@@ -92,6 +92,10 @@ pub enum GuideState {
     NoWay,
 }
 
+/// Where the way that is followed ends.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Destination(pub Option<Vec3>);
+
 /// The way being followed and the search for a new one.
 #[derive(Resource, Default)]
 pub(crate) struct Guide {
@@ -159,12 +163,16 @@ impl Plugin for NavigationPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Navigation>()
             .init_resource::<Guide>()
+            .init_resource::<Destination>()
             .add_systems(OnEnter(AppState::InGame), start_guide)
             .add_systems(
                 Update,
                 (
                     choose_target.in_set(GameplaySet::Input).run_if(not(racing)),
-                    ((search_way, follow_way).run_if(not(racing)), place_arrows)
+                    (
+                        (search_way, follow_way, tell_destination).run_if(not(racing)),
+                        place_arrows,
+                    )
                         .chain()
                         .in_set(GameplaySet::Simulation),
                 )
@@ -390,6 +398,10 @@ fn follow_way(
     };
     let target = navigation.target;
     navigation.set_if_neq(Navigation { target, state });
+}
+
+fn tell_destination(guide: Res<Guide>, mut destination: ResMut<Destination>) {
+    destination.set_if_neq(Destination(guide.way.last().copied()));
 }
 
 /// Lays the arrows at fixed spots along the way ahead of the car. Off the

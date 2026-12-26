@@ -102,6 +102,13 @@ pub(crate) struct Enemy {
     upgrades: Vec<Upgrade>,
 }
 
+impl Enemy {
+    /// Whether it is after the player.
+    pub(crate) fn hunting(&self) -> bool {
+        self.mood == Mood::Hunting
+    }
+}
+
 /// The place a guard belongs to and where it stands there.
 #[derive(Clone, Copy, Debug)]
 struct Home {
