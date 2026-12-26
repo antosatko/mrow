@@ -7,7 +7,6 @@ mod race;
 mod sight;
 
 use bevy::prelude::*;
-use mrow_ui::{CarbonTextTone, rich_label};
 
 use crate::{
     boss_hud::BossPart,
@@ -465,13 +464,8 @@ fn place_prompt() -> impl Scene {
     }
 }
 
-/// The keys at the start, a race's map, the next weather, and the cargo.
+/// A race's map, the next weather, and the cargo.
 fn left_corner(mode: GameMode) -> impl Scene {
-    let hint = match mode {
-        GameMode::Adventure => "hud.hint.adventure",
-        GameMode::Race => "hud.hint.race",
-        GameMode::Zen => "hud.hint.zen",
-    };
     let map = when(mode.is_race(), bsn_list! { @race::minimap() });
     bsn! {
         Node {
@@ -484,15 +478,6 @@ fn left_corner(mode: GameMode) -> impl Scene {
         }
         Pickable::IGNORE
         Children [
-            Node { width: px(370),
-                flex_direction: FlexDirection::Column, padding: UiRect { left: px(16), right: px(30), top: px(6), bottom: px(6) } }
-            Pickable::IGNORE
-            HudPart::Hint
-            template(|_| Ok(fade_left()))
-            Children [
-                @rich_label(hint, 48, 13.0, CarbonTextTone::Ink)
-            ]
-            --
             {map}
             --
             @corner_row()

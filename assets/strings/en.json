@@ -579,11 +579,6 @@
   "hud": {
     "kmh": "km/h",
     "mph": "mph",
-    "hint": {
-      "adventure": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-fire-main} fire · {key-aim} aim · {key-gun-building} build · {key-navigate} guide · {key-reset-car} reset · {key-camera-view} camera",
-      "race": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-use-front} / {key-use-side} / {key-use-back} utilities · {key-reset-car} reset · {key-camera-view} camera",
-      "zen": "{key-accelerate} drive · {key-brake} brake · {key-handbrake} handbrake · {key-gun-building} utilities · {key-navigate} guide · {key-take-photo} photo · {key-journal} journal · {key-reset-car} reset · {key-camera-view} camera"
-    },
     "wave": "{wave}/{waves}",
     "utility": {
       "front": "{key-use-front}",

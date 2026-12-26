@@ -48,7 +48,7 @@ pub(crate) enum HudPart {
     Gun,
     /// Shown only while something goes on.
     Detail,
-    /// The keys, at the start of a drive.
+    /// The utilities' keys, at the start of a drive.
     Hint,
 }
 
