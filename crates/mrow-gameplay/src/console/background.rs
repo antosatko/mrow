@@ -1,7 +1,9 @@
 //! Console lines started with `&` (`PREFIX`): `tp` searches that are tried
 //! at once but, past `BUDGET`, carry on on their own thread while the drive
 //! goes on, at a small share of each frame (`pace.rs`), and teleport the car
-//! when they finish. `stop`, or the console's Stop button, ends them.
+//! when they finish. `stop`, or the console's Stop button, ends them. A `tp`
+//! to a point goes the same way with or without `&`, as far as finding the
+//! ground there goes.
 
 use std::{
     sync::{Arc, Mutex, mpsc},
@@ -30,7 +32,9 @@ pub(super) struct BackgroundSearch(Option<Search>);
 
 struct Search {
     line: String,
-    target: TeleportTarget,
+    /// What is looked for; `None` on the way to a point, which is logged
+    /// already.
+    target: Option<TeleportTarget>,
     from: Vec2,
     pace: Arc<Shared>,
     answer: Mutex<mpsc::Receiver<Option<Transform>>>,
@@ -72,12 +76,42 @@ impl BackgroundSearch {
             Err(_) => {
                 self.0 = Some(Search {
                     line: line.to_owned(),
-                    target,
+                    target: Some(target),
                     from,
                     pace: shared,
                     answer: Mutex::new(answer),
                 });
                 ConsoleOutcome::Searching(target)
+            }
+        }
+    }
+
+    /// Takes the car to `at` once the ground there is known, which in a new
+    /// region takes seconds, as above.
+    pub fn go_to(
+        &mut self,
+        line: &str,
+        at: Vec2,
+        yaw: f32,
+        terrain: &Terrain,
+        hold: &mut TeleportHold,
+    ) {
+        self.stop();
+        let height: Arc<TerrainHeight> = terrain.height.clone();
+        let (sender, answer) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(Some(dropped_at(&height, at, yaw)));
+        });
+        match answer.recv_timeout(BUDGET) {
+            Ok(place) => hold.0 = place,
+            Err(_) => {
+                self.0 = Some(Search {
+                    line: line.to_owned(),
+                    target: None,
+                    from: at,
+                    pace: Arc::default(),
+                    answer: Mutex::new(answer),
+                });
             }
         }
     }
@@ -126,7 +160,12 @@ pub(super) fn run_background_search(
     else {
         return;
     };
-    let outcome = arrive(target, from, found, &mut hold);
-    log.push(line, outcome);
     log.running = None;
+    match target {
+        Some(target) => {
+            let outcome = arrive(target, from, found, &mut hold);
+            log.push(line, outcome);
+        }
+        None => hold.0 = found,
+    }
 }

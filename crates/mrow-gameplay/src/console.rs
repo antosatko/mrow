@@ -50,7 +50,7 @@ use background::{BackgroundSearch, run_background_search};
 use command::{Command, Heard, parse};
 pub use command::{CommandName, ParseError, TeleportTarget};
 pub use teleport::TeleportHold;
-use teleport::{dropped_at, hold_teleported_car, teleport};
+use teleport::{hold_teleported_car, teleport};
 
 /// Lines the log keeps.
 const LOG_LINES: usize = 40;
@@ -316,13 +316,13 @@ fn run_console_command(
         }
         Ok(Command::Teleport(target)) if background => game.teleport_later(&line, target),
         // Other commands finish at once, or already in the background.
-        Ok(command) => game.run(command),
+        Ok(command) => game.run(&line, command),
     };
     log.push(line, outcome);
 }
 
 impl Game<'_, '_> {
-    fn run(&mut self, command: Command) -> ConsoleOutcome {
+    fn run(&mut self, line: &str, command: Command) -> ConsoleOutcome {
         let cheats = matches!(
             command,
             Command::Teleport(_)
@@ -358,7 +358,8 @@ impl Game<'_, '_> {
                 let Ok((car, _)) = self.car.single() else {
                     return ConsoleOutcome::NoCar;
                 };
-                self.hold.0 = Some(dropped_at(&self.terrain.height, at, heading(car.rotation)));
+                let yaw = heading(car.rotation);
+                (self.search).go_to(line, at, yaw, &self.terrain, &mut self.hold);
                 ConsoleOutcome::TeleportedTo {
                     at,
                     distance: car.translation.xz().distance(at),

@@ -60,7 +60,8 @@ documents the widget library.
   extend `CommandName`, `Command`, `parse`, and `Game::run`.
   - `tp <target>` goes to the nearest biome, place, river bank, road, or
     run-up to a ramp truck, a rest site or a tunnel, or a railway station;
-    `tp <x> <z>` to a point. The car is held there until the chunks around it load.
+    `tp <x> <z>` to a point, whose ground is found on a thread of its own, since
+    the first height in a new region takes seconds. The car is held there until the chunks around it load.
   - A line started with `&` may finish in the background
     (`gameplay/console/background.rs`). Only `tp <target>` uses this: its
     search runs on its own thread, and if it takes over 100 ms the console
