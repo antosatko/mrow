@@ -25,7 +25,7 @@ collision hook, as for railings, so the car goes through without a jolt.
 What other modules build breaks the same way as a `Structure`
 (`structures.rs`): the start camp's shed and gateway, ramp trucks and race
 gates. The rest are standing props (`PropKind::Fixture`) that the car or a
-weapon knocks over, as [terrain.md](terrain.md) describes. A fixture's
+weapon knocks over, as [props.md](props.md) describes. A fixture's
 collider is the box around its model; a pole's or a lamp's is a cylinder
 round its shaft.
 
