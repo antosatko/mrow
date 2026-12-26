@@ -44,6 +44,24 @@ it. `hunters/smoke.rs` hides what is behind the cloud from the player's auto
 aim and from the hunters' own eyes. While the player is near it drops
 `HostileMine`s behind it, a few at a time; shooting one sets it off.
 
+## To do: the red reflector
+
+Not built yet. The tank gets a red searchlight on its mantlet, so it turns and
+tips with the gun, and fights from behind smoke with the spotter's help:
+
+- **Sight:** the beam lets the tank see the player through a smoke screen. Now
+  smoke blinds the hunters as well (`hides` in `hunters/smoke.rs`). Without the
+  beam on the player, or with the spotter still in smoke, that stays so.
+- **Tactics:** in a fight both try to open up the distance to the player. They
+  work together to block its view with smoke, and shoot from range. Now smoke
+  only comes once one of them is hurt, and the spotter closes in.
+- **Counterplay:** the beam shows in the smoke, and leads back to the tank. The
+  player can fire blind along it and hit. Auto aim stays blocked by the smoke.
+
+It needs the lamp in `tools/blender_t17.py` and a new bake, a beam that glows in
+smoke and shows on the lowest graphics too, and the tactics in `tank.rs` and
+`spotter.rs`.
+
 ## The tank's model
 
 A Škoda T-17 whose shape was designed for the game in Sprocket.
