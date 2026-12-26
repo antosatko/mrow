@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 432" width="384" height="432">
+  <!--
+    Icons of the driving HUD (HudIcon in crates/mrow-game-ui/src/hud_style.rs),
+    white in cells of 48 with a dark halo that survives tinting; guns take two
+    cells. Regenerate the PNG after editing with a Chromium browser:
+    msedge -headless=new -default-background-color=00000000
+      -window-size=384,432 -screenshot=driving-icons.png driving-icons.svg
+  -->
+  <defs><filter id="halo" x="0" y="0" width="100%" height="100%">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="1" result="wide"/>
+    <feGaussianBlur in="wide" stdDeviation="1.2" result="soft"/>
+    <feFlood flood-color="#12081f" flood-opacity=".85"/><feComposite in2="soft" operator="in" result="dark"/>
+    <feMerge><feMergeNode in="dark"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter></defs>
+  <g fill="#fff" filter="url(#halo)">
+    <!-- hull --><g transform="translate(4 4) scale(1.6667)"><path d="M8 1.500h8l2.500 3v15L16 22.500H8l-2.500-3v-15zM8 8l1 4h6l1-4zM9 18.500h6l.8-2H8.200z" fill-rule="evenodd"/><path d="M3 5v4M21 5v4M3 15v4M21 15v4" fill="none" stroke="#fff" stroke-width="2.6"/></g>
+    <!-- reactor --><g transform="translate(52 4) scale(1.6667)"><path d="M13.800 5.500L7.500 13h3.700l-1 5.500 6.300-7.500h-3.700z" fill-rule="evenodd"/><path d="M12 1.800l8.800 5.100v10.200L12 22.200l-8.800-5.100V6.900z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- scrap --><g transform="translate(100 4) scale(1.6667)"><path d="M7 2.500h10L22 12l-5 9.500H7L2 12zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z" fill-rule="evenodd"/></g>
+    <!-- raider --><g transform="translate(148 4) scale(1.6667)"><path d="M-31 0V-15L-25 -19L-17 -33H17L25 -19L31 -15V0H24V7H13V0H-13V7H-24V0zM-8 -34.5L-5 -43H5L7 -40L27 -48L29 -43.5L9 -35.5V-34.5zM-18 -19H18L13 -29H-13zM-27 -14L-14 -9V-5H-27zM27 -14L14 -9V-5H27zM-10 -8H10V-5.5H-10zM-10 -3H10V-.5H-10z" fill-rule="evenodd" transform="translate(12 19.5) scale(.35)"/></g>
+    <!-- heli --><g transform="translate(196 4) scale(1.6667)"><path d="M-31 2C-31 -13 -10 -18 8 -13L50 -8L55 -20H60L58 0L12 6C4 14 -26 14 -31 2zM-4 -15V-24H2V-15zM-48 -27H46V-24H-48zM-20 11V17H-26V20H12V17H4V10H0V17H-15V11zM-26 -1H-10V-11C-18 -11 -25 -8 -26 -1z" fill-rule="evenodd" transform="translate(11 13) scale(.2)"/></g>
+    <!-- tank --><g transform="translate(244 4) scale(1.6667)"><path d="M7 6h7v2.200h9v2.600h-9V13H5zM2 14.500h19l-2 5.500H4z" fill-rule="evenodd"/></g>
+    <!-- train --><g transform="translate(292 4) scale(1.6667)"><path d="M1 8h5V4h7v4h10v8H1zM8 5.500v2.500h3V5.500zM3 10.500h4v2H3zM9.500 10.500h4v2h-4zM16 10.500h4v2h-4z M3 18.500a2 2 0 1 0 4 0a2 2 0 1 0-4 0zM10 18.500a2 2 0 1 0 4 0a2 2 0 1 0-4 0zM17 18.500a2 2 0 1 0 4 0a2 2 0 1 0-4 0z" fill-rule="evenodd"/></g>
+    <!-- ship --><g transform="translate(340 4) scale(1.6667)"><path d="M1 13h22l-3.500 6H4zM6 8h9v4H6zM9 3h3v4H9z" fill-rule="evenodd"/><path d="M15 9.500h6M1 22c2.500-1.500 5 1 7.500 0s5 1 7.500 0 5 1 7 0" fill="none" stroke="#fff" stroke-width="1.8"/></g>
+    <!-- ghost --><g transform="translate(4 52) scale(1.6667)"><path d="M4 22V11a8 8 0 0 1 16 0v11l-3-2.500-2.500 2.500-2.500-2.500L9.500 22 7 19.500zM7.500 11.500a1.700 2 0 1 0 3.400 0a1.700 2 0 1 0-3.400 0zM13.100 11.500a1.700 2 0 1 0 3.400 0a1.700 2 0 1 0-3.400 0z" fill-rule="evenodd"/></g>
+    <!-- siege --><g transform="translate(52 52) scale(1.6667)"><path d="M17 2.500l6 3-6 3.500zM6.500 15h3v6.500h-3z" fill-rule="evenodd"/><path d="M3 21.500V12l5-4 5 4v9.500zM17 21.500V2.500" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- noway --><g transform="translate(100 52) scale(1.6667)"><path d="M12 2.500a9.500 9.500 0 1 0 .01 0zM5.500 5.500l13 13" fill="none" stroke="#fff" stroke-width="2.6"/></g>
+    <!-- sun --><g transform="translate(148 52) scale(1.6667)"><path d="M7.2 12a4.8 4.8 0 1 0 9.6 0a4.8 4.8 0 1 0-9.6 0z" fill-rule="evenodd"/><path d="M12 1v3.500M12 19.500V23M1 12h3.500M19.500 12H23M4.200 4.200l2.500 2.500M17.300 17.300l2.500 2.500M19.800 4.200l-2.500 2.500M6.700 17.300l-2.500 2.500" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- cloud --><g transform="translate(196 55.2) scale(1.6667)"><path d="M6 14.5a3.6 3.6 0 0 1 .3-7.2 5.4 5.4 0 0 1 10.3 1A3.2 3.2 0 0 1 17.5 14.5z" fill-rule="evenodd"/></g>
+    <!-- fog --><g transform="translate(244 52) scale(1.6667)"><path d="M2 6h12M17 6h5M5 11h17M2 16h7M12 16h10M5 21h12" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- rain --><g transform="translate(292 52) scale(1.6667)"><path d="M6 14.5a3.6 3.6 0 0 1 .3-7.2 5.4 5.4 0 0 1 10.3 1A3.2 3.2 0 0 1 17.5 14.5z" fill-rule="evenodd"/><path d="M8 17.500l-1.500 4M13 17.500l-1.500 4M18 17.500l-1.500 4" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- storm --><g transform="translate(340 52) scale(1.6667)"><path d="M6 14.5a3.6 3.6 0 0 1 .3-7.2 5.4 5.4 0 0 1 10.3 1A3.2 3.2 0 0 1 17.5 14.5zM13 15.800l-5 4.500h3.500L10 24l5.500-5H12z" fill-rule="evenodd"/></g>
+    <!-- glass --><g transform="translate(4 100) scale(1.6667)"><path d="M13.500 3l-4 7 3.500 2.500-2.500 6 6-7.500-3.500-2 3-6z" fill-rule="evenodd"/><path d="M4.500 3h15l-2.300 18.500H6.800z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- machine --><g transform="translate(52 100) scale(1.6667)"><path d="M9.6 12a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0z" fill-rule="evenodd"/><path d="M6 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0zM12 6V1.500M12 18v4.500M6 12H1.500M18 12h4.500M7.800 7.800L4.600 4.600M16.200 16.200l3.200 3.200M16.200 7.800l3.200-3.200M7.800 16.200l-3.200 3.200" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- fuel --><g transform="translate(100 100) scale(1.6667)"><path d="M12 8l2.200 3.400a2.500 2.500 0 1 1-4.400 0z" fill-rule="evenodd"/><path d="M5 2.500h14v19H5zM5 7h14M5 17h14" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- gunshop --><g transform="translate(148 100) scale(1.6667)"><path d="M10 12h4v6h-4z" fill-rule="evenodd"/><path d="M3 9h18v12H3zM3 9l3-5.500h12L21 9" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- farm --><g transform="translate(196 100) scale(1.6667)"><path d="M8.500 21v-7.500h7V21z" fill-rule="evenodd"/><path d="M3 21V10l9-7.500L21 10v11z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- gas --><g transform="translate(244 100) scale(1.6667)"><path d="M6.300 5.500h5v4.500h-5z" fill-rule="evenodd"/><path d="M4 21.500V3h9.500v18.500M1.500 21.500h14.500M13.500 11h2.500v6a2.300 2.300 0 0 0 4.600 0V8l-3.500-3.500" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- forecast --><g transform="translate(292 100) scale(1.6667)"><path d="M15 1.500l7 4.500-7 4.500zM3 3.500l3 2.500-3 2.500z" fill-rule="evenodd"/><path d="M12 6v15.500M7 21.500h10M3 6h12" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- uturn --><g transform="translate(340 100) scale(1.6667)"><path d="M2 13.500h10L7 21z" fill-rule="evenodd"/><path d="M18 21.500V10a5.500 5.500 0 0 0-11 0v5" fill="none" stroke="#fff" stroke-width="2.8"/></g>
+    <!-- check --><g transform="translate(4 148) scale(1.6667)"><path d="M3 12.500l6 6L21 5.500" fill="none" stroke="#fff" stroke-width="3.4"/></g>
+    <!-- save --><g transform="translate(52 148) scale(1.6667)"><path d="M7.500 4h7.500v5.500H7.500zM8 13h8v7H8z" fill-rule="evenodd"/><path d="M4 4h12.500L20 7.500V20H4z" fill="none" stroke="#fff" stroke-width="2.2"/></g>
+    <!-- warn --><g transform="translate(100 148) scale(1.6667)"><path d="M12 2L23 21.500H1zM10.800 9v6.500h2.400V9zM10.800 17v2.400h2.400V17z" fill-rule="evenodd"/></g>
+    <!-- photo --><g transform="translate(148 148) scale(1.6667)"><path d="M2 6.500h5L9 3.500h6l2 3h5V20H2zM12 9a4 4 0 1 0 .01 0z" fill-rule="evenodd"/></g>
+    <!-- star --><g transform="translate(196 148) scale(1.6667)"><path d="M12 1.500l3.200 7 7.600.8-5.700 5.100 1.600 7.500L12 18l-6.700 3.900 1.600-7.500L1.200 9.300l7.600-.8z" fill-rule="evenodd"/></g>
+    <!-- gift --><g transform="translate(244 148) scale(1.6667)"><path d="M2 7h8.700v5H2zM13.300 7H22v5h-8.700zM4 13.500h6.700V22H4zM13.300 13.500H20V22h-6.700z" fill-rule="evenodd"/><path d="M12 7C8 7 6 2 9 2s3 5 3 5 0-5 3-5 1 5-3 5" fill="none" stroke="#fff" stroke-width="1.8"/></g>
+    <!-- engine --><g transform="translate(292 148) scale(1.6667)"><path d="M7 7h9v3h3v2h3v7h-3v-2h-2v3H9l-3-3H4v-6h3zM9 3.500h6v2H9z" fill-rule="evenodd"/></g>
+    <!-- wet --><g transform="translate(340 148) scale(1.6667)"><path d="M12 2l3.4 5.779999999999999a3.9099999999999997 3.9099999999999997 0 1 1-6.8 0z" fill-rule="evenodd"/><path d="M5 22c0-3 3-3 3-6M13 22c0-3 3-3 3-6" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- float --><g transform="translate(4 196) scale(1.6667)"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM8.2 12a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0-7.6 0zM5.600 5.600l3.700 3.700M14.700 14.700l3.700 3.700M18.400 5.600l-3.700 3.700M9.300 14.700l-3.700 3.700" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- suction --><g transform="translate(52 196) scale(1.6667)"><path d="M4 11h6l-3 6zM14 11h6l-3 6zM10.700 7h2.600v8h-2.600z" fill-rule="evenodd"/><path d="M4 4h16M7 4v8M17 4v8M2 21h20" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- shield --><g transform="translate(100 196) scale(1.6667)"><path d="M7 19v-3.500l2.500-3.500h5l2.500 3.500V19z" fill-rule="evenodd"/><path d="M2.500 19a9.500 9.500 0 0 1 19 0M1 21.500h22" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- battery --><g transform="translate(148 196) scale(1.6667)"><path d="M20 9.500h2.500v5H20zM5 9.500h3v5H5zM9.500 9.500h3v5h-3z" fill-rule="evenodd"/><path d="M2 6.500h16.500v11H2z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- springs --><g transform="translate(196 196) scale(1.6667)"><path d="M12 1l6 6H6z" fill-rule="evenodd"/><path d="M6.500 10l11 3-11 3.500 11 3.500M5 22.500h14" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- gyro --><g transform="translate(244 196) scale(1.6667)"><path d="M7.500 10.300h9v3.400h-9z" fill-rule="evenodd"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM1 12h6M17 12h6" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- pointdef --><g transform="translate(292 196) scale(1.6667)"><path d="M2 21v-4a5.500 5.500 0 0 1 11 0v4zM17 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0z" fill-rule="evenodd"/><path d="M10.500 13.500l5-5M19 0v1.500M24 5h-1.500M22.500 1.500l-1 1M22.500 8.500l-1-1" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- ram --><g transform="translate(340 196) scale(1.6667)"><path d="M12 3l10 9-10 9 2.500-9z" fill-rule="evenodd"/><path d="M2 7h7M2 12h9M2 17h7" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- pulse --><g transform="translate(4 244) scale(1.6667)"><path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z" fill-rule="evenodd"/><path d="M7.500 7.500a6.400 6.400 0 0 0 0 9M16.500 7.500a6.400 6.400 0 0 1 0 9M4 4a11.300 11.300 0 0 0 0 16M20 4a11.300 11.300 0 0 1 0 16" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- cat --><g transform="translate(52 244) scale(1.6667)"><path d="M3 3l5.500 4h7L21 3v10.500a9 7.500 0 0 1-18 0zM6.9 13a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0zM13.9 13a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0z" fill-rule="evenodd"/></g>
+    <!-- transmitter --><g transform="translate(100 244) scale(1.6667)"><path d="M10 8.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0z" fill-rule="evenodd"/><path d="M12 9L7 22M12 9l5 13M9 17h6M7.500 4a6.300 6.300 0 0 0 0 9M16.500 4a6.300 6.300 0 0 1 0 9" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- lamp --><g transform="translate(148 244) scale(1.6667)"><path d="M12 10l2 3.4a2.3 2.3 0 1 1-4 0z" fill-rule="evenodd"/><path d="M7 8h10v11H7zM8.500 8c0-7 7-7 7 0M4.500 21.500c2.500-1.500 5 1.500 7.500 0s5 1.500 7.500 0" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- winch --><g transform="translate(196 244) scale(1.6667)"><path d="M4 9l3.500 6H.8zM10 4a3 3 0 1 0 6 0a3 3 0 1 0-6 0z" fill-rule="evenodd"/><path d="M13 6v8.500a4.500 4.500 0 1 1-9 0" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- propeller --><g transform="translate(244 244) scale(1.6667)"><path d="M12 12C6 11.500 4 7 7 3.500c4 .5 6 4 5 8.500z" transform="rotate(0 12 12)"/><path d="M12 12C6 11.500 4 7 7 3.500c4 .5 6 4 5 8.500z" transform="rotate(120 12 12)"/><path d="M12 12C6 11.500 4 7 7 3.500c4 .5 6 4 5 8.500z" transform="rotate(240 12 12)"/></g>
+    <!-- boost --><g transform="translate(292 244) scale(1.6667)"><path d="M12 6.500h5.500L23 12l-5.500 5.500H12z" fill-rule="evenodd"/><path d="M9 8H4M9 12H1M9 16H4" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- burst --><g transform="translate(340 244) scale(1.6667)"><path d="M16.500 5.500L23 12l-6.500 6.500z" fill-rule="evenodd"/><path d="M2 5l7 7-7 7M9 5l7 7-7 7" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- mines --><g transform="translate(4 292) scale(1.6667)"><path d="M6.5 13a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0z" fill-rule="evenodd"/><path d="M12 7.500V3M6.500 13H2M17.500 13H22M8 9L5 6M16 9l3-3M2 21.500h20" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- glider --><g transform="translate(52 292) scale(1.6667)"><path d="M12 4L0.500 14.500 12 11l11.500 3.500z" fill-rule="evenodd"/><path d="M12 11v10M9 21h6" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- repair --><g transform="translate(100 292) scale(1.6667)"><path d="M10.300 7h3.400v3.300H17v3.400h-3.300V17h-3.400v-3.300H7v-3.400h3.300z" fill-rule="evenodd"/><path d="M12 1.800l8.800 5.100v10.200L12 22.200l-8.800-5.100V6.900z" fill="none" stroke="#fff" stroke-width="2"/></g>
+    <!-- hunting --><g transform="translate(148 292) scale(1.6667)"><path d="M2 4H22L12 20z" fill-rule="evenodd"/></g>
+    <!-- unaware --><g transform="translate(196 292) scale(1.6667)"><path d="M4 5H20L12 18z" fill="none" stroke="#fff" stroke-width="2.8"/></g>
+    <!-- goal --><g transform="translate(244 292) scale(1.6667)"><path d="M12 7l5 8H7z" fill-rule="evenodd"/></g>
+    <!-- gun mg --><path transform="translate(6 346) scale(1.32 1.4)" d="M0 7h3V4h5v2h17V3h7v3h16v1.2h16v2H48v1.3H32v2.5h-6l-2 6h-4.500l1.500-6H9l-1 3.500H3l1-3.500H0z"/>
+    <!-- gun cannon --><path transform="translate(102 346) scale(1.32 1.4)" d="M0 6l6-5h16l5 4.500h28v-2h8v8h-8v-2H27l-4 4H4l-4-3z"/>
+    <!-- gun scatter --><path transform="translate(198 346) scale(1.32 1.4)" d="M0 6l9-2.500h13V3h32v3.500H23V8h31v3.500H37v1.500H25v-1.500h-5l-2 5.500h-4.500l1-5.500H9L4 15H0z"/>
+    <!-- gun rail --><path transform="translate(294 346) scale(1.32 1.4)" d="M0 3h16v2.500h46v3H16v3h46v3H16V17H0zM24 3.500h3v13h-3zM35 3.500h3v13h-3zM46 3.500h3v13h-3z"/>
+    <!-- gun mortar --><path transform="translate(6 394) scale(1.32 1.4)" d="M8 18h40v2H8zM17 17L35 .5l7.500 6.500L26 17zM40 1l4-3 6 5.500-4 4zM13 11h7v6h-7z"/>
+  </g>
+</svg>
