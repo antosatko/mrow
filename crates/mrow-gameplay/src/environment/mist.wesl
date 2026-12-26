@@ -75,6 +75,12 @@ fn turned(way: vec2<f32>) -> vec2<f32> {
     return vec2(way.x * ahead.y - way.y * ahead.x, dot(way, ahead));
 }
 
+// How much of the mist there is at `p`: it thins out at the edges of the Spires.
+fn inside(p: vec2<f32>) -> f32 {
+    let at = abs(turned(p - mist.place.xy));
+    return smoothstep(REACH.x, REACH.x - 170.0, at.x) * smoothstep(REACH.y, REACH.y - 220.0, at.y);
+}
+
 // How thick the mist is at `p`, per metre.
 fn thickness(p: vec3<f32>) -> f32 {
     let t = globals.time;
@@ -85,27 +91,28 @@ fn thickness(p: vec3<f32>) -> f32 {
     let patch_ = value_noise(p.xz / 150.0 + t * 0.004) * 0.55 + bank * 0.45;
     let level = (h - 34.0 - 18.0 * value_noise(p.xz / 210.0)) / 9.0;
     let belt = smoothstep(0.52, 0.80, patch_) * exp(-level * level);
-    // Thinning out at the edges of the Spires.
-    let at = abs(turned(p.xz - mist.place.xy));
-    let inside = smoothstep(REACH.x, REACH.x - 170.0, at.x) * smoothstep(REACH.y, REACH.y - 220.0, at.y);
-    return (low * 0.0125 + belt * 0.0150) * inside;
+    return (low * 0.0125 + belt * 0.0150) * inside(p.xz);
 }
 
-// What lamp `i` lights up of the mist on the way along `ray` to `end`: the
-// sum of its light over that way, and a spark where the lamp itself is, never
-// too small to see.
-fn lamplight(i: i32, eye: vec3<f32>, ray: vec3<f32>, end: f32, passed: f32) -> vec3<f32> {
+// What lamp `i` lights up of the mist on the way along `ray` from `start` to
+// `end`: the sum of its light over that way, and a spark where the lamp itself
+// is, never too small to see. Lamps out of the mist light none of it.
+fn lamplight(i: i32, eye: vec3<f32>, ray: vec3<f32>, start: f32, end: f32, passed: f32) -> vec3<f32> {
     let lamp = mist.lamps[i];
+    let within = inside(lamp.xz);
+    if within <= 0.0 {
+        return vec3(0.0);
+    }
     let to = lamp.xyz - eye;
     let along = dot(to, ray);
     let off2 = max(dot(to, to) - along * along, 0.0);
     let h = sqrt(off2 + 0.5);
-    let air = (atan((end - along) / h) + atan(along / h)) / h;
+    let air = (atan((end - along) / h) - atan((start - along) / h)) / h;
     let size = 0.12 + 0.0016 * max(along, 0.0);
     let seen = select(0.0, 1.0, along > 0.0 && along < end + 0.4);
     let spark = exp(-off2 / (size * size)) * seen * 0.6;
     let thinned = exp(-passed * clamp(along / end, 0.0, 1.0));
-    return mist.tints[i].rgb * lamp.w * (air * 0.02 + spark) * thinned;
+    return mist.tints[i].rgb * lamp.w * within * (air * 0.02 + spark) * thinned;
 }
 
 fn in_beam(i: i32, p: vec3<f32>) -> bool {
@@ -113,8 +120,8 @@ fn in_beam(i: i32, p: vec3<f32>) -> bool {
     return dot(away, mist.ways[i].xyz) > length(away) * mist.ways[i].w;
 }
 
-// What beam `i` lights up of the mist on the way along `ray` to `end`.
-fn beamlight(i: i32, eye: vec3<f32>, ray: vec3<f32>, end: f32, passed: f32, offset: f32) -> vec3<f32> {
+// What beam `i` lights up of the mist on the way along `ray` from `from_` to `end`.
+fn beamlight(i: i32, eye: vec3<f32>, ray: vec3<f32>, from_: f32, end: f32, passed: f32, offset: f32) -> vec3<f32> {
     let start = mist.beams[i].xyz;
     let reach = mist.beams[i].w;
     let way = mist.ways[i].xyz;
@@ -125,7 +132,7 @@ fn beamlight(i: i32, eye: vec3<f32>, ray: vec3<f32>, end: f32, passed: f32, offs
     if half2 <= 0.0 {
         return vec3(0.0);
     }
-    let lo = max(near - sqrt(half2), 0.0);
+    let lo = max(near - sqrt(half2), from_);
     let hi = min(near + sqrt(half2), end);
     if hi <= lo {
         return vec3(0.0);
@@ -166,7 +173,7 @@ fn beamlight(i: i32, eye: vec3<f32>, ray: vec3<f32>, end: f32, passed: f32, offs
         // Full in the middle, soft at the edge.
         let middle = clamp((dot(away, way) / max(far, 0.01) - edge) / (1.0 - edge), 0.0, 1.0);
         let left = max(1.0 - far / reach, 0.0);
-        light += middle * (0.5 + thickness(p) * 45.0) * left / (1.0 + far / 45.0);
+        light += middle * (0.5 * inside(p.xz) + thickness(p) * 45.0) * left / (1.0 + far / 45.0);
     }
     // Mist scatters most of it onward, toward who looks into the beam.
     let into = max(-rv, 0.0);
@@ -231,10 +238,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let veil = (1.0 - exp(-passed)) * mist.color.a;
     var glow = vec3(0.0);
     for (var i = 0; i < i32(mist.lights.x); i++) {
-        glow += lamplight(i, eye, ray, end, passed);
+        glow += lamplight(i, eye, ray, start, end, passed);
     }
     for (var i = 0; i < i32(mist.lights.y); i++) {
-        glow += beamlight(i, eye, ray, end, passed, offset);
+        glow += beamlight(i, eye, ray, start, end, passed, offset);
     }
     return vec4(color * veil + glow, veil);
 }

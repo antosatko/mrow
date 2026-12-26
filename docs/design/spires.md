@@ -53,7 +53,7 @@ depth prepass. `LandMist` (`environment/air.rs`) adds thin haze there on top.
 Whatever has a `MistLamp` or `MistBeam` glows in the mist, up to 40 lamps and
 4 beams, the nearest first: the pass adds the light the mist scatters on each
 line of sight, up to what stands there, so shapes before a light are dark
-against it. The console's `tune mist-lamps` and `tune mist-beams` scale them.
+against it. Lights outside the Spires do not show in it. The console's `tune mist-lamps` and `tune mist-beams` scale them.
 
 ## Along the road (`wayside.rs`)
 
