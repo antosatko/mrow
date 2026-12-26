@@ -49,9 +49,11 @@ def ghost():
 
 def tracked(path, wheels, wheel, front, rear, track, thick, links, turret=0.0):
     """A tank on its tracks: links laid round its wheels as a belt."""
-    root, kept = model(path, keep=("link", "turret"))
+    root, kept = model(path, keep=("link", "turret", "guns"))
     shoe = next(o for k, o in kept.items() if k.startswith("link"))
     tower = next(o for k, o in kept.items() if k.startswith("turret"))
+    gun = next(o for k, o in kept.items() if k.startswith("guns"))
+    gun.location, gun.parent = gun.location - tower.location, tower
     tower.rotation_mode = "XYZ"
     tower.rotation_euler = (0, 0, turret)
     # The belt round circles, front one first and then underneath to the rear.

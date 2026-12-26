@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from stage import *
 from hero import Hero
 from spires import *
+from take import glide
 from drive import STEP, pose, simulate
 from water import Water
 
@@ -41,17 +42,6 @@ def stage():
     lanterns()
     kept.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(kept))
-
-
-def glide(keys, t):
-    """A smooth way through (time, values...) keys, without overshoot."""
-    k = np.array(keys, float)
-    slope = np.gradient(k[:, 1:], k[:, 0], axis=0)
-    slope[0] = slope[-1] = 0
-    i = int(np.clip(np.searchsorted(k[:, 0], t) - 1, 0, len(k) - 2))
-    d = k[i + 1, 0] - k[i, 0]
-    u = np.clip((t - k[i, 0]) / d, 0, 1)
-    return (2 * u**3 - 3 * u**2 + 1) * k[i, 1:] + (u**3 - 2 * u**2 + u) * d * slope[i] + (3 * u**2 - 2 * u**3) * k[i + 1, 1:] + (u**3 - u**2) * d * slope[i + 1]
 
 
 # Time; where the camera is by the car (right, ahead, above the road); what it

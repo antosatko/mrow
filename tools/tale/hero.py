@@ -64,12 +64,11 @@ class Hero:
         self.mount.parent, self.mount.location = self.body, (0, -0.2, 0.72)
         if "gun" in self.worn:
             for o in self._part(f"weapons/{self.worn['gun']}.glb"):
-                if o.data.materials and len(o.data.materials):
-                    o.parent = self.mount
-                    if not o.name.startswith("0"):
-                        o.location = (0, 0, 0.32) if self.worn["gun"] == "machine-gun" else (0, 0.35, 0.22)
-                else:
-                    bpy.data.objects.remove(o)
+                if not o.data.materials:  # The barrels the game heats up.
+                    o.data.materials.append(material("barrel", lambda n: n.add("ShaderNodeBsdfPrincipled", {"Base Color": rgba(0.045, 0.045, 0.050), "Metallic": 0.9, "Roughness": 0.34}).outputs[0]))
+                o.parent = self.mount
+                if not o.name.startswith("0"):
+                    o.location = (0, 0, 0.32) if self.worn["gun"] == "machine-gun" else (0, 0.35, 0.22)
         if "back" in self.worn:
             for o in self._part(f"utilities/{self.worn['back']}.glb"):
                 o.parent, o.location, o.scale = self.body, (0, -1.93, 0.08), (0.72,) * 3
@@ -108,8 +107,12 @@ class Hero:
         return in_fog(m)
 
     def _lamps(self):
+        self.glows, self.beams = [], []
         glow = lambda name, colour, power: material(name, lambda n: n.add("ShaderNodeEmission", {0: colour, 1: power}).outputs[0])
         white, red = glow("head-glow", rgba(1.0, 0.86, 0.62), 34.0), glow("tail-glow", rgba(1.0, 0.03, 0.015), 6.0)
+        for m in (white, red):
+            node = next(n for n in m.node_tree.nodes if n.type == "EMISSION")
+            self.glows.append((node.inputs[1], m.node_tree, node.inputs[1].default_value))
         for side in (-1, 1):
             for at, size, m in (((side * 0.60, 1.835, -0.03), (0.100, 0.004, 0.050), white), ((side * 0.66, -1.90, -0.02), (0.085, 0.008, 0.045), red)):
                 corner = np.array([[a, b, c] for c in (-1, 1) for b in (-1, 1) for a in (-1, 1)], float) * size
@@ -117,6 +120,7 @@ class Hero:
                 box.parent, box.location = self.body, at
             data = bpy.data.lights.new("beam", "SPOT")
             data.energy, data.color, data.spot_size, data.spot_blend, data.shadow_soft_size = 700, (1.0, 0.84, 0.60), math.radians(58), 0.8, 0.06
+            self.beams.append((data, data.energy))
             o = link(bpy.data.objects.new("beam", data))
             o.parent, o.location = self.body, (side * 0.60, 1.95, -0.03)
             o.rotation_euler = (math.radians(84), 0, side * math.radians(-3))

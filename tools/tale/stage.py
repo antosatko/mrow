@@ -5,7 +5,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "assets"
@@ -67,7 +67,8 @@ def reset(width=1920, height=804, samples=96):
     c.use_adaptive_sampling, c.adaptive_threshold = True, 0.02
     c.use_denoising, c.denoiser = True, "OPTIX"
     c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 8, 3, 4
-    c.transmission_bounces, c.transparent_max_bounces = 6, 24
+    # Smoke is many thin cards behind each other.
+    c.transmission_bounces, c.transparent_max_bounces = 6, 128
     c.caustics_reflective = c.caustics_refractive = False
     c.sample_clamp_indirect, c.sample_clamp_direct = 6, 0
     s.render.resolution_x, s.render.resolution_y, s.render.fps = width, height, FPS
@@ -318,6 +319,8 @@ def sky():
 
 def ease_out(o):
     """Even speed between the keys of `o`, an object or a node tree."""
+    if not o.animation_data:
+        return
     action = o.animation_data.action
     curves = action.layers[0].strips[0].channelbag(o.animation_data.action_slot).fcurves
     for c in curves:

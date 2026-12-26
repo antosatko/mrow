@@ -72,7 +72,10 @@ class Water:
     """All drops and puffs of a shot, each known by its birth; where they are at
     any time follows from that alone, so frames can be rendered in any order."""
 
-    def __init__(self, seed=3):
+    def __init__(self, seed=3, floor=None, rise=-1.1):
+        """`floor` is the height drops die at; without it, that of the sea and the
+        sea road. Puffs gather speed upwards by `rise`."""
+        self.floor, self.rise = floor, rise
         self.rng = np.random.default_rng(seed)
         self.drops, self.puffs = [], []
         self.object = drops("spray")
@@ -159,7 +162,8 @@ class Water:
         self.puff(born[pick], at[pick] + (0, 0, 0.12), velocity[pick] * (0.75, 0.75, 0.6) + (0, 0, 0.6), 0.22, 1.7, 2.4, r.uniform(0.10, 0.26, m) * (1 + 3 * slide[pick]), r.uniform(0.5, 1.1, m))
 
     def ready(self):
-        self.drops, self.puffs = np.concatenate(self.drops), np.concatenate(self.puffs)
+        self.drops = np.concatenate([np.zeros((0, 9)), *self.drops])
+        self.puffs = np.concatenate([np.zeros((0, 15)), *self.puffs])
 
     @staticmethod
     def _fly(p, v, k, age):
@@ -175,8 +179,8 @@ class Water:
         d = d[(age > 0) & (age < 5)]
         at, velocity = self._fly(d[:, 1:4], d[:, 4:7], d[:, 8], time - d[:, 0])
         near = np.linalg.norm(at - eye, axis=1)
-        keep = (at[:, 2] > 0) & (near > 0.35)
-        low = keep & (at[:, 2] < DECK)
+        keep = (at[:, 2] > (self.floor or 0)) & (near > 0.35)
+        low = keep & (at[:, 2] < DECK) & (self.floor is None)
         if low.any():
             # On the road, not beside it: the road never turns back on itself.
             i = np.flatnonzero(low)
@@ -191,7 +195,7 @@ class Water:
         # Puffs are light: they rise fast, hang and drift.
         k = p[:, 9]
         fade = np.exp(-k * age)[:, None]
-        at = p[:, 1:4] + (p[:, 4:7] - WIND) * (1 - fade) / k[:, None] + WIND * age[:, None] - np.c_[0 * age, 0 * age, 1.1 * age**2]
+        at = p[:, 1:4] + (p[:, 4:7] - WIND) * (1 - fade) / k[:, None] + WIND * age[:, None] + np.c_[0 * age, 0 * age, self.rise * age**2]
         size = p[:, 7] + p[:, 8] * (1 - np.exp(-1.6 * age))
         to_eye = eye - at
         far = np.linalg.norm(to_eye, axis=1)
