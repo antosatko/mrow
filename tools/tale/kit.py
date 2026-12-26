@@ -73,6 +73,19 @@ def scatter(kinds, at, size, rng, tilt=0.06):
         child.parent, child.matrix_world = field, Matrix.Identity(4)
 
 
+def near_and_far(rng, n, reach, cone, eye=(0, 0)):
+    """Points in front of the camera, thick near it and thin far off."""
+    r = reach * rng.random(n) ** 1.7 + 0.5
+    a = rng.uniform(-cone, cone, n)
+    return np.c_[eye[0] + r * np.sin(a), eye[1] + r * np.cos(a)]
+
+
+def land(rng, points, height, keep=None):
+    if keep is not None:
+        points = points[keep(points[:, 0], points[:, 1])]
+    return np.c_[points, height(points[:, 0], points[:, 1])]
+
+
 def store(o):
     """Takes a model off the set but keeps it for `scatter` and `again`."""
     for c in list(o.users_collection):

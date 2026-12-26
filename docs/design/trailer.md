@@ -63,8 +63,9 @@ neither shown nor named.
 
 ## How it is made
 
-- **In Blender**, by the scripts in `tools/tale/`: rough cuts with Eevee, the
-  final film ray traced with Cycles. No
+- **In Blender**, by the scripts in `tools/tale/`: ray traced with Cycles; with 12
+  samples at a third of the size a frame takes under a second, less than Eevee
+  needs for these sets. No
   frame is captured from the game; its models are used, its pictures only
   inspire. Rocks, water, mist and light are built for the film.
 - **The hero** is the starting hatchback in teal over cream, put together from
@@ -78,7 +79,7 @@ neither shown nor named.
 
 1. Pitch and shot list: the table above and a collage of its frames.
 2. Prove the look on one shot, the sea road.
-3. Rough cut with Eevee, every shot at its final length, to the music.
+3. Rough cut, every shot at its final length, to the music.
 4. One finished frame per shot: hour, weather, effects, colour.
 5. Render, mix and cut.
 6. Watch it through with sound, and check the file against Steam's current

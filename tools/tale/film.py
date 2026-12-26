@@ -10,15 +10,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from take import *
 
-# In the order of the film: where each is built, and how many frames it lasts.
-# A bar of the music is 52 frames. The sea road, 156 frames before the flight,
-# has a script of its own.
+# In the order of the film: where each is built, and how many frames it lasts. A
+# beat of the music is 10 frames, a bar 40. The sea road, 156 frames before the
+# flight, has a script of its own.
 SHOTS = {
-    "meadow": ("opening", 220), "farm": ("opening", 104), "lighthouse": ("opening", 208),
-    "swamp": ("meetings", 156), "first_shot": ("meetings", 104), "knight": ("meetings", 156),
-    "dragon": ("battle", 156), "bird": ("battle", 156),
-    "chase": ("fight", 104), "falling_bird": ("fight", 52), "leap": ("fight", 160),
-    "flight": ("ending", 152), "pier": ("ending", 156), "title": ("ending", 156),
+    "hunted": ("hunt", 70), "rammed": ("hunt", 40), "off_road": ("hunt", 50), "hide": ("hunt", 80), "call": ("hunt", 80),
+    "ghost_road": ("journey", 80), "clamp_gun": ("journey", 20), "turn": ("journey", 60), "knight": ("journey", 80),
+    "clamp_wheels": ("journey", 20), "dragon": ("journey", 60), "bird": ("journey", 80), "clamp_cannon": ("journey", 20),
+    "standoff": ("fight", 60), "chase": ("fight", 80), "falling_bird": ("fight", 50), "leap": ("fight", 150),
+    "flight": ("ending", 84), "pier": ("ending", 70), "answer": ("ending", 90), "title": ("ending", 120),
 }
 
 

@@ -109,12 +109,13 @@ class Hero:
     def _lamps(self):
         self.glows, self.beams = [], []
         glow = lambda name, colour, power: material(name, lambda n: n.add("ShaderNodeEmission", {0: colour, 1: power}).outputs[0])
-        white, red = glow("head-glow", rgba(1.0, 0.86, 0.62), 34.0), glow("tail-glow", rgba(1.0, 0.03, 0.015), 6.0)
-        for m in (white, red):
+        left, right = (glow(f"head-glow-{k}", rgba(1.0, 0.86, 0.62), 34.0) for k in range(2))
+        red = glow("tail-glow", rgba(1.0, 0.03, 0.015), 6.0)
+        for m in (left, right, red):
             node = next(n for n in m.node_tree.nodes if n.type == "EMISSION")
             self.glows.append((node.inputs[1], m.node_tree, node.inputs[1].default_value))
         for side in (-1, 1):
-            for at, size, m in (((side * 0.60, 1.835, -0.03), (0.100, 0.004, 0.050), white), ((side * 0.66, -1.90, -0.02), (0.085, 0.008, 0.045), red)):
+            for at, size, m in (((side * 0.60, 1.835, -0.03), (0.100, 0.004, 0.050), left if side < 0 else right), ((side * 0.66, -1.90, -0.02), (0.085, 0.008, 0.045), red)):
                 corner = np.array([[a, b, c] for c in (-1, 1) for b in (-1, 1) for a in (-1, 1)], float) * size
                 box = mesh("lamp", corner, [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]], m, smooth=False)
                 box.parent, box.location = self.body, at

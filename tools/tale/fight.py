@@ -1,56 +1,36 @@
-"""The fight of the trailer in three cuts: beside the dragon, under the bird, over the raiders."""
+"""The trailer's third act: the hunters again, the dragon, the bird, and the leap."""
 
-from battle import blast, embers, plume, sparks, train
-from cast import *
-from opening import land
-from take import *
-from water import Water, drops, pour
+from battle import *
 
 
-def dusk():
-    mood(sun=(-0.35, 1.0, 0.10), fog={"density": 0.0070, "height": 12.0, "gold": rgba(1.0, 0.34, 0.10), "cool": rgba(0.13, 0.12, 0.17), "bright": 1.4, "base": 0.24},
-         sky={"low": (rgba(0.16, 0.14, 0.20), rgba(1.2, 0.34, 0.10)), "high": (rgba(0.04, 0.045, 0.09), rgba(0.18, 0.13, 0.20)), "lit": (rgba(0.14, 0.09, 0.12), rgba(1.6, 0.36, 0.12)), "shade": (rgba(0.04, 0.035, 0.05), rgba(0.20, 0.07, 0.06)), "clear": 0.44, "sun": (6.0, (1.0, 0.42, 0.16))})
-    sky()
-
-
-def field(rng, height, long, keep, tufts=30000):
-    """Dry land with a track through it, from y -30 to `long`."""
-    ground(height, max(260, long + 60), 1.0, soil=(0.075, 0.050, 0.034), cover=(0.050, 0.046, 0.018), wet=0.4, track=lambda x, y: 1.0 * (np.abs(x - 0.4) < 4.6))
-    trees = props("tree-2", "tree-4", "dead_tree-1", "dead_tree-3")
-    p = np.c_[rng.uniform(-150, 150, 800), rng.uniform(-60, long + 160, 800)]
-    scatter(trees, land(rng, p, height, lambda x, y: (np.abs(x) > 26) & keep(x, y)), 1.4, rng)
-    blades = [grass(f"burnt-{i}", np.random.default_rng(i), 0.34, 40, 0.28, low=(0.05, 0.04, 0.012), high=(0.30, 0.21, 0.07)) for i in range(2)]
-    p = np.c_[rng.uniform(-26, 26, tufts), rng.uniform(-20, long, tufts)]
-    scatter(blades, land(rng, p, height, lambda x, y: (np.abs(x - 0.4) > 4.0) & keep(x, y)), 1.0, rng)
-
-
-def cannon(take, water, hero, run, when, rng, yaw):
-    """The hero's gun: flame, smoke and light. Gives where the shell leaves and which way."""
-    at, _ = run.at(when)
-    q = run.turned(when)
-    way = q @ (Euler((0, 0, yaw)).to_quaternion() @ Vector((0, 1, 0)))
-    muzzle = at + Vector((0, 0, hero.STANDS)) + q @ Vector((0, -0.2, 0.96)) + way * 2.35
-    ride = np.array(q @ Vector((0, 1, 0))) * run.speed[run.index(when)]
-    d = np.array(way)
-    water.puff(when, np.array(muzzle) + d * rng.uniform(0, 1.6, (12, 1)), ride + d * rng.uniform(4, 16, (12, 1)), 0.26, 1.4, 1.6, 1.0, 0.12, glow=2.4)
-    water.puff(when + 0.03, np.array(muzzle) + d * rng.uniform(0, 1.4, (26, 1)), ride * 0.7 + d * rng.uniform(3, 13, (26, 1)) + rng.normal(0, 1, (26, 3)), 0.24, 1.5, 2.6, 0.36, 1.0)
-    take.flash(muzzle, 9000, (1.0, 0.55, 0.22), when, 0.13, 0.3)
-    return muzzle, way
-
-
-def dust(water, run, rng, seconds, each=70, solid=0.16):
-    """What the wheels tear out of the ground."""
-    n = int(seconds * 1500)
-    born = np.sort(rng.uniform(0, seconds, n))
-    i = np.array([run.index(t) for t in born])
-    c, s = np.cos(run.heading[i]), np.sin(run.heading[i])
-    x, y = np.where(rng.random(n) < 0.5, -0.76, 0.76), np.where(rng.random(n) < 0.35, 1.0, -1.35)
-    at = np.c_[run.xy[i, 0] + c * x - s * y, run.xy[i, 1] + s * x + c * y, run.body[i, 0] + 0.10]
-    v = run.speed[i] * rng.uniform(0.0, 0.5, n)
-    way = np.c_[-s * v, c * v, rng.uniform(0.8, 4.2, n)] + rng.normal(0, 0.8, (n, 3))
-    water.throw(born, at, way, 0.003 + 0.013 * rng.random(n) ** 4, 1.0)
-    pick = rng.integers(0, n, int(seconds * each))
-    water.puff(born[pick], at[pick] + (0, 0, 0.2), way[pick] * (0.6, 0.6, 0.35), 0.28, 1.5, 1.8, solid * rng.uniform(0.5, 1.3, len(pick)), rng.uniform(0.8, 1.8, len(pick)))
+def standoff(take):
+    """The hunters again. This time it is standing in the road."""
+    dusk()
+    rng = np.random.default_rng(20)
+    height = lambda x, y: 0.08 * fbm(np.c_[x, y, 0 * x] * 0.30, 4, 3)
+    field(rng, height, 120, lambda x, y: True, 30000)
+    hero = Hero(4)
+    ready = 1.25, 1.667
+    crouch = lambda t: -0.02 if t < 1.95 else -0.06
+    take.stand(hero, (0.35, 25.0, 0.0), math.pi + 0.10, move=lambda t: (crouch(t), 0.0 if t < 1.95 else 0.03, 0.0), idle=2.2)
+    take.lights(hero, lambda t: max(blink(t, ready, 0.20), min(1.0, max(0.0, t - 2.12) * 10)))
+    turned = spring(lambda t: 0.9 if t < 0.55 else 0.0, 0.9, 0.55)
+    take.key(hero.mount, lambda t: (Vector((0, -0.2, 0.72)), Euler((0, 0, turned(t)))))
+    water = Water(20, floor=0.02, rise=0.25)
+    # Two of them stand on their brakes, and think again.
+    for car, x, far, begin, turn_ in ((truck(), 2.75, 8.2, 13.0, 0.10), (buggy(), -2.9, 10.8, 15.0, -0.22)):
+        stop = 0.75
+        run = Run(lambda s: (x + 0 * s, s), height, lambda t: begin * max(0.0, 1 - t / stop) ** 0.9, far - begin * stop / 1.9, take.length, (0.9, 1.4), alive=0.6, yaw=lambda t: turn_ * min(1.0, t / stop) ** 2)
+        take.drive(car, run)
+        dust(water, run, rng, stop, 90, 0.26)
+        for side in (-0.62, 0.62):
+            box = mesh("brake", np.array([[a * 0.09 + side, 0, b * 0.05] for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]), [[0, 1, 2, 3]], bpy.data.materials.get("brake") or material("brake", lambda n: n.add("ShaderNodeEmission", {0: rgba(1.0, 0.03, 0.015), 1: 14.0}).outputs[0]), smooth=False)
+            box.parent, box.location = car[0], (side, -2.62 if car[0].name.startswith("truck") else -1.95, 1.0)
+    plume(water, lambda t: (0.35, 27.2, 0.3), rng, -2.0, take.length, 12, (0.6, 0.4, 0.5), 0.3, 1.4, 0.18, 2.4)
+    water.ready()
+    take.each(water.show)
+    take.operator(lambda t: Vector((-0.15, -0.6 + 0.35 * t, 1.35)), lambda t: Vector((0.25, 25.0, 1.15)), 62, hand=0.8, lag=0.3, stop=2.8, focus=lambda t: float(glide([(0, 10.0), (0.6, 10.0), (1.15, 25.0), (3, 24.6)], t)[0]))
+    scene().view_settings.exposure = 1.1
 
 
 def chase(take):
@@ -66,7 +46,7 @@ def chase(take):
         mesh("rail", corner * (0.035, 260, 0.14) + (rail + side, 100, 1.05), [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]], steel, smooth=False)
     water = Water(21, floor=0.05, rise=0.5)
     hero = Hero(4)
-    run = take.drive(hero, Run(lambda s: (0.6 + 0.7 * np.sin(s * 0.07), s), height, lambda t: 25.0 + 0.8 * t, 8.0, take.length))
+    run = take.drive(hero, Run(lambda s: (0.4 + 1.3 * np.sin(s * 0.085), s), height, lambda t: 25.0 + 0.8 * t + 0.6 * math.sin(t * 2.3), 8.0, take.length, alive=1.6, slip=0.8))
     beast = train(("armoured-engine", "armoured-turret-car", "armoured-assault-car", "armoured-turret-car-kv"))
     nose = lambda t: 32.0 + 24.0 * t
     take.key(beast, lambda t: ((rail, nose(t), 1.28), Euler((0.004 * math.sin(t * 21), 0.012 * math.sin(t * 9), 0))))
@@ -93,12 +73,9 @@ def chase(take):
     fill = lamp("AREA", (0, 0, 0), 260, (1.0, 0.66, 0.42), 2.5)
     take.key(fill, lambda t: (run.at(t)[0] + Vector((4.6, 1.5, 2.6)), Vector((-4.6, -1.5, -1.9)).to_track_quat("-Z", "Y")))
 
-    def film(t):
-        at, _ = run.at(t)
-        k = glide([(0, 3.4, 4.7, 0.85, -0.9), (1.8, 3.6, 2.2, 0.75, -0.6), (4.4, 3.3, -3.9, 1.05, 1.6)], t)
-        return Vector((at.x + k[0], at.y + k[1], k[2])), at + Vector((-1.6, k[3], 1.55)), 23, 3.6
-
-    take.camera(film, shake=0.030, stop=5.6, jolts=[(r, 1.4) for r in shots])
+    # A camera car that lets it come past.
+    beside = Run(lambda s: (4.7 + 0.3 * np.sin(s * 0.05), s), height, lambda t: 24.7 - 1.1 * t + 0.4 * math.sin(t * 1.7), 13.4, take.length, alive=1.3, seed=8)
+    take.operator(lambda t: beside.at(t)[0] + Vector((0, 0, 1.05)), lambda t: run.at(t)[0] + Vector((-1.2, 0.2, 1.35)), 28, hand=2.4, lag=0.15, stop=5.6, jolts=[(r, 1.5) for r in shots])
     scene().view_settings.exposure = 0.95
 
 
@@ -110,16 +87,16 @@ def falling_bird(take):
     field(rng, height, 120, lambda x, y: True)
     water = Water(22, floor=0.05, rise=0.5)
     hero = Hero(4)
-    run = take.drive(hero, Run(lambda s: (0.9 + 0 * s, s), height, lambda t: 17.0, 7.0, take.length))
+    run = take.drive(hero, Run(lambda s: (0.9 + 0.6 * np.sin(s * 0.10), s), height, lambda t: 19.0 + 0.7 * t, 7.0, take.length, alive=1.5, slip=0.8))
     take.key(hero.mount, lambda t: (Vector((0, -0.2, 0.72)), Euler((0.42, 0, 0.30))))
     cannon(take, water, hero, run, 0.22, rng, 0.30)
     heli, blades = gunship()
     hit = 0.36
-    start = Vector((-13.0, 84.0, 24.0))
+    start = Vector((-3.0, 74.0, 17.0))
 
     def falls(t):
         k = max(0.0, t - hit)
-        return start + Vector((4.5 * k + 2.2 * k * k, -2.0 * t - 1.5 * k * k, -0.6 * k - 4.4 * k * k)), Euler((-0.15 - 0.30 * k, 0.25 * k + 0.25 * k * k, math.pi - 0.3 + 0.9 * k + 1.5 * k * k))
+        return start + Vector((-1.5 * k - 1.2 * k * k, -6.0 * t - 4.5 * k * k, 0.8 * k - 6.6 * k * k)), Euler((-0.18 - 0.25 * k, 0.3 * k + 0.3 * k * k, math.pi - 0.1 + 1.4 * k + 1.8 * k * k))
 
     take.key(heli, falls)
     for name, o in blades.items():
@@ -129,15 +106,16 @@ def falling_bird(take):
     blast(take, water, tail(hit), 3.4, rng, hit, 160000, (0, -4, 0))
     plume(water, tail, rng, hit, take.length, 90, (0, 1.0, 1.0), 0.7, 2.4, 0.5, 2.4, 0.0, 0.8, 1.0)
     plume(water, tail, rng, hit, take.length, 60, (0, 0, 0.5), 0.4, 0.7, 0.8, 0.45, 1.0, 0.5, 1.0)
+    down = next(t for t in np.arange(hit, 3, 0.01) if falls(t)[0].z < 1.2)
+    blast(take, water, falls(down)[0], 5.5, rng, down, 260000, (0, -4, 0))
     dust(water, run, rng, take.length)
     water.ready()
     take.each(water.show)
 
-    def film(t):
-        at, _ = run.at(t)
-        return Vector((at.x + 1.5, at.y - 6.3, 0.75)), Vector((-1.3, at.y + 14, 6.6 - 0.9 * t)), 21, 6.0
-
-    take.camera(film, shake=0.026, stop=5.6, jolts=[(0.22, 1.6), (0.40, 1.6)])
+    behind = Run(lambda s: (2.3 + 0 * s, s), height, lambda t: 19.2, 0.2, take.length, alive=1.4, seed=9)
+    # They look at the gun, then up, and follow it down.
+    up = spring(lambda t: 0.22 if t < 0.12 else 0.45, 1.3, 0.8)
+    take.operator(lambda t: behind.at(t)[0] + Vector((0, 0, 1.0)), lambda t: (run.at(t)[0] + Vector((0, 6, 2.2))).lerp(falls(t)[0], up(t)), 27, hand=2.4, lag=0.13, stop=5.6, focus=lambda t: 9.0, jolts=[(0.22, 1.6), (0.40, 1.6), (down, 2.6)])
     scene().view_settings.exposure = 0.95
 
 
@@ -228,13 +206,12 @@ def leap(take):
     take.each(lambda t, eye: water.show(world(t), eye))
     fill = lamp("AREA", (2.6, 3.2, 0.5), 380, (1.0, 0.62, 0.36), 2.5, (0.4, 8.9, 2.3))
 
-    def film(t):
+    def spot(t):
         at = flies(t)[0]
-        w = glide([(0, 2.6, 1.9, 0.75, 0.10), (1.3, 2.5, 0.9, 0.70, 0.45), (4.9, 2.2, -3.4, 0.62, 0.70), (5.6, 2.6, -5.0, 0.75, 0.9), (7, 3.0, -9.0, 0.9, 0.97)], t)
-        eye = Vector((w[0], w[1], w[2]))
-        far = Vector((-0.6, 14, 2.6))
-        return eye, far.lerp(at + Vector((-0.35, 0, 0.25)), w[3]), 23, max(1.5, (at - eye).length - 1.6)
+        w = glide([(0, 2.6, -0.6, 1.15, 0.30), (1.3, 2.5, -0.9, 0.95, 0.60), (4.9, 2.9, -3.6, 0.80, 0.86), (5.6, 3.3, -4.6, 0.85, 0.93), (7, 3.8, -5.6, 0.95, 0.80)], t)
+        return Vector(w[:3]), Vector((-0.6, 14, 2.6)).lerp(at + Vector((-0.35, 0, 0.25)), w[3])
 
     landing = next(f / FPS for f in range(take.frames) if world(f / FPS) > off + 0.98)
-    take.camera(film, shake=0.012, stop=5.6, jolts=[(landing, 2.2)])
+    lamp("AREA", (6.5, -6.0, 4.5), 1500, (1.0, 0.60, 0.40), 4.0, (0.4, -1, 1.0))
+    take.operator(lambda t: spot(t)[0], lambda t: spot(t)[1], lambda t: 26, hand=1.6, lag=0.12, stop=5.6, jolts=[(landing, 2.6)])
     scene().view_settings.exposure = 0.9

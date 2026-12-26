@@ -1,9 +1,8 @@
-"""The trailer's great foes and the fight: the dragon, the bird, and the end of manners."""
+"""What burns, breaks and falls in the trailer: blasts, smoke, dust, rain, guns, and the train."""
 
 from cast import *
 from take import *
-from meetings import NIGHT
-from opening import land, near_and_far
+from sets import *
 from water import Water, drops, pour
 
 
@@ -33,7 +32,7 @@ def blast(take, water, at, size, rng, when, light=60000, ride=(0, 0, 0)):
 
 def sparks(take, at, velocity, rng, when):
     """Burning bits that fly from `at` and go out."""
-    o = embers("sparks", np.zeros((1, 3)), rng)
+    o, at = embers("sparks", np.zeros((1, 3)), rng), np.array(at, float)
     n = len(velocity)
     size, life, k = 0.004 + 0.012 * rng.random(n) ** 3, rng.uniform(0.4, 1.8, n), 1.3
 
@@ -71,67 +70,6 @@ def train(names, glow=(1.0, 0.20, 0.03)):
     return root
 
 
-def dragon(take):
-    """It breathes in the station, and the clock above it has stopped."""
-    mood(sun=(-0.62, 1.0, 0.12), fog={"density": 0.0085, "height": 9.0, "gold": rgba(1.0, 0.40, 0.14), "cool": rgba(0.16, 0.15, 0.20), "bright": 1.35, "base": 0.24},
-         sky={"low": (rgba(0.20, 0.18, 0.24), rgba(1.3, 0.42, 0.14)), "high": (rgba(0.05, 0.06, 0.12), rgba(0.20, 0.17, 0.26)), "lit": (rgba(0.16, 0.12, 0.16), rgba(1.6, 0.42, 0.16)), "shade": (rgba(0.05, 0.045, 0.07), rgba(0.24, 0.09, 0.08)), "clear": 0.44, "sun": (7.0, (1.0, 0.45, 0.18))})
-    sky()
-    rng = np.random.default_rng(7)
-    ground(lambda x, y: -0.65 + 0.05 * fbm(np.c_[x, y, 0 * x] * 0.5, 3, 4), 260, 1.5, soil=(0.06, 0.05, 0.045), cover=(0.040, 0.042, 0.020), wet=0.5, track=lambda x, y: 1.0 * (np.abs(x) < 5))
-    # Along +Y: the model runs along X, its tracks on the far side of the house.
-    station, kept = model("props/rail-station.glb")
-    place(station, (0, 30, 0), math.pi / 2)
-    m = material("steel", lambda n: n.add("ShaderNodeBsdfPrincipled", {"Base Color": rgba(0.32, 0.27, 0.23), "Metallic": 1.0, "Roughness": 0.25}).outputs[0])
-    wood = material("sleeper", lambda n: n.add("ShaderNodeBsdfPrincipled", {"Base Color": rgba(0.035, 0.025, 0.018), "Roughness": 0.8}).outputs[0])
-    corner = np.array([[a, b, c] for c in (0, 1) for b in (-1, 1) for a in (-1, 1)], float)
-    box = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]
-    line = 0.0
-    for side in (-0.72, 0.72):
-        mesh("rail", corner * (0.035, 130, 0.14) + (line + side, 60, -0.36), box, m, smooth=False)
-    tie = store(mesh("tie", corner * (0.12, 1.25, 0.14), box, wood, smooth=False))
-    for k in range(260):
-        again(tie, (line, -30 + 0.65 * k, -0.50), math.pi / 2)
-    # It rolls in out of the sun and stops too near.
-    front = lambda t: 11.4 + 34.0 * max(0.0, 1 - t / 5.2) ** 1.9
-    beast = train(("armoured-engine", "armoured-turret-car", "armoured-assault-car", "armoured-turret-car-kv"))
-    take.key(beast, lambda t: ((line, front(t), -0.22), Euler((0, 0, math.pi))))
-    breath = lambda t: 0.55 + 0.45 * math.sin(t * 5.2 - 0.6 * math.sin(t * 2.6))
-    # A fire under its brow, and one behind each side.
-    maw = mesh("maw", corner * (0.62, 0.03, 0.20) + (0, 0.03, 1.02), box, material("maw-glow", lambda n: n.add("ShaderNodeEmission", {0: rgba(1.0, 0.24, 0.04), 1: 40.0}).outputs[0]), smooth=False)
-    maw.parent = beast
-    mouth = next(n for n in maw.data.materials[0].node_tree.nodes if n.type == "EMISSION").inputs[1]
-    take.value(mouth, "default_value", lambda t: 10 + 34 * breath(t), maw.data.materials[0].node_tree)
-    for side in (-1, 1):
-        l = lamp("SPOT", (side * 0.62, 0.25, 1.45), 9000, (1.0, 0.44, 0.14), 0.10, (side * 1.4, 22, 0.0), 40, 0.8)
-        l.parent = beast
-        l = lamp("POINT", (side * 1.15, 0.7, 0.45), 900, (1.0, 0.22, 0.04), 0.3)
-        l.parent = beast
-        take.value(l.data, "energy", lambda t: 1300 * breath(t))
-    water = Water(7, floor=-5.0, rise=0.35)
-    for side in (-1, 1):
-        plume(water, lambda t: (line + side * 1.35, front(t) - 0.2, 0.25), rng, 0.0, 6.6, 26, (side * 2.6, -3.4, 0.3), 0.20, 1.5, 0.20, 1.7, 0.003, 0.35, 1.5)
-        plume(water, lambda t: (line + side * 1.7, front(t) + 7, 0.7), rng, 0.0, 6.6, 16, (side * 2.0, -0.6, 0.8), 0.25, 1.5, 0.18, 2.0, 0.006, 0.4, 1.4)
-    plume(water, lambda t: (line, front(t) + 4.6, 4.6), rng, -2.5, 6.6, 34, (0.6, 3.2, 4.2), 0.42, 2.6, 0.24, 3.4, 0.0, 0.5, 0.7)
-    water.ready()
-    hero = Hero(2, dirt=0.6)
-    # The hero gives ground, a little at a time.
-    back = lambda t: 5.4 - 1.5 * float(glide([(0, 0), (2.6, 0), (4.6, 1.0), (7, 1.05)], t)[0])
-    rock = lambda t: 0.012 * math.sin(max(0, t - 2.6) * 6) * math.exp(-abs(t - 3.6))
-    take.key(hero.body, lambda t: ((line + 1.75, back(t), -0.52 + hero.STANDS), Euler((0, 0, 0.20)).to_quaternion() @ Euler((rock(t), 0, 0)).to_quaternion()))
-    for hub, spin, _ in hero.wheels:
-        take.key(spin, lambda t: (spin.location.copy(), Euler((-(back(t) - 5.4) / hero.radius, 0, 0))))
-    take.key(hero.mount, lambda t: (hero.mount.location.copy(), Euler((0, 0, glide([(0, -0.5), (1.6, -0.5), (2.4, 0.05), (7, 0.0)], t)[0]))))
-    # Wires run from the dead clock along the platform's edge.
-    clock, = props("station-clock")
-    post = mesh("post", corner * (0.06, 0.06, 3.7) + (line + 4.6, 8.4, -0.3), box, m, smooth=False)
-    again(clock, (line + 3.72, 8.4, 3.05), math.pi, 1.0)
-    mesh("arm", corner * (0.55, 0.035, 0.06) + (line + 4.1, 8.4, 4.05 - 0.1), box, m, smooth=False)
-    take.each(water.show)
-    keys = [(0, line - 1.05, -2.6, 0.20, line + 1.35, 14, 1.75, 29, 9), (5.2, line - 1.5, -2.5, 0.10, line + 0.95, 11, 2.0, 25, 12), (6.6, line - 1.5, -2.4, 0.10, line + 0.9, 11, 2.05, 25, 12)]
-    take.camera(lambda t: ((k := glide(keys, t))[:3], k[3:6], k[6], k[7]), shake=0.012, stop=5.6, jolts=[(5.2, 0.5)])
-    scene().view_settings.exposure = 0.95
-
-
 def rain(take, rng, n=15000, reach=17.0):
     """Falling rain in a box that goes with the camera."""
     o = drops("rain")
@@ -151,73 +89,30 @@ def rain(take, rng, n=15000, reach=17.0):
     take.each(falls)
 
 
-def bird(take):
-    """Rain, a cliff road, and a light from above that finds everything."""
-    mood(sun=(0.5, 1.0, 0.5), sky={**NIGHT, "low": (rgba(0.045, 0.060, 0.085), rgba(0.11, 0.15, 0.20)), "clear": 0.40}, fog={"density": 0.0085, "height": 30.0, "gold": rgba(0.13, 0.18, 0.24), "cool": rgba(0.050, 0.070, 0.095), "bright": 0.4, "base": 0.42})
-    sky()
-    from spires import rock_material
-    rng = np.random.default_rng(8)
-    height = lambda x, y: 0.03 * fbm(np.c_[x, y, 0 * x] * 0.4, 3, 4) - 26 * np.clip((-x - 5) / 6, 0, 1) ** 0.8
-    ground(height, 240, 1.0, soil=(0.030, 0.028, 0.028), cover=(0.022, 0.028, 0.012), wet=1.0, track=lambda x, y: 1.0 * (np.abs(x) < 4.6))
-    # The cliff on the right, as a wall of the same rock as the Spires.
-    y, z = np.meshgrid(np.linspace(-20, 190, 620), np.linspace(-1, 52, 170), indexing="ij")
-    p = np.c_[0 * y.ravel(), y.ravel(), z.ravel()]
-    out = 5.6 + 0.16 * p[:, 2] - 1.9 * fbm(p * (1, 0.09, 0.05), 4, 3) - 0.6 * fbm(p * (1, 0.30, 0.06), 4, 9, ridged=True) - 0.5 * fbm(p * 0.8, 4, 5)
-    mesh("cliff", np.c_[out, p[:, 1], p[:, 2]], grid_faces(620, 170), rock_material())
-    hero = Hero(3, dirt=0.6)
-    run = take.drive(hero, Run(lambda s: (0.45 + 0.35 * np.sin(s * 0.11), -s), height, lambda t: 14.5, -112.0, take.length))
-    take.key(hero.mount, lambda t: (hero.mount.location.copy(), Euler((0, 0, glide([(0, 0.0), (3.6, 0.0), (5.2, 2.75), (7, 2.8)], t)[0]))))
-    heli, blades = gunship()
-    # It drops out of the cloud, finds the road, then the hero, and stays.
-    offset = [(0, -13, 47, 27), (2.2, -7.5, 30, 15.5), (4.4, -6.2, 23, 12.6), (6.6, -5.6, 21, 11.8)]
+def cannon(take, water, hero, run, when, rng, yaw):
+    """The hero's gun: flame, smoke and light. Gives where the shell leaves and which way."""
+    at, _ = run.at(when)
+    q = run.turned(when)
+    way = q @ (Euler((0, 0, yaw)).to_quaternion() @ Vector((0, 1, 0)))
+    muzzle = at + Vector((0, 0, hero.STANDS)) + q @ Vector((0, -0.2, 0.96)) + way * 2.35
+    ride = np.array(q @ Vector((0, 1, 0))) * run.speed[run.index(when)]
+    d = np.array(way)
+    water.puff(when, np.array(muzzle) + d * rng.uniform(0, 1.6, (12, 1)), ride + d * rng.uniform(4, 16, (12, 1)), 0.26, 1.4, 1.6, 1.0, 0.12, glow=2.4)
+    water.puff(when + 0.03, np.array(muzzle) + d * rng.uniform(0, 1.4, (26, 1)), ride * 0.7 + d * rng.uniform(3, 13, (26, 1)) + rng.normal(0, 1, (26, 3)), 0.24, 1.5, 2.6, 0.36, 1.0)
+    take.flash(muzzle, 9000, (1.0, 0.55, 0.22), when, 0.13, 0.3)
+    return muzzle, way
 
-    def hangs(t):
-        at, _ = run.at(t)
-        o = glide(offset, t)
-        return Vector((o[0] + 0.5 * math.sin(t * 1.3), at.y + o[1], o[2] + 0.3 * math.sin(t * 1.9)))
 
-    lean = lambda t: Euler((-0.20 + 0.03 * math.sin(t * 1.7), 0.05 * math.sin(t * 1.3), math.pi - 0.22))
-    take.key(heli, lambda t: (hangs(t), lean(t)))
-    for name, o in blades.items():
-        rest = o.rotation_euler.copy()
-        tail = name.startswith("tail")
-        take.key(o, lambda t: (o.location.copy(), Euler((rest.x + (t * 61 if tail else 0), rest.y, rest.z + (0 if tail else t * 33)))))
-    nose = lambda t: hangs(t) + lean(t).to_matrix() @ Vector((0, 6.6, -2.7))
-
-    def seeks(t):
-        at, _ = run.at(t)
-        w = glide([(0, 6.0, 11.0), (1.5, 3.4, -9.0), (2.6, -2.2, 5.0), (3.5, 0.0, 0.3), (7, 0.0, 0.0)], t)
-        return Vector((at.x + w[0], at.y + w[1], 0.3))
-
-    cone = beam((0, 0, 0), (0, 1, 0), 26, 2.5, (0.80, 0.90, 1.0), 1.7)
-    spot = lamp("SPOT", (0, 0, 0), 110000, (0.80, 0.90, 1.0), 0.15, (0, 1, 0), 16, 0.35)
-    for o in (cone, spot):
-        take.key(o, lambda t: (nose(t), (seeks(t) - nose(t)).to_track_quat("-Z", "Y")))
-    lamp("POINT", (0, 5.5, -3.4), 700, (0.8, 0.9, 1.0), 0.4).parent = heli
-    red = lamp("POINT", (-1.4, -1.0, -1.2), 260, (1.0, 0.04, 0.02), 0.1)
-    red.parent = heli
-    take.value(red.data, "energy", lambda t: 400.0 if (t * 1.4) % 1 < 0.15 else 0.0)
-    # Lightning shows how large it is.
-    sun = bpy.data.objects["sun"].data
-    strike = lambda t: sum(a * math.exp(-(t - w) * 13) for w, a in ((1.55, 1.0), (1.72, 0.6), (4.85, 0.8)) if t >= w)
-    take.value(sun, "energy", lambda t: 0.55 + 9.0 * strike(t))
-    # The same mark, cut into the cliff's foot.
-    stone, = props("rune-stone-3")
-    for y_ in (47.0,):
-        again(stone, (4.2, y_, 0.4), 2.4, 1.6, (0.0, 0.08))
-    def film(t):
-        at, _ = run.at(t)
-        k = glide([(0, -1.6, -8.6, 0.62, 2.9), (3.2, -1.8, -8.0, 0.66, 3.7), (6.6, -1.9, -7.2, 0.72, 3.1)], t)
-        return Vector((k[0], at.y + k[1], k[2])), Vector((-0.9, at.y + 5, k[3])), 22, 7.5
-
-    take.camera(film, shake=0.020, stop=5.6, jolts=[(1.55, 0.5), (4.85, 0.5)])
-    rain(take, rng)
-    splash = drops("splashes")
-
-    def splashes(t, eye):
-        k = np.random.default_rng(int(t * 60))
-        q = np.c_[k.uniform(-5, 5, 2600), eye[1] + k.uniform(1.5, 26, 2600), k.uniform(0.02, 0.09, 2600)]
-        pour(splash, q, np.full(2600, 0.0032))
-
-    take.each(splashes)
-    scene().view_settings.exposure = 1.15
+def dust(water, run, rng, seconds, each=70, solid=0.16):
+    """What the wheels tear out of the ground."""
+    n = int(seconds * 1500)
+    born = np.sort(rng.uniform(0, seconds, n))
+    i = np.array([run.index(t) for t in born])
+    c, s = np.cos(run.heading[i]), np.sin(run.heading[i])
+    x, y = np.where(rng.random(n) < 0.5, -0.76, 0.76), np.where(rng.random(n) < 0.35, 1.0, -1.35)
+    at = np.c_[run.xy[i, 0] + c * x - s * y, run.xy[i, 1] + s * x + c * y, run.body[i, 0] + 0.10]
+    v = run.speed[i] * rng.uniform(0.0, 0.5, n)
+    way = np.c_[-s * v, c * v, rng.uniform(0.8, 4.2, n)] + rng.normal(0, 0.8, (n, 3))
+    water.throw(born, at, way, 0.003 + 0.013 * rng.random(n) ** 4, 1.0)
+    pick = rng.integers(0, n, int(seconds * each))
+    water.puff(born[pick], at[pick] + (0, 0, 0.2), way[pick] * (0.6, 0.6, 0.35), 0.28, 1.5, 1.8, solid * rng.uniform(0.5, 1.3, len(pick)), rng.uniform(0.8, 1.8, len(pick)))
