@@ -78,6 +78,15 @@ fn value_noise(p: vec2<f32>) -> f32 {
 fn sample_untiled(layer: i32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Texels {
     let pick = value_noise(uv * 0.11) * 8.0;
     let first = floor(pick);
+    // Near either end only one offset shows: half the reads.
+    let between = fract(pick);
+    if between < 0.1 || between > 0.9 {
+        let offset = sin(vec2(3.0, 7.0) * (first + step(0.5, between)));
+        return Texels(
+            textureSampleGrad(albedo_texture, albedo_sampler, uv + offset, layer, dx, dy),
+            textureSampleGrad(normal_texture, normal_sampler, uv + offset, layer, dx, dy),
+        );
+    }
     let offset_a = sin(vec2(3.0, 7.0) * first);
     let offset_b = sin(vec2(3.0, 7.0) * (first + 1.0));
     let albedo_a = textureSampleGrad(albedo_texture, albedo_sampler, uv + offset_a, layer, dx, dy);
@@ -87,7 +96,7 @@ fn sample_untiled(layer: i32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Te
     // Cross-fade, nudged by the colour difference so the seam follows
     // the texture's own detail instead of a soft band.
     let difference = albedo_a.rgb - albedo_b.rgb;
-    let fade = smoothstep(0.2, 0.8, fract(pick) - 0.1 * (difference.r + difference.g + difference.b));
+    let fade = smoothstep(0.2, 0.8, between - 0.1 * (difference.r + difference.g + difference.b));
     return Texels(mix(albedo_a, albedo_b, fade), mix(normal_a, normal_b, fade));
 }
 
@@ -103,37 +112,37 @@ fn from_above(layer: i32, p: vec3<f32>, n: vec3<f32>, d: Derivatives) -> Surface
 }
 
 fn from_three_sides(layer: i32, p: vec3<f32>, n: vec3<f32>, d: Derivatives) -> Surface {
-    var facing = pow(abs(n), vec3(4.0));
+    var facing = max(pow(abs(n), vec3(4.0)) - 0.02, vec3(0.0));
     facing /= facing.x + facing.y + facing.z;
     let scale = 1.0 / TILE.y;
     let q = p * scale;
     let qx = d.dx * scale;
     let qy = d.dy * scale;
-    let uv_x = vec2(q.z, -q.y);
-    let uv_y = q.xz;
-    let uv_z = vec2(q.x, -q.y);
-    let gx = array(vec2(qx.z, -qx.y), vec2(qy.z, -qy.y));
-    let gz = array(vec2(qx.x, -qx.y), vec2(qy.x, -qy.y));
-    let side_x = sample_untiled(layer, uv_x, gx[0], gx[1]);
-    let ax = side_x.albedo;
-    let above = sample_untiled(layer, uv_y, qx.xz, qy.xz);
-    let ay = above.albedo;
-    let side_z = sample_untiled(layer, uv_z, gz[0], gz[1]);
-    let az = side_z.albedo;
-    let tx = side_x.normal;
-    let ty = above.normal;
-    let tz = side_z.normal;
-    let nx = tangent_normal(tx);
-    let ny = tangent_normal(ty);
-    let nz = tangent_normal(tz);
-    let normal = normalize(
-        vec3(nx.z * n.x, nx.y + n.y, nx.x + n.z) * facing.x
-            + vec3(ny.x + n.x, ny.z * n.y, -ny.y + n.z) * facing.y
-            + vec3(nz.x + n.x, nz.y + n.y, nz.z * n.z) * facing.z,
-    );
-    let albedo = ax * facing.x + ay * facing.y + az * facing.z;
-    let roughness = tx.b * facing.x + ty.b * facing.y + tz.b * facing.z;
-    return Surface(albedo, normal, roughness);
+    var albedo = vec4(0.0);
+    var normal = vec3(0.0);
+    var roughness = 0.0;
+    if facing.x > 0.0 {
+        let side = sample_untiled(layer, vec2(q.z, -q.y), vec2(qx.z, -qx.y), vec2(qy.z, -qy.y));
+        let b = tangent_normal(side.normal);
+        albedo += side.albedo * facing.x;
+        normal += vec3(b.z * n.x, b.y + n.y, b.x + n.z) * facing.x;
+        roughness += side.normal.b * facing.x;
+    }
+    if facing.y > 0.0 {
+        let side = sample_untiled(layer, q.xz, qx.xz, qy.xz);
+        let b = tangent_normal(side.normal);
+        albedo += side.albedo * facing.y;
+        normal += vec3(b.x + n.x, b.z * n.y, -b.y + n.z) * facing.y;
+        roughness += side.normal.b * facing.y;
+    }
+    if facing.z > 0.0 {
+        let side = sample_untiled(layer, vec2(q.x, -q.y), vec2(qx.x, -qx.y), vec2(qy.x, -qy.y));
+        let b = tangent_normal(side.normal);
+        albedo += side.albedo * facing.z;
+        normal += vec3(b.x + n.x, b.y + n.y, b.z * n.z) * facing.z;
+        roughness += side.normal.b * facing.z;
+    }
+    return Surface(albedo, normalize(normal), roughness);
 }
 
 // Value noise in space, from two layers of the flat one.

@@ -91,6 +91,15 @@ fn value_noise(p: vec2<f32>) -> f32 {
 fn sample_untiled(layer: i32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Texels {
     let pick = value_noise(uv * 0.11) * 8.0;
     let first = floor(pick);
+    // Near either end only one offset shows: half the reads.
+    let between = fract(pick);
+    if between < 0.1 || between > 0.9 {
+        let offset = sin(vec2(3.0, 7.0) * (first + step(0.5, between)));
+        return Texels(
+            textureSampleGrad(albedo_texture, albedo_sampler, uv + offset, layer, dx, dy),
+            textureSampleGrad(normal_texture, normal_sampler, uv + offset, layer, dx, dy),
+        );
+    }
     let offset_a = sin(vec2(3.0, 7.0) * first);
     let offset_b = sin(vec2(3.0, 7.0) * (first + 1.0));
     let albedo_a = textureSampleGrad(albedo_texture, albedo_sampler, uv + offset_a, layer, dx, dy);
@@ -100,7 +109,7 @@ fn sample_untiled(layer: i32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Te
     // Cross-fade, nudged by the colour difference so the seam follows
     // the texture's own detail instead of a soft band.
     let difference = albedo_a.rgb - albedo_b.rgb;
-    let fade = smoothstep(0.2, 0.8, fract(pick) - 0.1 * (difference.r + difference.g + difference.b));
+    let fade = smoothstep(0.2, 0.8, between - 0.1 * (difference.r + difference.g + difference.b));
     return Texels(mix(albedo_a, albedo_b, fade), mix(normal_a, normal_b, fade));
 }
 
