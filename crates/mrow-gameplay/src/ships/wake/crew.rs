@@ -19,7 +19,7 @@ use crate::{
     car::Car,
     reefs::{Coasts, ReefSurf},
     terrain::{Terrain, WATER_LEVEL},
-    weapons::{SeaMine, ShotRng},
+    weapons::{HostileMine, ShotRng},
 };
 
 /// Their speeds (m/s): the captain's as she hunts and on her last run, a
@@ -231,7 +231,7 @@ fn lay_mine(commands: &mut Commands, server: &AssetServer, at: Vec2) {
     commands.spawn((
         Name::new("Mine adrift"),
         Adrift(0.0),
-        SeaMine::default(),
+        HostileMine::default(),
         WorldAssetRoot(server.load(scene)),
         Transform::from_translation(at.extend(WATER_LEVEL - 0.4).xzy()),
         Visibility::default(),

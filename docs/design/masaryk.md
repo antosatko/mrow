@@ -50,7 +50,7 @@ fitted when it is sent out. `gameplay/ships/raft.rs` runs it:
   cars'. With the mine it comes as near as the water lets it, lays it, and
   goes home. Empty, it only comes to look. It steers clear of shallows, the
   pier and ships.
-- The mine (`SeaMine`, `weapons/hostile.rs`) goes off when the player or an
+- The mine (`HostileMine`, `weapons/hostile.rs`) goes off when the player or an
   enemy comes near, or when it is shot, and hurts both.
 
 The raft lives in the frame of its ship and goes when the ship does.

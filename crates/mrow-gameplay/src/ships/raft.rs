@@ -23,7 +23,7 @@ use crate::{
     layers::GameLayer,
     particles::{self, Burst as _},
     terrain::{Terrain, WATER_LEVEL},
-    weapons::SeaMine,
+    weapons::HostileMine,
 };
 
 /// Where it rests on the ship, and where it is put on the water, with its
@@ -511,7 +511,7 @@ pub(super) fn sail(
                             let mine = model(&mut commands, &server, hull, "ships/mine.glb", at);
                             commands
                                 .entity(mine)
-                                .insert((Name::new("Sea mine"), SeaMine::default()));
+                                .insert((Name::new("Sea mine"), HostileMine::default()));
                             let at = frame.transform_point(at.with_y(0.0));
                             commands.burst(move |p| particles::splash(p, at, 0.9));
                             cues.write(SoundCue::at(Sfx::Splash, at).gain(0.6));

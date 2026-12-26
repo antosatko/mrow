@@ -4,10 +4,11 @@
 //! Hostile turrets are nerfed (`nerf`) and fire `Hostile` rounds, which fly
 //! here instead of `weapons/flight.rs`: they hit only the ground and the
 //! player's car, and pass a small share of their damage on as `CarHit`. The
-//! ships' machine guns (`shoot`) and sea mines are here too.
+//! ships' machine guns (`shoot`) and enemies' mines are here too.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
+use mrow_core::state::AppState;
 
 use super::{
     GunBuild, MountedTurret, Turret, TurretKind, Upgrade,
@@ -145,61 +146,109 @@ pub(crate) fn shoot(
     spec.interval
 }
 
-/// A naval mine afloat: live a while after it is laid, it goes off when the
-/// player's car or an enemy comes near, or when it is shot.
+/// A mine laid by an enemy: live a while after it is laid, it goes off when
+/// the player's car or a raider comes near, or when it is shot.
 #[derive(Component, Debug, Default)]
-pub(crate) struct SeaMine {
+pub(crate) struct HostileMine {
     age: f32,
+    /// It lies on land; the others float.
+    pub ashore: bool,
 }
 
-/// Its blast: reach, damage to enemies and props, `CarHit` impact.
-const MINE_RADIUS: f32 = 11.0;
-const MINE_DAMAGE: f32 = 250.0;
-const MINE_IMPACT: f32 = 14.0;
-/// How near sets it off, its own size, and seconds until it is live.
-const MINE_TRIGGER: f32 = 6.0;
-const MINE_SIZE: f32 = 0.6;
-const MINE_ARMING: f32 = 4.0;
+/// Its blast: reach, damage to enemies and props, `CarHit` impact; how near
+/// sets it off, its own size, and seconds until it is live.
+struct Charge {
+    radius: f32,
+    damage: f32,
+    impact: f32,
+    trigger: f32,
+    size: f32,
+    arming: f32,
+}
+
+const AFLOAT: Charge = Charge {
+    radius: 11.0,
+    damage: 250.0,
+    impact: 14.0,
+    trigger: 6.0,
+    size: 0.6,
+    arming: 4.0,
+};
+const ASHORE: Charge = Charge {
+    radius: 5.5,
+    damage: 120.0,
+    impact: 6.0,
+    trigger: 2.6,
+    size: 0.5,
+    arming: 1.5,
+};
+/// Seconds until one on land goes dead.
+const MINE_LIFE: f32 = 120.0;
+
+/// Lays a mine on the ground at `at`.
+pub(crate) fn lay_mine(commands: &mut Commands, assets: &WeaponAssets, at: Vec3) {
+    let (body, paint) = assets.mine.clone();
+    let (lamp, glow) = assets.mine_lamp.clone();
+    commands.spawn((
+        Name::new("Hunter's mine"),
+        HostileMine {
+            age: 0.0,
+            ashore: true,
+        },
+        Transform::from_translation(at + Vec3::Y * 0.1),
+        Mesh3d(body),
+        MeshMaterial3d(paint),
+        DespawnOnExit::<AppState>(AppState::InGame),
+        children![(Mesh3d(lamp), MeshMaterial3d(glow))],
+    ));
+}
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn trigger_sea_mines(
+pub(super) fn trigger_mines(
     mut commands: Commands,
     time: Res<Time>,
     assets: Res<WeaponAssets>,
     mut rng: ResMut<ShotRng>,
     mut targets: Targets,
     mut hits: MessageWriter<CarHit>,
-    mut mines: Query<(Entity, &mut SeaMine, &GlobalTransform)>,
+    mut mines: Query<(Entity, &mut HostileMine, &GlobalTransform)>,
     near: Query<&Transform, Or<(With<Car>, With<Enemy>)>>,
     rounds: Query<(&Round, &Transform), Without<Hostile>>,
 ) {
     let dt = time.delta_secs();
     for (entity, mut mine, global) in &mut mines {
         mine.age += dt;
+        if mine.ashore && mine.age > MINE_LIFE {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        let charge = if mine.ashore { ASHORE } else { AFLOAT };
         let at = global.translation();
-        let met = mine.age > MINE_ARMING
-            && (near.iter()).any(|other| other.translation.distance(at) < MINE_TRIGGER);
+        let met = mine.age > charge.arming
+            && (near.iter()).any(|other| other.translation.distance(at) < charge.trigger);
         let shot = rounds.iter().any(|(round, place)| {
             let end = place.translation;
             let path = Segment3d::new(end - round.velocity * dt, end);
-            path.closest_point(at).distance(at) < MINE_SIZE
+            path.closest_point(at).distance(at) < charge.size
         });
         if !met && !shot {
             continue;
         }
         commands.entity(entity).despawn();
-        targets.blast(&mut commands, at, MINE_RADIUS, MINE_DAMAGE, 20.0);
+        targets.blast(&mut commands, at, charge.radius, charge.damage, 20.0);
         burst(
             &mut commands,
             &targets.spatial,
             &assets,
             &mut rng,
             &mut hits,
-            (MINE_RADIUS, MINE_IMPACT),
+            (charge.radius, charge.impact),
             at,
             Vec3::Y,
         );
-        commands.burst(move |p| particles::splash(p, at, 5.0));
+        if !mine.ashore {
+            commands.burst(move |p| particles::splash(p, at, 5.0));
+        }
         commands.write_message(SoundCue::at(Sfx::Explosion, at));
     }
 }

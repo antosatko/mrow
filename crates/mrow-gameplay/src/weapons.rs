@@ -37,7 +37,9 @@ use bevy::prelude::*;
 
 pub(crate) use effects::{WeaponAssets, explosion};
 pub(crate) use firing::PlayerShot;
-pub(crate) use hostile::{EnemyArmament, EnemyGunner, SeaMine, Shootable, hostile_build, shoot};
+pub(crate) use hostile::{
+    EnemyArmament, EnemyGunner, HostileMine, Shootable, hostile_build, lay_mine, shoot,
+};
 pub(crate) use model::spawn_display_gun;
 pub(crate) use naval::{Bombard, Caliber};
 pub(crate) use projectile::ShotRng;
@@ -348,7 +350,7 @@ impl Plugin for WeaponsPlugin {
                         (
                             gadgets::use_gadgets,
                             gadgets::trigger_mines,
-                            hostile::trigger_sea_mines,
+                            hostile::trigger_mines,
                             gadgets::ram_enemies,
                         )
                             .chain(),
