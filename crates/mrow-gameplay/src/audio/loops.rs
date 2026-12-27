@@ -148,8 +148,9 @@ pub(super) fn drive(
         .map(|gauge| gauge.fill)
         .fold(0.0, f32::max);
     // Tyres come in at once and grow slowly.
-    let rolling = share.sqrt() * smoothstep(0.0, 0.05, share);
-    let pitch = 0.75 + 0.5 * share;
+    let turning = (telemetry.rolling.abs() / tuning.top_speed.max(1.0)).clamp(0.0, 1.3);
+    let rolling = turning.sqrt() * smoothstep(0.0, 0.05, turning);
+    let pitch = 0.75 + 0.5 * turning;
     let sliding = ((slip - 2.5) / 7.0).clamp(0.0, 1.0).sqrt();
     let on = |utility, volume| if slots.working(utility) { volume } else { 0.0 };
 

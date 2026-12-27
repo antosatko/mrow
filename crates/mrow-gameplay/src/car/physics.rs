@@ -27,8 +27,15 @@ const AI_FRICTION: f32 = 1.25;
 /// Share of its grip one keeps while shoved: held sideways in full, it would
 /// not give way at all.
 const SHOVED_GRIP: f32 = 0.28;
-/// How much better tires hold on the roof of a train.
-const ROOF_GRIP: f32 = 1.4;
+/// Share of their grip tires have on the roof of a train.
+const ROOF_GRIP: f32 = 0.85;
+/// What moves a car over the roof of a train going `FULL_WIND`, in m/s: the
+/// wind toward its tail, and its swaying from side to side. In bends it
+/// drifts outward, by this many seconds of the pull it feels.
+const ROOF_WIND: f32 = 2.4;
+const ROOF_SWAY: f32 = 0.35;
+const ROOF_OUTWARD: f32 = 0.18;
+const FULL_WIND: f32 = 30.0;
 use crate::{
     GameMode,
     camera::CameraShake,
@@ -322,8 +329,11 @@ pub(super) fn drive(
             // Each wheel goes round with it in a bend, which turns the car.
             let train = moving.get(hit.entity).ok();
             let carried = train.map_or(Vec3::ZERO, |(middle, speed, spin)| {
-                speed.0 + spin.0.cross(contact - middle.0)
+                speed.0
+                    + spin.0.cross(contact - middle.0)
+                    + roof_drift(speed.0, spin.0, time.elapsed_secs())
             });
+            let riding = carried.length() > 1.0;
             wheel.carried = carried;
             ride = carried;
             let point_velocity = forces.velocity_at_point(contact) - carried;
@@ -372,12 +382,10 @@ pub(super) fn drive(
                 controls.throttle
             };
             // Standing without throttle, the wheel keeps its spot, on a slope
-            // or pushed by a current. On a train it only keeps still.
+            // or pushed by a current. Nothing holds it on a moving train.
             let slow = point_velocity.length() < HOLD_BELOW;
-            wheel.hold = (slow && throttle.abs() < 0.02).then(|| {
-                let kept = wheel
-                    .hold
-                    .filter(|spot| carried == Vec3::ZERO && spot.distance(contact) < HOLD_REACH);
+            wheel.hold = (slow && throttle.abs() < 0.02 && !riding).then(|| {
+                let kept = (wheel.hold).filter(|spot| spot.distance(contact) < HOLD_REACH);
                 kept.unwrap_or(contact)
             });
             let hold = wheel.hold.map(|spot| {
@@ -446,6 +454,18 @@ pub(super) fn drive(
     }
 }
 
+/// How a car slips over the roof of a train that goes at `velocity` and turns
+/// at `spin`: like a moving belt under it, so that staying in place takes
+/// throttle, and gives the wheels the roll they need to steer.
+fn roof_drift(velocity: Vec3, spin: Vec3, seconds: f32) -> Vec3 {
+    let share = (velocity.length() / FULL_WIND).min(1.5);
+    let ahead = velocity.normalize_or_zero();
+    let gusts = 1.0 + 0.3 * (seconds * 0.9).sin() + 0.15 * (seconds * 2.3).sin();
+    let sway = (seconds * 0.8).sin() + 0.4 * (seconds * 1.9).sin();
+    -ahead * ROOF_WIND * share * gusts + ahead.cross(Vec3::Y) * ROOF_SWAY * share * sway
+        - spin.cross(velocity) * ROOF_OUTWARD
+}
+
 fn forward_spin(tuning: &CarTuning, velocity: Vec3, forward: Vec3, dt: f32) -> f32 {
     velocity.dot(forward) / tuning.wheel_radius * dt
 }
@@ -470,6 +490,7 @@ pub(super) fn update_telemetry(
         .map_or(telemetry.carried, |wheel| wheel.carried);
     let next = CarTelemetry {
         speed,
+        rolling: speed - carried.dot(forward),
         carried,
         odometer,
         grounded_wheels: grounded,
