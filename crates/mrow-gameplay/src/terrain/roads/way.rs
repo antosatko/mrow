@@ -120,7 +120,7 @@ impl RoadMap {
                 let Some(road) = self.road(&here.site, &other, height) else {
                     continue;
                 };
-                let mut onward = surface(&road.points);
+                let mut onward = driven(&road);
                 if ordered(&here.site, &other).0.0 != here.site.0 {
                     onward.reverse();
                 }
@@ -182,7 +182,7 @@ impl RoadMap {
         climb::stations_near(low, high, height)
             .filter(|(cell, station)| wanted(*cell, station))
             .filter_map(|placed| {
-                let mut up = surface(&self.climb(placed.0, height)?.points);
+                let mut up = driven(&*self.climb(placed.0, height)?);
                 up.reverse();
                 let (off, gap) = nearest_point(points, up[0].xz())?;
                 let way = [&points[..off], &up].concat();
@@ -206,7 +206,7 @@ impl RoadMap {
             .fold(f32::INFINITY, f32::min);
         climb::stations_near(from, from, height)
             .filter_map(|placed| {
-                let down = surface(&self.climb(placed.0, height)?.points);
+                let down = driven(&*self.climb(placed.0, height)?);
                 let (_, distance) = nearest_point(&down, from)?;
                 Some((distance, placed, down))
             })
@@ -226,7 +226,7 @@ impl RoadMap {
                     continue;
                 };
                 let (a, b) = ordered(a, b);
-                let points = surface(&road.points);
+                let points = driven(&road);
                 if let Some((_, distance)) = nearest_point(&points, from) {
                     roads.push((distance, (points, *a, *b)));
                 }
@@ -243,7 +243,30 @@ impl RoadMap {
     }
 }
 
-pub(super) fn surface(points: &[RoadPoint]) -> Vec<Vec3> {
+/// The way along `road`. A bridge's deck is laid straight from end to end
+/// whatever the road does between them, so the way over it is too.
+pub(super) fn driven(road: &Road) -> Vec<Vec3> {
+    let mut way = surface(&road.points);
+    let deck = |index: &usize| road.points[*index].bridge && !road.viaducts.contains(index);
+    let mut index = 0;
+    while index < way.len() {
+        let long = (index..way.len()).take_while(deck).count();
+        if long > 0 {
+            // As in `Road::bridges`, it reaches a point further each way.
+            let first = index.saturating_sub(1);
+            let last = (index + long).min(way.len() - 1);
+            let (from, to) = (way[first], way[last]);
+            for between in first..=last {
+                let share = (between - first) as f32 / (last - first).max(1) as f32;
+                way[between] = from.lerp(to, share);
+            }
+        }
+        index += long + 1;
+    }
+    way
+}
+
+fn surface(points: &[RoadPoint]) -> Vec<Vec3> {
     points
         .iter()
         .map(|point| point.position.extend(point.height).xzy())

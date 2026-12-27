@@ -28,7 +28,7 @@ impl RoadMap {
         let mut points: Vec<Vec3> = Vec::new();
         for (index, from) in places.iter().enumerate() {
             let to = &places[(index + 1) % places.len()];
-            let mut onward = surface(&self.road(from, to, height)?.points);
+            let mut onward = driven(&*self.road(from, to, height)?);
             if ordered(from, to).0.0 != from.0 {
                 onward.reverse();
             }
