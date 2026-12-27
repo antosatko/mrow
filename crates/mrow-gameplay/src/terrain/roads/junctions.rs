@@ -98,7 +98,7 @@ impl RoadMap {
                 .iter()
                 .filter_map(|(a, b)| {
                     let (a, b) = ordered(a, b);
-                    let points = self.merged(a, b, height)?;
+                    let points = self.railed(a, b, height)?;
                     // The stretch in and around the square.
                     let near = |p: &RoadPoint| {
                         p.position.cmpge(low - TOUCH * 2.0).all()

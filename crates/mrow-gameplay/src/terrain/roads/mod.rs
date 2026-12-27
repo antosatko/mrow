@@ -115,6 +115,8 @@ pub struct RoadMap {
     routed: OnceMap<(IVec2, IVec2), Option<Arc<Road>>>,
     /// The points of each road once it shares trunks.
     merged: OnceMap<(IVec2, IVec2), Option<Arc<[RoadPoint]>>>,
+    /// The same points at the height of the railways they cross.
+    railed: OnceMap<(IVec2, IVec2), Option<Arc<[RoadPoint]>>>,
     /// Where those meet at different heights, per square.
     junctions: OnceMap<IVec2, Arc<[junctions::Junction]>>,
     /// The same points level with the roads and railways they meet, before
@@ -317,8 +319,25 @@ impl RoadMap {
         height: &TerrainHeight,
     ) -> Option<Arc<[RoadPoint]>> {
         self.courses.get_or_init((a.0, b.0), || {
-            let mut points = self.merged(a, b, height)?.to_vec();
+            let mut points = self.railed(a, b, height)?.to_vec();
             self.level(&mut points, height);
+            // A junction beside a crossing has moved the road there too.
+            height.railways.level(&mut points, height);
+            Some(points.into())
+        })
+    }
+
+    /// The points of the road joining two sites in key order at the height
+    /// of the railways it crosses, cached. The roads it meets are brought to
+    /// that height after (`level`), not left under it.
+    fn railed(
+        &self,
+        a: &(IVec2, Site),
+        b: &(IVec2, Site),
+        height: &TerrainHeight,
+    ) -> Option<Arc<[RoadPoint]>> {
+        self.railed.get_or_init((a.0, b.0), || {
+            let mut points = self.merged(a, b, height)?.to_vec();
             height.railways.level(&mut points, height);
             Some(points.into())
         })
