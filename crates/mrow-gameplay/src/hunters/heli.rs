@@ -35,6 +35,8 @@ use crate::{
 /// How far off it comes from and leaves to (m), and how high it comes.
 const AFAR: f32 = 430.0;
 const HIGH: f32 = 70.0;
+/// Seconds after it comes in which one that searches may be moved to its place.
+const UNSEEN: f32 = 3.0;
 const HEALTH: f32 = 1_800.0;
 const SCRAP: u32 = 300;
 /// The damage a friend takes before it has to break off.
@@ -449,11 +451,13 @@ pub(super) fn fly(
                 // Behind the light, looking on where it goes.
                 facing = drive.with_y(0.0).normalize_or(toward);
                 let place = to - facing * TRAILS;
-                if place.length() > ASTRAY {
+                // It is only put there before anyone has seen it.
+                let far = place.length();
+                if far > ASTRAY && (heli.clock < UNSEEN || far > AFAR * 2.0) {
                     heli.at += place;
                     heli.velocity = Vec3::ZERO;
                 }
-                drive.with_y(0.0) + (place * 0.9).clamp_length_max(CIRCLE)
+                drive.with_y(0.0) + (place * 0.9).clamp_length_max(CIRCLE.max(far * 0.5))
             }
             Task::Circling if away > RING * 2.2 => toward * CRUISE + drive.with_y(0.0) * 0.5,
             Task::Circling => {

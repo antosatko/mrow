@@ -87,12 +87,20 @@ const RECOIL: f32 = 0.32;
 /// In a race: how far ahead on the course it lies in wait at first, and how far
 /// off it to either side; how far it sees, and the share of the usual time it
 /// loads in.
-const AHEAD: (f32, f32) = (250.0, 340.0);
+const AHEAD: (f32, f32) = (180.0, 260.0);
 const ASIDE: (f32, f32) = (55.0, 95.0);
 const TOLD: f32 = 220.0;
 const LOADS: f32 = 1.05;
 /// Seconds until its first shell there.
-const HOLDS: f32 = 6.0;
+const HOLDS: f32 = 1.5;
+/// At first it only finds the range: how much further off its shells fall, and
+/// for how many seconds.
+const RANGING: (f32, f32) = (24.0, 15.0);
+/// Among trees, where a car cannot dodge: how much further off they fall, how
+/// much longer it loads, and the least seconds a shell takes there.
+const TREES: f32 = 16.0;
+const SLOWER: f32 = 0.8;
+const NOTICE: (f32, f32) = (1.3, 2.3);
 /// There it aims well: how far off its shells fall, and how fast it lays.
 const TRAINED: f32 = 2.4;
 const LAYS: f32 = 2.4;
@@ -440,6 +448,7 @@ pub(super) fn shoot(
     time: Res<Time>,
     assets: Res<WeaponAssets>,
     (mode, entry, race): (Res<GameMode>, Res<RaceEntry>, Res<Race>),
+    terrain: Res<Terrain>,
     mut rng: ResMut<ShotRng>,
     cars: Query<(&Transform, &LinearVelocity), With<Car>>,
     mut tanks: Query<(&mut Tank, &Crawler, &GlobalTransform)>,
@@ -521,13 +530,23 @@ pub(super) fn shoot(
             continue;
         }
         let ambush = mode.is_race() && raced(&entry, &race);
-        tank.shell = RELOAD * (0.85 + 0.35 * rng.next()) * if ambush { LOADS } else { 1.0 };
+        let wood = if ambush {
+            woodiness(&terrain.height, car.translation.xz()).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let loads = if ambush { LOADS + SLOWER * wood } else { 1.0 };
+        tank.shell = RELOAD * (0.85 + 0.35 * rng.next()) * loads;
         tank.kick = 1.0;
         let from = global.transform_point(MUZZLE);
         let caliber = Caliber {
             reach: 4.2,
             impact: 3.8,
-            flight: (away / SHELL).clamp(0.75, 2.6),
+            flight: if ambush {
+                (away / SHELL).clamp(NOTICE.0.lerp(NOTICE.1, wood), 2.6)
+            } else {
+                (away / SHELL).clamp(0.75, 2.6)
+            },
         };
         let (target, lead) = if tank.sees {
             let lead = velocity.0.with_y(0.0) * caliber.flight * if ambush { 1.0 } else { LEAD };
@@ -535,7 +554,13 @@ pub(super) fn shoot(
         } else {
             (tank.known, Vec3::ZERO)
         };
-        let off = rng.jitter() * Vec3::new(1.0, 0.0, 1.0) * if ambush { TRAINED } else { SCATTER };
+        let spread = if ambush {
+            let ranging = RANGING.0 * (1.0 - race.clock / RANGING.1).max(0.0);
+            TRAINED + TREES * wood + ranging
+        } else {
+            SCATTER
+        };
+        let off = rng.jitter() * Vec3::new(1.0, 0.0, 1.0) * spread;
         bombard.write(Bombard {
             from,
             to: target + lead + off,
