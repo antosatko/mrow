@@ -29,7 +29,7 @@ pub(crate) enum FlashPart {
     /// Covers the whole view.
     #[default]
     Veil,
-    /// What the jolt moves.
+    /// What the jolt moves; nothing that reaches the edge of the screen.
     Gauges,
     /// The durability just lost.
     Trail,
@@ -183,7 +183,8 @@ fn glare(side: usize, alpha: f32) -> Gradient {
     let (at, size) = match side {
         0 => ((50.0, -32.0), (62.0, 55.0)),
         1 => ((118.0, 50.0), (34.0, 80.0)),
-        2 => ((50.0, 132.0), (62.0, 55.0)),
+        // Reaches further in, past the shade behind the gauges.
+        2 => ((50.0, 128.0), (80.0, 72.0)),
         _ => ((-18.0, 50.0), (34.0, 80.0)),
     };
     RadialGradient::new(

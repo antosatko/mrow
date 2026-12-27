@@ -112,11 +112,23 @@ fn middle(mode: GameMode) -> impl Scene {
         }
         Pickable::IGNORE
         Children [
+            // Apart from the gauges: it ends at the screen's edge, so a jolt
+            // must not move it.
+            Node {
+                position_type: PositionType::Absolute,
+                left: percent(50),
+                bottom: px(0),
+                width: px(MIDDLE.x),
+                height: px(MIDDLE.y),
+                margin: UiRect::left(px(-MIDDLE.x / 2.0)),
+            }
+            Pickable::IGNORE
+            HudPart::Glow
+            template(|_| Ok(glow(345.0, 84.0)))
+            --
             Node { width: px(MIDDLE.x), height: px(MIDDLE.y), flex_shrink: 0.0 }
             Pickable::IGNORE
             FlashPart::Gauges
-            HudPart::Glow
-            template(|_| Ok(glow(345.0, 84.0)))
             Children [
                 Node {
                     position_type: PositionType::Absolute,
