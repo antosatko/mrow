@@ -57,7 +57,7 @@
     },
     "chased": {
       "name": "Wrong Side of the Tracks",
-      "description": "Drive the railway line with a frightened train behind you, and another one coming the other way."
+      "description": "A runaway train is behind you, coaches lie across one track, and trains come at you on the other."
     },
     "stowaway": {
       "name": "Stowaway",
@@ -130,7 +130,7 @@
       "none": "Nothing puts you out: take the time you need",
       "timed": "You are out when the clock reaches zero",
       "train": "You lose when the train arrives",
-      "chased": "You lose when the train catches you. Missing a checkpoint holds you back until it does",
+      "chased": "You lose when the train catches you, or when you leave the tracks for more than a moment",
       "stowaway": "You lose if the train arrives without you",
       "last-car": "You are out if you are last when the time comes"
     },
@@ -205,7 +205,7 @@
       "last": "You are last!",
       "train_due": "Train arrives in {seconds}",
       "train_behind": "The train is {distance} m behind you",
-      "off_track": "Back onto the tracks!",
+      "off_track": "Back onto the tracks! {seconds}",
       "on_roof": "On the roof: {time}",
       "off_roof": "Get on the roof!",
       "last_behind": "The last car is {distance} m behind you",
@@ -224,6 +224,7 @@
       "out_of_time": "Out of time",
       "train_first": "The train was there first",
       "caught": "The train caught you",
+      "off_tracks": "You left the tracks",
       "left_behind": "The train arrived without you",
       "out": "Out in place {place} of {field}",
       "time": "Your time: {time}",

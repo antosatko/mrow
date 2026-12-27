@@ -33,6 +33,7 @@ pub enum Loss {
     /// The train was there first, ran them over, or arrived without them.
     Train,
     Caught,
+    OffTracks,
     LeftBehind,
 }
 
@@ -41,7 +42,8 @@ pub enum Loss {
 pub enum RaceNote {
     /// Metres to the front of the train.
     TrainBehind(f32),
-    OffTrack,
+    /// Seconds left to get back onto the tracks.
+    OffTrack(f32),
     /// Seconds spent on the roof so far.
     OnRoof(f32),
     OffRoof,

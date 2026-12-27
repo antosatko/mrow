@@ -26,7 +26,9 @@ use crate::{
 };
 pub use armoured::KitPrompt;
 pub(crate) use armoured::{RaidSnapshot, Returning, SavedRaid};
-pub(crate) use trains::{Carriage, HALT, NOSE, Special, Timetable, on_roof, shove, trip};
+pub(crate) use trains::{
+    Carriage, HALT, NOSE, Special, Timetable, TrainAssets, on_roof, shove, stand,
+};
 
 pub struct RailwaysPlugin;
 

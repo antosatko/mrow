@@ -7,6 +7,7 @@
 //! `race/records.rs`, and worlds raced in `race/worlds.rs`.
 
 mod challenges;
+mod chase;
 mod course;
 mod gates;
 mod map;
@@ -142,6 +143,8 @@ pub struct Race {
     verdict: Option<Verdict>,
     /// Seconds on the train's roof, and where trains are, for the map.
     aboard: f32,
+    /// Seconds off the tracks.
+    astray: f32,
     trains: Vec<Vec2>,
     /// How far along the course the player is.
     along: f32,
@@ -170,6 +173,7 @@ impl Default for Race {
             note: None,
             verdict: None,
             aboard: 0.0,
+            astray: 0.0,
             trains: Vec::new(),
             along: 0.0,
             targets: None,
@@ -348,7 +352,10 @@ impl Plugin for RacePlugin {
                     (
                         stage_race,
                         (
+                            chase::lay_out,
                             rails::watch,
+                            chase::run,
+                            chase::fling,
                             run_race,
                             trail::mark_trail,
                             rivals::drive_rivals,

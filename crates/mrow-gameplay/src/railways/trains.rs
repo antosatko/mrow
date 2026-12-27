@@ -190,6 +190,12 @@ impl Block {
     }
 }
 
+impl TrainAssets {
+    pub fn ready(&self) -> bool {
+        self.models.iter().all(PropModels::ready)
+    }
+}
+
 /// A train that goes when a race says so, once, from where it stands to
 /// `end`.
 #[derive(Clone, Copy, Debug)]
@@ -215,6 +221,13 @@ impl Special {
             most: CRUISE,
             pull: PULL,
         }
+    }
+
+    /// Seconds it takes from standing here to standing at its end.
+    pub fn trip(&self) -> f32 {
+        let run = (self.end - self.x).abs();
+        let peak = self.most.min((run * self.pull).sqrt()).max(0.1);
+        run / peak + peak / self.pull
     }
 
     pub fn arrived(&self) -> bool {
@@ -278,7 +291,7 @@ pub(crate) fn on_roof(line: &Line, side: f32, x: f32, at: Vec3) -> bool {
 }
 
 #[derive(Resource)]
-pub(super) struct TrainAssets {
+pub(crate) struct TrainAssets {
     /// The coach's model and the engine's.
     models: [PropModels; 2],
     /// Boxes where there is none.
@@ -305,7 +318,7 @@ pub(super) fn load(
 }
 
 /// Seconds a train takes over `run` metres, from standing to standing.
-pub(crate) fn trip(run: f32) -> f32 {
+fn trip(run: f32) -> f32 {
     let (peak, ramp) = pace(run);
     ramp + run / peak
 }
@@ -472,7 +485,7 @@ pub(super) fn stream(
             models.resolve(&gltfs, &gltf_meshes, &server);
         }
     }
-    if !assets.models.iter().all(PropModels::ready) {
+    if !assets.ready() {
         return;
     }
     let seen = visible_range(settings.graphics.view_chunks()).y;
@@ -547,20 +560,42 @@ pub(super) fn stream(
 fn spawn(commands: &mut Commands, assets: &TrainAssets, carriage: Carriage, middle: f32) {
     let engine = carriage.engine;
     let (at, rotation) = pose(&carriage.line, carriage.side, middle + carriage.offset);
+    let body = body(commands, assets, engine, at, rotation);
+    commands
+        .entity(body)
+        .insert((carriage, RigidBody::Kinematic, TransformInterpolation));
+}
+
+/// A coach that belongs to no train and does not move.
+pub(crate) fn stand(
+    commands: &mut Commands,
+    assets: &TrainAssets,
+    at: Vec3,
+    rotation: Quat,
+) -> Entity {
+    let coach = body(commands, assets, false, at, rotation);
+    commands.entity(coach).insert(RigidBody::Static);
+    coach
+}
+
+fn body(
+    commands: &mut Commands,
+    assets: &TrainAssets,
+    engine: bool,
+    at: Vec3,
+    rotation: Quat,
+) -> Entity {
     let size = if engine { ENGINE } else { COACH };
     let root = commands
         .spawn((
             Name::new(if engine { "Engine" } else { "Coach" }),
-            carriage,
             Transform::from_translation(at).with_rotation(rotation),
             Visibility::default(),
-            RigidBody::Kinematic,
             Collider::compound(vec![(
                 Vec3::Y * MIDDLE,
                 Quat::IDENTITY,
                 Collider::cuboid(size.x, size.y, size.z),
             )]),
-            TransformInterpolation,
             DespawnOnExit::<AppState>(AppState::InGame),
         ))
         .id();
@@ -585,4 +620,5 @@ fn spawn(commands: &mut Commands, assets: &TrainAssets, carriage: Carriage, midd
             ChildOf(root),
         ));
     }
+    root
 }

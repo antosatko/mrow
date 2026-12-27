@@ -101,7 +101,10 @@ pub(crate) fn sync_race_hud_view_model(
         RaceNote::TrainBehind(gap) => {
             strings.plain("race.hud.train_behind", &[("distance", metres(gap))])
         }
-        RaceNote::OffTrack => strings.text("race.hud.off_track"),
+        RaceNote::OffTrack(left) => {
+            let left = CarbonInline::text(format!("{left:.1}"));
+            strings.plain("race.hud.off_track", &[("seconds", left)])
+        }
         RaceNote::OnRoof(seconds) => {
             let time = CarbonInline::text(race_time(seconds));
             strings.plain("race.hud.on_roof", &[("time", time)])
@@ -208,6 +211,7 @@ fn result(
         None => strings.text(match outcome.loss {
             Loss::Train => "race.result.train_first",
             Loss::Caught => "race.result.caught",
+            Loss::OffTracks => "race.result.off_tracks",
             Loss::LeftBehind => "race.result.left_behind",
             _ => "race.result.out_of_time",
         }),

@@ -288,7 +288,7 @@ pub const CHALLENGES: [Challenge; 15] = [
         kind: RaceKind::Chased,
         seed: 2,
         length: 3420.0,
-        car: given(VehicleModel::Hatchback, [7, 5, 8, 9], &[]),
+        car: given(VehicleModel::Hatchback, [8, 6, 8, 9], &[]),
         ..BASE
     },
     Challenge {
