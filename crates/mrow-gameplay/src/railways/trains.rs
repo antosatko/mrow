@@ -368,7 +368,10 @@ fn along(line: &Line, side: f32, clock: f64) -> f32 {
 /// swell in it, and how far (radians) carriages lean over it. The swells stay
 /// where they are, so they run down a passing train as a wave.
 const RISE: f32 = 0.16;
-const SWELL: f32 = 58.0;
+const SWELL: f32 = 84.0;
+/// A carriage rises as a whole, its front a little first: the share of the
+/// swell under each bogie that it follows, rather than that under its middle.
+const TILT: f32 = 0.35;
 const LEAN: f32 = 0.014;
 /// It is even at the platforms, and this far on as uneven as it gets.
 const EVEN: f32 = 130.0;
@@ -394,17 +397,19 @@ fn uneven(line: &Line, side: f32, along: f32) -> (f32, f32) {
 /// Where a carriage stands with its middle `along` metres down the line, on
 /// its two bogies.
 pub(super) fn pose(line: &Line, side: f32, along: f32) -> (Vec3, Quat) {
+    let (whole, lean) = uneven(line, side, along);
+    let tilt = tune("train-tilt", TILT);
     let on_rails = |along: f32| {
         let way = line.at(along + 2.0) - line.at(along - 2.0);
         let right = way.cross(Vec3::Y).normalize_or_zero();
         let (rise, _) = uneven(line, side, along);
-        line.at(along) + right * side * TRACK_SIDE + Vec3::Y * (HEAD + rise)
+        line.at(along) + right * side * TRACK_SIDE + Vec3::Y * (HEAD + whole.lerp(rise, tilt))
     };
     let (back, front) = (on_rails(along - BOGIE), on_rails(along + BOGIE));
     let rotation = Transform::default()
         .looking_to(front - back, Vec3::Y)
         .rotation;
-    let rotation = rotation * Quat::from_rotation_z(uneven(line, side, along).1);
+    let rotation = rotation * Quat::from_rotation_z(lean);
     (back.midpoint(front), rotation)
 }
 

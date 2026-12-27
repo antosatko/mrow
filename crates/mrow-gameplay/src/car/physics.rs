@@ -28,13 +28,13 @@ const AI_FRICTION: f32 = 1.25;
 /// not give way at all.
 const SHOVED_GRIP: f32 = 0.28;
 /// Share of their grip tires have on the roof of a train.
-const ROOF_GRIP: f32 = 0.85;
+const ROOF_GRIP: f32 = 1.05;
 /// What moves a car over the roof of a train going `FULL_WIND`, in m/s: the
 /// wind toward its tail, and its swaying from side to side. In bends it
 /// drifts outward, by this many seconds of the pull it feels.
-const ROOF_WIND: f32 = 2.4;
-const ROOF_SWAY: f32 = 0.35;
-const ROOF_OUTWARD: f32 = 0.18;
+const ROOF_WIND: f32 = 1.8;
+const ROOF_SWAY: f32 = 0.1;
+const ROOF_OUTWARD: f32 = 0.035;
 const FULL_WIND: f32 = 30.0;
 use crate::{
     GameMode,
