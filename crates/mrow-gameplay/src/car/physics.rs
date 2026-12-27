@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use super::{
     AiCar, AiWheel, Car, CarControls, CarDamage, CarHit, CarMake, CarTelemetry, CarTuning,
-    WaterLine, Wheel,
+    EngineCut, WaterLine, Wheel,
 };
 
 /// Vertical speed (m/s) at touchdown the suspension takes without damage:
@@ -209,7 +209,12 @@ pub(super) fn drive(
     children: Query<&Children>,
     mode: Res<GameMode>,
     slots: Res<UtilitySlots>,
-    (weather, deliveries, blessing): (Res<Weather>, Res<Deliveries>, Res<Blessing>),
+    (weather, deliveries, blessing, cut): (
+        Res<Weather>,
+        Res<Deliveries>,
+        Res<Blessing>,
+        Res<EngineCut>,
+    ),
     (footings, moving): (
         Query<&ChunkFooting>,
         Query<
@@ -263,7 +268,11 @@ pub(super) fn drive(
                 }
                 tuning.friction *= blessing.boon();
                 {
-                    let share = damage.engine_share() * deliveries.engine_share();
+                    let share = if cut.0 {
+                        0.0
+                    } else {
+                        damage.engine_share() * deliveries.engine_share()
+                    };
                     (*controls, tuning, share)
                 }
             }

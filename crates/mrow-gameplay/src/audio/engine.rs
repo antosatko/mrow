@@ -29,7 +29,7 @@ use super::{
     tunnel::Echo,
 };
 use crate::{
-    car::{AiCar, Car, CarControls, CarDamage, CarMake, CarTelemetry, CarTuning},
+    car::{AiCar, Car, CarControls, CarDamage, CarMake, CarTelemetry, CarTuning, EngineCut},
     parts::PartSlot,
     railways::Carriage,
     vehicle::{VehicleBuild, VehicleModel},
@@ -488,12 +488,13 @@ pub(super) fn drive_player(
     controls: Res<CarControls>,
     tuning: Res<CarTuning>,
     damage: Res<CarDamage>,
+    cut: Res<EngineCut>,
     mut engines: Query<(&mut Engine, &mut AudioSink), With<PlayerEngine>>,
     mut cues: MessageWriter<SoundCue>,
 ) {
     for (mut engine, mut sink) in &mut engines {
         let dt = if mix.paused() { 0.0 } else { mix.dt() };
-        let wrecked = damage.wrecked();
+        let wrecked = damage.wrecked() || cut.0;
         let throttle = if wrecked {
             0.0
         } else {

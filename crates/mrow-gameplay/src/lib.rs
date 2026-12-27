@@ -162,6 +162,7 @@ impl Plugin for GameplayPlugin {
         .init_resource::<SaveRequest>()
         .init_resource::<SaveSlots>()
         .init_resource::<car::CarControls>()
+        .init_resource::<car::EngineCut>()
         .init_resource::<vehicle::VehicleBuild>()
         .init_resource::<GameSetup>()
         .add_message::<notifications::GameNotice>()

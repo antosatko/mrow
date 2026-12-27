@@ -264,6 +264,10 @@ pub struct CarTelemetry {
     pub bottomed: bool,
 }
 
+/// The player's engine is off, for a race's own reasons, and stays silent.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct EngineCut(pub bool);
+
 /// The car's fixed-step driving physics. What pushes the car runs before it.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct DrivePhysics;
@@ -371,7 +375,9 @@ fn spawn_car(
     mode: Res<GameMode>,
     mut tuning: ResMut<CarTuning>,
     mut controls: ResMut<CarControls>,
+    mut cut: ResMut<EngineCut>,
 ) {
+    *cut = EngineCut::default();
     *controls = CarControls::default();
     *tuning = player_tuning(&build, *mode);
     let position = spawn_position(&terrain, *pose);
