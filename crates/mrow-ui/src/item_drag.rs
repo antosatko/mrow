@@ -34,7 +34,7 @@ use bevy::{
     window::{PrimaryWindow, SystemCursorIcon},
 };
 
-use crate::{CarbonTheme, drag::pointer_delta_in_ui_units};
+use crate::CarbonTheme;
 
 /// Draws the dragged item above every Carbon window.
 const LIFTED_Z_INDEX: i32 = 10_000;
@@ -406,5 +406,15 @@ pub(crate) fn project_item_drag(
             Color::NONE
         };
         border.set_if_neq(BorderColor::all(color));
+    }
+}
+
+/// The pointer moves in logical pixels, but UI units are scaled by
+/// `UiScale`; dividing keeps the window under the pointer at any UI scale.
+fn pointer_delta_in_ui_units(delta: Vec2, ui_scale: f32) -> Vec2 {
+    if ui_scale > 0.0 && ui_scale.is_finite() {
+        delta / ui_scale
+    } else {
+        delta
     }
 }

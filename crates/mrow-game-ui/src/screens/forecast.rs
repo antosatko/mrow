@@ -6,7 +6,10 @@ use bevy::{prelude::*, ui_widgets::Activate};
 use mrow_ui::{CarbonButtonTone, CarbonText, CarbonTheme, WindowSize, WindowSpec, action_button};
 
 use super::{races::weather_label, window::game_window};
-use crate::forecast::ForecastText;
+use crate::{
+    forecast::{ForecastIcon, ForecastText},
+    hud_look::{HudIcon, INK, hud_icon},
+};
 use mrow_gameplay::{
     ui_stack::UiLayer,
     weather::{FORECAST, SkyRequest, SkyRequests, WeatherKind},
@@ -21,7 +24,7 @@ const HOURS: [(&str, f32); 4] = [
 ];
 
 pub(crate) fn forecast_panel() -> impl Scene {
-    let spec = WindowSpec::new("weather.title", WindowSize::Medium)
+    let spec = WindowSpec::new("weather.title", WindowSize::Dock)
         .with_help("weather.title", "weather.help")
         .closable();
     let rows: Vec<_> = (0..FORECAST).map(spell_row).collect();
@@ -33,7 +36,7 @@ pub(crate) fn forecast_panel() -> impl Scene {
         .collect();
     bsn! {
         @game_window(32, UiLayer::Forecast, spec, bsn_list! {
-            @forecast_text(ForecastText::Clock, 18.0, false)
+            @forecast_text(ForecastText::Clock, 24.0, false)
             --
             @heading("weather.set_time")
             --
@@ -98,27 +101,30 @@ fn spell_row(index: usize) -> impl Scene {
         Node {
             width: percent(100),
             flex_shrink: 0.0,
-            padding: UiRect::all(px(12)),
+            padding: UiRect::vertical(px(10)),
             align_items: AlignItems::Center,
-            column_gap: px(16),
-            border_radius: BorderRadius::all(px(7)),
+            column_gap: px(18),
+            border: UiRect::top(px(1)),
         }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
+        template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().line)))
         Children [
+            @hud_icon(HudIcon::Clear, 40.0, INK)
+            ForecastIcon(index)
+            --
             Node {
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 min_width: px(0),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(4),
+                row_gap: px(3),
             }
             Children [
-                @forecast_text(ForecastText::Name(index), 16.0, false)
+                @forecast_text(ForecastText::Name(index), 18.0, false)
                 --
-                @forecast_text(ForecastText::Advice(index), 13.0, true)
+                @forecast_text(ForecastText::Advice(index), 14.0, true)
             ]
             --
-            @forecast_text(ForecastText::When(index), 14.0, false)
+            @forecast_text(ForecastText::When(index), 16.0, false)
             Node { flex_shrink: 0.0 }
         ]
     }

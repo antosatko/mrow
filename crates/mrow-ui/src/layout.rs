@@ -1,6 +1,6 @@
 //! The Carbon window: the one shell every menu, dialog, and screen uses, so
-//! all windows share the backdrop, frame, title bar, help card, Close control,
-//! and dragging by default.
+//! all windows share the backdrop, place, title bar, help card, and Close
+//! control by default.
 //!
 //! `window(z, spec, contents)` returns the window root. Closing is reported,
 //! not performed: the Close button triggers `WindowCloseRequested` on the root,
@@ -21,22 +21,30 @@ use bevy::{
 
 use crate::{
     CarbonButtonTone, CarbonTheme, action_button,
-    drag::{CarbonDragHandle, CarbonDraggable},
+    dusk::{heading, menu_shade, title_line},
     help_affordance,
 };
 
-/// Window footprint. Wide windows hold a canvas (the vehicle designer);
-/// Large windows fill most of the screen (inventory, shop);
-/// Medium suits forms (settings); Compact suits short menus.
+/// Where a window stands. None floats: menus and docks leave the world in
+/// view beside them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WindowSize {
-    Wide,
+    /// The whole screen: the garage, the journal, settings.
     #[default]
-    Large,
-    /// As wide as `Large`, and as tall as its contents.
-    Fitted,
-    Medium,
-    Compact,
+    Sheet,
+    /// A panel along the left edge: the shop, the forecast, saves.
+    Dock,
+    /// A short menu at the left edge, on a shade that runs out.
+    Menu,
+}
+
+impl WindowSize {
+    const fn title(self) -> f32 {
+        match self {
+            Self::Sheet | Self::Dock => 34.0,
+            Self::Menu => 38.0,
+        }
+    }
 }
 
 /// Title-bar content for a `window`.
@@ -49,6 +57,8 @@ pub struct WindowSpec {
     pub help: Option<(&'static str, &'static str)>,
     /// Whether the title bar shows a Close button.
     pub closable: bool,
+    /// Size of the title in px, if not the usual one.
+    pub title_size: Option<f32>,
 }
 
 impl WindowSpec {
@@ -59,11 +69,17 @@ impl WindowSpec {
             size,
             help: None,
             closable: false,
+            title_size: None,
         }
     }
 
     pub const fn with_help(mut self, title: &'static str, description: &'static str) -> Self {
         self.help = Some((title, description));
+        self
+    }
+
+    pub const fn titled(mut self, size: f32) -> Self {
+        self.title_size = Some(size);
         self
     }
 
@@ -84,7 +100,7 @@ pub struct WindowCloseRequested {
     pub entity: Entity,
 }
 
-/// Full-screen backdrop that centres its content and exposes a cursor hit
+/// Full-screen backdrop that exposes a cursor hit
 /// region so gameplay can ignore pointer input over it. On a `window`, only
 /// the topmost open window's backdrop is dimmed (`dim_behind_topmost_window`),
 /// so stacked windows do not darken the screen further.
@@ -98,9 +114,6 @@ pub fn overlay_backdrop(z_index: i32) -> impl Scene {
             height: percent(100),
             min_width: px(0),
             min_height: px(0),
-            padding: UiRect::all(px(20)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().overlay)))
         GlobalZIndex(z_index)
@@ -141,17 +154,15 @@ pub(crate) fn dim_behind_topmost_window(
     }
 }
 
-/// The Carbon window. Its title bar holds the title and, at the top right, the
-
-/// "?" help and Close button; dragging the title bar moves the
-/// window. `contents` are stacked in a scrolling column below it.
+/// The Carbon window. Its title bar holds the title and, at the right, the
+/// "?" help and Close button. `contents` are stacked in a scrolling column
+/// below it.
 pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl Scene {
-    let (width, height, max_width, max_height) = match spec.size {
-        WindowSize::Wide => (percent(100), percent(100), px(1480), px(900)),
-        WindowSize::Large => (percent(100), percent(100), px(1160), px(780)),
-        WindowSize::Fitted => (percent(100), Val::Auto, px(1160), percent(100)),
-        WindowSize::Medium => (px(680), Val::Auto, percent(100), percent(100)),
-        WindowSize::Compact => (px(380), Val::Auto, percent(100), percent(100)),
+    let size = spec.size;
+    let (width, padding, gap) = match size {
+        WindowSize::Sheet => (percent(100), UiRect::axes(px(44), px(26)), 14.0),
+        WindowSize::Dock => (px(740), UiRect::axes(px(36), px(26)), 12.0),
+        WindowSize::Menu => (px(560), UiRect::new(px(44), px(170), vh(11), px(26)), 6.0),
     };
     bsn! {
         @overlay_backdrop(z_index)
@@ -161,46 +172,71 @@ pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl 
         Children [
             Node {
                 width,
-                height,
-                max_width,
-                max_height,
+                max_width: percent(100),
+                height: percent(100),
                 min_width: px(0),
                 min_height: px(0),
                 overflow: Overflow::clip(),
-                padding: UiRect::all(px(14)),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Stretch,
-                row_gap: px(14),
-                border_radius: BorderRadius::all(px(9)),
+                padding,
+                justify_content: JustifyContent::Center,
             }
-            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel)))
-            CarbonDraggable
+            template(move |ctx| {
+                let theme = ctx.resource::<CarbonTheme>();
+                Ok(match size {
+                    WindowSize::Menu => menu_shade(theme),
+                    WindowSize::Dock => plain(theme.panel),
+                    WindowSize::Sheet => plain(theme.panel),
+                })
+            })
             Children [
-                @window_title_bar(spec)
-                --
                 Node {
                     width: percent(100),
-                    flex_grow: 1.0,
+                    max_width: px(SHEET_WIDTH),
+                    height: percent(100),
                     min_width: px(0),
                     min_height: px(0),
-                    overflow: Overflow::scroll_y(),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Stretch,
-                    row_gap: px(12),
+                    row_gap: px(14),
                 }
-                // Mouse wheel and trackpad scrolling.
-                ScrollArea
                 Children [
-                    {contents}
+                    @window_title_bar(spec)
+                    --
+                    Node { width: percent(100), height: px(2), flex_shrink: 0.0 }
+                    template(|ctx| Ok(title_line(ctx.resource::<CarbonTheme>())))
+                    --
+                    Node {
+                        width: percent(100),
+                        flex_grow: 1.0,
+                        min_width: px(0),
+                        min_height: px(0),
+                        overflow: Overflow::scroll_y(),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Stretch,
+                        row_gap: px(gap),
+                    }
+                    // Mouse wheel and trackpad scrolling.
+                    ScrollArea
+                    Children [
+                        {contents}
+                    ]
                 ]
             ]
         ]
     }
 }
 
-/// Title row and drag handle of `window`.
+/// Px a sheet's contents grow to on a wide screen.
+const SHEET_WIDTH: f32 = 1480.0;
+
+fn plain(color: Color) -> BackgroundGradient {
+    LinearGradient::to_right(vec![ColorStop::auto(color), ColorStop::auto(color)]).into()
+}
+
+/// Title row of `window`.
 fn window_title_bar(spec: WindowSpec) -> impl Scene {
     let title = spec.title;
+    let title_size = spec.title_size.unwrap_or(spec.size.title());
     let help = spec
         .help
         .map(|(title, description)| vec![help_affordance(title, description)]);
@@ -216,14 +252,13 @@ fn window_title_bar(spec: WindowSpec) -> impl Scene {
             column_gap: px(10),
             row_gap: px(6),
         }
-        CarbonDragHandle
         Children [
             Text(title)
             CarbonText(title)
             // Titles are one line. A wrapping title is measured as one word per
             // line and reserves that height even when it fits.
             TextLayout { linebreak: LineBreak::NoWrap }
-            TextFont { font_size: px(24) }
+            @heading(title_size)
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
             --
             Node {
@@ -301,7 +336,7 @@ pub fn window_summary(contents: impl SceneList) -> impl Scene {
             padding: UiRect::all(px(12)),
             flex_direction: FlexDirection::Column,
             row_gap: px(6),
-            border_radius: BorderRadius::all(px(7)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         Children [

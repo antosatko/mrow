@@ -42,12 +42,12 @@ const EDGES: usize = 3;
 /// With `parts` the car itself can be rebuilt on a second page.
 pub(crate) fn gun_building_panel(weapons: bool, parts: bool) -> impl Scene {
     let (title, help, size) = if weapons {
-        ("gun_building.title", "gun_building.help", WindowSize::Wide)
+        ("gun_building.title", "gun_building.help", WindowSize::Sheet)
     } else {
         (
             "gun_building.utilities_title",
             "gun_building.utilities_help",
-            WindowSize::Large,
+            WindowSize::Sheet,
         )
     };
     let spec = WindowSpec::new(title, size)
@@ -179,7 +179,7 @@ fn canvas() -> impl Scene {
             Node {
                 width: percent(100),
                 overflow: Overflow::scroll_x(),
-                border_radius: BorderRadius::all(px(8)),
+                border_radius: BorderRadius::all(px(4)),
             }
             ScrollArea
             template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
@@ -240,7 +240,7 @@ fn node_card(index: usize) -> impl Scene {
             width: px(CARD.x),
             height: px(CARD.y),
             border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(8)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(move |_| Ok(BuildPart::Card(index)))
         CarbonDropTarget
@@ -318,7 +318,7 @@ fn card_face(part: BuildPart, button: BuildButton) -> impl Scene {
             align_items: AlignItems::Center,
             column_gap: px(9),
             border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(6)),
+            border_radius: BorderRadius::all(px(4)),
         }
         BackgroundColor(Color::NONE)
         BorderColor
@@ -384,7 +384,7 @@ fn tray() -> impl Scene {
             flex_direction: FlexDirection::Column,
             row_gap: px(8),
             border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(8)),
+            border_radius: BorderRadius::all(px(4)),
         }
         BuildPart::Tray
         CarbonDropTarget
@@ -470,7 +470,7 @@ fn details() -> impl Scene {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::FlexStart,
             row_gap: px(8),
-            border_radius: BorderRadius::all(px(8)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         Children [

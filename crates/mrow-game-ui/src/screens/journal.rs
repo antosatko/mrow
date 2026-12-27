@@ -37,7 +37,7 @@ const fn label(category: Category) -> &'static str {
 }
 
 pub(crate) fn journal_panel() -> impl Scene {
-    let spec = WindowSpec::new("journal.title", WindowSize::Large)
+    let spec = WindowSpec::new("journal.title", WindowSize::Sheet)
         .with_help("journal.title", "journal.help")
         .closable();
     let tabs: Vec<_> = Category::ALL.into_iter().map(tab).collect();
@@ -110,7 +110,7 @@ fn card(subject: Subject) -> impl Scene {
             flex_direction: FlexDirection::Column,
             row_gap: px(6),
             border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(6)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         BorderColor

@@ -13,12 +13,13 @@ use bevy::{
     ui_widgets::Activate,
 };
 use mrow_ui::{
-    CarbonButtonTone, CarbonRichText, CarbonTab, CarbonTextTone, CarbonTheme, WindowSize,
-    WindowSpec, action_button, muted_text, rich_text, screen_tab, screen_tabs, window_actions,
-    window_columns_with, window_section, window_summary,
+    BUTTON_HEIGHT, CarbonButtonTone, CarbonRichText, CarbonTab, CarbonTextTone, CarbonTheme,
+    WindowSize, WindowSpec, action_button, heading, menu_item, muted_text, rich_text, screen_tab,
+    screen_tabs, window_actions, window_columns_with, window_section, window_summary,
 };
 
 use crate::{
+    hud_look::{HudIcon, MUTED, hud_icon},
     race_hud::ResultText,
     races::{
         LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceSection, RaceText, RacesViewModel, SeedInput,
@@ -36,7 +37,7 @@ use mrow_gameplay::{
 use super::window::{app_window, game_window};
 
 pub(crate) fn scene() -> impl SceneList {
-    let spec = WindowSpec::new("race.title", WindowSize::Large)
+    let spec = WindowSpec::new("race.title", WindowSize::Sheet)
         .with_help("race.title", "race.help")
         .closable();
     bsn_list! {
@@ -44,14 +45,16 @@ pub(crate) fn scene() -> impl SceneList {
         DespawnOnExit::<AppState>(AppState::RaceSelect)
         --
         @app_window(AppState::RaceSelect, AppState::ModeSelect, spec, bsn_list! {
-            @window_columns_with(380.0, list(), details())
+            @window_columns_with(320.0, list(), details())
             --
             @window_actions(bsn_list! {
                 @action_button("race.start", CarbonButtonTone::Primary)
+                Node { height: px(44), min_width: px(220) }
                 RaceSection::Start
                 on(start_race)
                 --
                 @action_button("race.set_up_car", CarbonButtonTone::Primary)
+                Node { height: px(44), min_width: px(220) }
                 RaceSection::SetUpCar
                 on(|_activate: On<Activate>, mut next: ResMut<NextState<AppState>>| {
                     next.set(AppState::Garage);
@@ -74,7 +77,13 @@ fn race_row(row: usize) -> impl Scene {
             @variant: ButtonVariant::Normal,
             @caption: bsn! { @caption("") template(move |_| Ok(RaceText::Row(row))) }
         }
-        Node { width: percent(100), flex_shrink: 0.0 }
+        Node {
+            width: percent(100),
+            height: px(38),
+            flex_shrink: 0.0,
+            padding: UiRect::left(px(14)),
+            justify_content: JustifyContent::FlexStart,
+        }
         CarbonTab { selected: false }
         template(move |_| Ok(RaceButton::Row(row)))
         on(activate_race_button)
@@ -85,7 +94,7 @@ fn details() -> impl SceneList {
     bsn_list! {
         @race_title()
         --
-        @race_line(RaceText::Description, 14.0)
+        @race_line(RaceText::Description, 16.0)
         --
         Node { width: percent(100) }
         RaceSection::NoCourse
@@ -96,23 +105,48 @@ fn details() -> impl SceneList {
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().danger)))
         ]
         --
-        @window_summary(bsn_list! {
-            @race_line(RaceText::Goal, 14.0)
+        Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Column,
+            margin: UiRect::vertical(px(8)),
+        }
+        Children [
+            @fact(HudIcon::Pointer, RaceText::Goal)
             --
-            @race_line(RaceText::Course, 13.0)
+            @fact(HudIcon::TurnAround, RaceText::Course)
             --
-            @race_line(RaceText::Car, 13.0)
+            @fact(HudIcon::Engine, RaceText::Car)
             --
-            @race_line(RaceText::Utilities, 13.0)
+            @fact(HudIcon::Reactor, RaceText::Utilities)
             --
-            @race_line(RaceText::Rivals, 13.0)
+            @fact(HudIcon::Raider, RaceText::Rivals)
             --
-            @race_line(RaceText::Weather, 13.0)
+            @fact(HudIcon::Cloudy, RaceText::Weather)
             --
-            @race_line(RaceText::Best, 13.0)
-        })
+            @fact(HudIcon::Praise, RaceText::Best)
+        ]
         --
         @custom_race()
+    }
+}
+
+/// What the race is like, a line each.
+fn fact(icon: HudIcon, text: RaceText) -> impl Scene {
+    bsn! {
+        Node {
+            width: percent(100),
+            min_height: px(38),
+            align_items: AlignItems::Center,
+            column_gap: px(14),
+            border: UiRect::bottom(px(1)),
+        }
+        template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().line)))
+        Children [
+            @hud_icon(icon, 24.0, MUTED)
+            --
+            Node { flex_grow: 1.0, flex_basis: px(0), flex_direction: FlexDirection::Column }
+            Children [ @race_line(text, 16.0) ]
+        ]
     }
 }
 
@@ -206,6 +240,7 @@ fn recent_world(index: usize) -> impl Scene {
             @variant: ButtonVariant::Normal,
             @caption: bsn! { @caption("") template(move |_| Ok(RaceText::Recent(index))) }
         }
+        Node { height: px(BUTTON_HEIGHT) }
         CarbonTab { selected: false }
         template(move |_| Ok(RaceButton::Recent(index)))
         template(move |_| Ok(RaceSection::Recent(index)))
@@ -261,7 +296,7 @@ fn race_title() -> impl Scene {
     bsn! {
         Text("")
         RaceText::Title
-        TextFont { font_size: px(20) }
+        @heading(40.0)
         template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
     }
 }
@@ -275,7 +310,7 @@ fn race_line(kind: RaceText, size: f32) -> impl Scene {
 
 /// How the race ended, and what to do next. It has no Close.
 pub(crate) fn result_screen() -> impl Scene {
-    let spec = WindowSpec::new("race.result.title", WindowSize::Compact);
+    let spec = WindowSpec::new("race.result.title", WindowSize::Menu);
     bsn! {
         @game_window(40, UiLayer::RaceResult, spec, bsn_list! {
             @result_text(ResultText::Headline, 24.0)
@@ -288,15 +323,15 @@ pub(crate) fn result_screen() -> impl Scene {
                 @result_text(ResultText::Best, 15.0)
             })
             --
-            @action_button("race.restart", CarbonButtonTone::Primary)
+            @menu_item("race.restart", true)
             on(race_again)
             --
-            @action_button("race.choose", CarbonButtonTone::Secondary)
+            @menu_item("race.choose", false)
             on(|_activate: On<Activate>, mut exit: ResMut<ExitRequest>| {
                 exit.0 = Some(ExitTarget::Races);
             })
             --
-            @action_button("race.main_menu", CarbonButtonTone::Secondary)
+            @menu_item("race.main_menu", false)
             on(|_activate: On<Activate>, mut exit: ResMut<ExitRequest>| {
                 exit.0 = Some(ExitTarget::MainMenu);
             })

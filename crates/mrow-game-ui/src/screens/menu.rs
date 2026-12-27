@@ -1,7 +1,7 @@
 //! BSN scene for the main menu.
 
 use bevy::{prelude::*, ui_widgets::Activate};
-use mrow_ui::{CarbonButtonTone, WindowSize, WindowSpec, action_button};
+use mrow_ui::{WindowSize, WindowSpec, menu_item};
 
 use mrow_core::{state::AppState, storage::Storage};
 use mrow_gameplay::{GameStartMode, SaveSlot, has_saved_game};
@@ -25,31 +25,27 @@ fn scene(can_continue: bool) -> impl SceneList {
     }
 }
 
-/// The main menu. The way into the game is the one filled (primary) button
-/// and comes first, so it also gets keyboard focus: Continue when there is a
+/// The main menu. The way into the game is the one coloured line and comes first, so it also gets keyboard focus: Continue when there is a
 /// save, otherwise Play.
 fn main_menu(can_continue: bool) -> impl Scene {
-    let spec = WindowSpec::new("menu.title", WindowSize::Compact);
-    let (continue_button, play_tone): (Vec<Box<dyn Scene>>, _) = if can_continue {
-        (
-            vec![Box::new(continue_button())],
-            CarbonButtonTone::Secondary,
-        )
+    let spec = WindowSpec::new("menu.title", WindowSize::Menu).titled(92.0);
+    let (continue_button, play_leads): (Vec<Box<dyn Scene>>, _) = if can_continue {
+        (vec![Box::new(continue_button())], false)
     } else {
-        (Vec::new(), CarbonButtonTone::Primary)
+        (Vec::new(), true)
     };
     bsn! {
         @app_window(AppState::MainMenu, AppState::MainMenu, spec, bsn_list! {
             Node { width: percent(100), flex_direction: FlexDirection::Column }
             Children [ {continue_button} ]
             --
-            @menu_button("menu.play", play_tone, AppState::ModeSelect)
+            @menu_button("menu.play", play_leads, AppState::ModeSelect)
             --
-            @menu_button("menu.load_save", CarbonButtonTone::Secondary, AppState::Load)
+            @menu_button("menu.load_save", false, AppState::Load)
             --
-            @menu_button("menu.settings", CarbonButtonTone::Secondary, AppState::Settings)
+            @menu_button("menu.settings", false, AppState::Settings)
             --
-            @menu_button("menu.credits", CarbonButtonTone::Secondary, AppState::Credits)
+            @menu_button("menu.credits", false, AppState::Credits)
             --
             @exit_button()
         })
@@ -58,7 +54,7 @@ fn main_menu(can_continue: bool) -> impl Scene {
 
 fn continue_button() -> impl Scene {
     bsn! {
-        @action_button("menu.continue", CarbonButtonTone::Primary)
+        @menu_item("menu.continue", true)
         on(|_activate: On<Activate>,
             mut start_mode: ResMut<GameStartMode>,
             mut next_state: ResMut<NextState<AppState>>| {
@@ -68,9 +64,9 @@ fn continue_button() -> impl Scene {
     }
 }
 
-fn menu_button(label: &'static str, tone: CarbonButtonTone, target: AppState) -> impl Scene {
+fn menu_button(label: &'static str, lead: bool, target: AppState) -> impl Scene {
     bsn! {
-        @action_button(label, tone)
+        @menu_item(label, lead)
         on(move |_activate: On<Activate>, mut next_state: ResMut<NextState<AppState>>| {
             info!("Transition: Moving to {:?}", target);
             next_state.set(target);
@@ -80,7 +76,7 @@ fn menu_button(label: &'static str, tone: CarbonButtonTone, target: AppState) ->
 
 fn exit_button() -> impl Scene {
     bsn! {
-        @action_button("menu.exit", CarbonButtonTone::Secondary)
+        @menu_item("menu.exit", false)
         on(|_activate: On<Activate>, mut app_exit: MessageWriter<AppExit>| {
             app_exit.write(AppExit::Success);
         })

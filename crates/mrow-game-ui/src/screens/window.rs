@@ -39,7 +39,7 @@ pub(crate) fn when(wanted: bool, contents: impl SceneList) -> Box<dyn SceneList>
 }
 
 /// Carbon window for an application screen outside gameplay (main menu,
-/// settings, credits). It sits on the page background, lives while `state` is
+/// settings, credits). It sits on the land at dusk, lives while `state` is
 /// active, and answers Close by returning to `back`.
 pub(crate) fn app_window(
     state: AppState,
@@ -52,13 +52,56 @@ pub(crate) fn app_window(
             width: percent(100),
             height: percent(100),
         }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().page)))
         DespawnOnExit::<AppState>(state)
         Children [
+            @dusk_land()
+            --
             @window(0, spec, contents)
             on(move |_close: On<WindowCloseRequested>, mut next: ResMut<NextState<AppState>>| {
                 next.set(back);
             })
         ]
+    }
+}
+
+const LAND: &str = "ui/backdrops/dusk.png";
+
+/// Keeps the picture loaded between screens, so none comes up without it.
+#[derive(Resource)]
+pub(crate) struct HeldLand(#[expect(dead_code, reason = "only keeps it loaded")] Handle<Image>);
+
+pub(crate) fn hold_land(assets: Res<AssetServer>, mut commands: Commands) {
+    commands.insert_resource(HeldLand(assets.load(LAND)));
+}
+
+/// A part of the picture of the land, from its pixels.
+pub(crate) fn land_part(part: Rect) -> impl Scene {
+    bsn! {
+        Pickable::IGNORE
+        template(move |ctx| {
+            let picture = ctx.resource::<AssetServer>().load(LAND);
+            Ok(ImageNode::new(picture)
+                .with_rect(part)
+                .with_mode(NodeImageMode::Stretch))
+        })
+    }
+}
+
+/// The hills after sunset, behind every screen outside the drive.
+pub(crate) fn dusk_land() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            width: percent(100),
+            height: percent(100),
+        }
+        Pickable::IGNORE
+        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().page)))
+        template(|ctx| {
+            let picture = ctx.resource::<AssetServer>().load(LAND);
+            Ok(ImageNode::new(picture).with_mode(NodeImageMode::Stretch))
+        })
     }
 }

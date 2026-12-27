@@ -301,7 +301,7 @@ pub fn tip_marker(entry: CarbonReference) -> impl Scene {
             flex_shrink: 0.0,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(px(9)),
+            border_radius: BorderRadius::all(px(4)),
         }
         CarbonReferenceTrigger(trigger)
         ReferenceLink
@@ -313,7 +313,7 @@ pub fn tip_marker(entry: CarbonReference) -> impl Scene {
         Children [
             Text("?")
             Pickable::IGNORE
-            TextFont { font_size: px(11) }
+            TextFont { font_size: px(12) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
         ]
     }

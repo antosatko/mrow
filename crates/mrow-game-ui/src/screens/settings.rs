@@ -10,7 +10,8 @@ use bevy::{
 };
 use mrow_ui::{
     CarbonButtonTone, CarbonDropdownChanged, CarbonStrings, CarbonTab, WindowSize, WindowSpec,
-    action_button, dropdown, screen_tab, screen_tabs, set_display, window_actions, window_section,
+    action_button, dropdown, screen_tab, set_display, window_actions, window_columns_scrolling,
+    window_section,
 };
 
 use crate::{
@@ -33,7 +34,7 @@ use super::{
 };
 
 fn spec() -> WindowSpec {
-    WindowSpec::new("settings.title", WindowSize::Medium)
+    WindowSpec::new("settings.title", WindowSize::Sheet)
         .with_help("settings.title", "settings.help")
         .closable()
 }
@@ -98,21 +99,24 @@ impl SettingsTab {
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(crate) struct SettingsPage(SettingsTab);
 
-/// Height kept for the settings, so the window does not resize between tabs.
-const PAGE_HEIGHT: f32 = 380.0;
+/// Px of the tabs at the left, and that the settings beside them grow to.
+const RAIL: f32 = 210.0;
+const PAGE: f32 = 860.0;
 
 fn settings_contents() -> impl SceneList {
     let tabs: Vec<_> = SettingsTab::ALL.into_iter().map(tab_button).collect();
     bsn_list! {
-        @screen_tabs()
-        Children [ {tabs} ]
+        @window_columns_scrolling(RAIL, tabs, pages())
         --
-        Node {
-            width: percent(100),
-            min_height: px(PAGE_HEIGHT),
-            flex_direction: FlexDirection::Column,
-        }
-        Children [
+        @window_actions(bsn_list! {
+            @confirm_button("settings.restore", "settings.restore_confirm", CarbonButtonTone::Ghost)
+            on(restore_defaults)
+        })
+    }
+}
+
+fn pages() -> impl SceneList {
+    bsn_list! {
             @page(SettingsTab::General, bsn_list! {
                 @language_setting()
                 --
@@ -209,18 +213,13 @@ fn settings_contents() -> impl SceneList {
                 @action_button("settings.keybinds", CarbonButtonTone::Secondary)
                 on(open_keybinds)
             })
-        ]
-        --
-        @window_actions(bsn_list! {
-            @confirm_button("settings.restore", "settings.restore_confirm", CarbonButtonTone::Ghost)
-            on(restore_defaults)
-        })
     }
 }
 
 fn tab_button(tab: SettingsTab) -> impl Scene {
     bsn! {
         @screen_tab(tab.label(), false)
+        Node { width: percent(100), height: px(38), justify_content: JustifyContent::FlexStart }
         template(move |_| Ok(tab))
         on(move |_activate: On<Activate>, mut shown: ResMut<ShownSettings>| {
             shown.set_if_neq(ShownSettings(tab));
@@ -231,6 +230,7 @@ fn tab_button(tab: SettingsTab) -> impl Scene {
 fn page(tab: SettingsTab, settings: impl SceneList) -> impl Scene {
     bsn! {
         @window_section(settings)
+        Node { max_width: px(PAGE), padding: UiRect::left(px(18)) }
         template(move |_| Ok(SettingsPage(tab)))
     }
 }

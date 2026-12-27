@@ -19,7 +19,7 @@
 
 use bevy::{
     asset::AssetPlugin,
-    feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
+    feathers::{FeathersPlugins, theme::UiTheme},
     picking::events::PointerClick,
     prelude::*,
     ui_widgets::Activate,
@@ -29,8 +29,8 @@ use mrow_ui::{
     CarbonReferenceTrigger, CarbonRichText, CarbonSelection, CarbonStatus, CarbonTab, CarbonTerm,
     CarbonTextTone, CarbonTheme, CarbonToast, ReferenceBody,
     ReferenceSpan::{Link, Text as T},
-    WindowCloseRequested, WindowSize, WindowSpec, action_button, badge, eyebrow_text,
-    item_art_card, item_tile_optional, key_hint, muted_text, notification_stack,
+    WindowCloseRequested, WindowSize, WindowSpec, action_button, badge, control_theme,
+    eyebrow_text, item_art_card, item_tile_optional, key_hint, muted_text, notification_stack,
     notification_toast, page_header, panel, paper_doll, paper_doll_slot, reference_card,
     reference_term, resource_cell, resource_grid, resource_trade_cell, rich_text, root, screen_tab,
     screen_tabs, section_header, section_header_with_tip, stat_bar, tile_grid, tile_with_actions,
@@ -57,7 +57,7 @@ fn main() {
                 }),
         )
         .add_plugins(FeathersPlugins)
-        .insert_resource(UiTheme(create_dark_theme()))
+        .insert_resource(UiTheme(control_theme()))
         .add_plugins(CarbonPlugin)
         .init_resource::<Wallet>()
         .add_systems(Startup, scene.spawn())
@@ -813,7 +813,7 @@ fn windows_page() -> impl Scene {
 }
 
 fn demo_window() -> impl Scene {
-    let spec = WindowSpec::new("Demo window", WindowSize::Compact)
+    let spec = WindowSpec::new("Demo window", WindowSize::Menu)
         .with_help(
             "Demo window",
             "Drag the title bar to move the window. Close hides it again.",

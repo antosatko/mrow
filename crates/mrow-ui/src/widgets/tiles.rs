@@ -90,7 +90,7 @@ pub fn badge(label: &'static str, status: CarbonStatus) -> impl Scene {
         Children [
             Text(label)
             CarbonText(label)
-            TextFont { font_size: px(10) }
+            TextFont { font_size: px(12) }
             template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().status_color(status))))
         ]
     }
@@ -236,7 +236,7 @@ fn tile_frame(selected: bool) -> impl Scene {
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(px(7)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(move |ctx| {
             let theme = ctx.resource::<CarbonTheme>();
@@ -284,13 +284,13 @@ fn tile_caption_strip_with(
         Children [
             @{label}
             Node { min_width: px(0), flex_shrink: 1.0 }
-            TextFont { font_size: px(11) }
+            TextFont { font_size: px(12) }
             TextLayout { linebreak: LineBreak::NoWrap }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
             --
             @{caption}
             Node { flex_shrink: 0.0 }
-            TextFont { font_size: px(10) }
+            TextFont { font_size: px(12) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
         ]
     }
@@ -331,7 +331,7 @@ fn resource_cell_frame() -> impl Scene {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Stretch,
             row_gap: px(6),
-            border_radius: BorderRadius::all(px(6)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
     }
@@ -390,7 +390,7 @@ pub fn resource_trade_cell(
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: px(7),
-            border_radius: BorderRadius::all(px(6)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         Children [
@@ -418,7 +418,7 @@ pub fn resource_trade_cell(
                     template(move |ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().highlight(highlight))))
                     --
                     @{caption}
-                    TextFont { font_size: px(11) }
+                    TextFont { font_size: px(12) }
                     template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
                 ]
             ]

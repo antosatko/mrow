@@ -6,7 +6,10 @@
 use bevy::prelude::*;
 use mrow_ui::CarbonStrings;
 
-use crate::strings::number;
+use crate::{
+    hud_look::{INK, show_icon},
+    strings::number,
+};
 use mrow_gameplay::{
     terrain::Terrain,
     ui_stack::{UiLayer, UiStack},
@@ -15,6 +18,7 @@ use mrow_gameplay::{
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct ForecastRow {
+    kind: WeatherKind,
     name: String,
     when: String,
     advice: String,
@@ -26,6 +30,10 @@ pub(crate) struct ForecastViewModel {
     /// The time of day, to a few minutes.
     clock: String,
 }
+
+/// The icon of a spell of the forecast.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct ForecastIcon(pub usize);
 
 /// Text the projection writes, each for one spell of the forecast.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +84,7 @@ pub(crate) fn sync_forecast_view_model(
         };
         let time = mrow_ui::CarbonInline::text(duration(&strings, seconds));
         *row = ForecastRow {
+            kind: spell.kind,
             name: weather_name(&strings, spell.kind),
             when: strings.plain(key, &[("time", time)]),
             advice: strings.text(&format!("weather.{}.advice", spell.kind.key())),
@@ -95,9 +104,13 @@ pub(crate) fn forecast_projection(
     view_model: Res<ForecastViewModel>,
     added: Query<(), Added<ForecastText>>,
     mut texts: Query<(&ForecastText, &mut Text)>,
+    mut icons: Query<(&ForecastIcon, &mut ImageNode)>,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;
+    }
+    for (icon, mut image) in &mut icons {
+        show_icon(&mut image, view_model.rows[icon.0].kind.into(), INK);
     }
     for (part, mut text) in &mut texts {
         let next = match *part {

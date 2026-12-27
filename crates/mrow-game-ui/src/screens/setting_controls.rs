@@ -381,9 +381,10 @@ pub(super) fn setting_row(
             align_items: AlignItems::Center,
             column_gap: px(14),
             row_gap: px(6),
+            min_height: px(30),
         }
         Children [
-            Node { width: px(250), min_width: px(170) }
+            Node { width: px(300), min_width: px(170) }
             Children [ @tipped_label(title, description) ]
             --
             @{control}
@@ -418,24 +419,16 @@ pub(super) fn number_setting(setting: NumberSetting) -> impl Scene {
 /// It starts checked; the projection corrects it when it is spawned.
 pub(super) fn toggle_setting(setting: ToggleSetting) -> impl Scene {
     let (title, description) = setting.text();
-    bsn! {
-        Node {
-            width: percent(100),
-            min_width: px(0),
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: px(14),
-        }
-        Children [
+    setting_row(
+        title,
+        description,
+        bsn! {
             @FeathersCheckbox
             template(move |_| Ok(setting))
             Checked
             on(toggle_changed)
-            --
-            Node { flex_grow: 1.0 }
-            Children [ @tipped_label(title, description) ]
-        ]
-    }
+        },
+    )
 }
 
 pub(super) fn choice_setting(setting: ChoiceSetting) -> impl Scene {

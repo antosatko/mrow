@@ -94,7 +94,7 @@ pub(crate) fn car_editor_projection(
             EditorBox::Pip(stat, level) => {
                 let (_, now, tried) = vm.levels[stat.index()];
                 fill = Some(if level <= now.min(tried) {
-                    theme.accent
+                    theme.bar.lighter(0.14)
                 } else if level <= tried {
                     theme.positive
                 } else if level <= now {

@@ -398,7 +398,7 @@ pub(crate) fn garage_projection(
         background.set_if_neq(BackgroundColor(if pip.level <= *low {
             theme.quiet
         } else if pip.level <= *level {
-            theme.accent
+            theme.bar.lighter(0.14)
         } else if pip.level <= *high {
             theme.line
         } else {

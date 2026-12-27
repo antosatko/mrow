@@ -16,7 +16,7 @@ pub(crate) fn car_preview(width: f32) -> impl Scene {
             flex_shrink: 0.0,
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::FlexEnd,
-            border_radius: BorderRadius::all(px(8)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(ImageNode::new(ctx.resource::<CarPreview>().image())))
         EntityCursor::System(SystemCursorIcon::Grab)

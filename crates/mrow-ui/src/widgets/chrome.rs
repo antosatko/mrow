@@ -21,9 +21,13 @@ use bevy::{
 use super::*;
 use crate::{
     CarbonButtonTone, CarbonReference, CarbonReferenceTrigger, CarbonStatus, CarbonTheme,
+    dusk::heading,
     reference::{ReferenceLink, reference_click},
     theme::{CarbonButtonStyle, CarbonTab},
 };
+
+/// Height of a button and a tab in px.
+pub const BUTTON_HEIGHT: f32 = 30.0;
 
 /// Full-window layout root with the Carbon page surface.
 pub fn root() -> impl Scene {
@@ -55,7 +59,7 @@ pub fn panel(width: Val) -> impl Scene {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Stretch,
             row_gap: px(12),
-            border_radius: BorderRadius::all(px(8)),
+            border_radius: BorderRadius::all(px(4)),
         }
         ThemeBackgroundColor(tokens::PANE_BODY_BG)
         Propagate::<ThemeContext>(ThemeContext(SurfaceLevel::Higher))
@@ -77,7 +81,7 @@ pub fn page_title(title: &'static str) -> impl Scene {
             // Titles are one line. A wrapping title is measured as one word per
             // line and reserves that height even when it fits.
             TextLayout { linebreak: LineBreak::NoWrap }
-            TextFont { font_size: px(28) }
+            @heading(28.0)
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
         ]
     }
@@ -112,7 +116,7 @@ pub fn page_header(
                 // Titles are one line. A wrapping title is measured as one word per
                 // line and reserves that height even when it fits.
                 TextLayout { linebreak: LineBreak::NoWrap }
-                TextFont { font_size: px(28) }
+                @heading(28.0)
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                 --
                 Node {
@@ -188,6 +192,7 @@ pub fn screen_tab(label: &'static str, selected: bool) -> impl Scene {
             @variant: variant,
             @caption: bsn! { @caption(label) CarbonText(label) }
         }
+        Node { height: px(BUTTON_HEIGHT), padding: UiRect::horizontal(px(12)) }
         CarbonTab { selected }
     }
 }
@@ -204,7 +209,7 @@ pub fn section_header(title: &'static str) -> impl Scene {
         Children [
             Text(title)
             CarbonText(title)
-            TextFont { font_size: px(15) }
+            @heading(17.0)
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
         ]
     }
@@ -223,6 +228,7 @@ pub fn action_button(label: &'static str, tone: CarbonButtonTone) -> impl Scene 
             @variant: variant,
             @caption: bsn! { @caption(label) CarbonText(label) }
         }
+        Node { height: px(BUTTON_HEIGHT), padding: UiRect::horizontal(px(12)) }
     }
 }
 
@@ -243,7 +249,7 @@ pub fn eyebrow_text(value: &'static str) -> impl Scene {
         Text(value)
         CarbonText(value)
         CarbonUppercase
-        TextFont { font_size: px(10) }
+        TextFont { font_size: px(12) }
         template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
     }
 }
@@ -289,7 +295,7 @@ pub fn key_badge(key: impl Scene) -> impl Scene {
         })
         Children [
             @{key}
-            TextFont { font_size: px(10) }
+            TextFont { font_size: px(12) }
             template(|ctx| {
                 let theme = ctx.resource::<CarbonTheme>();
                 Ok(TextColor(theme.status_color(CarbonStatus::Neutral)))

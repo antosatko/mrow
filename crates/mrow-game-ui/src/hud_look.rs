@@ -6,6 +6,7 @@ use mrow_gameplay::{
     bosses::Boss, deliveries::Cargo, navigation::Goal, terrain::SiteKind, utilities::Utility,
     weapons::TurretKind, weather::WeatherKind,
 };
+use mrow_ui::narrow_font;
 
 pub(crate) const INK: Color = Color::srgb(1.0, 0.965, 0.925);
 pub(crate) const MUTED: Color = Color::srgb(0.851, 0.796, 0.902);
@@ -194,20 +195,6 @@ pub(crate) fn show_icon(image: &mut Mut<ImageNode>, icon: HudIcon, color: Color)
     }
 }
 
-/// The HUD's own font. The interface's stands in for letters it lacks, such as
-/// Greek and Cyrillic.
-fn hud_font(assets: &AssetServer, heavy: bool) -> FontSource {
-    let face = if heavy {
-        "ui/fonts/SairaSemiCondensed-SemiBold.ttf"
-    } else {
-        "ui/fonts/SairaSemiCondensed-Medium.ttf"
-    };
-    FontSource::List(vec![
-        FontSource::Handle(assets.load(face)),
-        FontSource::Handle(Handle::default()),
-    ])
-}
-
 /// Gives the rich text below it the HUD's font.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(crate) struct HudFont;
@@ -221,7 +208,7 @@ pub(crate) fn apply_hud_font(
     for root in &added {
         for entity in children.iter_descendants(root) {
             if let Ok(mut font) = fonts.get_mut(entity) {
-                font.font = hud_font(&assets, false);
+                font.font = narrow_font(&assets, false, 0.0).font;
             }
         }
     }
@@ -231,11 +218,9 @@ pub(crate) fn apply_hud_font(
 pub(crate) fn hud_text(size: f32, color: Color) -> impl Scene {
     bsn! {
         Text("")
-        template(move |ctx| Ok(TextFont {
-            font: hud_font(ctx.resource::<AssetServer>(), size >= HEAVY),
-            font_size: FontSize::Px(size),
-            ..default()
-        }))
+        template(move |ctx| {
+            Ok(narrow_font(ctx.resource::<AssetServer>(), size >= HEAVY, size))
+        })
         TextColor(color)
         Pickable::IGNORE
         template(|_| Ok(TextShadow {

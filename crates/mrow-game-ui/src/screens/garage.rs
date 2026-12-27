@@ -61,7 +61,7 @@ fn scene(mode: GameMode, utility: bool) -> impl SceneList {
         ),
         GameMode::Zen => ("garage.title.zen", "garage.help.zen", AppState::ModeSelect),
     };
-    let spec = WindowSpec::new(title, WindowSize::Fitted)
+    let spec = WindowSpec::new(title, WindowSize::Sheet)
         .with_help(title, help)
         .closable();
     bsn_list! {
@@ -156,6 +156,7 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
         --
         @window_actions(bsn_list! {
             @action_button(start, CarbonButtonTone::Primary)
+            Node { height: px(44), min_width: px(220) }
             on(start_drive)
         })
     }
@@ -236,7 +237,7 @@ fn figure(value: GarageText, label: &'static str) -> impl Scene {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             row_gap: px(2),
-            border_radius: BorderRadius::all(px(7)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         Children [

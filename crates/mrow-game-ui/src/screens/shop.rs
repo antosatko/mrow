@@ -16,7 +16,7 @@ use crate::shop::{BuyButton, JOB_ROW, ShopLine, ShopRowNode, ShopText, buy_ware}
 use mrow_gameplay::{shops::MAX_WARES, ui_stack::UiLayer};
 
 pub(crate) fn shop_panel() -> impl Scene {
-    let spec = WindowSpec::new("shop.title", WindowSize::Medium)
+    let spec = WindowSpec::new("shop.title", WindowSize::Dock)
         .with_help("shop.title", "shop.help")
         .closable();
     let rows: Vec<_> = (0..MAX_WARES).map(ware_row).collect();
@@ -30,9 +30,9 @@ pub(crate) fn shop_panel() -> impl Scene {
                 column_gap: px(16),
             }
             Children [
-                @shop_text(ShopText::Place, 15.0, true)
+                @shop_text(ShopText::Place, 18.0, true)
                 --
-                @shop_line(ShopLine::Scrap, 4, 18.0, CarbonTextTone::Ink)
+                @shop_line(ShopLine::Scrap, 4, 24.0, CarbonTextTone::Ink)
                 Node { flex_shrink: 0.0 }
             ]
             --
@@ -67,13 +67,13 @@ fn ware_row(index: usize) -> impl Scene {
         Node {
             width: percent(100),
             flex_shrink: 0.0,
-            padding: UiRect::all(px(12)),
+            padding: UiRect::vertical(px(12)),
             align_items: AlignItems::Center,
             column_gap: px(16),
-            border_radius: BorderRadius::all(px(7)),
+            border: UiRect::top(px(1)),
         }
         ShopRowNode(index)
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
+        template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().line)))
         Children [
             Node {
                 flex_grow: 1.0,
@@ -83,7 +83,7 @@ fn ware_row(index: usize) -> impl Scene {
                 row_gap: px(4),
             }
             Children [
-                @shop_text(ShopText::Name(index), 16.0, false)
+                @shop_text(ShopText::Name(index), 18.0, false)
                 --
                 @shop_line(ShopLine::Kind(index), 24, 12.0, CarbonTextTone::Quiet)
                 --
@@ -94,7 +94,7 @@ fn ware_row(index: usize) -> impl Scene {
                 @variant: ButtonVariant::Primary,
                 @caption: bsn! { @caption("") template(move |_| Ok(ShopText::Button(index))) }
             }
-            Node { width: px(170), flex_shrink: 0.0 }
+            Node { width: px(170), height: px(38), flex_shrink: 0.0 }
             BuyButton(index)
             on(buy_ware)
         ]

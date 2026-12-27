@@ -90,7 +90,7 @@ pub fn item_grid(columns: u16, cells: impl SceneList) -> impl Scene {
             align_content: AlignContent::Start,
             column_gap: px(ITEM_GRID_GAP),
             row_gap: px(ITEM_GRID_GAP),
-            border_radius: BorderRadius::all(px(6)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
         Children [
@@ -167,14 +167,14 @@ pub fn item_grid_tile(art: impl Scene, label: impl Scene, amount: impl Scene) ->
                 @{label}
                 Node { min_width: px(0), flex_shrink: 1.0, overflow: Overflow::clip() }
                 Pickable::IGNORE
-                TextFont { font_size: px(9) }
+                TextFont { font_size: px(12) }
                 TextLayout { linebreak: LineBreak::NoWrap }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                 --
                 @{amount}
                 Node { flex_shrink: 0.0 }
                 Pickable::IGNORE
-                TextFont { font_size: px(9) }
+                TextFont { font_size: px(12) }
                 TextLayout { linebreak: LineBreak::NoWrap }
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().quiet)))
             ]

@@ -60,7 +60,7 @@ pub fn notification_toast(text: impl Scene) -> impl Scene {
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Stretch,
             overflow: Overflow::clip(),
-            border_radius: BorderRadius::all(px(7)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_raised)))
         CarbonToast

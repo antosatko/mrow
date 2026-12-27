@@ -154,7 +154,7 @@ fn paint() -> impl SceneList {
             Node {
                 width: px(64),
                 flex_shrink: 0.0,
-                border_radius: BorderRadius::all(px(7)),
+                border_radius: BorderRadius::all(px(4)),
             }
             EditorBox::Sample
             BackgroundColor(Color::NONE)
@@ -224,7 +224,7 @@ fn card(index: usize) -> impl Scene {
             align_items: AlignItems::Center,
             justify_content: JustifyContent::FlexEnd,
             row_gap: px(3),
-            border_radius: BorderRadius::all(px(8)),
+            border_radius: BorderRadius::all(px(4)),
         }
         BackgroundColor(Color::NONE)
         BorderColor
@@ -257,7 +257,7 @@ fn swatch(index: usize) -> impl Scene {
             width: px(34),
             height: px(28),
             border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(6)),
+            border_radius: BorderRadius::all(px(4)),
         }
         BackgroundColor(Color::srgb_u8(red, green, blue))
         BorderColor

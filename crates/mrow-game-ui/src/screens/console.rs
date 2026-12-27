@@ -22,7 +22,7 @@ use mrow_gameplay::{console::ConsoleRequest, ui_stack::UiLayer};
 use super::{gun_building::scrolling, window::game_window};
 
 pub(crate) fn console_panel() -> impl Scene {
-    let spec = WindowSpec::new("console.title", WindowSize::Medium)
+    let spec = WindowSpec::new("console.title", WindowSize::Dock)
         .with_help("console.title", "console.help")
         .closable();
     bsn! {

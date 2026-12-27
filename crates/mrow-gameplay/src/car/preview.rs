@@ -29,7 +29,7 @@ const START_YAW: f32 = 2.45;
 /// one grass supports.
 const STAGE: Vec3 = Vec3::new(0.0, -4000.0, 0.0);
 const LAYER: usize = 31;
-const BACKDROP: Color = Color::srgb(0.114, 0.145, 0.180);
+const BACKDROP: Color = Color::srgb(0.082, 0.071, 0.055);
 
 /// What the previewed car is and carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

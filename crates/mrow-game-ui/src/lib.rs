@@ -45,6 +45,7 @@ impl Plugin for UiPlugin {
         app.add_plugins((minimap::plugin, way_arrow::plugin))
             .add_observer(sounds::click)
             .init_resource::<bevy::winit::WinitSettings>()
+            .add_systems(Startup, screens::window::hold_land)
             .add_systems(
                 Update,
                 update_mode::apply_update_mode
@@ -97,6 +98,7 @@ impl Plugin for UiPlugin {
                     )
                         .chain(),
                     screens::settings::settings_tabs_projection,
+                    screens::modes::update_mode_cards,
                     confirm::confirm_button_projection,
                     systems::apply_ui_scale,
                     systems::cursor_projection,

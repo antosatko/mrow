@@ -8,7 +8,7 @@ use mrow_core::state::AppState;
 use super::window::app_window;
 
 pub(crate) fn scene() -> impl SceneList {
-    let spec = WindowSpec::new("credits.title", WindowSize::Medium).closable();
+    let spec = WindowSpec::new("credits.title", WindowSize::Dock).closable();
     bsn_list! {
         Camera2d
         DespawnOnExit::<AppState>(AppState::Credits)

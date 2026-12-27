@@ -5,7 +5,7 @@
 use bevy::{
     camera::Hdr, core_pipeline::tonemapping::Tonemapping, prelude::*, ui_widgets::Activate,
 };
-use mrow_ui::{CarbonButtonTone, WindowSize, WindowSpec, action_button, muted_text};
+use mrow_ui::{WindowSize, WindowSpec, menu_item, muted_text};
 
 use mrow_core::state::AppState;
 use mrow_gameplay::{
@@ -103,18 +103,17 @@ fn game_menu_modal(mode: GameMode) -> impl Scene {
     let race = when(
         mode.is_race(),
         bsn_list! {
-            @action_button("race.restart", CarbonButtonTone::Secondary)
+            @menu_item("race.restart", false)
             on(super::races::race_again)
             --
-            @game_menu_action("race.choose", GameMenuAction::ExitToRaces, CarbonButtonTone::Secondary)
+            @game_menu_action("race.choose", GameMenuAction::ExitToRaces, false)
         },
     );
-    let spec = WindowSpec::new("game_menu.title", WindowSize::Compact)
-        .with_help("game_menu.title", "game_menu.help")
-        .closable();
+    let spec = WindowSpec::new("game_menu.title", WindowSize::Menu)
+        .with_help("game_menu.title", "game_menu.help");
     bsn! {
         @game_window(30, UiLayer::GameMenu, spec, bsn_list! {
-            @game_menu_action("game_menu.continue", GameMenuAction::Continue, CarbonButtonTone::Primary)
+            @game_menu_action("game_menu.continue", GameMenuAction::Continue, true)
             --
             {race}
             --
@@ -124,7 +123,7 @@ fn game_menu_modal(mode: GameMode) -> impl Scene {
             --
             @open_button("game_menu.settings", UiLayer::Settings)
             --
-            @game_menu_action("game_menu.exit_main", GameMenuAction::ExitToMain, CarbonButtonTone::Secondary)
+            @game_menu_action("game_menu.exit_main", GameMenuAction::ExitToMain, false)
         })
     }
 }
@@ -132,7 +131,7 @@ fn game_menu_modal(mode: GameMode) -> impl Scene {
 /// Opens another window over the menu.
 fn open_button(label: &'static str, layer: UiLayer) -> impl Scene {
     bsn! {
-        @action_button(label, CarbonButtonTone::Secondary)
+        @menu_item(label, false)
         on(move |_activate: On<Activate>, mut ui: ResMut<UiStack>| { ui.push(layer); })
     }
 }
@@ -144,13 +143,9 @@ enum GameMenuAction {
     ExitToMain,
 }
 
-fn game_menu_action(
-    label: &'static str,
-    action: GameMenuAction,
-    tone: CarbonButtonTone,
-) -> impl Scene {
+fn game_menu_action(label: &'static str, action: GameMenuAction, lead: bool) -> impl Scene {
     bsn! {
-        @action_button(label, tone)
+        @menu_item(label, lead)
         on(move |_activate: On<Activate>,
             mut ui: ResMut<UiStack>,
             mut exit: ResMut<ExitRequest>| {
@@ -168,12 +163,12 @@ fn game_menu_action(
 }
 
 fn pause_overlay() -> impl Scene {
-    let spec = WindowSpec::new("pause.title", WindowSize::Compact)
+    let spec = WindowSpec::new("pause.title", WindowSize::Menu)
         .with_help("pause.title", "pause.help")
         .closable();
     bsn! {
         @game_window(25, UiLayer::Pause, spec, bsn_list! {
-            @action_button("pause.open_menu", CarbonButtonTone::Secondary)
+            @menu_item("pause.open_menu", false)
             on(|_activate: On<Activate>, mut ui: ResMut<UiStack>| {
                 ui.push(UiLayer::GameMenu);
             })
@@ -184,20 +179,20 @@ fn pause_overlay() -> impl Scene {
 /// The game-over screen after the car is wrecked. It has no Close: the
 /// player tries again, starts a new drive, or leaves.
 fn wreck_screen() -> impl Scene {
-    let spec = WindowSpec::new("wrecked.title", WindowSize::Compact);
+    let spec = WindowSpec::new("wrecked.title", WindowSize::Menu);
     bsn! {
         @game_window(40, UiLayer::Wrecked, spec, bsn_list! {
             @muted_text("wrecked.body", 14.0)
             --
-            @action_button("wrecked.try_again", CarbonButtonTone::Primary)
+            @menu_item("wrecked.try_again", true)
             on(try_again)
             --
-            @action_button("wrecked.new_drive", CarbonButtonTone::Secondary)
+            @menu_item("wrecked.new_drive", false)
             on(|_activate: On<Activate>, mut exit: ResMut<ExitRequest>| {
                 exit.0 = Some(ExitTarget::Garage);
             })
             --
-            @action_button("wrecked.main_menu", CarbonButtonTone::Secondary)
+            @menu_item("wrecked.main_menu", false)
             on(|_activate: On<Activate>, mut exit: ResMut<ExitRequest>| {
                 exit.0 = Some(ExitTarget::MainMenu);
             })

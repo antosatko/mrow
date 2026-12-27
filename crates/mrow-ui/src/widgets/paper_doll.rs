@@ -15,7 +15,7 @@ pub fn equipment_slot(icon: CarbonIcon) -> impl Scene {
             position_type: PositionType::Relative,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(px(7)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         Children [
@@ -38,7 +38,7 @@ pub fn gear_slot(label: &'static str, icon: CarbonIcon) -> impl Scene {
             overflow: Overflow::clip(),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(px(7)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt)))
         Children [
@@ -46,7 +46,7 @@ pub fn gear_slot(label: &'static str, icon: CarbonIcon) -> impl Scene {
             --
             Text(label)
             CarbonText(label)
-            TextFont { font_size: px(10) }
+            TextFont { font_size: px(12) }
             template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
         ]
     }
@@ -138,7 +138,7 @@ pub fn paper_doll_slot_with(
             align_items: AlignItems::Center,
             row_gap: px(1),
             border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(7)),
+            border_radius: BorderRadius::all(px(4)),
         }
         template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_alt.with_alpha(0.78))))
         CarbonReferenceTrigger(reference)

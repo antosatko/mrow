@@ -7,7 +7,7 @@ mod player_build;
 mod wine;
 
 use bevy::{
-    feathers::{FeathersPlugins, dark_theme::create_dark_theme, theme::UiTheme},
+    feathers::{FeathersPlugins, theme::UiTheme},
     gilrs::GilrsPlugin,
     log::LogPlugin,
     prelude::*,
@@ -20,7 +20,7 @@ use mrow_core::benchmark::{BenchmarkPlugin, system_timing_layer};
 use mrow_core::{state::AppState, storage};
 use mrow_game_ui::UiPlugin;
 use mrow_gameplay::{GameplayPlugin, camera::SKY_COLOR};
-use mrow_ui::CarbonPlugin;
+use mrow_ui::{CarbonPlugin, control_theme};
 
 /// Stack of each thread that loads assets, in bytes. Only what is used takes
 /// memory.
@@ -88,7 +88,7 @@ pub fn run() {
         // In-game ambient light comes from the sky (`environment`).
         .insert_resource(GlobalAmbientLight::NONE)
         .init_state::<AppState>()
-        .insert_resource(UiTheme(create_dark_theme()))
+        .insert_resource(UiTheme(control_theme()))
         .add_plugins((FeathersPlugins, CarbonPlugin, UiPlugin, GameplayPlugin));
     #[cfg(windows)]
     app.add_systems(PreStartup, wine::silence_accessibility);

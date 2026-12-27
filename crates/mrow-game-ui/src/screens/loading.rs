@@ -2,13 +2,14 @@
 //! it has come, and a tip that changes now and then.
 
 use bevy::prelude::*;
-use mrow_ui::{CarbonText, CarbonTheme};
+use mrow_ui::{CarbonText, CarbonTheme, heading};
 use std::{
     collections::hash_map::RandomState,
     hash::BuildHasher,
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use super::window::dusk_land;
 use mrow_core::state::AppState;
 use mrow_gameplay::loading::{LoadingProgress, LoadingStep};
 
@@ -73,73 +74,66 @@ pub(crate) fn scene() -> impl SceneList {
     }
 }
 
+/// Everything stands at the foot of the picture, over a bar as wide as the
+/// screen.
 fn loading_content() -> impl Scene {
     bsn! {
         Node {
             width: percent(100),
             height: percent(100),
-            min_width: px(0),
-            min_height: px(0),
-            padding: UiRect::axes(px(20), px(24)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::FlexEnd,
         }
-        template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().page)))
         DespawnOnExit::<AppState>(AppState::Loading)
         Children [
+            @dusk_land()
+            --
             Node {
                 width: percent(100),
-                max_width: px(460),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(12),
+                padding: UiRect::axes(px(44), px(22)),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::FlexEnd,
+                column_gap: px(32),
             }
             Children [
                 Node {
-                    width: percent(100),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Baseline,
-                    column_gap: px(16),
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    max_width: px(720),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(6),
                 }
                 Children [
                     Text("")
                     CarbonText("loading.rivers")
                     LoadingPart::Step
-                    TextFont { font_size: px(22) }
+                    @heading(34.0)
                     template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
                     --
-                    Text("")
-                    LoadingPart::Percent
-                    TextFont { font_size: px(15) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+                    // Room for two lines, so the rest does not move with the tip.
+                    Node { width: percent(100), min_height: px(42) }
+                    Children [
+                        Text("")
+                        CarbonText("loading.tip_1")
+                        LoadingPart::Tip
+                        Node { width: percent(100) }
+                        TextFont { font_size: px(16) }
+                        template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
+                    ]
                 ]
                 --
-                Node {
-                    width: percent(100),
-                    height: px(8),
-                    border_radius: BorderRadius::all(px(4)),
-                    overflow: Overflow::clip(),
-                }
-                template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().panel_raised)))
-                Children [
-                    Node {
-                        width: percent(0),
-                        height: percent(100),
-                        border_radius: BorderRadius::all(px(4)),
-                    }
-                    LoadingPart::Fill
-                    template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().accent)))
-                ]
-                --
-                // Room for two lines, so the rest does not move with the tip.
-                Node { width: percent(100), min_height: px(44), margin: UiRect::top(px(8)) }
-                Children [
-                    Text("")
-                    CarbonText("loading.tip_1")
-                    LoadingPart::Tip
-                    Node { width: percent(100) }
-                    TextFont { font_size: px(14) }
-                    template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
-                ]
+                Text("")
+                LoadingPart::Percent
+                @heading(64.0)
+                template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().accent)))
+            ]
+            --
+            Node { width: percent(100), height: px(6), flex_shrink: 0.0 }
+            template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().surface_deep)))
+            Children [
+                Node { width: percent(0), height: percent(100) }
+                LoadingPart::Fill
+                template(|ctx| Ok(BackgroundColor(ctx.resource::<CarbonTheme>().accent)))
             ]
         ]
     }

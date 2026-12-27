@@ -3,14 +3,14 @@
 //! pronouns setting is unset.
 
 use bevy::{prelude::*, ui_widgets::Activate};
-use mrow_ui::{CarbonButtonTone, WindowSize, WindowSpec, action_button, muted_text};
+use mrow_ui::{WindowSize, WindowSpec, menu_item, muted_text};
 
 use super::{setting_controls::pronouns_label, window::app_window};
 use mrow_core::state::AppState;
 use mrow_gameplay::settings::{PlayerSettings, Pronouns};
 
 pub(crate) fn scene() -> impl SceneList {
-    let spec = WindowSpec::new("welcome.title", WindowSize::Compact);
+    let spec = WindowSpec::new("welcome.title", WindowSize::Menu);
     bsn_list! {
         Camera2d
         DespawnOnExit::<AppState>(AppState::Welcome)
@@ -29,7 +29,7 @@ pub(crate) fn scene() -> impl SceneList {
 
 fn pronouns_button(pronouns: Pronouns) -> impl Scene {
     bsn! {
-        @action_button(pronouns_label(pronouns), CarbonButtonTone::Secondary)
+        @menu_item(pronouns_label(pronouns), false)
         on(move |_activate: On<Activate>,
             mut settings: ResMut<PlayerSettings>,
             mut next_state: ResMut<NextState<AppState>>| {

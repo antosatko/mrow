@@ -4,8 +4,8 @@ use bevy::{feathers::controls::ButtonVariant, prelude::*, ui::Pressed};
 
 /// Carbon design tokens shared by every Carbon UI scene.
 ///
-/// Use neutral surface steps for ordinary hierarchy. Azure is reserved for
-/// selected controls, links, focus, and primary actions; status colours are
+/// Use the warm brown surface steps for ordinary hierarchy. Burnt orange is reserved
+/// for selected controls, links, focus, and primary actions; status colours are
 /// reserved for actual status information.
 #[derive(Resource, Clone, Debug)]
 pub struct CarbonTheme {
@@ -19,6 +19,10 @@ pub struct CarbonTheme {
     pub quiet: Color,
     pub accent: Color,
     pub accent_hover: Color,
+    /// Text on the accent colour.
+    pub on_accent: Color,
+    /// The filled part of a slider.
+    pub bar: Color,
     pub line: Color,
     pub line_strong: Color,
     pub positive: Color,
@@ -30,7 +34,8 @@ pub struct CarbonTheme {
     pub overlay: Color,
     /// Highlight colours for game terms in running text; see `CarbonHighlight`.
     pub gold: Color,
-    /// Epic item rarity; the other rarities reuse ink, positive, and accent.
+    /// Item rarities; the other two reuse ink and positive.
+    pub rare: Color,
     pub epic: Color,
     pub wood: Color,
     pub stone: Color,
@@ -39,29 +44,32 @@ pub struct CarbonTheme {
 impl Default for CarbonTheme {
     fn default() -> Self {
         Self {
-            page: Color::srgb(0.086, 0.098, 0.118),         // #16191e
-            panel: Color::srgb(0.133, 0.157, 0.192),        // #222831
-            panel_alt: Color::srgb(0.169, 0.204, 0.251),    // #2b3440
-            panel_raised: Color::srgb(0.224, 0.271, 0.329), // #394554
-            surface_deep: Color::srgb(0.114, 0.145, 0.180), // #1d252e
-            ink: Color::srgb(0.945, 0.957, 0.969),          // #f1f4f7
-            muted: Color::srgb(0.780, 0.820, 0.863),        // #c7d1dc
-            quiet: Color::srgb(0.627, 0.686, 0.741),        // #a0afbd
-            accent: Color::srgb(0.467, 0.718, 1.000),       // #77b7ff
-            accent_hover: Color::srgb(0.639, 0.816, 1.000), // #a3d0ff
-            line: Color::srgb(0.227, 0.275, 0.329),         // #3a4654
-            line_strong: Color::srgb(0.333, 0.396, 0.459),  // #556575
-            positive: Color::srgb(0.416, 0.851, 0.639),     // #6ad9a3
-            positive_background: Color::srgba(0.416, 0.851, 0.639, 0.10),
-            warning: Color::srgb(1.000, 0.820, 0.400), // #ffd166
-            warning_background: Color::srgba(1.000, 0.820, 0.400, 0.10),
-            danger: Color::srgb(1.000, 0.490, 0.533), // #ff7d88
-            danger_background: Color::srgba(1.000, 0.490, 0.533, 0.10),
-            overlay: Color::srgba(0.035, 0.045, 0.065, 0.72),
-            gold: Color::srgb(0.949, 0.757, 0.306),  // #f2c14e
-            epic: Color::srgb(0.773, 0.553, 1.000),  // #c58dff
-            wood: Color::srgb(0.831, 0.584, 0.353),  // #d4955a
-            stone: Color::srgb(0.612, 0.765, 0.788), // #9cc3c9
+            page: Color::srgb_u8(25, 20, 18),
+            panel: Color::srgb_u8(36, 29, 26),
+            panel_alt: Color::srgb_u8(49, 40, 36),
+            panel_raised: Color::srgb_u8(69, 56, 50),
+            surface_deep: Color::srgb_u8(21, 16, 14),
+            ink: Color::srgb_u8(248, 240, 230),
+            muted: Color::srgb_u8(220, 205, 192),
+            quiet: Color::srgb_u8(184, 165, 152),
+            accent: Color::srgb_u8(232, 147, 90),
+            accent_hover: Color::srgb_u8(244, 168, 115),
+            on_accent: Color::srgb_u8(30, 15, 6),
+            bar: Color::srgb_u8(138, 95, 72),
+            line: Color::srgb_u8(64, 52, 46),
+            line_strong: Color::srgb_u8(117, 99, 90),
+            positive: Color::srgb_u8(134, 220, 192),
+            positive_background: Color::srgb_u8(134, 220, 192).with_alpha(0.12),
+            warning: Color::srgb_u8(243, 207, 107),
+            warning_background: Color::srgb_u8(243, 207, 107).with_alpha(0.12),
+            danger: Color::srgb_u8(255, 131, 127),
+            danger_background: Color::srgb_u8(255, 131, 127).with_alpha(0.12),
+            overlay: Color::srgb_u8(16, 11, 8).with_alpha(0.3),
+            gold: Color::srgb_u8(243, 194, 88),
+            rare: Color::srgb_u8(147, 183, 242),
+            epic: Color::srgb_u8(203, 157, 245),
+            wood: Color::srgb_u8(217, 159, 108),
+            stone: Color::srgb_u8(163, 196, 201),
         }
     }
 }
@@ -76,7 +84,7 @@ impl CarbonTheme {
             CarbonHighlight::Quiet => self.quiet,
             CarbonHighlight::Common => self.ink,
             CarbonHighlight::Uncommon => self.positive,
-            CarbonHighlight::Rare => self.accent,
+            CarbonHighlight::Rare => self.rare,
             CarbonHighlight::Epic => self.epic,
         }
     }
@@ -220,9 +228,6 @@ impl Plugin for CarbonPlugin {
         install_default_font(app);
         app.init_resource::<CarbonTheme>()
             .init_resource::<bevy::picking::cursor::OverrideCursor>()
-            .add_observer(crate::drag::drag_windows)
-            .add_observer(crate::drag::start_drag_cursor)
-            .add_observer(crate::drag::end_drag_cursor)
             .init_resource::<crate::item_drag::CarbonItemDrag>()
             .add_observer(crate::layout::scroll_sideways)
             .add_observer(crate::item_drag::start_item_drag)
@@ -236,13 +241,9 @@ impl Plugin for CarbonPlugin {
                 Update,
                 (
                     update_button_styles,
-                    update_tab_labels,
+                    (update_tab_labels, crate::dusk::embolden_filled_buttons).chain(),
                     crate::reference::track_reference_hover,
-                    (
-                        crate::drag::keep_draggables_in_view,
-                        crate::drag::apply_drag_offsets,
-                    )
-                        .chain(),
+                    crate::widgets::update_menu_items,
                     crate::notifications::update_toasts,
                 ),
             )
@@ -255,6 +256,7 @@ impl Plugin for CarbonPlugin {
             .add_systems(
                 Startup,
                 (
+                    crate::dusk::hold_fonts,
                     crate::navigation::setup_arrow_navigation,
                     crate::item_drag::setup_keyboard_item_drag,
                 ),
