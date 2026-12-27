@@ -3,10 +3,13 @@
 Ported from the Carbon UI of delta-slayers; `crates/mrow-ui/README.md`
 documents the widget library.
 
+- **Look**: see "Visual direction" in the widget library's README. Screens
+  outside the drive stand on a picture (`dusk_land` in `screens/window.rs`).
+  The HUD has a palette of its own (`hud_look.rs`).
 - **Main menu**: Continue (when an autosave exists), Play, Load game,
   Settings, Credits, Exit.
 - **Starting a game**: Play opens the mode screen (`screens/modes.rs`), one
-  card per `GameMode`, and each mode its own setup. Adventure and Zen go to
+  picture card per `GameMode`, and each mode its own setup. Adventure and Zen go to
   the garage (`screens/garage.rs`), which shows only what the mode has, and
   start in a world with a random seed. Race goes to the race screen
   (`screens/races.rs`): the list of challenges, the chosen one's details and

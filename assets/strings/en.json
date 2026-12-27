@@ -22,7 +22,6 @@
   },
   "mode": {
     "title": "Choose a mode",
-    "choose": "Choose",
     "adventure": {
       "name": "Adventure",
       "description": "Armed enemies hunt you. Earn {em: scrap}, build up your {em: gun}, and see how far you get."

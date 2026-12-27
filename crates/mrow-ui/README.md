@@ -6,17 +6,26 @@ Carbon-inspired visual language for game-specific presentation.
 
 ## Visual direction
 
-Carbon uses a neutral graphite surface hierarchy with one restrained azure
-accent. Ordinary navigation, metadata, icons, and item artwork remain neutral.
-Azure is reserved for primary actions, selected states, links, and focus.
-Positive, warning, and danger colors appear only where they communicate status,
-using subtle tinted surfaces rather than bright fills.
+Carbon stands on muted warm browns with cream text and one burnt orange accent
+(`CarbonTheme`). Orange is for what is chosen, the way on, and focus; status
+colours appear only where they say something. Keep text at least 4.5:1 against
+its ground, and none under 12 px. Titles, headings and menus are set in Saira
+Semi Condensed (`heading`), everything read as sentences in Fira Sans.
 
-Panels rely on spacing, tonal surfaces, and soft elevation instead of decorative
-outlines. Item tiles are square and artwork-first, with the item name and an
-optional quantity overlaid at the bottom. Use a hoverable help affordance only
-where contextual guidance adds useful information; simple screens use a plain
-title. Screens with multiple views can place a tab row directly underneath.
+Windows do not float (`WindowSize`): a `Sheet` fills the screen, a `Dock`
+stands along the left edge, and a `Menu` lies there on a shade that runs out,
+so the world stays in view. Lists are parted by thin lines rather than boxes.
+
+What a control does shows in its shape:
+
+| Control | Use |
+| --- | --- |
+| `menu_item` | a line of a menu |
+| `chooser(Chooser::Page, ..)`, underlined | the pages of a window |
+| `chooser(Chooser::Switch, ..)`, joined | the halves of a page |
+| `chooser(Chooser::Filter, ..)`, an outlined chip | what a list shows |
+| `screen_tab`, filled orange when selected | a choice that takes effect |
+| `action_button` | an action; one `Primary` a screen |
 
 ## Setup
 
@@ -24,11 +33,11 @@ Install Bevy Feathers and the game's presentation plugin once:
 
 ```rust
 use bevy::{
-    feathers::{dark_theme::create_dark_theme, theme::UiTheme, FeathersPlugins},
+    feathers::{theme::UiTheme, FeathersPlugins},
     prelude::*,
 };
 
-app.insert_resource(UiTheme(create_dark_theme()));
+app.insert_resource(UiTheme(control_theme()));
 app.add_plugins((FeathersPlugins, CarbonPlugin));
 ```
 
@@ -97,8 +106,8 @@ angled coin with a reeded edge so it reads as currency even at text size.
   timing, and selection projection.
 - root and panel provide full-window and raised-surface layout.
 - page_title and page_header provide plain titles or titles with contextual help;
-  screen_tabs and screen_tab provide optional second-row screen navigation. Each tab carries a CarbonTab
-  component; update its selected field to project active-tab styling.
+  screen_tabs and screen_tab provide rows of choices, chooser_row and chooser what picks the view. Each
+  carries a CarbonTab; update its selected field to project its styling.
 - section_header, action_button, badge, eyebrow_text, muted_text, and
   key_hint provide common hierarchy, helper copy, and keyboard affordances.
 - dropdown(slots) and text_field(placeholder, max_characters) are form controls
@@ -113,10 +122,9 @@ angled coin with a reeded edge so it reads as currency even at text size.
   Items can also be picked up and dropped with Enter.
 - Titles (page_title, page_header, window) are single-line text: a wrapping
   title is measured as one word per line and reserves that height.
-- window is the one window shell: backdrop, sized frame (WindowSize; Fitted is as
-  tall as its contents, Wide holds a canvas), title bar
+- window is the one window shell: backdrop, place (WindowSize), title bar
   from WindowSpec (title, then the optional help_affordance "?" and
-  Close button at the top right), title-bar dragging, and a scrolling content
+  Close button at the top right), and a scrolling content
   column. Close triggers WindowCloseRequested on the window root (CarbonWindow);
   the owner observes it and decides what closing means. Windows own no
   navigation, lifetime, or initial visibility: callers attach those.
@@ -125,10 +133,7 @@ angled coin with a reeded edge so it reads as currency even at text size.
   keeps the sidebar in place while the main column scrolls on its own, with
   a scrollbar, for content that grows without bound. item_grid(columns, cells) shares its width
   between `columns` square cells per row, so a growing grid is sized in
-  whole rows by its cell count. CarbonDraggable and
-  CarbonDragHandle make any node draggable by a handle; drags that start on a
-  button are left to the button. Draggables are clamped every frame so their
-  top band (title bar) and part of their width stay inside the parent.
+  whole rows by its cell count.
 - stat_bar displays a value and semantic progress fill.
 - item_tile and item_tile_optional are square, selectable icon tiles;
   item_art_tile is a passive image-first tile for inventory presentation.
@@ -204,8 +209,7 @@ Give new focusable widgets a `TabIndex` and a `FocusIndicator`.
 Cursors follow what a pointer press would do, using Bevy's `EntityCursor`
 (installed by FeathersPlugins): Feathers controls set their own; Carbon gives
 clickable terms and links, card buttons, selectable tiles, and toasts the
-pointer; "?" help and tip markers the help cursor; and window title bars the
-grab cursor, switching to grabbing while a window is dragged. Plain text and
+pointer; and "?" help and tip markers the help cursor. Plain text and
 passive tiles keep the default arrow. Give new interactive widgets an
 `EntityCursor` that matches their action.
 
@@ -231,7 +235,7 @@ tabs with working interactions:
   trade cells, and item art tiles; buying and selling update the balance.
 - Reference cards: a reading panel whose terms open nested reference entries
   (links, Related, Back, Escape), tip markers, and a reference term.
-- Windows & toasts: a draggable window with help and Close, and toasts of each
+- Windows & toasts: a window with help and Close, and toasts of each
   status that hold while hovered and dismiss on click.
 
 Cursors change with each element's action. Columns wrap when the window is too
