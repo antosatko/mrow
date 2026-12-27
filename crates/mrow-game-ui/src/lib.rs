@@ -46,6 +46,7 @@ impl Plugin for UiPlugin {
             .add_observer(sounds::click)
             .init_resource::<bevy::winit::WinitSettings>()
             .add_systems(Startup, screens::window::hold_land)
+            .add_systems(Update, screens::window::fit_land.in_set(UiSet::Projection))
             .add_systems(
                 Update,
                 update_mode::apply_update_mode

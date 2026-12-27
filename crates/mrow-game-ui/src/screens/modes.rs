@@ -20,7 +20,7 @@ use crate::{
 use mrow_core::state::AppState;
 use mrow_gameplay::GameMode;
 
-use super::window::{app_window, land_part};
+use super::window::{Land, app_window, land_picture};
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(crate) struct ModeCard;
@@ -58,11 +58,13 @@ const fn icon(mode: GameMode) -> HudIcon {
     }
 }
 
-/// The cards share one picture of the land, a third each.
-fn view(mode: GameMode) -> Rect {
-    let place = GameMode::ALL.iter().position(|other| *other == mode);
-    let left = place.unwrap_or(0) as f32 * 640.0;
-    Rect::new(left, 330.0, left + 640.0, 1041.0)
+/// What the card shows.
+const fn land(mode: GameMode) -> Land {
+    match mode {
+        GameMode::Adventure => Land::Adventure,
+        GameMode::Race => Land::Racing,
+        GameMode::Zen => Land::Zen,
+    }
 }
 
 /// The whole card is the button.
@@ -105,7 +107,7 @@ fn mode_card(mode: GameMode) -> impl Scene {
                 width: percent(100),
                 height: percent(72),
             }
-            @land_part(view(mode))
+            @land_picture(land(mode))
             --
             // The picture runs out into the card, and the card into the
             // accent while it is marked.

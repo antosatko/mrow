@@ -9,7 +9,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use super::window::dusk_land;
+use super::window::{Land, dusk_land};
 use mrow_core::state::AppState;
 use mrow_gameplay::loading::{LoadingProgress, LoadingStep};
 
@@ -86,7 +86,25 @@ fn loading_content() -> impl Scene {
         }
         DespawnOnExit::<AppState>(AppState::Loading)
         Children [
-            @dusk_land()
+            @dusk_land(Land::Loading)
+            --
+            // Darkens the land under the text.
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                bottom: px(0),
+                width: percent(100),
+                height: percent(45),
+            }
+            Pickable::IGNORE
+            template(|ctx| {
+                let shade = ctx.resource::<CarbonTheme>().page;
+                Ok(BackgroundGradient::from(LinearGradient::to_top(vec![
+                    ColorStop::new(shade.with_alpha(0.92), percent(0)),
+                    ColorStop::new(shade.with_alpha(0.6), percent(45)),
+                    ColorStop::new(shade.with_alpha(0.0), percent(100)),
+                ])))
+            })
             --
             Node {
                 width: percent(100),
