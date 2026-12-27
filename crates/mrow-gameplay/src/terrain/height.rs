@@ -20,6 +20,7 @@ use super::{
     erosion::Erosion,
     farmland::Farmland,
     landmarks::LandmarkMap,
+    plan::{Features, WorldPlan},
     railways::{Bed, RailwayMap},
     reefs,
     rivers::{Feature, Lake, Reach, RiverMap, WaterSample},
@@ -49,6 +50,8 @@ const HILLS: f32 = 15.0;
 
 /// Samples terrain height and colour for one world seed.
 pub struct TerrainHeight {
+    /// What this world has; the rest is never looked for.
+    pub features: Features,
     hills: Fbm<Perlin>,
     ranges: Perlin,
     detail: Perlin,
@@ -75,8 +78,11 @@ pub struct TerrainHeight {
 }
 
 impl TerrainHeight {
-    pub fn new(seed: u32) -> Self {
+    pub fn new(plan: impl Into<WorldPlan>) -> Self {
+        let plan = plan.into();
+        let WorldPlan { seed, features } = plan;
         Self {
+            features,
             // Three broad octaves: rolling, not lumpy.
             hills: Fbm::<Perlin>::new(seed.wrapping_add(1))
                 .set_octaves(3)
@@ -91,14 +97,14 @@ impl TerrainHeight {
             cliffs: Perlin::new(seed.wrapping_add(8)),
             ranges: Perlin::new(seed.wrapping_add(12)),
             erosion: Erosion::new(seed.wrapping_add(9)),
-            biomes: BiomeMap::new(seed),
+            biomes: BiomeMap::new(plan),
             farmland: Farmland::new(seed),
-            sites: SiteMap::new(seed),
+            sites: SiteMap::new(plan),
             summits: SummitMap::new(seed),
             towns: TownMap::new(seed),
             roads: RoadMap::default(),
             railways: RailwayMap::new(seed),
-            rivers: RiverMap::new(seed),
+            rivers: RiverMap::new(plan),
             vegetation: Vegetation::new(seed),
             landmarks: LandmarkMap::new(seed),
             start_height: OnceLock::new(),

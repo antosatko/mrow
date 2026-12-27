@@ -30,6 +30,7 @@ mod once_map;
 mod openings;
 mod parked;
 mod patch;
+mod plan;
 mod plants;
 mod prop_models;
 mod railways;
@@ -79,6 +80,7 @@ pub(crate) use imposters::Detail;
 pub(crate) use imposters::ImposterMaterial;
 pub use imposters::Imposters;
 pub use landmarks::LandmarkKind;
+pub use plan::{Features, WorldPlan};
 pub(crate) use prop_models::{PropModels, model_paths};
 pub(crate) use railways::Crossing;
 pub use railways::{
@@ -159,10 +161,11 @@ pub struct Terrain {
 }
 
 impl Terrain {
-    pub fn new(seed: u32) -> Self {
+    pub fn new(plan: impl Into<WorldPlan>) -> Self {
+        let plan = plan.into();
         Self {
-            seed,
-            height: Arc::new(TerrainHeight::new(seed)),
+            seed: plan.seed,
+            height: Arc::new(TerrainHeight::new(plan)),
         }
     }
 }

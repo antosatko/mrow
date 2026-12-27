@@ -77,6 +77,9 @@ impl TerrainHeight {
 
     /// The town in a cell (`TownMap::cell_of`), if one stands there.
     pub fn town_in_cell(&self, cell: IVec2) -> Option<Arc<Town>> {
+        if !self.features.towns {
+            return None;
+        }
         let station_near = |point: Vec2, distance: f32| {
             let low = SummitMap::cell_of(point - distance);
             let high = SummitMap::cell_of(point + distance);
@@ -168,6 +171,9 @@ impl TerrainHeight {
     /// The forecast station in a cell (`SummitMap::cell_of`), if a peak
     /// there has one.
     pub fn station_in_cell(&self, cell: IVec2) -> Option<Site> {
+        if !self.features.summits {
+            return None;
+        }
         self.summits
             .in_cell(
                 cell,

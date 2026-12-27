@@ -91,6 +91,9 @@ impl RailwayMap {
 
     /// The station of the town in town cell `cell`, if a line reaches it.
     pub(super) fn stop(&self, cell: IVec2, height: &TerrainHeight) -> Option<Stop> {
+        if !height.features.railways {
+            return None;
+        }
         self.stops.get_or_init(cell, || {
             let town = height.town_in_cell(cell)?;
             let joined = self.joined(cell, height);
@@ -126,6 +129,9 @@ impl RailwayMap {
     /// The town cells whose line on may reach the square from `low` to
     /// `high`, by the towns it joins.
     pub(super) fn cells_near(&self, low: Vec2, high: Vec2, height: &TerrainHeight) -> Vec<IVec2> {
+        if !height.features.railways {
+            return Vec::new();
+        }
         self.starts_near(low, high)
             .filter(|&cell| {
                 let center = |cell| Some(height.town_in_cell(cell)?.site.center);
@@ -199,6 +205,9 @@ impl RailwayMap {
 
     /// The lines on the 64 m cell `cell`.
     pub fn on(&self, cell: IVec2, height: &TerrainHeight) -> Option<Arc<RailCell>> {
+        if !height.features.railways {
+            return None;
+        }
         let tile = cell.div_euclid(IVec2::splat(PER_TILE));
         self.tiles
             .get_or_init(tile, || Arc::new(self.index(tile, height)))

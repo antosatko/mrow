@@ -13,6 +13,7 @@ use bevy::prelude::*;
 use noise::{Fbm, MultiFractal, NoiseFn, Perlin};
 
 use super::{
+    plan::WorldPlan,
     reefs::{Reef, ReefsMap},
     spires::{Crossing, SpiresMap},
 };
@@ -171,8 +172,9 @@ pub struct BiomeMap {
     /// The largest height layer: below about -0.16 is sea.
     continents: Fbm<Perlin>,
     moisture: Fbm<Perlin>,
-    spires: SpiresMap,
-    reefs: ReefsMap,
+    /// Neither is there in worlds without them.
+    spires: Option<SpiresMap>,
+    reefs: Option<ReefsMap>,
     /// Where farmland replaces the land's own biome.
     farms: Perlin,
     /// Where swamp replaces it.
@@ -180,7 +182,8 @@ pub struct BiomeMap {
 }
 
 impl BiomeMap {
-    pub fn new(seed: u32) -> Self {
+    pub fn new(plan: WorldPlan) -> Self {
+        let WorldPlan { seed, features } = plan;
         Self {
             continents: Fbm::<Perlin>::new(seed)
                 .set_octaves(4)
@@ -189,8 +192,8 @@ impl BiomeMap {
             moisture: Fbm::<Perlin>::new(seed.wrapping_add(10))
                 .set_octaves(3)
                 .set_frequency(1.0 / 1600.0),
-            spires: SpiresMap::new(seed),
-            reefs: ReefsMap::new(seed),
+            spires: features.spires.then(|| SpiresMap::new(seed)),
+            reefs: features.reefs.then(|| ReefsMap::new(seed)),
             farms: Perlin::new(seed.wrapping_add(14)),
             swamps: Perlin::new(seed.wrapping_add(15)),
         }
@@ -203,7 +206,7 @@ impl BiomeMap {
 
     /// The Spires in a cell (`SpiresMap::cell_of`), if it has them.
     pub fn crossing_in_cell(&self, cell: IVec2) -> Option<Arc<Crossing>> {
-        self.spires.in_cell(cell, &|at| self.continents(at.x, at.y))
+        (self.spires.as_ref()?).in_cell(cell, &|at| self.continents(at.x, at.y))
     }
 
     /// The Spires centred within `reach` of the square from `low` to `high`,
@@ -235,10 +238,9 @@ impl BiomeMap {
 
     /// The Reefs in a cell (`ReefsMap::cell_of`), if it has them.
     pub fn reef_in_cell(&self, cell: IVec2) -> Option<Arc<Reef>> {
-        self.reefs
-            .in_cell(cell, &|at| self.continents(at.x, at.y), &|at| {
-                self.crossing_near(at, 1500.0).is_some()
-            })
+        (self.reefs.as_ref()?).in_cell(cell, &|at| self.continents(at.x, at.y), &|at| {
+            self.crossing_near(at, 1500.0).is_some()
+        })
     }
 
     /// The Reefs centred within `reach` of the square from `low` to `high`,

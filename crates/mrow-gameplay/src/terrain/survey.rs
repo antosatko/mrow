@@ -221,6 +221,7 @@ impl Survey {
                     .collect()
             }
             Step::JoinTowns => (self.rail_square())
+                .filter(|_| height.features.railways)
                 .map(|(low, high)| {
                     let (low, high) = (low - TOWNS_REACH, high + TOWNS_REACH);
                     height.railways.starts_near(low, high).collect()

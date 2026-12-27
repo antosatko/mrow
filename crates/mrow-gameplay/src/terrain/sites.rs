@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use super::{
     height::{SNOW_LINE, WATER_LEVEL, smoothstep},
     once_map::OnceMap,
+    plan::WorldPlan,
     scatter::SplitMix,
 };
 
@@ -181,15 +182,18 @@ impl Site {
 /// region.
 pub struct SiteMap {
     seed: u32,
+    /// Whether the world has places at all.
+    places: bool,
     checked: OnceMap<IVec2, Option<Site>>,
     /// Which way each site that stands is turned, by its region.
     pub(super) turned: OnceMap<IVec2, f32>,
 }
 
 impl SiteMap {
-    pub fn new(seed: u32) -> Self {
+    pub fn new(plan: WorldPlan) -> Self {
         Self {
-            seed,
+            seed: plan.seed,
+            places: plan.features.places,
             checked: OnceMap::default(),
             turned: OnceMap::default(),
         }
@@ -203,6 +207,9 @@ impl SiteMap {
     /// the region with room for its pad and blend, so a point only ever
     /// looks at its own region.
     pub(super) fn candidate(&self, region: IVec2) -> Option<Site> {
+        if !self.places {
+            return None;
+        }
         let mut rng = SplitMix::new(self.seed ^ 0x51_7E5, region);
         if rng.unit() >= CHANCE {
             return None;

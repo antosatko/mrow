@@ -37,6 +37,7 @@ const BENDS: (usize, usize) = (3, 7);
 const LONGEST: usize = 3000;
 
 /// The water of one tile.
+#[derive(Default)]
 pub(super) struct Net {
     pub reaches: Vec<Reach>,
     pub lakes: Vec<Arc<Lake>>,

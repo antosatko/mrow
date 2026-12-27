@@ -121,6 +121,9 @@ impl LandmarkMap {
         kind: LandmarkKind,
         cell: IVec2,
     ) -> Option<Landmark> {
+        if !height.features.landmarks {
+            return None;
+        }
         let salt = 0x1A4D_0000 + kind as u32;
         let mut rng = SplitMix::new(self.seed ^ salt, cell);
         if rng.unit() >= kind.chance() {

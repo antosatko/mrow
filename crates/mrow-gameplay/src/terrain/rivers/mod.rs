@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use bevy::{platform::collections::HashMap, prelude::*};
 
-use super::{biome::BiomeMap, once_map::OnceMap};
+use super::{biome::BiomeMap, once_map::OnceMap, plan::WorldPlan};
 use course::{Courses, Net};
 use drainage::{Base, Drainage};
 pub use lake::Lake;
@@ -95,6 +95,8 @@ impl Feature {
 /// The rivers and lakes of one world seed, worked out on demand.
 pub struct RiverMap {
     seed: u32,
+    /// Whether water flows at all. Swamps keep their pools without it.
+    flows: bool,
     /// Where it rains most, and where swamps hold marsh pools.
     biomes: BiomeMap,
     drainage: Drainage,
@@ -107,10 +109,12 @@ pub struct RiverMap {
 }
 
 impl RiverMap {
-    pub fn new(seed: u32) -> Self {
+    pub fn new(plan: WorldPlan) -> Self {
+        let seed = plan.seed;
         Self {
             seed,
-            biomes: BiomeMap::new(seed),
+            flows: plan.features.rivers,
+            biomes: BiomeMap::new(plan),
             drainage: Drainage::new(seed),
             levels: LevelMap::default(),
             runoff: RunoffMap::default(),
@@ -131,6 +135,9 @@ impl RiverMap {
 
     /// Works out ahead of time what the rivers around `tile` need of it.
     pub(super) fn prepare(&self, tile: IVec2, base: Base) {
+        if !self.flows {
+            return;
+        }
         let feeds = |pit| self.levels.feeds(pit, self.seed, &self.drainage, base);
         (self.runoff).spread(tile, &self.drainage, &self.biomes, base, &feeds);
     }
@@ -138,6 +145,9 @@ impl RiverMap {
     /// The water of `tile`.
     fn net(&self, tile: IVec2, base: Base) -> Arc<Net> {
         self.nets.get_or_init(tile, || {
+            if !self.flows {
+                return Arc::default();
+            }
             let feeds = |pit| self.levels.feeds(pit, self.seed, &self.drainage, base);
             let runoff =
                 |tile: IVec2| (self.runoff).tile(tile, &self.drainage, &self.biomes, base, &feeds);

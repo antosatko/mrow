@@ -1,5 +1,14 @@
 # Terrain
 
+## What a world has (`gameplay/terrain/plan.rs`)
+
+A `WorldPlan` is a seed and the `Features` its world has: rivers, towns,
+railways, places, forecast stations, landmarks, the Spires and the Reefs. Drives
+have them all (`WorldPlan::full`). A race's world may leave out what its course
+does not need, which is then never worked out: most of the loading time goes
+into rivers, towns and railways. Features are asked for once per cell or tile,
+never per point of ground.
+
 ## Height field (`gameplay/terrain/height.rs`)
 
 `TerrainHeight` is a pure function of the world seed. The broad shape is
