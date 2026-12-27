@@ -255,7 +255,7 @@ fn copy_waiting(
                 ChildOf(entity),
             ));
             continue;
-        } else if matches!(detail, Some(Detail::Imposter(_))) {
+        } else if matches!(detail, Some(Detail::Imposter(_) | Detail::Middle(..))) {
             // Drawn far off only, where rays may as well hit the version for
             // close up; close up this one would shade that.
             continue;

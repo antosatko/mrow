@@ -28,6 +28,16 @@ underneath, sharing one material. Imposters bake vertex colours, so far
 plants match near ones. Models and their names:
 [assets/worlds/README.md](../../assets/worlds/README.md).
 
+## Wind (`gameplay/terrain/wind.rs`)
+
+Tree and bush models are drawn with a `StandardMaterial` whose vertex shader
+(`wind.wesl`, for the main pass, the prepass and shadows alike) leans a plant
+with its height as gusts roll by, rocks its branches and flutters its leaves,
+which carry how freely they move in their second UV set. It blows the way
+the grass's wind does, always as strongly. Imposters, dead trees and what rays
+hit stand still, and so does a plant that was knocked over: it gets its plain
+material back.
+
 ## Ground cover (`gameplay/terrain/cover.rs`)
 
 One try per 4 m cell: ferns in patches on the forest floor and along wood

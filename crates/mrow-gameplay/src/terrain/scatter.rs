@@ -11,6 +11,7 @@
 use avian3d::prelude::*;
 use bevy::{
     gltf::{Gltf, GltfMesh},
+    platform::collections::HashMap,
     prelude::*,
 };
 
@@ -22,14 +23,15 @@ use super::{
     fixtures::{self, Fixture, FixtureAssets},
     furnishings,
     height::{TerrainHeight, in_tree_band},
-    imposters::{Detail, Imposters},
+    imposters::{Detail, Imposters, StandIn},
     landmarks, marsh_cover, plants,
     prop_models::{Part, PropModels},
     rocks, shores, spires,
     structures::Structure,
     swamp::{self, DEAD},
-    treelines,
+    thin, treelines,
     vegetation::{self, Species},
+    wind::{self, Calm, Wind, WindMaterial},
 };
 use crate::layers::GameLayer;
 
@@ -295,8 +297,62 @@ pub struct PropAssets {
     dead_trees: usize,
     /// The living tree looks of each species, as indices into `trees`.
     species: [Vec<usize>; Species::ALL.len()],
+    /// What draws the parts of tree and bush models.
+    greenery: Greenery,
     pub(super) breakables: Breakables,
     pub(super) fixtures: FixtureAssets,
+}
+
+/// The lighter copies of plant models' meshes (`thin.rs`) and the materials
+/// that sway them (`wind.rs`), by the ones they stand for.
+#[derive(Default)]
+struct Greenery {
+    thin: HashMap<AssetId<Mesh>, Handle<Mesh>>,
+    windy: HashMap<AssetId<StandardMaterial>, Handle<WindMaterial>>,
+}
+
+impl Greenery {
+    fn add(
+        &mut self,
+        models: &PropModels,
+        meshes: &mut Assets<Mesh>,
+        materials: &Assets<StandardMaterial>,
+        winds: &mut Assets<WindMaterial>,
+    ) {
+        for (mesh, material, _) in models.variants.iter().flatten() {
+            let Some(look) = materials.get(material) else {
+                continue;
+            };
+            let leaves = matches!(look.alpha_mode, AlphaMode::Mask(_));
+            if leaves && let Some(mut mesh) = meshes.get_mut(mesh) {
+                wind::loosen(&mut mesh);
+            }
+            let lighter = meshes.get(mesh).and_then(|mesh| {
+                if leaves {
+                    thin::leaves(mesh)
+                } else {
+                    thin::bark(mesh)
+                }
+            });
+            if let Some(lighter) = lighter {
+                self.thin.insert(mesh.id(), meshes.add(lighter));
+            }
+            self.windy.entry(material.id()).or_insert_with(|| {
+                winds.add(WindMaterial {
+                    base: look.clone(),
+                    extension: Wind {},
+                })
+            });
+        }
+    }
+}
+
+/// Metres from the camera where the lighter model takes over.
+fn thins_at(kind: PropKind) -> f32 {
+    match kind {
+        PropKind::Bush => 8.0,
+        _ => 20.0,
+    }
 }
 
 impl PropAssets {
@@ -413,6 +469,7 @@ pub fn setup_prop_assets(
     );
     let mut assets = PropAssets {
         breakables,
+        greenery: Greenery::default(),
         dead_tree_primitives: swamp::dead_tree_looks(&mut meshes, dead_bark),
         tree_primitives: plants::tree_looks(&mut meshes, &foliage),
         bush_primitives: plants::bush_looks(&mut meshes, &foliage),
@@ -441,6 +498,7 @@ pub fn resolve_prop_models(
     gltf_meshes: Res<Assets<GltfMesh>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut winds: ResMut<Assets<WindMaterial>>,
     server: Res<AssetServer>,
 ) {
     if props.ready() {
@@ -452,6 +510,9 @@ pub fn resolve_prop_models(
         models.resolve(&gltfs, &gltf_meshes, &server);
         if waiting && models.ready() {
             super::leaf_normals::round_leaves(models, &mut meshes, &mut materials);
+            props
+                .greenery
+                .add(models, &mut meshes, &materials, &mut winds);
         }
     }
     props.rock_models.resolve(&gltfs, &gltf_meshes, &server);
@@ -543,16 +604,43 @@ pub fn spawn_prop(
     }
     let variant = assets.look_index(prop.kind, prop.variant);
     let imposter = imposters.get(prop.kind, variant);
+    let greenery = &assets.greenery;
+    let handoff = imposter.map(|imposter| imposter.handoff);
+    let thinned = looks[variant]
+        .iter()
+        .any(|(mesh, ..)| greenery.thin.contains_key(&mesh.id()));
+    let near = if thinned {
+        Some(thins_at(prop.kind))
+    } else {
+        handoff
+    };
     for (mesh, material, place) in &looks[variant] {
-        let mut part = commands.spawn((
-            Mesh3d(mesh.clone()),
-            super::DistanceFade,
-            MeshMaterial3d(material.clone()),
-            *place,
-            ChildOf(root),
-        ));
-        if let Some(imposter) = imposter {
-            part.insert(Detail::Model(imposter.handoff));
+        let mut draw = |mesh: &Handle<Mesh>| {
+            let mut part = commands.spawn((
+                Mesh3d(mesh.clone()),
+                super::DistanceFade,
+                *place,
+                ChildOf(root),
+            ));
+            match greenery.windy.get(&material.id()) {
+                Some(windy) => {
+                    part.insert((MeshMaterial3d(windy.clone()), Calm(material.clone())));
+                }
+                None => {
+                    part.insert(MeshMaterial3d(material.clone()));
+                }
+            }
+            part.id()
+        };
+        let full = draw(mesh);
+        let light = thinned.then(|| draw(greenery.thin.get(&mesh.id()).unwrap_or(mesh)));
+        if let Some(near) = near {
+            commands.entity(full).insert(Detail::Model(near));
+        }
+        if let (Some(light), Some(near)) = (light, near) {
+            commands
+                .entity(light)
+                .insert((Detail::Middle(near, handoff), StandIn));
         }
     }
     if let Some(imposter) = imposter {

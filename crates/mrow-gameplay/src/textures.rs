@@ -1,6 +1,7 @@
 //! Repeating textures from image files, which carry no mipmaps: loads them
 //! and has the mipmaps made, without which tiled surfaces shimmer.
 
+pub(crate) mod cutout;
 mod pack;
 
 use bevy::{
@@ -139,6 +140,7 @@ fn finish_textures(
                 let packed = Packed {
                     codec: codec.filter(|_| compresses),
                     smooth: true,
+                    cutoff: None,
                 };
                 packing.start(handle.id(), image, packed);
             }

@@ -32,15 +32,23 @@ out from the middle of the canopy as the models load (`leaf_normals.rs`), and
 light one-sided, so a crown shades as one rounded mass; imposters are baked
 from these meshes and match.
 
+Trees and bushes have a middle level between model and imposter
+(`thin.rs`), made as the models load: branches, which the models hold as
+separate tubes, get fewer sides and rings, and a random share of the leaf
+cards stays, each drawn larger so that the crown keeps its density. Parts that
+are not built of tubes or cards stay as they are. It takes over at 20 m for
+trees and 8 m for bushes (`thins_at` in `scatter.rs`).
+
 Far trees, bushes and rocks are three upright cards each that cross on the
 prop's axis and stay put as the camera moves, so they have depth. Each side of
 a card shows its variant as seen from there; a card seen nearly edge-on
 dithers away, as the other two then face the camera. The mesh dithers over
-into the cards across 10 m at the kind's handoff (trees 40 m, bushes 25 m, rocks 30 m) through
+into the cards across 10 m at the kind's handoff (trees 50 m, bushes 30 m, rocks 30 m) through
 overlapping `VisibilityRange`s (`Detail`); with a view too short for that,
 the mesh draws the whole way. The cards cast shadows from
 further along the light, so they never shade each other.
-A knocked-over prop drops its imposter. For the rest of the drive it does not
+A knocked-over prop drops its imposter and lighter model, and the wind no
+longer moves it. For the rest of the drive it does not
 stand again when its land is loaded anew, and it stays lying where it came to
 rest, up to a few hundred of them (`gameplay/terrain/wreckage.rs`).
 
@@ -50,7 +58,7 @@ regenerate. `imposters/bake.rs` sets each variant up 6 times, turned a step
 apart, far below the world on its own render layers, and two orthographic
 cameras draw them at twice the final size: unlit colour, and normals in the
 model's own space so the sun lights imposters as it lights meshes. Once no
-pipeline is waiting the sheets are read back, and `imposters/sheet.rs`
+pipeline is waiting the sheets are read back, and `textures/cutout.rs`
 shrinks them, bleeds colour past the silhouette and builds mips that keep
 the silhouette's coverage; each kind becomes one texture array, a layer per
 variant. Chunks and the loading screen wait for the bake.
