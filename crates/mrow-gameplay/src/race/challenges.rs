@@ -17,8 +17,6 @@ pub enum Land {
     Any,
     /// Swamp all the way, with pools in between.
     Swamp,
-    /// Past woods, but not through the thick of them.
-    Wooded,
 }
 
 /// The car a race is driven with.
@@ -50,6 +48,8 @@ pub struct Challenge {
     /// Where the places of a loop's world stand.
     pub places: Places,
     pub land: Land,
+    /// How many of the places a road race may start from are passed over.
+    pub start: u8,
     pub car: RaceCar,
     pub rivals: u8,
     pub weather: WeatherKind,
@@ -187,10 +187,18 @@ impl Challenge {
                     ..Features::NONE
                 });
             }
-            RaceKind::Journey
-            | RaceKind::TimedRun
-            | RaceKind::RoadRace
-            | RaceKind::CrossCountry => {
+            // Past a town and over a railway. Rivers would take long to work
+            // out with those.
+            RaceKind::Journey => {
+                return bare(Features {
+                    places: true,
+                    towns: true,
+                    railways: true,
+                    landmarks: true,
+                    ..Features::NONE
+                });
+            }
+            RaceKind::TimedRun | RaceKind::RoadRace | RaceKind::CrossCountry => {
                 return bare(Features {
                     places: true,
                     landmarks: true,
@@ -283,6 +291,7 @@ const BASE: Challenge = Challenge {
     laps: 1,
     places: Places::Scattered,
     land: Land::Any,
+    start: 0,
     car: RaceCar::Own { utility: true },
     rivals: 0,
     weather: WeatherKind::Clear,
@@ -371,9 +380,8 @@ pub const CHALLENGES: [Challenge; 19] = [
     Challenge {
         id: "old-soldier",
         kind: RaceKind::Tank,
-        seed: 8,
+        seed: 79,
         length: 2600.0,
-        land: Land::Wooded,
         car: designed(designs::OLD_SOLDIER, [8, 6, 8, 8], &[]),
         rivals: 7,
         weather: WeatherKind::Cloudy,
@@ -421,9 +429,9 @@ pub const CHALLENGES: [Challenge; 19] = [
     Challenge {
         id: "switchback",
         kind: RaceKind::Downhill,
-        seed: 1,
+        seed: 13,
         length: 1800.0,
-        car: designed(designs::SWITCHBACK, [9, 6, 9, 9], &[]),
+        car: designed(designs::SWITCHBACK, [10, 8, 10, 10], &[]),
         rivals: 3,
         hour: Some(7.5),
         ..BASE
@@ -487,11 +495,12 @@ pub const CHALLENGES: [Challenge; 19] = [
     Challenge {
         id: "long-way-home",
         kind: RaceKind::Journey,
-        seed: 1,
+        seed: 14,
+        start: 1,
         length: 10000.0,
         car: RaceCar::Picked,
         rivals: 7,
-        hour: Some(journey::HOURS.0),
+        hour: Some(journey::LEAVES),
         ..BASE
     },
 ];

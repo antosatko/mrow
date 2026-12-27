@@ -26,7 +26,7 @@ world's number.
   It stays on the road where it stopped, also when its land is loaded anew.
 
 - **Downhill** (`race/switchback.rs`): from a forecast station down its
-  climb (`RoadMap::climb`), with a gate at every third hairpin. The course
+  climb (`RoadMap::climb`), with a gate at every hairpin. The course
   `cuts`: a car that drops down the slope counts from the stretch it lands on.
 - **Glide** and **Coast** (`race/summit.rs`): from a forecast station down on
   wings, lost at the fourth touch of the ground (a long roll counts as more),
@@ -41,7 +41,8 @@ world's number.
 - **Relay** (`race/relay.rs`): a road race in three cars. Gates at a third and
   at two thirds of the way swap the player's car, and rivals change there too.
 - **Journey** (`race/journey.rs`): a long road race on which the hour and the
-  weather follow the way.
+  weather follow the way: night until it is past a town, then sunrise. Its road
+  goes around towns, never through one (`RoadMap::way_past_towns`).
 - **Rails** (`race/rails.rs`, `race/chase.rs`): beside a train, on its roof,
   or on the tracks before one. The one behind is faster than any car; levers
   the car rams (`race/levers.rs`) hold it up, longer the worse they stand,

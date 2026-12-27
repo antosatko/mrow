@@ -90,19 +90,24 @@ const RECOIL: f32 = 0.32;
 const AHEAD: (f32, f32) = (180.0, 260.0);
 const ASIDE: (f32, f32) = (55.0, 95.0);
 const TOLD: f32 = 220.0;
-const LOADS: f32 = 1.05;
+const LOADS: f32 = 0.8;
+/// How often a second shell follows, where the car dodged to, and after how many
+/// seconds; and the share of its time it loads in for one of the others.
+const TWICE: f32 = 0.45;
+const FOLLOWS: f32 = 1.5;
+const EASY: f32 = 0.45;
 /// Seconds until its first shell there.
 const HOLDS: f32 = 1.5;
 /// At first it only finds the range: how much further off its shells fall, and
 /// for how many seconds.
-const RANGING: (f32, f32) = (24.0, 15.0);
+const RANGING: (f32, f32) = (18.0, 8.0);
 /// Among trees, where a car cannot dodge: how much further off they fall, how
 /// much longer it loads, and the least seconds a shell takes there.
-const TREES: f32 = 16.0;
-const SLOWER: f32 = 0.8;
+const TREES: f32 = 10.0;
+const SLOWER: f32 = 0.5;
 const NOTICE: (f32, f32) = (1.3, 2.3);
 /// Woods this thick hide a car from it.
-const THICK: f32 = 0.6;
+const THICK: f32 = 0.85;
 /// There it aims well: how far off its shells fall, and how fast it lays.
 const TRAINED: f32 = 2.4;
 const LAYS: f32 = 2.4;
@@ -595,6 +600,11 @@ pub(super) fn shoot(
             let (ranging, chance) = (race.clock < RANGING.1, rng.next());
             let next = chase::prey(&mut tank, crawler.at, ranging, chance, &spatial, &others);
             tank.prey = next;
+            if next.is_some() {
+                tank.shell *= EASY;
+            } else if prey.is_none() && rng.next() < TWICE {
+                tank.shell = FOLLOWS;
+            }
         }
         cues.write(SoundCue::at(Sfx::TankGun, from));
         let way = global.forward().as_vec3();

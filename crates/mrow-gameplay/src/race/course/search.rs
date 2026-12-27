@@ -16,7 +16,7 @@ use super::{
     },
     Course, START_LINE, STEP, resample,
 };
-use crate::terrain::{Biome, SplitMix, TerrainHeight, WATER_LEVEL, woodiness};
+use crate::terrain::{Biome, Site, SplitMix, TerrainHeight, WATER_LEVEL};
 
 /// Places around the world's start tried for a course, and their spacing.
 const TRIES: usize = 200;
@@ -31,9 +31,6 @@ const STEEPEST: f32 = 0.55;
 const WADING: f32 = 5.0;
 /// The slope that stops a car.
 const WALL: f32 = 0.45;
-/// Share of the line that is woods where a race wants them, at least and at
-/// most.
-const WOODS: (f32, f32) = (0.2, 0.6);
 /// Share of the line that lies in swamp at least where a race wants that, and
 /// how much of the land there has to be swamp to count.
 const SWAMPY: f32 = 0.7;
@@ -57,6 +54,7 @@ pub(in crate::race) fn plan(
     progress: &dyn Fn(f32),
 ) -> Option<Course> {
     let wanted = challenge.length + START_LINE;
+    let past_towns = challenge.kind == RaceKind::Journey;
     let mut rng = SplitMix::new(challenge.seed ^ 0x52AC_E000, IVec2::ZERO);
     let starts: Vec<Vec2> = (0..TRIES)
         .map(|index| {
@@ -77,7 +75,8 @@ pub(in crate::race) fn plan(
         | RaceKind::Relay
         | RaceKind::Journey => starts
             .into_iter()
-            .find_map(|from| along_road(height, from, wanted, progress)),
+            .skip(challenge.start.into())
+            .find_map(|from| along_road(height, from, wanted, past_towns, progress)),
         RaceKind::CrossCountry | RaceKind::Duel | RaceKind::Tank | RaceKind::Hounds => {
             // Swamps are small, and have to be looked for closer together.
             let starts = if challenge.land == Land::Swamp {
@@ -118,7 +117,7 @@ pub(in crate::race) fn plan(
             // the wrong way.
             let mut other = None;
             let good = (starts.into_iter().take(LOOKS)).find_map(|from| {
-                let mut course = along_road(height, from, wanted, progress)?;
+                let mut course = along_road(height, from, wanted, false, progress)?;
                 course.boat = spotlight::berth(height, &course).map(std::sync::Arc::new);
                 course.forks = forks(height, &course);
                 let clear = (course.forks.iter()).all(|fork| turn(&course, *fork) < SHARPEST);
@@ -143,20 +142,21 @@ fn along_road(
     height: &TerrainHeight,
     from: Vec2,
     wanted: f32,
+    past_towns: bool,
     progress: &dyn Fn(f32),
 ) -> Option<Course> {
     // Roads wind, so a place this far off in a straight line is long enough.
     let far = wanted * 0.85;
-    let way = height.roads.way(
-        from,
-        false,
-        |_, site| {
-            let reached = site.center.distance(from);
-            progress(reached / far);
-            reached > far
-        },
-        height,
-    )?;
+    let there = |_, site: &Site| {
+        let reached = site.center.distance(from);
+        progress(reached / far);
+        reached > far
+    };
+    let way = if past_towns {
+        height.roads.way_past_towns(from, there, height)?
+    } else {
+        height.roads.way(from, false, there, height)?
+    };
     let points = resample(&way, wanted);
     let long_enough = points.len() as f32 * STEP > wanted * SHORTEST;
     long_enough.then(|| Course::new(points, true))
@@ -295,11 +295,6 @@ fn across_country(
                             height.biome_weights(at)[Biome::SWAMP] > IN_SWAMP
                         });
                         (look.sea < 0.1 && share > SWAMPY, share)
-                    }
-                    Land::Wooded => {
-                        let wood = Look::share(start, end, |at| woodiness(height, at) > 0.5);
-                        let fits = look.sea < 0.05 && (WOODS.0..WOODS.1).contains(&wood);
-                        (fits, wood)
                     }
                 };
                 fits.then_some((score, end))

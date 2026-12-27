@@ -1,6 +1,6 @@
-//! `RaceKind::Downhill`: from a forecast station down its hairpin track. Only
-//! every third hairpin has a gate, so between them the mountainside itself is
-//! the short way.
+//! `RaceKind::Downhill`: from a forecast station down its hairpin track. Every
+//! hairpin has a gate; from one to the next the mountainside itself is the
+//! short way.
 
 use bevy::prelude::*;
 
@@ -15,8 +15,6 @@ const CELLS: i32 = 2;
 const TURNS: f32 = 2.1;
 const WITHIN: f32 = 68.0;
 const APART: f32 = 64.0;
-/// One in so many has a gate.
-const GATED: usize = 3;
 /// The least hairpins and metres that make a race.
 const LEAST: (usize, f32) = (6, 1100.0);
 
@@ -36,7 +34,7 @@ pub(super) fn course(height: &TerrainHeight) -> Option<Course> {
         })
         .max_by_key(|(_, hairpins)| hairpins.len())
         .map(|(mut course, hairpins)| {
-            course.mark_at(hairpins.into_iter().skip(GATED - 1).step_by(GATED));
+            course.mark_at(hairpins.into_iter());
             course.cuts = true;
             course
         })

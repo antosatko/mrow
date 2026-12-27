@@ -31,8 +31,8 @@ const SHORTCUT: f32 = 160.0;
 const PREY: (f32, f32) = (25.0, 210.0);
 const MOVING: f32 = 4.0;
 /// How many shells in a row go to them, and the share while it finds the range.
-const STRAYS: u32 = 2;
-const SPARES: f32 = 0.5;
+const STRAYS: u32 = 1;
+const SPARES: f32 = 0.3;
 
 /// Which of the others its next shell is for: the nearest, when it has no
 /// shot at the player, and now and then while it still finds the range.

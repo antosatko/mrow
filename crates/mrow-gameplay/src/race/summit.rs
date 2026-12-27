@@ -13,7 +13,7 @@ use super::{
 use crate::{
     audio::{Sfx, SoundCue},
     car::{Car, CarTelemetry, EngineCut},
-    terrain::{TerrainHeight, WATER_LEVEL, woodiness},
+    terrain::{Terrain, TerrainHeight, WATER_LEVEL, woodiness},
 };
 
 /// Stations about the world's start that are tried, the ways down from each,
@@ -32,14 +32,18 @@ const LEVEL: f32 = 0.2;
 const PUSH: f32 = 9.0;
 /// How often the ground may be touched.
 pub(super) const TOUCHES: u32 = 3;
-/// Seconds in the air after which coming down counts, seconds on the ground
-/// that count as once more, and seconds to take off at the start.
-const FLOWN: f32 = 0.45;
-const ROLLS: f32 = 3.0;
-const TAKES_OFF: f32 = 7.0;
+/// Seconds in the air, and metres over the ground at the highest, after which
+/// coming down counts. Less is hopping from bump to bump, which is free and how
+/// the car gets up again. Seconds on the ground without a hop that count as once
+/// more, and seconds to take off at the start.
+const FLOWN: f32 = 2.2;
+const HIGH: f32 = 5.0;
+const HOP: f32 = 0.25;
+const ROLLS: f32 = 6.0;
+const TAKES_OFF: f32 = 12.0;
 /// Average speeds (m/s) for gold, silver and bronze, on wings and on wheels.
 const WINGS: [f32; 3] = [50.0, 42.0, 33.0];
-const WHEELS: [f32; 3] = [23.0, 17.0, 11.0];
+const WHEELS: [f32; 3] = [27.0, 20.0, 12.0];
 
 pub(super) fn medals(kind: RaceKind, metres: f32) -> [f32; 3] {
     let speeds = if kind == RaceKind::Glide {
@@ -112,6 +116,7 @@ pub(super) struct Flight {
     pushed: bool,
     off: bool,
     up: f32,
+    high: f32,
     down: f32,
     touches: u32,
 }
@@ -122,6 +127,7 @@ pub(super) fn run(
     time: Res<Time>,
     entry: Res<RaceEntry>,
     telemetry: Res<CarTelemetry>,
+    terrain: Res<Terrain>,
     mut race: ResMut<Race>,
     mut cut: ResMut<EngineCut>,
     mut flight: Local<Flight>,
@@ -151,13 +157,18 @@ pub(super) fn run(
     let mut touched = false;
     if telemetry.grounded_wheels == 0 {
         flight.up += dt;
-        if flight.up > FLOWN {
+        let at = car.translation;
+        let ground = terrain.height.height(at.x, at.z).max(WATER_LEVEL);
+        flight.high = flight.high.max(at.y - ground);
+        if flight.up > FLOWN && flight.high > HIGH {
             flight.off = true;
+        }
+        if flight.up > HOP {
             flight.down = 0.0;
         }
     } else {
-        touched = flight.up > FLOWN;
-        flight.up = 0.0;
+        touched = flight.up > FLOWN && flight.high > HIGH;
+        (flight.up, flight.high) = (0.0, 0.0);
         flight.down += dt;
         let longest = if flight.off { ROLLS } else { TAKES_OFF };
         if flight.down > longest {

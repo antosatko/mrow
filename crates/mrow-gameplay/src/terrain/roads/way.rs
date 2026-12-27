@@ -52,7 +52,21 @@ impl RoadMap {
         wanted: impl Fn(IVec2, &Site) -> bool,
         height: &TerrainHeight,
     ) -> Option<Vec<Vec3>> {
-        let way = self.by_places(from, stations, wanted, height)?;
+        let way = self.by_places(from, stations, false, wanted, height)?;
+        Some(self.straightened(way, height))
+    }
+
+    /// The same past towns, never through one.
+    pub fn way_past_towns(
+        &self,
+        from: Vec2,
+        wanted: impl Fn(IVec2, &Site) -> bool,
+        height: &TerrainHeight,
+    ) -> Option<Vec<Vec3>> {
+        if height.town_near(from).is_some() {
+            return None;
+        }
+        let way = self.by_places(from, false, true, wanted, height)?;
         Some(self.straightened(way, height))
     }
 
@@ -80,6 +94,7 @@ impl RoadMap {
         &self,
         from: Vec2,
         stations: bool,
+        past_towns: bool,
         wanted: impl Fn(IVec2, &Site) -> bool,
         height: &TerrainHeight,
     ) -> Option<Vec<Vec3>> {
@@ -131,7 +146,8 @@ impl RoadMap {
             if here.top {
                 return Some(here.points);
             }
-            if !stations && wanted(here.site.0, &here.site.1) {
+            let barred = past_towns && here.site.1.kind == SiteKind::Town;
+            if !stations && !barred && wanted(here.site.0, &here.site.1) {
                 let mut points = here.points;
                 if here.site.1.kind == SiteKind::Town
                     && let Some(end) = points.last().map(|end| end.xz())
@@ -145,7 +161,7 @@ impl RoadMap {
                 }
                 return Some(points);
             }
-            if done.insert(here.site.0.into(), ()).is_some() {
+            if done.insert(here.site.0.into(), ()).is_some() || barred {
                 continue;
             }
             for other in sites_within(height, here.site.1.center, MAX_LENGTH) {

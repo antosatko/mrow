@@ -68,7 +68,7 @@
     },
     "old-soldier": {
       "name": "Old Soldier",
-      "description": "One old tank still guards these woods. It waits further up the road, and once you are past it comes after you. It is faster than it looks. You are not the only one it wants gone."
+      "description": "One old tank still guards this land. It waits further up the road, and once you are past it comes after you. It is faster than it looks. You are not the only one it wants gone."
     },
     "fog-signal": {
       "name": "Crossfire",
@@ -92,7 +92,7 @@
     },
     "three-landings": {
       "name": "Three Landings",
-      "description": "You start on a summit with wings, springs and a gyro. The finish is a field far below. The ground may be touched three times, so choose your ridges."
+      "description": "You start on a summit with wings, springs and a gyro. The finish is a field far below. You have three landings, so choose your ridges."
     },
     "skipping-stones": {
       "name": "Skipping Stones",
@@ -138,8 +138,8 @@
       "duel": "{em: Beat the ghost:} reach the finish before it, any way you like.",
       "spotlight": "{em: Stay in the light:} follow the helicopter's searchlight to the end.",
       "tank": "{em: Outrun the tank:} reach the finish any way you like. A red ring shows where a shell will land.",
-      "downhill": "{em: Down the mountain:} only every third hairpin has a checkpoint. In between, drive down any way you dare.",
-      "glide": "{em: Fly down:} reach the finish in the valley and touch the ground no more than three times.",
+      "downhill": "{em: Down the mountain:} every hairpin has a checkpoint. From one to the next, drive down any way you dare.",
+      "glide": "{em: Fly down:} reach the finish in the valley and land no more than three times. Hopping over bumps is free.",
       "coast": "{em: Roll down:} reach the finish without an engine. Hold {key-use-front} to pull yourself along with the winch.",
       "skips": "{em: Skip over the sea:} go through every checkpoint. Steer as you touch the water.",
       "armed": "{em: Armed race:} follow the road through every checkpoint. Shoot rivals to spin them round.",
@@ -161,7 +161,7 @@
       "spotlight": "After 18 seconds in the dark, all told, the warships open fire",
       "signal": "You lose when your car is shot to pieces: four shells do it, and falling into the sea hurts too",
       "no_brakes": "You blow up after 2.5 seconds below it",
-      "glide": "You are out at the fourth landing. Rolling for 3 seconds counts as another one",
+      "glide": "You are out at the fourth landing. Only real flights count: hop over bumps as you like, but 6 seconds of plain rolling cost one too",
       "harvest": "You lose when the raiders have wrecked your car",
       "tank": "You lose when it has shot your car to pieces: six shells do it",
       "hounds": "You lose when they hold you still between them for 3 seconds",
@@ -1509,7 +1509,7 @@
     },
     "winch": {
       "name": "Ghost's winch",
-      "description": "Hold to hook what you aim at, up to {em: 48 m} away. {good: Pulls the car} up slopes, and {good: drags raiders} to you."
+      "description": "Hold to hook what you aim at, up to {em: 75 m} away. {good: Pulls the car} up slopes, and {good: drags raiders} to you."
     },
     "repair-kit": {
       "name": "Repair kit",
