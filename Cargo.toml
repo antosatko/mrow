@@ -119,6 +119,8 @@ lto = "thin"
 [profile.quick]
 inherits = "release"
 lto = false
+# Compiles only the parts of a crate that a change touches.
+incremental = true
 
 # Builds for players (`cargo dist`): slow to make, so only for a release.
 [profile.dist]
