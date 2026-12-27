@@ -1,11 +1,11 @@
-//! The HUD icon atlas (`CarbonIcon`), glyph tones, and icon and watermark
+//! The icons (`CarbonIcon`), glyph tones, and icon and watermark
 //! scenes.
 
 use super::*;
-use crate::{CarbonHighlight, CarbonTheme};
+use crate::{CarbonHighlight, CarbonTheme, DrawnIcon};
 
-pub const CARBON_ICON_ATLAS_PATH: &str = "ui/icons/hud-icons.png";
-/// Must match `CELL_SIZE` in tools/build_icon_atlas.py.
+pub const CARBON_ICONS: &str = "ui/icons/hud-icons.svg";
+/// A cell of the file in its own units, and cells in a row.
 const CARBON_ICON_ATLAS_CELL_SIZE: f32 = 64.0;
 const CARBON_ICON_ATLAS_COLUMNS: u32 = 6;
 
@@ -56,8 +56,14 @@ pub enum CarbonIcon {
 }
 
 impl CarbonIcon {
-    /// Returns the crop rectangle for this icon in the shared HUD atlas.
-    pub fn atlas_rect(self) -> Rect {
+    pub fn drawn(self) -> DrawnIcon {
+        DrawnIcon {
+            sheet: CARBON_ICONS,
+            rect: self.rect(),
+        }
+    }
+
+    fn rect(self) -> Rect {
         let cell = match self {
             Self::Health => 0,
             Self::Shield => 1,
@@ -123,8 +129,6 @@ pub(crate) enum GlyphTone {
 }
 
 pub(crate) fn carbon_icon(icon: CarbonIcon, size: f32, tone: GlyphTone) -> impl Scene {
-    let rect = icon.atlas_rect();
-
     bsn! {
         Node {
             width: px(size),
@@ -138,6 +142,7 @@ pub(crate) fn carbon_icon(icon: CarbonIcon, size: f32, tone: GlyphTone) -> impl 
                 width: percent(100),
                 height: percent(100),
             }
+            template(move |_| Ok(icon.drawn()))
             template(move |ctx| {
                 let theme = ctx.resource::<CarbonTheme>();
                 let color = match tone {
@@ -148,11 +153,7 @@ pub(crate) fn carbon_icon(icon: CarbonIcon, size: f32, tone: GlyphTone) -> impl 
                     GlyphTone::Highlight(highlight) => theme.highlight(highlight),
                     GlyphTone::Muted => theme.muted,
                 };
-                let atlas = ctx.resource::<AssetServer>().load(CARBON_ICON_ATLAS_PATH);
-                Ok(ImageNode::new(atlas)
-                    .with_rect(rect)
-                    .with_mode(NodeImageMode::Stretch)
-                    .with_color(color))
+                Ok(ImageNode::default().with_color(color))
             })
         ]
     }

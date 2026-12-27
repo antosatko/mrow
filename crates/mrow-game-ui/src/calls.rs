@@ -8,7 +8,7 @@ use mrow_gameplay::{
 };
 use mrow_ui::{CarbonStrings, show_node};
 
-use crate::hud_look::{HudIcon, INK, show_icon};
+use crate::hud_look::{HudIcon, INK, IconParts, show_icon};
 
 /// Seconds a call stays.
 const TIME: f32 = 2.6;
@@ -71,12 +71,7 @@ pub(crate) fn sync_call_view_model(
 pub(crate) fn call_projection(
     view_model: Res<CallViewModel>,
     added: Query<(), Added<CallPart>>,
-    mut parts: Query<(
-        &CallPart,
-        &mut Node,
-        Option<&mut Text>,
-        Option<&mut ImageNode>,
-    )>,
+    mut parts: Query<(&CallPart, &mut Node, Option<&mut Text>, Option<IconParts>)>,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;

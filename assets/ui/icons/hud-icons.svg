@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="0" height="0" style="display:none" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 448" width="384" height="448" color="#fff">
   <!--
-    Carbon HUD icons. Each symbol is drawn on a 64 x 64 grid and keeps every
-    stroke inside an 8-unit safe margin (content between 10 and 54) so glyphs
-    never touch or bleed into neighbouring atlas cells. Regenerate the PNG atlas
-    with tools/build_icon_atlas.py after editing.
+    Interface icons (CarbonIcon in crates/mrow-ui/src/widgets/icon.rs), white,
+    each a symbol on a 64 x 64 grid that keeps its strokes between 10 and 54.
+    The uses at the end lay them out in rows of six, by the cells named there.
   -->
   <defs>
     <style>
@@ -199,4 +198,41 @@
     <path class="hud-tint" d="M22 12 H36 V36 L48 40 C50.5 40.8 52 43 52 45.5 V50 H22 Z" />
     <path class="hud-stroke" d="M22 19 H36 M26 26 H32 M26 31 H32" />
   </symbol>
+  <use href="#icon-health" x="0" y="0" width="64" height="64" />
+  <use href="#icon-shield" x="64" y="0" width="64" height="64" />
+  <use href="#icon-sword" x="128" y="0" width="64" height="64" />
+  <use href="#icon-mana" x="192" y="0" width="64" height="64" />
+  <use href="#icon-stamina" x="256" y="0" width="64" height="64" />
+  <use href="#icon-skull" x="320" y="0" width="64" height="64" />
+  <use href="#icon-potion" x="0" y="64" width="64" height="64" />
+  <use href="#icon-coin" x="64" y="64" width="64" height="64" />
+  <use href="#icon-chest" x="128" y="64" width="64" height="64" />
+  <use href="#icon-key" x="192" y="64" width="64" height="64" />
+  <use href="#icon-quest" x="256" y="64" width="64" height="64" />
+  <use href="#icon-lock" x="320" y="64" width="64" height="64" />
+  <use href="#icon-nav-back" x="0" y="128" width="64" height="64" />
+  <use href="#icon-nav-forward" x="64" y="128" width="64" height="64" />
+  <use href="#icon-nav-confirm" x="128" y="128" width="64" height="64" />
+  <use href="#icon-nav-cancel" x="192" y="128" width="64" height="64" />
+  <use href="#icon-nav-menu" x="256" y="128" width="64" height="64" />
+  <use href="#icon-nav-settings" x="320" y="128" width="64" height="64" />
+  <use href="#icon-contracts" x="0" y="192" width="64" height="64" />
+  <use href="#icon-character" x="64" y="192" width="64" height="64" />
+  <use href="#icon-book" x="128" y="192" width="64" height="64" />
+  <use href="#icon-map" x="192" y="192" width="64" height="64" />
+  <use href="#icon-trade" x="256" y="192" width="64" height="64" />
+  <use href="#icon-anvil" x="320" y="192" width="64" height="64" />
+  <use href="#icon-search" x="0" y="256" width="64" height="64" />
+  <use href="#icon-add" x="64" y="256" width="64" height="64" />
+  <use href="#icon-compass" x="128" y="256" width="64" height="64" />
+  <use href="#icon-wood" x="192" y="256" width="64" height="64" />
+  <use href="#icon-stone" x="256" y="256" width="64" height="64" />
+  <use href="#icon-helmet" x="320" y="256" width="64" height="64" />
+  <use href="#icon-amulet" x="0" y="320" width="64" height="64" />
+  <use href="#icon-pauldrons" x="64" y="320" width="64" height="64" />
+  <use href="#icon-cuirass" x="128" y="320" width="64" height="64" />
+  <use href="#icon-gauntlet-left" x="192" y="320" width="64" height="64" />
+  <use href="#icon-gauntlet-right" x="256" y="320" width="64" height="64" />
+  <use href="#icon-greaves" x="320" y="320" width="64" height="64" />
+  <use href="#icon-boots" x="0" y="384" width="64" height="64" />
 </svg>

@@ -7,7 +7,9 @@ use mrow_ui::{CarbonStrings, show_node};
 
 use crate::{
     forecast::duration,
-    hud_look::{ACTIVE, HudIcon, INK, MUTED, READY, hull_fill, low_fill, show_icon, underline},
+    hud_look::{
+        ACTIVE, HudIcon, INK, IconParts, MUTED, READY, hull_fill, low_fill, show_icon, underline,
+    },
     strings::number,
 };
 use mrow_gameplay::{
@@ -268,7 +270,7 @@ pub(crate) fn utility_hud_projection(
         &UtilityPart,
         &mut Node,
         Option<&mut Text>,
-        Option<&mut ImageNode>,
+        Option<IconParts>,
         Option<&mut BackgroundGradient>,
     )>,
 ) {

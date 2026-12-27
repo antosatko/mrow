@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use mrow_gameplay::bosses::{Boss, BossFight};
 use mrow_ui::show_node;
 
-use crate::hud_look::{HudIcon, INK, show_icon};
+use crate::hud_look::{HudIcon, INK, IconParts, show_icon};
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum BossPart {
@@ -33,7 +33,7 @@ pub(crate) fn sync_boss_hud_view_model(
 pub(crate) fn boss_hud_projection(
     view_model: Res<BossHudViewModel>,
     added: Query<(), Added<BossPart>>,
-    mut parts: Query<(&BossPart, &mut Node, Option<&mut ImageNode>)>,
+    mut parts: Query<(&BossPart, &mut Node, Option<IconParts>)>,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;

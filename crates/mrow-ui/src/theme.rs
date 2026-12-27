@@ -230,6 +230,13 @@ impl Plugin for CarbonPlugin {
             .init_resource::<bevy::picking::cursor::OverrideCursor>()
             .init_resource::<crate::item_drag::CarbonItemDrag>()
             .add_observer(crate::layout::scroll_sideways)
+            .init_asset::<crate::drawing::Drawing>()
+            .init_asset_loader::<crate::drawing::DrawingLoader>()
+            .init_resource::<crate::drawing::Drawings>()
+            .add_systems(
+                Startup,
+                crate::drawing::load_drawings(&[crate::widgets::CARBON_ICONS]),
+            )
             .add_observer(crate::item_drag::start_item_drag)
             .add_observer(crate::item_drag::move_item_drag)
             .add_observer(crate::item_drag::enter_drop_target)
@@ -287,6 +294,7 @@ impl Plugin for CarbonPlugin {
                     // Uses this frame's visibility, so a window that just
                     // opened or closed moves focus at once.
                     crate::navigation::keep_focus_in_open_window
+                    crate::drawing::draw_icons.after(bevy::ui::UiSystems::Layout),
                         .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
                     // Same visibility, so stacking or closing a window
                     // never shows two dimmed backdrops for a frame.

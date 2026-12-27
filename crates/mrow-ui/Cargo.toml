@@ -6,4 +6,5 @@ publish = false
 
 [dependencies]
 bevy = { workspace = true }
+resvg = { workspace = true }
 serde_json = { workspace = true }

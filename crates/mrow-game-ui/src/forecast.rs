@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use mrow_ui::CarbonStrings;
 
 use crate::{
-    hud_look::{INK, show_icon},
+    hud_look::{INK, IconParts, show_icon},
     strings::number,
 };
 use mrow_gameplay::{
@@ -104,7 +104,7 @@ pub(crate) fn forecast_projection(
     view_model: Res<ForecastViewModel>,
     added: Query<(), Added<ForecastText>>,
     mut texts: Query<(&ForecastText, &mut Text)>,
-    mut icons: Query<(&ForecastIcon, &mut ImageNode)>,
+    mut icons: Query<(&ForecastIcon, IconParts)>,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;

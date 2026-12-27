@@ -122,7 +122,7 @@ impl Plugin for UiPlugin {
                 (
                     screens::reference::scene.spawn(),
                     strings::load_strings,
-                    hud_look::hold_icons,
+                    mrow_ui::load_drawings(&[hud_look::ICONS]),
                 ),
             )
             .add_systems(Last, strings::save_language)

@@ -11,7 +11,7 @@ use bevy::{
 
 use super::*;
 use crate::{
-    CarbonRichText, CarbonTheme, display::show_node, markup::CarbonReferenceIndex,
+    CarbonRichText, CarbonTheme, DrawnIcon, display::show_node, markup::CarbonReferenceIndex,
     strings::CarbonStrings,
 };
 
@@ -183,7 +183,7 @@ type PartData = (
     Option<&'static mut Node>,
     Option<&'static mut Text>,
     Option<&'static mut TextColor>,
-    Option<&'static mut ImageNode>,
+    Option<(&'static mut ImageNode, &'static mut DrawnIcon)>,
     Option<&'static mut CarbonRichText>,
 );
 
@@ -248,9 +248,9 @@ pub(crate) fn project_reference_card(
             color.0 = highlight;
         }
         if *part == ReferencePart::Icon
-            && let Some(mut image) = image
+            && let Some((mut image, mut icon)) = image
         {
-            image.rect = Some(entry.icon.atlas_rect());
+            *icon = entry.icon.drawn();
             image.color = highlight;
         }
 

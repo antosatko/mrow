@@ -91,12 +91,14 @@ Icons are used only where they carry the information:
   the tile is recognisable at a glance while the text stays readable.
 - `equipment_slot` is the one icon-only control.
 
-`CarbonIcon` glyphs come from `assets/ui/icons/hud-icons.png` (64 px cells),
-generated from the vector source `hud-icons.svg` by
-`tools/build_icon_atlas.py`. To add an icon, add a `<symbol>` to the SVG, append
-it to the script's `SYMBOLS` list, add the `CarbonIcon` variant and its cell in
-`atlas_rect`, then rerun the script. It uses the `resvg` CLI, or librsvg through
-PyGObject when resvg is not installed. The coin glyph is a thick,
+Icons are drawn from SVG files while the game runs, with `resvg`, at the very
+pixels each covers, so they are sharp at every resolution and UI scale:
+`DrawnIcon` names the file and the part of it, and `draw_icons` gives the
+node its picture after layout. Files hold no text.
+
+`CarbonIcon` glyphs come from `assets/ui/icons/hud-icons.svg` (cells of 64).
+To add an icon, add a `<symbol>` and a `<use>` that puts it in a cell, and the
+`CarbonIcon` variant with that cell. The coin glyph is a thick,
 angled coin with a reeded edge so it reads as currency even at text size.
 
 ## Components
