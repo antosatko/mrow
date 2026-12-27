@@ -74,6 +74,7 @@ use crate::{
     terrain::{Regrow, Terrain, TerrainChunks, WATER_LEVEL},
     utilities::UtilitySlots,
     warmup::PipelinesIdle,
+    weapons::{Turret, WeaponEnergy},
     weather::Weather,
 };
 use course::START_LINE;
@@ -483,6 +484,8 @@ fn restart(
     mut race: ResMut<Race>,
     mut weather: ResMut<Weather>,
     mut slots: ResMut<UtilitySlots>,
+    mut energy: ResMut<WeaponEnergy>,
+    mut turrets: Query<&mut Turret>,
     parts: Query<(Entity, Option<&rivals::Rival>), With<RacePart>>,
 ) {
     if !std::mem::take(&mut request.bypass_change_detection().0) {
@@ -499,6 +502,10 @@ fn restart(
     let course = race.course.clone();
     *race = Race::new(&entry.0, course);
     *slots = default();
+    energy.current = energy.max;
+    for mut turret in &mut turrets {
+        turret.rest();
+    }
     weather.restart();
 }
 

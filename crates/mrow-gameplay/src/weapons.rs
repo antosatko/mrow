@@ -52,8 +52,9 @@ use crate::{
     camera::GameplayCamera,
     controls::{ActionInput, InputAction},
     layers::GameLayer,
-    mode::with_weapons,
+    mode::{GameMode, with_weapons},
     notifications::GameNotice,
+    race::Race,
     swamp::Blessing,
     ui_stack::UiStack,
     utilities::{Utility, UtilitySlots},
@@ -259,6 +260,14 @@ pub struct Turret {
 }
 
 impl Turret {
+    /// Cold and loaded, as at the start of a drive.
+    pub(crate) fn rest(&mut self) {
+        (self.heat, self.jammed, self.cooldown) = (0.0, false, 0.0);
+        (self.shells, self.loading) = (self.extras.tube, 0.0);
+        (self.charge, self.sweep) = (0.0, 0.0);
+        (self.burst_left, self.coax_left) = (0, 0);
+    }
+
     fn new(mounted: &MountedTurret) -> Self {
         let kind = mounted.kind;
         let fitting = payload::Fitting::of(kind, &mounted.build);
@@ -475,6 +484,7 @@ fn read_weapon_controls(
     ui: Res<UiStack>,
     cameras: Query<(&GlobalTransform, &GameplayCamera)>,
     spatial: SpatialQuery,
+    (mode, race): (Res<GameMode>, Res<Race>),
     mut controls: ResMut<WeaponControls>,
     // A fire input held since a window was open (the click that closed it)
     // fires nothing until it is released.
@@ -487,7 +497,9 @@ fn read_weapon_controls(
     }
     let pressed = input.pressed(InputAction::FireMain);
     *held_over &= pressed;
-    let fire = pressed && !*held_over;
+    // Not before a race has started.
+    let held = mode.is_race() && race.waiting();
+    let fire = pressed && !*held_over && !held;
     let steady = cameras.single().is_ok_and(|(_, camera)| camera.aiming());
     let aim = cameras.single().ok().map(|(camera, _)| {
         let origin = camera.translation();
