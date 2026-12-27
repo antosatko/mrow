@@ -24,12 +24,12 @@ use crate::{
 pub(super) const RUN_FROM: f32 = 110.0;
 /// The train behind: how hard it pulls out of the station and later, its
 /// speed whatever the car does, and what it falls to over thrown points.
-const PULL: (f32, f32) = (4.0, 12.0);
-const SPEED: f32 = 54.0;
+const PULL: (f32, f32) = (4.0, 16.0);
+const SPEED: f32 = 62.0;
 const JOLTED: f32 = 16.0;
 const BRAKES: f32 = 26.0;
 /// It is never further back than about this.
-const FAR: f32 = 170.0;
+const FAR: f32 = 90.0;
 /// The speed a car is taken to go at, to time the trains it meets.
 const CAR: f32 = 45.0;
 /// Seconds the player is told that the points held it up.

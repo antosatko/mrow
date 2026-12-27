@@ -21,7 +21,7 @@ const TOUCH: f32 = 2.5;
 const LEAST: f32 = 6.0;
 /// Seconds the train is slowed for: by a lever between the tracks, by one
 /// beyond the track where trains come, and by one right behind a coach.
-const SLOWED: [f32; 3] = [1.3, 2.0, 2.8];
+const SLOWED: [f32; 3] = [1.3, 1.9, 2.5];
 /// How far past a coach each of these stands, and how far left of the middle
 /// between the tracks.
 const PAST: [f32; 3] = [105.0, 70.0, 27.0];
