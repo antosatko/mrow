@@ -14,6 +14,11 @@ const CUT_SLOPE: [f32; 2] = [1.8, 1.15];
 const FILL_SLOPE: [f32; 2] = [0.8, 0.6];
 /// Distance of a track's two wheel ruts from its middle, in metres.
 const RUT: f32 = 1.2;
+/// Where another stretch of road is at most this much further away than the
+/// nearest, in metres, the ground lies between the two.
+const SHARED: f32 = 6.0;
+/// Roads this far over one another, and further, share no ground.
+const OVER: [f32; 2] = [3.0, 4.5];
 
 /// The cut and fill slopes of a road that is `track` (0 to 1) a track.
 fn slopes(track: f32) -> (f32, f32) {
@@ -80,12 +85,35 @@ impl RoadSample {
             }
         }
         best.filter(|best| !best.buried).map(|best| RoadSample {
+            height: if best.bridge || best.distance > INFLUENCE * 0.5 {
+                best.height
+            } else {
+                best.shared(segments, point)
+            },
             below,
             above,
             canal: canals.then(|| Canal::among(segments, point)).flatten(),
             lay_by: rests.then(|| LayBy::among(segments, point)).flatten(),
             ..best
         })
+    }
+
+    /// The height of the ground between this road and those that run into
+    /// it: by the nearest alone, it would be a wall halfway between them.
+    fn shared(&self, segments: &[RoadSegment], point: Vec2) -> f32 {
+        let (mut total, mut sum) = (0.0, 0.0);
+        for segment in segments {
+            let (distance, road) = segment.nearest(point);
+            let further = distance - self.distance;
+            if further >= SHARED || road.tunnel > 0.0 {
+                continue;
+            }
+            let off = road.height - self.height;
+            let share = smoothstep(SHARED, 0.0, further) * smoothstep(OVER[1], OVER[0], off.abs());
+            total += share;
+            sum += share * off;
+        }
+        self.height + sum / total.max(1.0)
     }
 
     /// How much of the ground here is road surface, 0 to 1.
