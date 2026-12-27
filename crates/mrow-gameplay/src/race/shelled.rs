@@ -1,5 +1,5 @@
-//! What shells do to the car in the races with guns in them
-//! (`RaceKind::shells`): the only damage a race does. Four wreck it.
+//! What hurts the car in the races that can wreck it (`RaceKind::harms`):
+//! shells, of which four do, raiders that ram it, and the sea.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -15,13 +15,17 @@ const SHELL: f32 = 2.0;
 /// Shares of a whole car a shell and a bullet take.
 const HURTS: f32 = 0.27;
 const STINGS: f32 = 0.008;
+/// What a raider takes that rams it, and falling into the sea.
+const RAMMED: f32 = 0.045;
+const WASHED: f32 = 0.15;
 /// How a shell pushes the car: up and aside (m/s), and round (radians/s). It
 /// stays in the driver's hands.
 const UP: f32 = 2.6;
 const ASIDE: f32 = 3.5;
 const ROUND: f32 = 0.8;
-/// Seconds after one in which the next does nothing.
+/// Seconds after a shell in which the next does nothing, and after a raider.
 const SPARED: f32 = 2.0;
+const APART: f32 = 1.2;
 
 pub(super) fn run(
     time: Res<Time>,
@@ -37,7 +41,7 @@ pub(super) fn run(
     if race.waiting() && damage.current < damage.max {
         *damage = CarDamage::new(damage.max);
     }
-    if !entry.0.kind.shells() || race.phase != RacePhase::Running || race.verdict.is_some() {
+    if !entry.0.kind.harms() || race.phase != RacePhase::Running || race.verdict.is_some() {
         hits.clear();
         return;
     }
@@ -53,7 +57,17 @@ pub(super) fn run(
             lost += STINGS;
         }
     }
-    if shell && *spared <= 0.0 {
+    if std::mem::take(&mut race.washed) {
+        lost += WASHED;
+    }
+    if shell && entry.0.kind == RaceKind::Harvest {
+        // Two that ram it together count as one.
+        if *spared <= 0.0 {
+            *spared = APART;
+            lost += RAMMED;
+        }
+        shake.add(0.4);
+    } else if shell && *spared <= 0.0 {
         *spared = SPARED;
         lost += HURTS;
         let way = Vec2::from_angle(race.clock * 7.3);
@@ -61,13 +75,14 @@ pub(super) fn run(
         spin.0 += Vec3::Y * way.x.signum() * ROUND;
         shake.add(0.7);
     }
+    race.whole = damage.fraction();
     if lost > 0.0 {
         damage.current = (damage.current - lost * damage.max).max(0.0);
         if damage.wrecked() {
-            race.verdict = Some(Verdict::Lost(if entry.0.kind == RaceKind::Tank {
-                Loss::Shot
-            } else {
-                Loss::Shelled
+            race.verdict = Some(Verdict::Lost(match entry.0.kind {
+                RaceKind::Tank => Loss::Shot,
+                RaceKind::Harvest => Loss::Rammed,
+                _ => Loss::Shelled,
             }));
         }
     }

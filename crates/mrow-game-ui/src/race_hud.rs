@@ -281,6 +281,7 @@ fn result(
             Loss::Dark => "race.result.dark",
             Loss::Boxed => "race.result.boxed",
             Loss::Shot => "race.result.shot",
+            Loss::Rammed => "race.result.rammed",
             _ => "race.result.out_of_time",
         }),
         Some(_) if outcome.field > 1 => strings.plain(

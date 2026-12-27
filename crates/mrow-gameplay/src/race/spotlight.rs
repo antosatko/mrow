@@ -24,22 +24,32 @@ use crate::{
 };
 
 /// Seconds in the dark the player has, and the most for each medal.
-pub(super) const DARK: f32 = 12.0;
-pub(super) const MEDALS: [f32; 3] = [2.0, 5.0, DARK];
+pub(super) const DARK: f32 = 18.0;
+pub(super) const MEDALS: [f32; 3] = [4.0, 10.0, DARK];
 /// How far from the light's middle still counts as in it, in metres.
-const LIT: f32 = 9.5;
+const LIT: f32 = 11.0;
 /// Share of the course's speed it goes at, its limits in m/s, and how much of
 /// it its pace changes by.
-const PACE: f32 = 0.95;
-const SPEEDS: (f32, f32) = (14.0, 36.0);
-const RESTLESS: f32 = 0.18;
+const PACE: f32 = 0.86;
+const SPEEDS: (f32, f32) = (13.0, 32.0);
+const RESTLESS: f32 = 0.14;
 /// How far to the side it strays, in metres, and how dry the land must be that
 /// much further on.
 const STRAYS: f32 = 3.0;
 const DRY: f32 = 1.2;
 const SHOULDER: f32 = 9.0;
-/// Seconds it takes to get going.
-const STARTING: f32 = 3.5;
+/// Seconds it takes to get going, once the car has moved off.
+const STARTING: f32 = 5.0;
+/// With the car this far behind it begins to slow, by at most this much of
+/// its speed once it is so many metres further back.
+const LOOKS_BACK: f32 = 7.0;
+const LINGERS: f32 = 0.6;
+const FAR_BACK: f32 = 38.0;
+/// With the car this far ahead it goes faster, by at most this much of its
+/// speed once it is so many metres further on.
+const LOOKS_ON: f32 = 3.0;
+const HURRIES: f32 = 0.35;
+const FAR_ON: f32 = 14.0;
 /// Where roads meet it slows from this far before the middle, and waits this
 /// far past it, on the right road, until the car is this near it.
 const SLOWS: f32 = 55.0;
@@ -78,6 +88,8 @@ pub(super) struct Hunt {
     /// Seconds since the time ran out, and until the next salvo.
     out: Option<f32>,
     salvo: f32,
+    /// Seconds since the car moved off.
+    moving: f32,
     others: [Vec3; ESCORTS],
     calls: usize,
 }
@@ -198,14 +210,24 @@ pub(super) fn run(
     let careful = careful * careful * (3.0 - 2.0 * careful);
     let mut speed = 0.0;
     if running {
+        if hunt.moving > 0.0 || velocity.length() > 2.0 {
+            hunt.moving += dt;
+        }
         let restless = (clock * 0.55).sin() * 0.6 + (clock * 1.37 + 1.0).sin() * 0.4;
         let free = (race.course.speed(race.light) * PACE).clamp(SPEEDS.0, SPEEDS.1)
             * (1.0 + RESTLESS * restless);
-        speed = free.lerp(free.min(SPEEDS.0), careful) * (clock / STARTING).min(1.0);
+        speed = free.lerp(free.min(SPEEDS.0), careful) * (hunt.moving / STARTING).min(1.0);
         let waits = (-WAITS - 6.0..=-WAITS).contains(&to_fork) && behind > NEAR;
         if waits && hunt.out.is_none() {
             speed = 0.0;
         }
+        // It never quite leaves the car behind.
+        let lost = ((behind - LOOKS_BACK) / FAR_BACK).clamp(0.0, 1.0);
+        speed *= if race.along > race.light {
+            1.0 + HURRIES * ((behind - LOOKS_ON) / FAR_ON).clamp(0.0, 1.0)
+        } else {
+            1.0 - LINGERS * lost
+        };
         race.light += speed * dt;
     }
     let forward = race.course.direction(race.light);

@@ -1,8 +1,9 @@
 # Car parts and paint
 
 In Adventure the car is not a fixed model: it is put together from parts on
-the hatchback's chassis, and its stats come from them alone. Zen, races and
-raiders keep the whole models of [vehicles.md](vehicles.md).
+the hatchback's chassis, and its stats come from them alone. Zen and
+raiders keep the whole models of [vehicles.md](vehicles.md); races bring cars
+made of the same parts (`gameplay/race/designs.rs`).
 
 ## Model (`gameplay/parts.rs`, `gameplay/parts/`)
 

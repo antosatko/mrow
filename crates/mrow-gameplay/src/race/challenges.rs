@@ -1,7 +1,9 @@
 //! The races on offer: what kind each is, the world and place it is run in,
 //! the car it is driven with, and the custom race the player sets up.
 
+use super::designs;
 use crate::{
+    parts::CustomCar,
     terrain::{Features, Places, WorldPlan},
     utilities::Utility,
     vehicle::{MAX_LEVEL, STAT_COUNT, VehicleBuild, VehicleModel},
@@ -74,9 +76,9 @@ impl RaceKind {
         matches!(self, Self::Train | Self::Chased | Self::Stowaway)
     }
 
-    /// Whether shells hurt the car in it (`race/shelled.rs`).
-    pub const fn shells(self) -> bool {
-        matches!(self, Self::Tank | Self::Signal)
+    /// Whether the car can be wrecked in it (`race/shelled.rs`).
+    pub const fn harms(self) -> bool {
+        matches!(self, Self::Tank | Self::Signal | Self::Harvest)
     }
 
     /// Whether it goes round a loop.
@@ -295,6 +297,20 @@ const fn given(model: VehicleModel, driving: [u8; 4], utilities: &'static [Utili
     }
 }
 
+/// The same with a car from `race/designs.rs`. How strong it is, is up to the
+/// race and not its parts, which bring their looks, weight and tyres.
+const fn designed(car: CustomCar, driving: [u8; 4], utilities: &'static [Utility]) -> RaceCar {
+    let [power, speed, grip, handling] = driving;
+    RaceCar::Given {
+        build: VehicleBuild {
+            model: VehicleModel::Hatchback,
+            levels: [power, speed, grip, handling, 1, 1, 1],
+            custom: Some(car),
+        },
+        utilities,
+    }
+}
+
 const BASE: Challenge = Challenge {
     id: CUSTOM,
     kind: RaceKind::TimedRun,
@@ -325,7 +341,7 @@ pub const CHALLENGES: [Challenge; 22] = [
         length: 3060.0,
         laps: 2,
         places: SMALL_RING,
-        car: given(VehicleModel::Hatchback, [6, 6, 7, 9], &[]),
+        car: designed(designs::RING_ROAD, [6, 6, 7, 9], &[]),
         rivals: 5,
         ..BASE
     },
@@ -345,7 +361,7 @@ pub const CHALLENGES: [Challenge; 22] = [
         kind: RaceKind::Train,
         seed: 9,
         length: 3900.0,
-        car: given(VehicleModel::Hatchback, [7, 6, 8, 9], &[]),
+        car: designed(designs::TRAIN, [7, 6, 8, 9], &[]),
         ..BASE
     },
     Challenge {
@@ -353,7 +369,7 @@ pub const CHALLENGES: [Challenge; 22] = [
         kind: RaceKind::Chased,
         seed: 2,
         length: 3420.0,
-        car: given(VehicleModel::Hatchback, [8, 6, 8, 9], &[]),
+        car: designed(designs::CHASED, [8, 6, 8, 9], &[]),
         ..BASE
     },
     Challenge {
@@ -361,8 +377,8 @@ pub const CHALLENGES: [Challenge; 22] = [
         kind: RaceKind::Stowaway,
         seed: 3,
         length: 2760.0,
-        car: given(
-            VehicleModel::Hatchback,
+        car: designed(
+            designs::STOWAWAY,
             [8, 7, 8, 9],
             &[Utility::Springs, Utility::Gyro, Utility::RocketBoost],
         ),
@@ -374,7 +390,7 @@ pub const CHALLENGES: [Challenge; 22] = [
         seed: 2,
         length: 1800.0,
         land: Land::Swamp,
-        car: given(VehicleModel::Buggy, [8, 6, 8, 8], &[]),
+        car: designed(designs::DEAD_HEAT, [8, 6, 8, 8], &[]),
         hour: Some(23.0),
         ..BASE
     },
@@ -383,7 +399,7 @@ pub const CHALLENGES: [Challenge; 22] = [
         kind: RaceKind::Spotlight,
         seed: 4,
         length: 2800.0,
-        car: given(VehicleModel::Rally, [8, 7, 8, 8], &[]),
+        car: designed(designs::SPOTLIGHT, [9, 7, 9, 9], &[]),
         weather: WeatherKind::Storm,
         hour: Some(23.5),
         ..BASE
@@ -394,7 +410,7 @@ pub const CHALLENGES: [Challenge; 22] = [
         seed: 8,
         length: 2600.0,
         land: Land::Wooded,
-        car: given(VehicleModel::Buggy, [8, 6, 8, 8], &[]),
+        car: designed(designs::OLD_SOLDIER, [8, 6, 8, 8], &[]),
         weather: WeatherKind::Cloudy,
         ..BASE
     },
@@ -422,7 +438,7 @@ pub const CHALLENGES: [Challenge; 22] = [
         kind: RaceKind::Harvest,
         seed: 38,
         length: 500.0,
-        car: given(VehicleModel::Buggy, [9, 6, 8, 9], &[]),
+        car: designed(designs::BAD_HARVEST, [9, 6, 8, 9], &[]),
         ..BASE
     },
     Challenge {
@@ -430,7 +446,7 @@ pub const CHALLENGES: [Challenge; 22] = [
         kind: RaceKind::Hounds,
         seed: 3,
         length: 3000.0,
-        car: given(VehicleModel::Hatchback, [8, 7, 8, 9], &[]),
+        car: designed(designs::HOUNDS, [8, 7, 8, 9], &[]),
         ..BASE
     },
     Challenge {

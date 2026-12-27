@@ -37,8 +37,9 @@ const BESIDE: f32 = 56.0;
 /// The middle's size in px.
 const MIDDLE: Vec2 = Vec2::new(700.0, 112.0);
 
-/// The parts `mode` has use for.
-pub(crate) fn hud(mode: GameMode) -> impl Scene {
+/// The parts `mode` has use for. In a race the car's durability only shows if
+/// the race can wreck it, `harms`.
+pub(crate) fn hud(mode: GameMode, harms: bool) -> impl Scene {
     let ghost = when(mode.has_enemies(), ghost_hud());
     let crosshair = when(mode.has_weapons(), bsn_list! { @sight::crosshair() });
     let guide = when(
@@ -70,7 +71,7 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
             --
             {race}
             --
-            @middle(mode)
+            @middle(mode, harms)
             --
             @left_corner(mode)
             --
@@ -97,11 +98,9 @@ fn veil() -> impl Scene {
 
 /// Speed with durability on its left and energy on its right, the gun and the
 /// utilities above them.
-fn middle(mode: GameMode) -> impl Scene {
-    let bars = when(
-        mode.has_weapons(),
-        bsn_list! { @hull() -- @energy() -- @gun() },
-    );
+fn middle(mode: GameMode, harms: bool) -> impl Scene {
+    let hull = when(mode.has_weapons() || harms, bsn_list! { @hull() });
+    let bars = when(mode.has_weapons(), bsn_list! { @energy() -- @gun() });
     bsn! {
         Node {
             position_type: PositionType::Absolute,
@@ -144,6 +143,8 @@ fn middle(mode: GameMode) -> impl Scene {
                     @hud_text(SPEED_SIZE[0], INK)
                     HudPart::Speed
                 ]
+                --
+                {hull}
                 --
                 {bars}
                 --

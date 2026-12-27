@@ -28,27 +28,35 @@ the car: a given build with its utilities, or the player's own
   night. `Race::left` is the darkness left and the medals go by what was
   used. The course is `hidden`: no map or arrow gives it away. Where roads
   meet (`Course::forks`) the light slows and waits past the turn; it never
-  strays toward water. Four more helicopters search the land about, and up to
+  strays toward water, and it slows for a car left behind and hurries after one ahead. Four more helicopters search the land about, and up to
   three warships in the bay (`berth`) sweep the shore with their searchlights
   (`ships::Seeks`). Out of time, those find the car and shoot until they hit,
   while the light goes on to the finish, which still counts until then.
 - **Tank** (`race/soldier.rs`): from the hunters' tank, without its spotter.
-  It lies in wait near the start and then comes after the car
-  (`hunters/chase.rs`), moving up unseen when left far behind. Four shells
-  wreck the car. Only this kind and Signal do damage (`race/shelled.rs`).
+  It waits well up the road, holds its fire at first, and then comes after the
+  car (`hunters/chase.rs`), moving up unseen when left far behind.
 - **Hounds** (`race/hounds.rs`): before six raiders, lost when boxed in. They
   lunge at where the car will be, and blow up when they hit something hard.
 - **Signal** (`race/signal.rs`): along the sea road between two fleets. They
-  shell each other, and the road where the car will be on the side it is on,
-  more often toward the finish.
+  shell each other, more often than not hitting rocks and shore, and now and
+  then drop a volley of three on the road about where the car will be. Their
+  searchlights stay off the car.
 - **No brakes** (`race/no_brakes.rs`): by road above a rising least speed.
   The route turns off sharply at one place after the other (`turning_off`),
   and of those a clean drive can take that fast the one that asks the most is
   chosen, with gates close enough together that corners cannot be cut.
-- **Harvest** (`race/harvest.rs`): about farmland with no finish, until
-  enough of it is ruined or the clock runs out. `Knocked`, which `topple`
-  sends for every prop, counts toward it, more in a quick row. Starting over
-  sends `Regrow`, which loads the land anew with nothing gone.
+- **Harvest** (`race/harvest.rs`): about farmland with no finish and no clock,
+  until enough of it is ruined. `Knocked`, which `topple` sends for every
+  prop, counts toward it, more in a quick row, whether the car did it or the
+  raiders who guard the farm (`race/hounds.rs`) and hurt the car by ramming
+  it. Medals go by how whole the car is.
+
+In the kinds that can wreck the car (`RaceKind::harms`) `race/shelled.rs` does
+the damage and the HUD shows durability. On road courses the sea puts the car
+back on the road. Starting over sends `Regrow`, which loads the land anew with
+nothing gone; the countdown waits for it and for the roads of the Spires.
+Most cars that races bring are put together from car parts
+(`race/designs.rs`); their driving levels are the race's own.
 
 These rules run before `run_race`, tell the player things through
 `Race::note`, and end a race by setting `Race::verdict`.

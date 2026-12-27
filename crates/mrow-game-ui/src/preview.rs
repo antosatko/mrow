@@ -48,8 +48,10 @@ pub(crate) fn choose_previewed_car(
             // A race may bring its own car.
             let given = if *state.get() == AppState::RaceSelect {
                 match race.0.car {
-                    RaceCar::Given { build, utilities } => Some((build.model, utilities)),
-                    RaceCar::Picked => Some((pick.0, &[][..])),
+                    RaceCar::Given { build, utilities } => {
+                        Some((build.model, build.custom, utilities))
+                    }
+                    RaceCar::Picked => Some((pick.0, None, &[][..])),
                     RaceCar::Own { .. } => None,
                 }
             } else {
@@ -64,9 +66,9 @@ pub(crate) fn choose_previewed_car(
                 utilities: UtilitySlot::ALL
                     .map(|slot| utility.filter(|utility| utility.slot() == slot)),
             };
-            Some(given.map_or(own, |(model, utilities)| PreviewCar {
+            Some(given.map_or(own, |(model, custom, utilities)| PreviewCar {
                 model,
-                custom: None,
+                custom,
                 gun: None,
                 utilities: UtilitySlot::ALL.map(|slot| {
                     let mut fitting = utilities.iter().copied();

@@ -10,6 +10,7 @@ use mrow_ui::{WindowSize, WindowSpec, menu_item, muted_text};
 use mrow_core::state::AppState;
 use mrow_gameplay::{
     ExitRequest, ExitTarget, GameMode, GameStartMode, SaveAction, SaveRequest, SaveSlot, SaveSlots,
+    race::RaceEntry,
     ui_stack::{UiLayer, UiStack},
 };
 
@@ -18,12 +19,13 @@ use super::window::{game_window, when};
 /// All in-game UI is declared as BSN scenes. Gameplay setup must not spawn UI.
 pub(crate) fn spawn(world: &mut World) -> Result {
     let mode = *world.resource::<GameMode>();
-    world.spawn_scene_list(scene(mode))?;
+    let harms = mode.is_race() && world.resource::<RaceEntry>().0.kind.harms();
+    world.spawn_scene_list(scene(mode, harms))?;
     Ok(())
 }
 
 /// The windows and the HUD `mode` has use for.
-fn scene(mode: GameMode) -> impl SceneList {
+fn scene(mode: GameMode, harms: bool) -> impl SceneList {
     let saves = when(
         mode.saves(),
         bsn_list! { @super::saves::save_panel() -- @super::saves::load_panel() },
@@ -59,7 +61,7 @@ fn scene(mode: GameMode) -> impl SceneList {
         IsDefaultUiCamera
         DespawnOnExit::<AppState>(AppState::InGame)
         --
-        @super::hud::hud(mode)
+        @super::hud::hud(mode, harms)
         --
         @super::settings::settings_panel()
         --

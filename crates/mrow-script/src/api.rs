@@ -439,6 +439,8 @@ fn standing(race: &Race) -> Value {
     json!({
         "phase": format!("{:?}", race.phase),
         "clock": race.clock,
+        "note": race.note.map(|note| format!("{note:?}")),
+        "light": race.light_ahead(),
         "left": race.left,
         "cut": race.cut,
         "place": race.place,

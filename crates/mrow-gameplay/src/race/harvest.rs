@@ -1,19 +1,19 @@
 //! The race to ruin a harvest (`RaceKind::Harvest`): what the car knocks down
-//! in the fields counts toward it, more in a quick row, and it is won once all
-//! is ruined, before the clock runs out.
+//! in the fields counts toward it, more in a quick row, and so does what the
+//! raiders who guard it (`race/hounds.rs`) crash through or blow up in. It is
+//! won once all is ruined, unless they wreck the car first.
 
 use bevy::prelude::*;
 
-use super::{Race, RaceEntry, RaceKind, RaceNote, RacePhase, Verdict};
+use super::{Race, RaceEntry, RaceKind, RaceNote, RacePhase, Verdict, hounds::Hound, wreck::Burnt};
 use crate::{
     audio::{Sfx, SoundCue},
     car::Car,
     terrain::{Biome, Fixture, Knocked, PropKind, TerrainHeight, lies_on},
 };
 
-/// Seconds there are for it, and those for each medal.
-pub(super) const CLOCK: f32 = 180.0;
-pub(super) const MEDALS: [f32; 3] = [100.0, 135.0, CLOCK];
+/// How whole the car must be at the end for gold and silver.
+pub(super) const WHOLE: [f32; 2] = [0.7, 0.35];
 /// What has to be ruined, in the measure of `worth`.
 const HARVEST: f32 = 220.0;
 /// Seconds between two hits that still belong to one row, what each adds to
@@ -21,7 +21,9 @@ const HARVEST: f32 = 220.0;
 const ROW: f32 = 2.5;
 const EACH: f32 = 0.2;
 const MOST: f32 = 3.0;
-/// Things further from the car than this were not its doing.
+/// What a raider that wrecks itself counts for.
+const RAIDER: f32 = 6.0;
+/// Things further from every car than this were not their doing.
 const REACH: f32 = 12.0;
 
 /// The row of hits the player is on.
@@ -66,25 +68,27 @@ pub(super) fn run(
     mut race: ResMut<Race>,
     mut knocked: MessageReader<Knocked>,
     mut row: Local<Row>,
-    cars: Query<&Transform, With<Car>>,
+    cars: Query<&Transform, Or<(With<Car>, With<Hound>)>>,
+    burnt: Query<(), (With<Hound>, Added<Burnt>)>,
 ) {
     if entry.0.kind != RaceKind::Harvest || race.phase != RacePhase::Running {
         knocked.clear();
         *row = Row::default();
         return;
     }
-    let Ok(car) = cars.single() else {
-        return;
-    };
     let dt = time.delta_secs();
     row.left -= dt;
     if row.left <= 0.0 {
         row.hits = 0;
     }
-    let mut gained = 0.0;
+    let mut gained = RAIDER * burnt.iter().count() as f32;
     for hit in knocked.read() {
         let worth = worth(hit.kind);
-        if worth <= 0.0 || hit.at.distance(car.translation) > REACH {
+        if worth <= 0.0
+            || cars
+                .iter()
+                .all(|car| hit.at.distance(car.translation) > REACH)
+        {
             continue;
         }
         let more = (1.0 + EACH * row.hits as f32).min(MOST);

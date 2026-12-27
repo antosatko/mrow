@@ -191,7 +191,10 @@ pub(crate) fn sync_races_view_model(
                 .iter()
                 .map(|utility| utility_name(&strings, *utility))
                 .collect();
-            let model = strings.text(&format!("garage.model.{}", build.model.key()));
+            let model = strings.text(&match build.custom {
+                Some(_) => format!("race.car.{}", race.id),
+                None => format!("garage.model.{}", build.model.key()),
+            });
             (
                 rich("race.car_given", &[("car", emphasis(model))]),
                 (!names.is_empty()).then(|| names.join(", ")),
@@ -254,6 +257,8 @@ pub(crate) fn sync_races_view_model(
         "race.medals.roof"
     } else if race.kind == RaceKind::Spotlight {
         "race.medals.dark"
+    } else if race.kind == RaceKind::Harvest {
+        "race.medals.whole"
     } else if race.rivals == 0 {
         "race.medals.time"
     } else {

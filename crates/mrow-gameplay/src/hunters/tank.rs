@@ -87,10 +87,12 @@ const RECOIL: f32 = 0.32;
 /// In a race: how far ahead on the course it lies in wait at first, and how far
 /// off it to either side; how far it sees, and the share of the usual time it
 /// loads in.
-const AHEAD: (f32, f32) = (105.0, 200.0);
-const ASIDE: (f32, f32) = (38.0, 72.0);
+const AHEAD: (f32, f32) = (250.0, 340.0);
+const ASIDE: (f32, f32) = (55.0, 95.0);
 const TOLD: f32 = 220.0;
 const LOADS: f32 = 1.05;
+/// Seconds until its first shell there.
+const HOLDS: f32 = 6.0;
 /// There it aims well: how far off its shells fall, and how fast it lays.
 const TRAINED: f32 = 2.4;
 const LAYS: f32 = 2.4;
@@ -231,7 +233,7 @@ pub(super) fn arrive(
         known: ground,
         aim: default(),
         off: 1.0,
-        shell: 2.0,
+        shell: if ambush { HOLDS } else { 2.0 },
         trigger: 0.0,
         round: 0.0,
         kick: 0.0,

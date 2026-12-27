@@ -16,14 +16,14 @@ use crate::{
 /// How near it wants to be, how much faster
 /// than the car it goes for each metre more, its limits (m/s), how quick it is
 /// about it, and how far on along the course it steers for.
-const CLOSE: f32 = 48.0;
+const CLOSE: f32 = 90.0;
 const GAINS: f32 = 0.16;
 const CHASE: (f32, f32) = (7.0, 29.0);
 const HASTE: f32 = 3.2;
 const STEERS: f32 = 26.0;
 /// Left this far behind, out of sight, it has found a shorter way to here.
-const BEATEN: f32 = 190.0;
-const SHORTCUT: f32 = 105.0;
+const BEATEN: f32 = 250.0;
+const SHORTCUT: f32 = 160.0;
 
 /// How far along the course it is.
 fn along(crawler: &Crawler, race: &Race) -> f32 {

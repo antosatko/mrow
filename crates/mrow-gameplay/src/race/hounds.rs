@@ -1,7 +1,8 @@
 //! The race with six unarmed raiders after the player (`RaceKind::Hounds`):
 //! they start later, come past, and throw themselves at the car, which they
 //! often miss. One that hits something hard blows up, and another comes. Held
-//! still between them for long enough, the car is caught.
+//! still between them for long enough, the car is caught. Four of them also
+//! guard the farm of `RaceKind::Harvest`, where ramming the car hurts it.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -12,7 +13,7 @@ use super::{
 use crate::{
     audio::{Sfx, SoundCue},
     camera::CameraShake,
-    car::{AiCar, Car, CarControls, CarMake, spawn_ai_car, steer_limit},
+    car::{AiCar, Car, CarControls, CarHit, CarMake, spawn_ai_car, steer_limit},
     layers::GameLayer,
     particles::{self, Burst as _},
     terrain::{Terrain, TerrainChunks, WATER_LEVEL},
@@ -21,6 +22,11 @@ use crate::{
 };
 
 const PACK: usize = 6;
+const GUARDS: usize = 4;
+/// So near (m) and so much faster than the car (m/s) one rams it, and seconds
+/// until the same one can again.
+const RAMS: (f32, f32) = (4.4, 6.5);
+const AGAIN: f32 = 1.5;
 /// Seconds the player is ahead of them.
 const HEAD_START: f32 = 7.0;
 /// Seconds between two of them.
@@ -82,8 +88,19 @@ pub(super) struct Hound {
     lunge: (Vec3, f32),
     /// How fast it was a moment ago.
     was: Vec3,
+    /// Seconds until it can hurt the car again.
+    spent: f32,
     /// Seconds since it crashed.
     wrecked: Option<f32>,
+}
+
+/// How many of them there are in a race.
+fn pack(kind: RaceKind) -> usize {
+    match kind {
+        RaceKind::Hounds => PACK,
+        RaceKind::Harvest => GUARDS,
+        _ => 0,
+    }
 }
 
 fn make(number: usize) -> CarMake {
@@ -111,7 +128,8 @@ pub(super) fn loose(
     cars: Query<&Transform, With<Car>>,
     hounds: Query<(Entity, &Hound, &Transform), Without<Car>>,
 ) {
-    if entry.0.kind != RaceKind::Hounds || race.phase != RacePhase::Running {
+    let pack = pack(entry.0.kind);
+    if pack == 0 || race.phase != RacePhase::Running {
         return;
     }
     let Ok(car) = cars.single() else {
@@ -129,7 +147,7 @@ pub(super) fn loose(
             about[hound.place] = true;
         }
     }
-    let Some(place) = about.iter().position(|there| !there) else {
+    let Some(place) = about[..pack].iter().position(|there| !there) else {
         return;
     };
     if race.clock < HEAD_START + place as f32 * APART {
@@ -143,7 +161,7 @@ pub(super) fn loose(
     let mut way = race.course.direction(along);
     // Behind where the course begins, straight on back.
     let mut spot = pose.position + race.course.direction(0.0) * along.min(0.0);
-    if spot.xz().distance(here.xz()) > LOST * 0.8 {
+    if entry.0.kind == RaceKind::Harvest || spot.xz().distance(here.xz()) > LOST * 0.8 {
         // The car is off the course: behind it, then.
         way = car.forward().with_y(0.0).normalize_or_zero();
         spot = here - way * BACK + way.cross(Vec3::Y) * side;
@@ -169,6 +187,7 @@ pub(super) fn loose(
             tipped: 0.0,
             lunge: (Vec3::ZERO, -WAITS.0),
             was: velocity,
+            spent: 0.0,
             wrecked: None,
         },
         RacePart,
@@ -187,6 +206,7 @@ pub(super) fn hunt(
     cars: Query<(&Transform, &LinearVelocity), With<Car>>,
     mut rng: ResMut<ShotRng>,
     mut shake: ResMut<CameraShake>,
+    mut hits: MessageWriter<CarHit>,
     mut hounds: Query<
         (
             Entity,
@@ -199,9 +219,10 @@ pub(super) fn hunt(
         Without<Car>,
     >,
 ) {
-    if entry.0.kind != RaceKind::Hounds {
+    if pack(entry.0.kind) == 0 {
         return;
     }
+    let guards = entry.0.kind == RaceKind::Harvest;
     let Ok((car, velocity)) = cars.single() else {
         return;
     };
@@ -247,6 +268,12 @@ pub(super) fn hunt(
             spin.0 += place.rotation * (rng.jitter() + Vec3::Z * 0.6) * TUMBLES;
             shake.add(0.4 * (1.0 - away / FELT).max(0.0));
             continue;
+        }
+        hound.spent -= dt;
+        let rams = away < RAMS.0 && (was - velocity.0).length() > RAMS.1;
+        if guards && rams && hound.spent <= 0.0 {
+            hound.spent = AGAIN;
+            hits.write(CarHit::enemy(3.0).toward(at - car.translation));
         }
         let speed = own.0.dot(place.forward().as_vec3());
         let wish = PLACES[hound.place];
@@ -342,7 +369,7 @@ pub(super) fn hunt(
             steer_angle,
         };
     }
-    if !running {
+    if !running || guards {
         return;
     }
     let held = around >= 2 && velocity.length() < HELD;

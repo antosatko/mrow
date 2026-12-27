@@ -1,6 +1,7 @@
 //! The race along the sea road of the Spires through a naval battle
 //! (`RaceKind::Signal`): warships lie on both sides of it and shell each other
-//! across it in the fog, and the road ahead of the car. Red rings show where
+//! across it in the fog, more often than not into the rocks, and drop volleys on
+//! the road. Red rings show where
 //! shells will land (`weapons/naval.rs`); `race/shelled.rs` has what they do.
 
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use super::{Course, Race, RaceEntry, RaceKind, RacePart, RacePhase, course::STAR
 use crate::{
     car::Car,
     ships::{self, Salvo, Seeks, Trained},
-    terrain::{TerrainHeight, WATER_LEVEL},
+    terrain::{Terrain, TerrainHeight, WATER_LEVEL},
     weapons::{Caliber, ShotRng},
 };
 
@@ -36,17 +37,25 @@ const BROADSIDE: Caliber = Caliber {
     impact: 5.0,
     flight: 3.2,
 };
-/// Seconds of peace at the start, and those between two salvos at the road at
-/// the start and the finish.
+/// Seconds of peace at the start, and those between two volleys at the road:
+/// at least, and at most so many more, at the start and the finish.
 const PEACE: f32 = 4.0;
-const SALVOS: (f32, f32) = (1.7, 0.85);
-/// How far to the side of the road's middle they land, and how far the second
-/// shell of a salvo, on the other side, falls behind the first.
+const VOLLEYS: [(f32, f32); 2] = [(3.4, 2.2), (2.1, 1.6)];
+/// A volley is up to three shells, one ship each, on alternate sides of the
+/// road: how far to the side of its middle, how far apart along it, and how far
+/// before and past where the car will be the first may fall.
 const LANE: f32 = 2.7;
-const THEN: f32 = 27.0;
-/// Seconds between two salvos of ship at ship, and how far they miss by.
-const DUELS: f32 = 0.9;
+const THEN: f32 = 21.0;
+const ABOUT: (f32, f32) = (-8.0, 34.0);
+/// Between two broadsides of ship at ship, in seconds: the share that follow
+/// at once, and else at least and at most so many more; and how far they miss.
+const AT_ONCE: (f32, f32) = (0.4, 0.3);
+const DUELS: (f32, f32) = (1.0, 2.8);
 const MISSES: f32 = 32.0;
+/// The share that goes wide and into the rocks and the shore: so far ahead of
+/// the car, and so far off the road.
+const WIDE: f32 = 0.6;
+const SCENERY: ((f32, f32), (f32, f32)) = ((25.0, 170.0), (15.0, 75.0));
 /// Ships farther than this from the car do not fire at the road.
 const RANGE: f32 = 520.0;
 
@@ -58,13 +67,11 @@ pub(super) struct Warship {
     side: f32,
 }
 
-/// Seconds until the next salvo at the road and at another ship, and how many
-/// there were.
+/// Seconds until the next volley at the road and broadside at another ship.
 #[derive(Default)]
 pub(super) struct Battle {
     road: f32,
     duel: f32,
-    count: usize,
 }
 
 /// The sea road nearest the world's start, and the bow and stern of each ship
@@ -75,10 +82,15 @@ pub(super) fn course(height: &TerrainHeight) -> Option<Course> {
         .flat_map(|x| (-RINGS..RINGS).map(move |z| IVec2::new(x, z)))
         .filter_map(|cell| height.biomes.crossing_in_cell(cell))
         .min_by(|a, b| a.center().length().total_cmp(&b.center().length()))?;
+    // At either end the land is higher than the road is laid out.
+    let on_land = |at: Vec3| at.with_y(at.y.max(height.height(at.x, at.z)));
     let way: Vec<Vec3> = (crossing.road().into_iter())
-        .map(|spot| spot.at.extend(spot.y).xzy())
+        .map(|spot| on_land(spot.at.extend(spot.y).xzy()))
         .collect();
     let mut course = Course::by_road(&way)?;
+    for point in &mut course.points {
+        *point = on_land(*point);
+    }
     let open = |at: Vec2| {
         height.height(at.x, at.y) < WATER_LEVEL - DRAUGHT && crossing.rock_top(at).is_none()
     };
@@ -121,7 +133,7 @@ pub(super) fn run(
     mut commands: Commands,
     time: Res<Time>,
     entry: Res<RaceEntry>,
-    server: Res<AssetServer>,
+    (server, terrain): (Res<AssetServer>, Res<Terrain>),
     race: Res<Race>,
     mut battle: Local<Battle>,
     mut rng: ResMut<ShotRng>,
@@ -159,7 +171,8 @@ pub(super) fn run(
         return;
     }
     let here = car.translation;
-    // Guns and lights go to the nearest on the other side, or to the car.
+    // Guns and lights go to the nearest on the other side, never to the car:
+    // the beams would blind the player.
     let foe = |side: f32, at: Vec3| {
         (ships.iter())
             .filter(|(other, _)| other.side != side)
@@ -168,12 +181,7 @@ pub(super) fn run(
     };
     for (ship, place) in &ships {
         let at = place.translation;
-        let target = if at.distance(here) < RANGE * 0.5 {
-            Some(here)
-        } else {
-            foe(ship.side, at)
-        };
-        let Some(target) = target else {
+        let Some(target) = foe(ship.side, at) else {
             continue;
         };
         let way = place.rotation.inverse() * (target - at);
@@ -185,20 +193,52 @@ pub(super) fn run(
         *battle = Battle::default();
         return;
     }
+    let mut guns: Vec<_> = (ships.iter())
+        .map(|(ship, place)| (place.translation.distance(here), ship, place.translation))
+        .filter(|(away, ..)| *away < RANGE)
+        .collect();
+    guns.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if guns.is_empty() {
+        return;
+    }
+    let right = |along: f32| {
+        let forward = race.course.direction(along);
+        Vec3::new(-forward.z, 0.0, forward.x)
+    };
     let dt = time.delta_secs();
     battle.duel -= dt;
     battle.road -= dt;
     if battle.duel <= 0.0 {
-        battle.duel = DUELS;
-        let near: Vec<_> = (ships.iter())
-            .filter(|(_, place)| place.translation.distance(here) < RANGE)
-            .collect();
-        if let Some((ship, place)) = near.get((rng.next() * near.len() as f32) as usize)
-            && let Some(at) = foe(ship.side, place.translation)
-        {
+        battle.duel = if rng.next() < AT_ONCE.0 {
+            AT_ONCE.1
+        } else {
+            DUELS.0 + DUELS.1 * rng.next()
+        };
+        let (_, ship, at) = guns[(rng.next() * guns.len() as f32) as usize % guns.len()];
+        let to = if rng.next() < WIDE {
+            // The rocks for choice, else the shore, else the water.
+            let spots: Vec<Vec3> = (0..12)
+                .map(|_| {
+                    let ((near, far), (least, most)) = SCENERY;
+                    let along = race.along + near.lerp(far, rng.next());
+                    let side = if rng.next() < 0.5 { 1.0 } else { -1.0 };
+                    let off = least.lerp(most, rng.next()) * side;
+                    let spot = race.course.at(along) + right(along) * off;
+                    let rock = (terrain.height.biomes)
+                        .crossings(spot.xz(), spot.xz(), 200.0)
+                        .iter()
+                        .find_map(|(_, crossing)| crossing.rock_top(spot.xz()));
+                    spot.with_y(rock.unwrap_or_else(|| terrain.height.height(spot.x, spot.z)))
+                })
+                .collect();
+            spots.into_iter().max_by(|a, b| a.y.total_cmp(&b.y))
+        } else {
+            foe(ship.side, at).map(|at| at + (rng.jitter() * MISSES).with_y(0.0))
+        };
+        if let Some(to) = to {
             salvos.write(Salvo {
                 ship: ship.look,
-                to: at + (rng.jitter() * MISSES).with_y(0.0),
+                to,
                 caliber: BROADSIDE,
                 exact: false,
             });
@@ -209,37 +249,21 @@ pub(super) fn run(
     }
     let finish = race.course.gates.last().map_or(0.0, |gate| gate.along);
     let share = (race.along - START_LINE) / (finish - START_LINE).max(1.0);
-    battle.road = SALVOS.0.lerp(SALVOS.1, share.clamp(0.0, 1.0));
-    battle.count += 1;
-    // Where the car will be if it goes on as it does, on the side it is on;
-    // every third salvo closes the other side a little further on as well.
+    let [first, last] = VOLLEYS;
+    let share = share.clamp(0.0, 1.0);
+    battle.road = first.0.lerp(last.0, share) + first.1.lerp(last.1, share) * rng.next();
+    // At the road about where the car will be, not at the car.
     let speed = velocity.0.dot(race.course.direction(race.along)).max(8.0);
-    let on = race.along + speed * SHELL.flight;
-    let right = |along: f32| {
-        let forward = race.course.direction(along);
-        Vec3::new(-forward.z, 0.0, forward.x)
-    };
-    let own = (here - race.course.at(race.along)).dot(right(race.along));
-    let side = if own >= 0.0 { 1.0 } else { -1.0 };
-    let mut fall = vec![race.course.at(on) + right(on) * LANE * side];
-    if battle.count.is_multiple_of(3) {
-        fall.push(race.course.at(on + THEN) - right(on + THEN) * LANE * side);
-    }
-    let mut guns: Vec<_> = (ships.iter())
-        .map(|(ship, place)| (place.translation.distance(here), ship.look))
-        .filter(|(away, _)| *away < RANGE)
-        .collect();
-    guns.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for (index, to) in fall.into_iter().enumerate() {
-        // The nearest few take turns.
-        let turn = (battle.count + index) % guns.len().clamp(1, 4);
-        if let Some((_, ship)) = guns.get(turn) {
-            salvos.write(Salvo {
-                ship: *ship,
-                to,
-                caliber: SHELL,
-                exact: true,
-            });
-        }
+    let on = race.along + speed * SHELL.flight + ABOUT.0.lerp(ABOUT.1, rng.next());
+    let mut side = if rng.next() < 0.5 { 1.0 } else { -1.0 };
+    for (index, (_, ship, _)) in guns.iter().take(3).enumerate() {
+        let along = on + THEN * index as f32;
+        salvos.write(Salvo {
+            ship: ship.look,
+            to: race.course.at(along) + right(along) * LANE * side,
+            caliber: SHELL,
+            exact: true,
+        });
+        side = -side;
     }
 }

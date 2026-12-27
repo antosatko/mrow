@@ -18,7 +18,11 @@ use crate::{
 /// The limit at the start and the finish in km/h, and the steps it rises by.
 const LIMIT: (f32, f32) = (75.0, 125.0);
 const RISE: f32 = 5.0;
+/// How much more it asks for by the finish, and from which share of the way.
+const LATE: (f32, f32) = (12.0, 0.65);
 const KMH: f32 = 3.6;
+/// The speedometer rounds: a speed it shows as the limit is enough (m/s).
+const SHOWN: f32 = 0.25;
 /// Seconds to get up to speed, and those the fuse burns; it recovers at this
 /// many times the rate.
 const GRACE: f32 = 7.0;
@@ -47,7 +51,9 @@ const THROWN: f32 = 11.0;
 
 /// The limit in m/s, `share` of the way.
 fn limit(share: f32) -> f32 {
-    let wanted = LIMIT.0.lerp(LIMIT.1, share.clamp(0.0, 1.0));
+    let share = share.clamp(0.0, 1.0);
+    let late = ((share - LATE.1) / (1.0 - LATE.1)).max(0.0);
+    let wanted = LIMIT.0.lerp(LIMIT.1, share) + LATE.0 * late;
     (wanted / RISE).floor() * RISE / KMH
 }
 
@@ -166,7 +172,7 @@ pub(super) fn run(
         return;
     }
     let dt = time.delta_secs();
-    if velocity.length() >= least {
+    if velocity.length() >= least - SHOWN {
         *fuse = (*fuse + RECOVERS * dt).min(FUSE);
         race.note = Some(RaceNote::StayAbove(least));
         return;

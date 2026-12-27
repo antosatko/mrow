@@ -2,7 +2,7 @@
 
 use mrow_core::storage::Storage;
 
-use super::{Challenge, Race, RacePhase, RaceRecords};
+use super::{Challenge, Race, RaceKind, RacePhase, RaceRecords, harvest};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Medal {
@@ -50,6 +50,8 @@ pub enum Loss {
     /// Shot to pieces by the tank, or by warships.
     Shot,
     Shelled,
+    /// Wrecked by raiders.
+    Rammed,
 }
 
 /// What a race's own rules have to say to the player as it goes.
@@ -132,6 +134,11 @@ pub(super) fn end(
     let loss = time.err().unwrap_or_default();
     let time = time.ok();
     let medal = match time {
+        // By how whole the car is.
+        Some(_) if challenge.kind == RaceKind::Harvest => {
+            let index = harvest::WHOLE.iter().position(|least| race.whole >= *least);
+            medal(0.0, index.unwrap_or(2) + 1, None)
+        }
         Some(time) => medal(time, place, race.targets),
         // Being out third of eight is worth something too.
         None if race.cut.is_some() => medal(0.0, place, None),

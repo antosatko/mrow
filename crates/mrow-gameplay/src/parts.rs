@@ -102,7 +102,7 @@ impl PartSlot {
     }
 
     /// Every part made for it, the stock one first.
-    pub fn parts(self) -> &'static [PartSpec] {
+    pub const fn parts(self) -> &'static [PartSpec] {
         catalogue::parts(self)
     }
 }
@@ -145,7 +145,43 @@ impl Default for CustomCar {
     }
 }
 
+/// Whether two keys are the same, where `==` cannot be used.
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut index = 0;
+    while index < a.len() && index < b.len() {
+        if a[index] != b[index] {
+            return false;
+        }
+        index += 1;
+    }
+    a.len() == b.len()
+}
+
 impl CustomCar {
+    /// A car made up ahead of time, as for a race: these parts on the stock
+    /// car, painted all over but for the rims. A part there is none of does not
+    /// compile.
+    pub const fn designed(parts: &[(PartSlot, &str)], paint: Paint, rims: Paint) -> Self {
+        let mut car = Self {
+            fitted: [0; PartSlot::COUNT],
+            paint: [paint; PartSlot::COUNT],
+        };
+        car.paint[PartSlot::Rims.index()] = rims;
+        let mut index = 0;
+        while index < parts.len() {
+            let (slot, key) = parts[index];
+            let made = slot.parts();
+            let mut place = 0;
+            while !same(made[place].key, key) {
+                place += 1;
+            }
+            car.fitted[slot.index()] = place as u8;
+            index += 1;
+        }
+        car
+    }
+
     /// Place of the part fitted in `slot` among `slot.parts()`.
     pub fn index(&self, slot: PartSlot) -> usize {
         usize::from(self.fitted[slot.index()])

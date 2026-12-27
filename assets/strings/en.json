@@ -68,11 +68,11 @@
     },
     "old-soldier": {
       "name": "Old Soldier",
-      "description": "One old tank still guards these woods. It lies in wait near the start, and once you are past it comes after you. It is faster than it looks."
+      "description": "One old tank still guards these woods. It waits further up the road, and once you are past it comes after you. It is faster than it looks."
     },
     "fog-signal": {
       "name": "Crossfire",
-      "description": "The sea road through the Spires before dawn, in fog, with a naval battle on both sides of it. Both fleets have seen your lights. Keep changing sides."
+      "description": "The sea road through the Spires before dawn, in fog, in the middle of a naval battle. Neither fleet is after you. Their shells come down on the road all the same."
     },
     "no-brakes": {
       "name": "No Brakes",
@@ -80,7 +80,7 @@
     },
     "bad-harvest": {
       "name": "Bad Harvest",
-      "description": "Three minutes to ruin a whole harvest: hay bales, potatoes, fences, carts and a good tractor. Quick rows of hits count up to three times as much."
+      "description": "Four raiders guard this farm, and you have come to wreck it. Smash the hay, the potatoes and the fences, or have the raiders do it: whatever they crash through on your heels counts too."
     },
     "hounds": {
       "name": "Hounds",
@@ -152,7 +152,7 @@
       "tank": "{em: Outrun the tank:} reach the finish any way you like. A red ring shows where a shell will land.",
       "signal": "{em: Get through the battle:} reach the far shore by the sea road. A red ring shows where a shell will land.",
       "no_brakes": "{em: Do not slow down:} the least speed keeps rising on the way to the finish.",
-      "harvest": "{em: Ruin the harvest:} smash things in the fields until it is 100 % ruined.",
+      "harvest": "{em: Ruin the harvest:} get it to 100 % before the raiders wreck your car. Take all the time you need.",
       "hounds": "{em: Escape:} reach the finish with six raiders after you.",
       "last-car": "{em: Last car running:} every 25 seconds the car in last place blows up."
     },
@@ -163,10 +163,10 @@
       "chased": "You lose when the train catches you, or when you leave the tracks for more than a moment",
       "stowaway": "You lose if the train arrives without you",
       "duel": "You lose when the ghost's time is up",
-      "spotlight": "After 12 seconds in the dark, all told, the warships open fire",
-      "signal": "You lose when your car is shot to pieces: four shells do it",
+      "spotlight": "After 18 seconds in the dark, all told, the warships open fire",
+      "signal": "You lose when your car is shot to pieces: four shells do it, and falling into the sea hurts too",
       "no_brakes": "You blow up after 2.5 seconds below it",
-      "harvest": "You lose when three minutes are up",
+      "harvest": "You lose when the raiders have wrecked your car",
       "tank": "You lose when it has shot your car to pieces: four shells do it",
       "hounds": "You lose when they hold you still between them for 3 seconds",
       "last-car": "You are out if you are last when the time comes"
@@ -175,7 +175,8 @@
       "place": "Medals for the first three",
       "dark": "Medals go by how little time you spend in the dark",
       "roof": "Medals go by how long you spend on the roof",
-      "time": "Medals go by your time"
+      "time": "Medals go by your time",
+      "whole": "Medals go by the state of your car: gold from 70 %, silver from 35 %"
     },
     "map": {
       "drawing": "Drawing the map...",
@@ -188,6 +189,17 @@
     "laps": "{laps} laps of {distance} km",
     "course": "About {distance} km",
     "car_given": "Car provided: {car}",
+    "car": {
+      "ring-road": "the Blue Streak",
+      "train": "the Country Squire",
+      "chased": "the Night Flame",
+      "stowaway": "the Stuntman",
+      "dead-heat": "the Mudlark",
+      "spotlight": "the Storm Hornet",
+      "old-soldier": "the Poacher",
+      "hounds": "the Red Rag",
+      "bad-harvest": "the Reaper"
+    },
     "car_picked": {
       "hatchback": "{good: Best in the bends.} {bad: Slowest on the straights.}",
       "rally": "{good: Fastest on the straights.} {bad: Wide in tight bends.}",
@@ -202,7 +214,7 @@
     "utility_own": "one of your choice",
     "no_utilities": "No utilities",
     "rivals": "Rivals: {count}",
-    "rivals_none": "No rivals: medals go by time",
+    "rivals_none": "No rivals",
     "weather": "Weather: {weather}",
     "best": "Best time {time}",
     "best_medal": "Best time {time}, {medal}",
@@ -301,6 +313,7 @@
       "dark": "The dark has you",
       "boxed": "The raiders have you",
       "shot": "The tank got you",
+      "rammed": "The raiders wrecked your car",
       "out": "Out in place {place} of {field}",
       "time": "Your time: {time}",
       "no_time": "You did not reach the finish",

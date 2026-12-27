@@ -9,6 +9,7 @@
 mod challenges;
 mod chase;
 mod course;
+mod designs;
 mod duel;
 mod gates;
 mod harvest;
@@ -57,7 +58,9 @@ use crate::{
     mode::racing,
     navigation::Guide,
     railways::Timetable,
-    terrain::{Regrow, TerrainChunks},
+    reefs::ReefRocks,
+    spires::SpiresShown,
+    terrain::{Regrow, Terrain, TerrainChunks, WATER_LEVEL},
     utilities::UtilitySlots,
     warmup::PipelinesIdle,
     weather::Weather,
@@ -85,6 +88,11 @@ const HEAD_START: f32 = 6.0;
 const MEDAL_TIMES: [f32; 3] = [1.1, 1.25, 1.45];
 /// How far over or under a gate still counts as passing it.
 const GATE_HEIGHT: f32 = 15.0;
+/// A car this far under its place on the grid has fallen through.
+const FALLEN: f32 = 0.5;
+/// How deep in the sea (m) and for how long (s) until it is put back.
+const SUBMERGED: f32 = 0.3;
+const DROWNED: f32 = 1.2;
 /// Chunks around the grid that must be loaded before the countdown.
 const GRID_CHUNKS: i32 = 1;
 
@@ -158,6 +166,11 @@ pub struct Race {
     light: f32,
     stray: f32,
     trains: Vec<Vec2>,
+    /// Seconds in the sea, and that it has just cost something.
+    sunk: f32,
+    washed: bool,
+    /// How whole the car is, from 0 to 1.
+    whole: f32,
     /// How far along the course the player is.
     along: f32,
     /// Gold, silver and bronze times, in a race without rivals.
@@ -189,6 +202,9 @@ impl Default for Race {
             light: 0.0,
             stray: 0.0,
             trains: Vec::new(),
+            sunk: 0.0,
+            washed: false,
+            whole: 1.0,
             along: 0.0,
             targets: None,
             staged: false,
@@ -227,6 +243,11 @@ impl Race {
         self.course.at(self.along + metres)
     }
 
+    /// How far ahead of the player the spotlight is, in metres.
+    pub fn light_ahead(&self) -> f32 {
+        self.light - self.along
+    }
+
     /// Cars are held on the grid, and their utilities with them.
     pub fn waiting(&self) -> bool {
         matches!(self.phase, RacePhase::Grid(_))
@@ -251,7 +272,8 @@ impl Race {
                 let (takes, medals) = duel::times(par);
                 (Some(takes), Some(medals))
             }
-            RaceKind::Harvest => (Some(harvest::CLOCK), Some(harvest::MEDALS)),
+            // Medals go by the state of the car.
+            RaceKind::Harvest => (None, None),
             RaceKind::Spotlight => (Some(spotlight::DARK), Some(spotlight::MEDALS)),
             _ => (left, rails.map(|(_, targets)| targets)),
         };
@@ -261,8 +283,10 @@ impl Race {
             running: usize::from(challenge.rivals) + 1,
             last_behind: 0.0,
             cut: (challenge.kind == RaceKind::LastCar).then_some(CUT),
-            targets: targets
-                .or_else(|| (challenge.rivals == 0).then(|| MEDAL_TIMES.map(|share| par * share))),
+            targets: targets.or_else(|| {
+                (challenge.rivals == 0 && challenge.kind != RaceKind::Harvest)
+                    .then(|| MEDAL_TIMES.map(|share| par * share))
+            }),
             place: field,
             field,
             along: START_LINE,
@@ -439,9 +463,8 @@ fn restart(
             commands.entity(body).try_despawn();
         }
     }
-    if entry.0.kind == RaceKind::Harvest {
-        commands.write_message(Regrow);
-    }
+    // Nothing stays smashed for the next attempt.
+    commands.write_message(Regrow);
     let course = race.course.clone();
     *race = Race::new(&entry.0, course);
     *slots = default();
@@ -493,6 +516,7 @@ fn run_race(
     entry: Res<RaceEntry>,
     storage: Res<Storage>,
     (chunks, pipelines): (Res<TerrainChunks>, Res<PipelinesIdle>),
+    (terrain, spires, reefs): (Res<Terrain>, Res<SpiresShown>, Res<ReefRocks>),
     mut race: ResMut<Race>,
     mut controls: ResMut<CarControls>,
     mut guide: ResMut<Guide>,
@@ -515,8 +539,15 @@ fn run_race(
                 ..default()
             };
             let pose = race.player_pose();
-            let away = transform.translation.xz().distance(pose.position.xz()) > 3.0;
-            if away || !chunks.ready_around(pose.position, GRID_CHUNKS) {
+            let at = transform.translation;
+            let away =
+                at.xz().distance(pose.position.xz()) > 3.0 || at.y < pose.position.y - FALLEN;
+            // The road there may be one of the Spires' or the Reefs' own.
+            let ready = chunks.ready_around(pose.position, GRID_CHUNKS)
+                && spires.ready_around(pose.position, &terrain)
+                && reefs.ready_around(pose.position, &terrain);
+            if away || !ready {
+                race.steady = 0;
                 // Started over from further on. The land streams around the
                 // car's `Transform`, so that is moved along.
                 position.0 = pose.position + Vec3::Y * 1.0;
@@ -565,6 +596,24 @@ fn run_race(
     let (along, _) = race.course.nearest(at.xz(), race.along, 80.0, 120.0);
     // A gate driven round still has to be passed.
     race.along = along.min(gate.along);
+    // The sea gives the car back, on the road it fell off.
+    race.sunk = if race.course.on_road && at.y < WATER_LEVEL - SUBMERGED {
+        race.sunk + dt
+    } else {
+        0.0
+    };
+    if race.sunk > DROWNED {
+        race.sunk = 0.0;
+        race.washed = true;
+        let pose = race.pose((race.along - 4.0).max(0.0), 0.0);
+        position.0 = pose.position + Vec3::Y * 1.0;
+        rotation.0 = upright(pose.yaw);
+        transform.translation = position.0;
+        transform.rotation = rotation.0;
+        linear.0 = Vec3::ZERO;
+        angular.0 = Vec3::ZERO;
+        return;
+    }
     guide.follow(at.xz());
     if let Some(cut) = &mut race.cut {
         *cut -= dt;
