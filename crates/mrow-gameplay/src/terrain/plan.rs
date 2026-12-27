@@ -68,6 +68,9 @@ pub struct WorldPlan {
     /// about -16 there is no open sea. None leaves it as it is.
     /// Not for worlds with rivers, which then find no sea to run to.
     pub least_land: Option<i8>,
+    /// The tracks up to the forecast stations wind from side to side in one
+    /// hairpin after the other (`roads/zigzag.rs`).
+    pub winding: bool,
 }
 
 impl WorldPlan {
@@ -78,6 +81,7 @@ impl WorldPlan {
             features: Features::ALL,
             places: Places::Scattered,
             least_land: None,
+            winding: false,
         }
     }
 

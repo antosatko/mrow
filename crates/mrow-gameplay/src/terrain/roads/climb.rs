@@ -20,7 +20,7 @@ use bevy::prelude::*;
 
 use super::{
     INFLUENCE, Placed, Road, RoadMap, RoadPoint, RoadSegment, pairs_near, railings, sites_within,
-    tunnels,
+    tunnels, zigzag,
 };
 use crate::terrain::{Site, SummitMap, TerrainHeight, WATER_LEVEL, smoothstep};
 
@@ -204,6 +204,12 @@ fn best(height: &TerrainHeight, station: &Site, roads: &[Arc<Road>]) -> Option<V
             .map(|i| Vec2::from_angle(i as f32 * TAU / 8.0))
             .find_map(|face| search(Some(face), STEEP).or_else(|| search(Some(face), SHEER)));
     };
+    if height.winding
+        && let Some(track) = &winding
+        && let Some(points) = zigzag::between(height, station, roads, track)
+    {
+        return Some(points);
+    }
     let face = (end.position - station.center).normalize_or_zero();
     if station.seed % 100 < SWITCHBACKS {
         search(Some(face), GENTLE)
@@ -510,10 +516,7 @@ fn finish(
     ease_grade(&places, &mut heights, &fixed);
     // Two legs too close together for the height between them would
     // undercut each other.
-    let crowded = (0..count).any(|i| {
-        (i + 12..count)
-            .any(|j| places[i].distance(places[j]) < 12.0 + 0.9 * (heights[i] - heights[j]).abs())
-    });
+    let crowded = crowded(&places, &heights);
     let points = places.into_iter().zip(heights).zip(track);
     (!crowded).then(|| {
         points
@@ -531,10 +534,19 @@ fn finish(
     })
 }
 
+/// Whether two legs of a track are too close for the height between them.
+pub(super) fn crowded(places: &[Vec2], heights: &[f32]) -> bool {
+    let count = places.len();
+    (0..count).any(|i| {
+        (i + 12..count)
+            .any(|j| places[i].distance(places[j]) < 12.0 + 0.9 * (heights[i] - heights[j]).abs())
+    })
+}
+
 /// Heights for a track through `places`: the lowest land across its width,
 /// evened out a little, and dug in further wherever that would be steeper
 /// than `TRACK_GRADE`. So the track never stands above the land.
-fn settle(height: &TerrainHeight, places: &[Vec2]) -> Vec<f32> {
+pub(super) fn settle(height: &TerrainHeight, places: &[Vec2]) -> Vec<f32> {
     let count = places.len();
     let lowest: Vec<f32> = (0..count)
         .map(|i| {
@@ -566,7 +578,7 @@ fn settle(height: &TerrainHeight, places: &[Vec2]) -> Vec<f32> {
 
 /// Spreads out steps steeper than a climb's steepest grade (and a little)
 /// over their neighbours, leaving `fixed` points alone.
-fn ease_grade(places: &[Vec2], heights: &mut [f32], fixed: &[bool]) {
+pub(super) fn ease_grade(places: &[Vec2], heights: &mut [f32], fixed: &[bool]) {
     for _ in 0..400 {
         let mut eased = true;
         for i in 1..heights.len() {

@@ -38,6 +38,7 @@ mod track;
 mod trunk;
 mod tunnels;
 mod way;
+mod zigzag;
 
 pub(super) use canal::Canal;
 pub(super) use channel::Channel;

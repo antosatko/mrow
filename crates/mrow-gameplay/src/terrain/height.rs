@@ -52,6 +52,8 @@ const HILLS: f32 = 15.0;
 pub struct TerrainHeight {
     /// What this world has; the rest is never looked for.
     pub features: Features,
+    /// See `WorldPlan`.
+    pub(super) winding: bool,
     hills: Fbm<Perlin>,
     ranges: Perlin,
     detail: Perlin,
@@ -80,9 +82,15 @@ pub struct TerrainHeight {
 impl TerrainHeight {
     pub fn new(plan: impl Into<WorldPlan>) -> Self {
         let plan = plan.into();
-        let WorldPlan { seed, features, .. } = plan;
+        let WorldPlan {
+            seed,
+            features,
+            winding,
+            ..
+        } = plan;
         Self {
             features,
+            winding,
             // Three broad octaves: rolling, not lumpy.
             hills: Fbm::<Perlin>::new(seed.wrapping_add(1))
                 .set_octaves(3)
