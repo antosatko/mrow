@@ -16,15 +16,17 @@ pub(crate) const START: f32 = 15.0;
 const SUNRISE: f32 = 5.5;
 const SUNSET: f32 = 20.5;
 /// Height of either above the horizon, in radians, at least (lower, shadows
-/// would have no end) and at most.
-const SUN: (f32, f32) = (0.1, 0.77);
-const MOON: (f32, f32) = (0.35, 0.75);
+/// would have no end) and at most. Both begin equally low and in the same
+/// place, so that the one light that is both never jumps.
+const SUN: (f32, f32) = (0.14, 0.77);
+const MOON: (f32, f32) = (SUN.0, 0.75);
 /// Moonlight as a share of sunlight. Much more than the real one, as the
 /// exposure stays that of the day.
 const MOONLIGHT: f32 = 0.05;
-/// The moon's share of that when it takes over from the sun, so that it never
-/// gets quite black.
-const LEAST: f32 = 0.35;
+/// The least light on level ground, as a share of the midday sun. A low sun or
+/// moon shines brighter for it, and more so for the air its light goes through:
+/// so twilight glows, and is never darker than the night.
+const LEAST: f32 = 0.032;
 /// What night leaves of the colour of unlit things, and dusk.
 const NIGHT: Vec3 = Vec3::new(0.035, 0.05, 0.085);
 const DUSK: Vec3 = Vec3::new(1.0, 0.74, 0.58);
@@ -59,11 +61,14 @@ impl Day {
         let tint = Vec3::ONE.lerp(NIGHT, night) * Vec3::ONE.lerp(DUSK, dusk);
         let sun = smoothstep(0.0, 0.3, up);
         let moonlight = tune("moonlight", MOONLIGHT);
+        let least = |height: f32| moonlight / MOONLIGHT * LEAST / height.sin().powf(1.5);
+        let bearing = |hour: f32| 0.7 + (hour - START) * 0.16;
         if up > 0.0 {
+            let height = SUN.0 + (SUN.1 - SUN.0) * up;
             return Self {
-                height: SUN.0 + (SUN.1 - SUN.0) * up,
-                bearing: 0.7 + (hour - START) * 0.16,
-                light: sun.max(moonlight * LEAST),
+                height,
+                bearing: bearing(hour),
+                light: sun.max(least(height)),
                 color: MOON_COLOR.lerp(Vec3::ONE, sun.sqrt()),
                 night,
                 tint,
@@ -71,10 +76,12 @@ impl Day {
         }
         let past = (hour - SUNSET).rem_euclid(24.0) / (24.0 - SUNSET + SUNRISE);
         let up = (PI * past).sin().max(0.0);
+        let height = MOON.0 + (MOON.1 - MOON.0) * up;
         Self {
-            height: MOON.0 + (MOON.1 - MOON.0) * up,
-            bearing: -0.4 + past * 1.6,
-            light: moonlight * (LEAST + (1.0 - LEAST) * smoothstep(0.0, 0.3, up)),
+            height,
+            // From where the sun set back to where it will rise.
+            bearing: bearing(SUNSET + (SUNRISE - SUNSET) * past),
+            light: moonlight.max(least(height)),
             color: MOON_COLOR,
             night,
             tint,

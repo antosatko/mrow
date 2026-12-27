@@ -30,7 +30,9 @@ shadows. Clouds and haze are unlit, so their colours do not follow
 brightness and colour, and a tint. The hour comes from the weather's clock
 (`Weather::day`), two minutes of driving each, and drives start at 15:00, so
 saves need nothing more. One directional light is the sun and, at night, the
-moon: `turn_sun` moves it over while it is faintest. The exposure does not
+moon: the moon rises where the sun set and goes back to where it will rise, so
+nothing jumps, and a low one shines brighter, so twilight is never darker than
+the night (`LEAST`). The exposure does not
 follow, so moonlight is far brighter than the real one (`MOONLIGHT`) and lamps
 have one brightness for day and night. The sky dims with the light by itself, but what the camera clears to shines through it;
 unlit things (haze, mist, clouds, rain) must take `Day::tint`. The cloud sheet
