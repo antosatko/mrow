@@ -53,7 +53,11 @@ documents the widget library.
 - **Controllers** (`ui/pad.rs`): their D-pad, confirm, back and menu buttons
   press the arrow keys, Enter and Escape, so whatever works by keyboard works
   by controller. Prompts name the inputs of the device last used
-  (`ActivePad`).
+  (`ActivePad`). The right stick scrolls. Previous tab and Next tab
+  (Q and E, the shoulder buttons, a wheel's paddles) leaf through a screen's
+  tabs (`screens/page_tabs.rs`), with the buttons shown beside them while a
+  controller is in use. Whatever a hovered card shows, a focused one shows too
+  (`Pointed`). Only typing, such as a save's name, needs a keyboard.
 - **Developer console** (Console key, \` or F1 by default): the target
   command-oriented shell is specified in [dev-console.md](dev-console.md). The
   current console is a window with a command log that stays scrolled to its end,

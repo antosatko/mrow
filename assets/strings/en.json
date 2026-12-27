@@ -448,6 +448,8 @@
     "gun-building": "Gun and utilities",
     "console": "Developer console",
     "back": "Close window",
+    "previous-page": "Previous tab",
+    "next-page": "Next tab",
     "pause": "Pause",
     "save-and-quit": "Save and quit"
   },

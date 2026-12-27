@@ -230,6 +230,8 @@ impl Plugin for CarbonPlugin {
             .init_resource::<bevy::picking::cursor::OverrideCursor>()
             .init_resource::<crate::item_drag::CarbonItemDrag>()
             .add_observer(crate::layout::scroll_sideways)
+            .add_observer(crate::navigation::navigate_with_arrows)
+            .add_observer(crate::navigation::keep_dropdown_closed)
             .init_asset::<crate::drawing::Drawing>()
             .init_asset_loader::<crate::drawing::DrawingLoader>()
             .init_resource::<crate::drawing::Drawings>()
@@ -237,6 +239,8 @@ impl Plugin for CarbonPlugin {
                 Startup,
                 crate::drawing::load_drawings(&[crate::widgets::CARBON_ICONS]),
             )
+            .add_message::<crate::navigation::TurnPage>()
+            .add_message::<crate::navigation::ScrollWindow>()
             .add_observer(crate::item_drag::start_item_drag)
             .add_observer(crate::item_drag::move_item_drag)
             .add_observer(crate::item_drag::enter_drop_target)
@@ -250,7 +254,11 @@ impl Plugin for CarbonPlugin {
                     update_button_styles,
                     (update_tab_labels, crate::dusk::embolden_filled_buttons).chain(),
                     crate::reference::track_reference_hover,
-                    crate::widgets::update_menu_items,
+                    (
+                        crate::navigation::focus_on_hover,
+                        crate::widgets::update_menu_items,
+                    )
+                        .chain(),
                     crate::widgets::update_choosers,
                     crate::notifications::update_toasts,
                 ),
@@ -265,7 +273,6 @@ impl Plugin for CarbonPlugin {
                 Startup,
                 (
                     crate::dusk::hold_fonts,
-                    crate::navigation::setup_arrow_navigation,
                     crate::item_drag::setup_keyboard_item_drag,
                 ),
             )
@@ -291,10 +298,18 @@ impl Plugin for CarbonPlugin {
                         .before(bevy::ui::UiSystems::Layout),
                     crate::widgets::fit_item_grid_columns.before(bevy::ui::UiSystems::Layout),
                     crate::reference::position_reference_card.after(bevy::ui::UiSystems::Layout),
+                    crate::drawing::draw_icons.after(bevy::ui::UiSystems::Layout),
+                    (
+                        crate::navigation::hide_focus_on_click,
+                        crate::navigation::turn_page,
+                        crate::navigation::scroll_window,
+                        crate::navigation::scroll_to_focus,
+                    )
+                        .chain()
+                        .before(bevy::ui::UiSystems::Layout),
                     // Uses this frame's visibility, so a window that just
                     // opened or closed moves focus at once.
                     crate::navigation::keep_focus_in_open_window
-                    crate::drawing::draw_icons.after(bevy::ui::UiSystems::Layout),
                         .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
                     // Same visibility, so stacking or closing a window
                     // never shows two dimmed backdrops for a frame.

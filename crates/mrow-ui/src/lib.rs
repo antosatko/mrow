@@ -23,7 +23,8 @@ pub use display::{set_display, show_node};
 pub use drawing::{Drawing, DrawnIcon, load_drawings};
 pub use dusk::{control_theme, heading, narrow_font};
 pub use form::{
-    CarbonDropdown, CarbonDropdownChanged, CarbonTextChanged, CarbonTextField, dropdown, text_field,
+    CarbonDropdown, CarbonDropdownChanged, CarbonTextChanged, CarbonTextField, OpenDropdown,
+    dropdown, text_field,
 };
 pub use item_drag::{CarbonDragItem, CarbonDropTarget, CarbonItemDrag, CarbonItemDropped};
 pub use layout::{
@@ -35,7 +36,9 @@ pub use markup::{
     CarbonReferenceIndex, GateKind, Markup, MarkupContext, MarkupNode, MarkupReferences, Tone,
     intern_label, link_id,
 };
-pub use navigation::CarbonNavigation;
+pub use navigation::{
+    CarbonNavigation, FocusOnHover, KeepsArrows, PageTab, ScrollWindow, TurnPage,
+};
 pub use notifications::{CarbonToast, notification_stack, notification_toast};
 pub use reference::{
     CarbonGlossary, CarbonReference, CarbonReferenceCard, CarbonReferenceTrigger, CarbonReveal,

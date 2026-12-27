@@ -10,8 +10,8 @@ use bevy::{
     ui_widgets::Activate,
 };
 use mrow_ui::{
-    CarbonButtonTone, CarbonTextChanged, CarbonTheme, WindowSize, WindowSpec, action_button,
-    text_field,
+    CarbonButtonTone, CarbonTextChanged, CarbonTheme, KeepsArrows, WindowSize, WindowSpec,
+    action_button, text_field,
 };
 
 use crate::console::{
@@ -52,6 +52,8 @@ pub(crate) fn console_panel() -> impl Scene {
             --
             @text_field("console.placeholder", MAX_COMMAND_CHARS)
             ConsoleField
+            // Up and Down bring back lines sent before.
+            KeepsArrows
             Node { width: percent(100), min_width: px(240) }
             on(|change: On<CarbonTextChanged>, mut input: ResMut<ConsoleInput>| {
                 input.text.clone_from(&change.value);

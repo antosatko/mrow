@@ -78,6 +78,9 @@ pub(crate) fn track_reference_hover(
     let state = card.bypass_change_detection();
     let mut changed = false;
     state.hovered_trigger = hovered.map(|(entity, _)| entity);
+    if state.dismissed != focused.map(|(entity, _)| entity) {
+        state.dismissed = None;
+    }
 
     // A trigger that disappears (its window closed) takes the card with it.
     if let Some(trigger) = state.trigger
@@ -91,6 +94,7 @@ pub(crate) fn track_reference_hover(
 
     if let Some((entity, entry)) = focused
         && state.trigger != Some(entity)
+        && state.dismissed != Some(entity)
         && hovered.is_none()
     {
         state.open(entity, entry, false);
@@ -152,7 +156,9 @@ pub(crate) fn handle_reference_input(
     }
     if keys.just_pressed(KeyCode::Escape) {
         if !card.back() {
+            let trigger = card.trigger;
             card.close();
+            card.dismissed = trigger;
         }
         wheel.clear();
         return;

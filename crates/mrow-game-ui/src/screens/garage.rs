@@ -9,8 +9,8 @@ use bevy::{
 };
 use mrow_ui::{
     CarbonButtonTone, CarbonRichText, CarbonTextTone, CarbonTheme, Chooser, WindowSize, WindowSpec,
-    action_button, chooser, chooser_row, muted_text, rich_label, rich_text, screen_tab,
-    screen_tabs, section_header, window_actions, window_summary,
+    action_button, chooser, muted_text, rich_label, rich_text, screen_tab, screen_tabs,
+    section_header, window_actions, window_summary,
 };
 
 use crate::garage::{
@@ -32,6 +32,7 @@ use mrow_gameplay::{
 
 use super::{
     car_editor::{car_stage, editor_pages},
+    page_tabs::page_tabs,
     preview::car_preview,
     races::weather_label,
     window::{app_window, when},
@@ -135,8 +136,7 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
                 row_gap: px(14),
             }
             Children [
-                @chooser_row(Chooser::Page)
-                Children [ {tabs} ]
+                @page_tabs(tabs)
                 --
                 // Scrolls by itself, so the way on stays in sight.
                 Node {

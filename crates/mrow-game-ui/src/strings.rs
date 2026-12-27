@@ -169,6 +169,8 @@ pub(super) const fn action_key(action: InputAction) -> &'static str {
         InputAction::GunBuilding => "action.gun-building",
         InputAction::Console => "action.console",
         InputAction::Back => "action.back",
+        InputAction::PreviousPage => "action.previous-page",
+        InputAction::NextPage => "action.next-page",
         InputAction::Pause => "action.pause",
         InputAction::SaveAndQuit => "action.save-and-quit",
     }

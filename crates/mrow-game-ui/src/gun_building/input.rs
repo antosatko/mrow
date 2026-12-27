@@ -8,19 +8,22 @@ use super::{
     BuildButton, BuildPart, FILTERS, Filter, GunBuildingSelection, GunBuildingViewModel,
     tree::{Part, Place, TreeNode, refit},
 };
+use crate::components::Pointed;
 use mrow_gameplay::{
     utilities::{SlotRequest, SlotRequests},
     weapons::{BuildRequest, BuildRequests, Loadout},
 };
 
 pub(crate) fn track_hovered_part(
-    buttons: Query<(&BuildButton, &Hovered)>,
+    buttons: Query<(Entity, &BuildButton, &Hovered)>,
+    pointed: Pointed,
     mut selection: ResMut<GunBuildingSelection>,
 ) {
-    let hovered = buttons
-        .iter()
-        .find(|(_, hovered)| hovered.get())
-        .map(|(button, _)| *button);
+    let hovered = pointed.find(
+        buttons
+            .iter()
+            .map(|(entity, button, hovered)| (entity, *button, hovered.get())),
+    );
     if selection.hovered != hovered {
         selection.hovered = hovered;
     }

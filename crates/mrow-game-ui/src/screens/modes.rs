@@ -2,7 +2,6 @@
 //! a tall card for each, over what it is about. A mode leads to its own setup.
 
 use bevy::{
-    feathers::focus::FocusIndicator,
     input_focus::{InputFocus, tab_navigation::TabIndex},
     picking::{cursor::EntityCursor, hover::Hovered},
     prelude::*,
@@ -10,7 +9,8 @@ use bevy::{
     window::SystemCursorIcon,
 };
 use mrow_ui::{
-    CarbonText, CarbonTextTone, CarbonTheme, WindowSize, WindowSpec, heading, rich_label,
+    CarbonText, CarbonTextTone, CarbonTheme, FocusOnHover, WindowSize, WindowSpec, heading,
+    rich_label,
 };
 
 use crate::{
@@ -88,7 +88,7 @@ fn mode_card(mode: GameMode) -> impl Scene {
         Button
         Hovered(false)
         TabIndex(0)
-        FocusIndicator
+        FocusOnHover
         EntityCursor::System(SystemCursorIcon::Pointer)
         ModeCard
         BorderColor
@@ -155,16 +155,16 @@ fn mode_card(mode: GameMode) -> impl Scene {
     }
 }
 
-/// Lights the card pointed at or focused.
+/// Lights the card that has focus.
 pub(crate) fn update_mode_cards(
     theme: Res<CarbonTheme>,
     focus: Res<InputFocus>,
-    mut cards: Query<(Entity, &Hovered, &Children, &mut BorderColor), With<ModeCard>>,
+    mut cards: Query<(Entity, &Children, &mut BorderColor), With<ModeCard>>,
     mut shades: Query<&mut BackgroundGradient, With<CardShade>>,
 ) {
     let ground = theme.panel_alt;
-    for (entity, hovered, children, mut border) in &mut cards {
-        let marked = hovered.get() || focus.get() == Some(entity);
+    for (entity, children, mut border) in &mut cards {
+        let marked = focus.get() == Some(entity);
         let (line, foot) = if marked {
             (theme.accent, ground.mix(&theme.accent, 0.3))
         } else {

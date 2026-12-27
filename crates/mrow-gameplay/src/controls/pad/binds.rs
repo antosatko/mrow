@@ -172,6 +172,11 @@ fn default_for(kind: PadKind, action: InputAction) -> Option<PadInput> {
         (_, InputAction::Navigate | InputAction::Accept) => Button(B::DPadUp),
         (_, InputAction::ResetCar | InputAction::Decline) => Button(B::DPadDown),
         (_, InputAction::Pause) => Button(B::DPadLeft),
+        // The shoulder buttons, or the paddles behind the rim.
+        (PadKind::Pad, InputAction::PreviousPage) => Button(B::LeftTrigger),
+        (PadKind::Pad, InputAction::NextPage) => Button(B::RightTrigger),
+        (PadKind::Wheel, InputAction::PreviousPage) => Button(wheel_button(5)),
+        (PadKind::Wheel, InputAction::NextPage) => Button(wheel_button(4)),
         (PadKind::Pad, action) => Button(match action {
             InputAction::Accelerate => B::RightTrigger2,
             InputAction::Brake => B::LeftTrigger2,
@@ -217,7 +222,7 @@ impl PadBinds {
         self.0[kind as usize][action.index()] = None;
     }
 
-    /// Binds `input` to `action`. The action that had it gets what `action`
+    /// Binds `input` to `action`. The action of the same context that had it gets what `action`
     /// had before, and is returned with that.
     pub fn assign(
         &mut self,
@@ -228,7 +233,8 @@ impl PadBinds {
         let binds = &mut self.0[kind as usize];
         let replaced = binds[action.index()];
         let previous = (InputAction::ALL.into_iter())
-            .find(|other| *other != action && binds[other.index()] == Some(input));
+            .filter(|other| *other != action && other.context() == action.context())
+            .find(|other| binds[other.index()] == Some(input));
         if let Some(previous) = previous {
             binds[previous.index()] = replaced;
         }

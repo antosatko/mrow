@@ -80,6 +80,9 @@ pub struct CarbonReferenceCard {
     /// Trigger being dwelt on and for how long.
     dwell: Option<(Entity, f32)>,
     close_elapsed: f32,
+    /// The focused trigger whose card Escape closed, so it stays closed until
+    /// focus moves on.
+    dismissed: Option<Entity>,
 }
 
 impl CarbonReferenceCard {

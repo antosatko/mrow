@@ -197,15 +197,22 @@ angled coin with a reeded edge so it reads as currency even at text size.
   The game's assets/strings/README.md documents the syntax for authors.
 
 
-Keyboard navigation: every `window` is a modal tab group, so Tab and
-Shift+Tab cycle its controls; the arrow keys move to the nearest control in
-that direction while a button, checkbox, or "?" is focused; Enter and Space
-activate it; and the focused control shows a Feathers focus outline. Focus
-follows the topmost visible window (title-bar controls have tab index 1, so
-content comes first) and is cleared when no window is open. Focusing a "?"
-opens its reference card. Set `CarbonNavigation::enabled` to false to switch
-arrow navigation and automatic focus off, for example while capturing a key.
-Give new focusable widgets a `TabIndex` and a `FocusIndicator`.
+Keyboard navigation: every `window` is a modal tab group, so Tab and Shift+Tab
+cycle its controls; the arrow keys move to the nearest control in that
+direction while a button, checkbox, or "?" is focused; Enter and Space activate
+it; and the focused control shows a Feathers focus outline. Focus follows the
+topmost visible window (title-bar controls have tab index 1, so content comes
+first) and is cleared when no window is open. Focusing a "?" opens its
+reference card. The window scrolls to what gets focus, and Up and Down scroll
+it where no control is further on; `ScrollWindow` scrolls it too. `TurnPage`
+picks the tab beside the one shown, among the `Chooser::Page`s and `PageTab`s
+of the window. Sliders and text fields keep Left and Right, a dropdown opens on
+Enter only, and a field with `KeepsArrows` keeps them all. A window that opens
+over another gives focus back where it was. Set `CarbonNavigation::enabled` to
+false to switch arrow navigation and automatic focus off, for example while
+capturing a key. Give new focusable widgets a `TabIndex` and a
+`FocusIndicator`, or `FocusOnHover` if they mark focus themselves, as menu
+lines do.
 
 Cursors follow what a pointer press would do, using Bevy's `EntityCursor`
 (installed by FeathersPlugins): Feathers controls set their own; Carbon gives

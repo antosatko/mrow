@@ -76,6 +76,8 @@ pub struct PadMenu {
     pub back: bool,
     /// The game menu's button.
     pub start: bool,
+    /// How far the right stick is pushed down, to scroll with.
+    pub scroll: f32,
 }
 
 /// How far each action is pressed on the connected controllers together.
@@ -267,6 +269,7 @@ impl Pads {
         );
         let pushed = past(look.length(), DEAD_ZONE).powf(LOOK_CURVE);
         self.look += look.normalize_or_zero() * pushed;
+        self.menu.scroll = self.look.y;
         busy || pushed > ACTIVE
     }
 
