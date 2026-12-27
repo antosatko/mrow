@@ -424,7 +424,7 @@ fn draw_camera(
 
 /// Colours a little richer than real, for a bright, friendly world, then as
 /// the player wants them.
-fn colors(graphics: &GraphicsSettings) -> ColorGrading {
+pub(crate) fn colors(graphics: &GraphicsSettings) -> ColorGrading {
     let saturation = graphics.saturation / 100.0;
     let section = ColorGradingSection {
         saturation: SATURATION.0,

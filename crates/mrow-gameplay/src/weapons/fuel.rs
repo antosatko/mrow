@@ -89,7 +89,8 @@ pub(super) fn blow_up_fuel(
         let off = car.translation - at;
         let near = 1.0 - off.length() / RADIUS;
         if near > 0.0 {
-            hits.write(CarHit::world(IMPACT * (0.35 + 0.65 * near)));
+            let blow = CarHit::world(IMPACT * (0.35 + 0.65 * near));
+            hits.write(blow.blast().toward(-off));
             velocity.0 += (off.normalize_or(Vec3::Y) + Vec3::Y * 0.6) * THROW * near;
             shake.add(0.4);
         }

@@ -152,6 +152,8 @@ fn pages() -> impl SceneList {
                 --
                 @number_setting(NumberSetting::MotionBlur)
                 --
+                @number_setting(NumberSetting::HitFlash)
+                --
                 @toggle_setting(ToggleSetting::Raindrops)
             })
             --

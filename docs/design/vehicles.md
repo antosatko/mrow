@@ -71,7 +71,8 @@ less 1 m/s, so saplings are free) and touching down from a long fall
 (vertical speed above `SAFE_LANDING`, about 9 m). The ground does no other
 damage, so rough terrain and scrapes never wear the car down. Enemies' fire sends
 one too. Each says who dealt it (`Blow`): the world's hurt less than enemies',
-at `WORLD_DAMAGE` and `ENEMY_DAMAGE` a unit. Damage is
+at `WORLD_DAMAGE` and `ENEMY_DAMAGE` a unit. It can also say that it was an
+explosion and where it came from, for the [hit flashes](driving.md). Damage is
 divided by a toughness that grows with Armor. Damage
 lowers engine force, down to `WORN_ENGINE` of full. At zero the engine
 stops and `CarWrecked` is sent; the UI opens the `UiLayer::Wrecked`

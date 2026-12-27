@@ -7,6 +7,7 @@ mod compass;
 mod components;
 mod confirm;
 mod console;
+mod flash_hud;
 mod forecast;
 mod garage;
 mod ghost_hud;
@@ -85,6 +86,7 @@ impl Plugin for UiPlugin {
             .init_resource::<boss_hud::BossHudViewModel>()
             .init_resource::<calls::CallViewModel>()
             .init_resource::<compass::CompassViewModel>()
+            .init_resource::<flash_hud::FlashViewModel>()
             .init_resource::<ghost_hud::GhostHudViewModel>()
             .init_resource::<race_hud::RaceHudViewModel>()
             .init_resource::<races::RacesViewModel>()
@@ -342,6 +344,8 @@ impl Plugin for UiPlugin {
                         calls::call_projection,
                         ghost_hud::sync_ghost_hud_view_model,
                         ghost_hud::ghost_hud_projection,
+                        flash_hud::sync_flash_view_model,
+                        flash_hud::flash_projection,
                     )
                         .chain(),
                     (
@@ -404,6 +408,7 @@ mod tests {
         assert_parameters_are_valid(compass::compass_projection);
         assert_parameters_are_valid(calls::call_projection);
         assert_parameters_are_valid(ghost_hud::ghost_hud_projection);
+        assert_parameters_are_valid(flash_hud::flash_projection);
         assert_parameters_are_valid(gun_building::gun_building_projection);
         assert_parameters_are_valid(utility_hud::utility_hud_projection);
         assert_parameters_are_valid(shop::shop_projection);

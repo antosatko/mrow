@@ -13,6 +13,7 @@ use crate::{
     calls::CallPart,
     compass::{self, CompassPart},
     components::HudRoot,
+    flash_hud::FlashPart,
     hud::{BAR_WIDTH, ENERGY_HEIGHT, HULL_HEIGHT, HudPart, SPEED_SIZE},
     hud_look::{
         ACTIVE, DANGER, ENERGY, GOOD, HULL, HudIcon, INK, NOTCH, TRACK, energy_fill, fade_alarm,
@@ -59,6 +60,8 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
         Pickable::IGNORE
         DespawnOnExit::<AppState>(AppState::InGame)
         Children [
+            @veil()
+            --
             {ghost}
             --
             {crosshair}
@@ -73,6 +76,22 @@ pub(crate) fn hud(mode: GameMode) -> impl Scene {
             --
             @scrap()
         ]
+    }
+}
+
+/// Answers blows to the car, under everything else the HUD shows.
+fn veil() -> impl Scene {
+    bsn! {
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+        }
+        ZIndex(-1)
+        Pickable::IGNORE
+        FlashPart::Veil
+        BackgroundColor(Color::NONE)
+        template(|_| Ok(BackgroundGradient::default()))
     }
 }
 
@@ -95,6 +114,7 @@ fn middle(mode: GameMode) -> impl Scene {
         Children [
             Node { width: px(MIDDLE.x), height: px(MIDDLE.y), flex_shrink: 0.0 }
             Pickable::IGNORE
+            FlashPart::Gauges
             HudPart::Glow
             template(|_| Ok(glow(345.0, 84.0)))
             Children [
@@ -154,6 +174,15 @@ fn hull() -> impl Scene {
             BackgroundColor(TRACK)
             HudPart::HullTrack
             Children [
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(0),
+                    width: px(0),
+                    height: percent(100),
+                }
+                BackgroundColor(Color::WHITE)
+                FlashPart::Trail
+                --
                 Node { width: percent(100), height: percent(100), border: UiRect::left(px(2)) }
                 BorderColor::all(Color::WHITE)
                 HudPart::HullFill

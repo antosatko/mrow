@@ -99,6 +99,9 @@ pub struct PlayerSettings {
     pub music_volume: f32,
     pub interface_volume: f32,
     pub speed_unit: SpeedUnit,
+    /// How strongly the picture and the HUD answer blows to the car, in
+    /// percent; at 0 they do not.
+    pub hit_flash: f32,
     /// The overlay shown while driving, crosshair and all.
     pub show_hud: bool,
     /// Asked on first launch; `None` until the player has answered.
@@ -123,6 +126,7 @@ impl Default for PlayerSettings {
             music_volume: 100.0,
             interface_volume: 100.0,
             speed_unit: SpeedUnit::default(),
+            hit_flash: 100.0,
             show_hud: true,
             pronouns: None,
         }

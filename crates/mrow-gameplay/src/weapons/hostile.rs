@@ -245,6 +245,7 @@ pub(super) fn trigger_mines(
             (charge.radius, charge.impact),
             at,
             Vec3::Y,
+            None,
         );
         if !mine.ashore {
             commands.burst(move |p| particles::splash(p, at, 5.0));
@@ -284,13 +285,18 @@ pub(super) fn burst(
     (radius, impact): (f32, f32),
     point: Vec3,
     normal: Vec3,
+    from: Option<Vec3>,
 ) {
     effects::explosion(commands, assets, rng, point, normal, radius);
     let filter = SpatialQueryFilter::from_mask(GameLayer::Car);
     let near =
         spatial.shape_intersections(&Collider::sphere(radius), point, Quat::IDENTITY, &filter);
     if !near.is_empty() {
-        hits.write(CarHit::enemy(impact));
+        let blow = CarHit::enemy(impact).blast();
+        hits.write(match from {
+            Some(way) => blow.toward(way),
+            None => blow,
+        });
     }
 }
 
@@ -321,6 +327,7 @@ pub(super) fn fly_hostile_rounds(
                     (round.blast, round.damage * DAMAGE_SHARE * 0.7),
                     start,
                     Vec3::Y,
+                    Some(-round.velocity),
                 );
             }
             continue;
@@ -359,7 +366,7 @@ pub(super) fn fly_hostile_rounds(
         commands.entity(entity).despawn();
         let point = start + direction * distance;
         if on_car && round.blast <= 0.0 {
-            hits.write(CarHit::enemy(round.damage * DAMAGE_SHARE));
+            hits.write(CarHit::enemy(round.damage * DAMAGE_SHARE).toward(-*direction));
         }
         if round.blast > 0.0 {
             burst(
@@ -371,6 +378,7 @@ pub(super) fn fly_hostile_rounds(
                 (round.blast, round.damage * DAMAGE_SHARE * 0.7),
                 point,
                 normal,
+                Some(-*direction),
             );
         } else {
             let surface = if on_car {
@@ -418,7 +426,8 @@ pub(super) fn rail(
             None => (shot.origin + direction * BEAM_RANGE, Vec3::Y, false),
         };
         if on_car {
-            hits.write(CarHit::enemy(shot.spec.damage * shot.power * DAMAGE_SHARE));
+            let blow = CarHit::enemy(shot.spec.damage * shot.power * DAMAGE_SHARE);
+            hits.write(blow.toward(-*direction));
         }
         commands.burst(move |p| particles::beam(p, shot.origin, end, shot.power));
         effects::impact(

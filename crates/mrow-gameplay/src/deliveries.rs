@@ -439,7 +439,7 @@ fn suffer(
         let at = car.translation;
         commands.write_message(SoundCue::at(Sfx::PumpBlast, at));
         commands.burst(move |p| particles::explosion(p, at, Vec3::Y, 4.0));
-        hits.p1().write(CarHit::world(FUEL_IMPACT));
+        hits.p1().write(CarHit::world(FUEL_IMPACT).blast());
     }
 }
 

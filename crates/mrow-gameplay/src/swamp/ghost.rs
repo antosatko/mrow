@@ -431,7 +431,8 @@ pub(super) fn glide(
         if rams && away < RAMS && (car.y - ghost.at.y).abs() < 3.0 {
             ghost.apart = APART;
             let harder = if angry { HARDER } else { 1.0 };
-            hits.write(CarHit::enemy(BLOW * harder));
+            let from = Vec3::new(-way.x, 0.0, -way.y);
+            hits.write(CarHit::enemy(BLOW * harder).toward(from));
             let push = ghost.velocity.normalize_or(way) * 6.0 * harder;
             car_velocity.0 += Vec3::new(push.x, 1.5, push.y);
             shake.add(0.6);

@@ -6,8 +6,10 @@
 //! brings any view in over the car's shoulder. With the camera-follow setting on, the view also turns with the car
 //! and swings back behind it once the mouse rests. Speed
 //! widens the field of view, acceleration pulls the camera back, and
-//! `CameraShake` shakes it on hard landings and impacts.
+//! `CameraShake` shakes it on hard landings and impacts, and `flash.rs` has the
+//! picture answer blows to the car.
 
+pub mod flash;
 mod freecam;
 
 use avian3d::prelude::*;
@@ -176,7 +178,7 @@ pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(freecam::plugin)
+        app.add_plugins((freecam::plugin, flash::plugin))
             .init_resource::<CameraShake>()
             // During loading, behind the loading screen, so the world's
             // shaders compile before play (`warmup`).

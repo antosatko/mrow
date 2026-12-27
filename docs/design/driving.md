@@ -173,6 +173,20 @@ camera never goes below the sea surface. Sky, haze, and lighting are in
 (contact shadows under the car and props) and TAA to clean its noise; the
 sun's first shadow cascade is tight so the car's shadow stays sharp.
 
+### Hit flashes (`gameplay/camera/flash.rs`, `ui/flash_hud.rs`)
+
+The picture answers a `CarHit` by its cause. Enemy fire lights the side of the
+view it came from red (`CarHit::toward`; every side a little when unknown),
+knocks and falls darken the view for a moment, and explosions
+(`CarHit::blast`) flash once and drain the colour. `HitFlash` holds what is
+left of each. A new blow raises it and never adds up, and bright pops keep
+`POP_REST` apart, so that steady fire does not strobe. The camera's colour
+grading does the dark, bright and grey parts; the HUD draws the edges, jolts
+the gauges a little, leaves the lost durability white in its bar for a
+moment, and pulses red edges while durability is low. Knocks show in every
+mode, also where they do no damage. The `hit_flash` setting scales it all,
+down to nothing at 0.
+
 ### Free camera (`gameplay/camera/freecam.rs`)
 
 The Freecam action (H) or the console's `freecam` lets the camera fly on its

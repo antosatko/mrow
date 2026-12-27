@@ -42,6 +42,7 @@ pub(crate) fn to_text(settings: &PlayerSettings) -> String {
         ("music-volume", settings.music_volume.to_string()),
         ("interface-volume", settings.interface_volume.to_string()),
         ("speed-unit", settings.speed_unit.key().into()),
+        ("hit-flash", settings.hit_flash.to_string()),
         ("show-hud", settings.show_hud.to_string()),
         (
             "pronouns",
@@ -120,6 +121,7 @@ fn from_text(text: &str, defaults: PlayerSettings) -> PlayerSettings {
             "music-volume" => set(&mut settings.music_volume, number(VOLUME_RANGE)),
             "interface-volume" => set(&mut settings.interface_volume, number(VOLUME_RANGE)),
             "speed-unit" => set(&mut settings.speed_unit, SpeedUnit::from_key(value)),
+            "hit-flash" => set(&mut settings.hit_flash, number(VOLUME_RANGE)),
             "show-hud" => set(&mut settings.show_hud, flag),
             "pronouns" => settings.pronouns = Pronouns::from_key(value),
             "antialiasing" => {

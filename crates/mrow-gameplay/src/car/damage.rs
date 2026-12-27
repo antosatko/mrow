@@ -70,6 +70,10 @@ pub struct CarWrecked;
 pub struct CarHit {
     pub impact: f32,
     pub from: Blow,
+    /// An explosion, not a bullet or a knock.
+    pub blast: bool,
+    /// The way from the car to what struck it, of any length, if known.
+    pub way: Option<Vec3>,
 }
 
 /// What struck the car: trees, rocks, falls and barrels, or enemy fire.
@@ -84,6 +88,8 @@ impl CarHit {
         Self {
             impact,
             from: Blow::World,
+            blast: false,
+            way: None,
         }
     }
 
@@ -91,17 +97,39 @@ impl CarHit {
         Self {
             impact,
             from: Blow::Enemy,
+            blast: false,
+            way: None,
+        }
+    }
+
+    pub fn blast(self) -> Self {
+        Self {
+            blast: true,
+            ..self
+        }
+    }
+
+    pub fn toward(self, way: Vec3) -> Self {
+        Self {
+            way: Some(way),
+            ..self
         }
     }
 
     /// Durability it takes from a car of plain toughness.
-    fn damage(&self) -> f32 {
+    pub(crate) fn damage(&self) -> f32 {
         self.impact
             * match self.from {
                 Blow::World => WORLD_DAMAGE,
                 Blow::Enemy => ENEMY_DAMAGE,
             }
     }
+}
+
+/// Whether nothing hurts the car: behind a shield, just after the ghost saved
+/// it, or with the console's `god` on.
+pub(crate) fn untouchable(cheats: &Cheats, slots: &UtilitySlots, blessing: &Blessing) -> bool {
+    cheats.god || slots.working(Utility::Shield) || blessing.shields()
 }
 
 pub(super) fn apply_hits(
@@ -114,9 +142,7 @@ pub(super) fn apply_hits(
     slots: Res<UtilitySlots>,
     (mut blessing, mut spared): (ResMut<Blessing>, MessageWriter<Spared>),
 ) {
-    // Nothing hurts the car behind a shield, just after the ghost saved it, or
-    // with the console's `god` on.
-    if !mode.takes_damage() || cheats.god || slots.working(Utility::Shield) || blessing.shields() {
+    if !mode.takes_damage() || untouchable(&cheats, &slots, &blessing) {
         hits.clear();
         return;
     }

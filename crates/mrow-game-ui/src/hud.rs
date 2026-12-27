@@ -20,7 +20,7 @@ use mrow_gameplay::{
 };
 
 /// Durability and energy, in percent, up to which they count as low.
-const LOW_HULL: u8 = 30;
+pub(crate) const LOW_HULL: u8 = 30;
 const LOW_ENERGY: u8 = 15;
 /// Seconds the details stay after the last thing happened, and the key hints
 /// from the start of a drive.
