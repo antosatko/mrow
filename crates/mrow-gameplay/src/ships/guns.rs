@@ -36,6 +36,15 @@ const LIGHTS: f32 = 70.0;
 const DIES: f32 = 9.0;
 const GLOW: LinearRgba = LinearRgba::rgb(1.0, 0.6, 0.28);
 
+/// Tells a ship to shoot at a place in earnest with everything it has.
+#[derive(Message, Clone, Copy, Debug)]
+pub(crate) struct Salvo {
+    /// The look of the ship.
+    pub ship: Entity,
+    pub to: Vec3,
+    pub caliber: Caliber,
+}
+
 /// Seconds until a ship's next salvo.
 #[derive(Component)]
 pub(super) struct Battery(f32);
@@ -47,6 +56,8 @@ pub(super) struct Gun {
     pub aft: bool,
     /// Where its next shells go in earnest; without it they are for show.
     pub target: Option<Vec3>,
+    /// What it throws there, if not its own shells.
+    throws: Option<Caliber>,
     muzzles: &'static [Vec3],
     /// Size of its flash, and how far (m) the barrels kick back.
     size: f32,
@@ -88,6 +99,7 @@ impl Gun {
             ship,
             aft,
             target: None,
+            throws: None,
             muzzles,
             size,
             kick,
@@ -155,6 +167,17 @@ pub(super) fn command(
     }
 }
 
+/// Has guns shoot as a `Salvo` says.
+pub(super) fn obey(mut salvos: MessageReader<Salvo>, mut guns: Query<&mut Gun>) {
+    for salvo in salvos.read() {
+        for mut gun in guns.iter_mut().filter(|gun| gun.ship == salvo.ship) {
+            gun.target = Some(salvo.to);
+            gun.throws = Some(salvo.caliber);
+            gun.due = Some(if gun.aft { 0.35 } else { 0.0 });
+        }
+    }
+}
+
 pub(super) fn fire(
     time: Res<Time>,
     physics: Res<Time<Physics>>,
@@ -184,7 +207,8 @@ pub(super) fn fire(
         gun.due = None;
         gun.back = 1.0;
         let way = global.forward().as_vec3();
-        let (target, caliber) = (gun.target.take(), gun.caliber());
+        let caliber = gun.throws.take().unwrap_or(gun.caliber());
+        let target = gun.target.take();
         let mut middle = Vec3::ZERO;
         for muzzle in gun.muzzles {
             let at = global.transform_point(*muzzle);

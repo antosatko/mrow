@@ -1,21 +1,28 @@
 //! The race with six unarmed raiders after the player (`RaceKind::Hounds`):
-//! they start later and drive to box the car in. Held still between them for
-//! long enough, it is caught.
+//! they start later, come past, and throw themselves at the car, which they
+//! often miss. One that hits something hard blows up, and another comes. Held
+//! still between them for long enough, the car is caught.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{Loss, Race, RaceEntry, RaceKind, RaceNote, RacePart, RacePhase, Verdict};
+use super::{
+    Loss, Race, RaceEntry, RaceKind, RaceNote, RacePart, RacePhase, Verdict, wreck::Burnt,
+};
 use crate::{
+    audio::{Sfx, SoundCue},
+    camera::CameraShake,
     car::{AiCar, Car, CarControls, CarMake, spawn_ai_car, steer_limit},
     layers::GameLayer,
+    particles::{self, Burst as _},
     terrain::{Terrain, TerrainChunks, WATER_LEVEL},
     vehicle::{STAT_COUNT, VehicleBuild, VehicleModel},
+    weapons::ShotRng,
 };
 
 const PACK: usize = 6;
 /// Seconds the player is ahead of them.
-const HEAD_START: f32 = 10.0;
+const HEAD_START: f32 = 7.0;
 /// Seconds between two of them.
 const APART: f32 = 0.5;
 /// Slower than `HELD` (m/s) with two of them this near (m), the car is held,
@@ -24,8 +31,8 @@ const HELD: f32 = 4.0;
 const NEAR: f32 = 6.5;
 const CAUGHT: f32 = 3.0;
 /// One this far behind is brought back this far behind the player.
-const LOST: f32 = 170.0;
-const BACK: f32 = 95.0;
+const LOST: f32 = 130.0;
+const BACK: f32 = 62.0;
 /// How each wants to stand to the car, right of it and ahead.
 const PLACES: [Vec2; PACK] = [
     Vec2::new(-1.6, 8.0),
@@ -37,11 +44,32 @@ const PLACES: [Vec2; PACK] = [
 ];
 /// From this far off they go straight for the car.
 const CLOSES_IN: f32 = 28.0;
+/// They get this much more push (m/s²) than their engines have while they are
+/// slower than the car and this much (m/s).
+const PUSH: f32 = 8.0;
+const FASTER: f32 = 13.0;
+/// Nearer than this one lunges at the car: for so many seconds, after a wait of
+/// at least and at most so many more. It goes for where it takes the car to
+/// be, give or take half of this (m), and does not think again.
+const LUNGES: f32 = 24.0;
+const LUNGE: f32 = 1.1;
+const WAITS: (f32, f32) = (0.9, 1.8);
+const MISSES: f32 = 9.0;
+/// How far their steering wanders, in radians.
+const WANDERS: f32 = 0.13;
+/// Losing this much speed (m/s) at once wrecks one; it is thrown up and about,
+/// and lies there for so many seconds.
+const CRASH: f32 = 8.5;
+const THROWN: f32 = 6.5;
+const TUMBLES: f32 = 5.0;
+const LIES: f32 = 4.0;
+/// A crash is felt this far off.
+const FELT: f32 = 45.0;
 /// Seconds without moving until one backs out, and for how long; and seconds
 /// tipped over until it is put back.
 const STUCK: f32 = 1.4;
 const REVERSE: f32 = 1.2;
-const TIPPED: f32 = 2.5;
+const TIPPED: f32 = 1.2;
 
 #[derive(Component)]
 pub(super) struct Hound {
@@ -49,12 +77,19 @@ pub(super) struct Hound {
     stuck: f32,
     reversing: f32,
     tipped: f32,
+    /// Where it throws itself, and for how long yet; less than nothing is the
+    /// wait for the next time.
+    lunge: (Vec3, f32),
+    /// How fast it was a moment ago.
+    was: Vec3,
+    /// Seconds since it crashed.
+    wrecked: Option<f32>,
 }
 
 fn make(number: usize) -> CarMake {
     let model = [VehicleModel::Rally, VehicleModel::Buggy][number % 2];
     let mut levels = [1; STAT_COUNT];
-    levels[..4].copy_from_slice(&[8, 7, 7, 7]);
+    levels[..4].copy_from_slice(&[10, 10, 7, 6]);
     let build = VehicleBuild {
         model,
         levels,
@@ -104,8 +139,16 @@ pub(super) fn loose(
     let along = race.along - BACK - place as f32 * 6.0;
     let side = PLACES[place].x * 1.5;
     let pose = race.pose(along.max(0.0), side);
+    let mut yaw = pose.yaw;
+    let mut way = race.course.direction(along);
     // Behind where the course begins, straight on back.
-    let spot = pose.position + race.course.direction(0.0) * along.min(0.0);
+    let mut spot = pose.position + race.course.direction(0.0) * along.min(0.0);
+    if spot.xz().distance(here.xz()) > LOST * 0.8 {
+        // The car is off the course: behind it, then.
+        way = car.forward().with_y(0.0).normalize_or_zero();
+        spot = here - way * BACK + way.cross(Vec3::Y) * side;
+        yaw = (-way.x).atan2(-way.z);
+    }
     let ground = terrain.height.floor(spot);
     let at = spot.with_y(ground + 0.9);
     if ground < WATER_LEVEL || at.distance(here) < 45.0 || !chunks.ready_around(at, 0) {
@@ -115,8 +158,8 @@ pub(super) fn loose(
         GameLayer::Prop,
         [GameLayer::Ground, GameLayer::Car, GameLayer::Prop],
     );
-    let body = spawn_ai_car(&mut commands, make(place), at, pose.yaw, layers);
-    let velocity = race.course.direction(along) * 20.0;
+    let body = spawn_ai_car(&mut commands, make(place), at, yaw, layers);
+    let velocity = way * 27.0;
     commands.entity(body).insert((
         Name::new("Hound"),
         Hound {
@@ -124,6 +167,9 @@ pub(super) fn loose(
             stuck: 0.0,
             reversing: 0.0,
             tipped: 0.0,
+            lunge: (Vec3::ZERO, -WAITS.0),
+            was: velocity,
+            wrecked: None,
         },
         RacePart,
         LinearVelocity(velocity),
@@ -131,6 +177,7 @@ pub(super) fn loose(
 }
 
 /// Drives them, and tells whether they have the car.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn hunt(
     mut commands: Commands,
     time: Res<Time>,
@@ -138,7 +185,19 @@ pub(super) fn hunt(
     terrain: Res<Terrain>,
     mut race: ResMut<Race>,
     cars: Query<(&Transform, &LinearVelocity), With<Car>>,
-    mut hounds: Query<(Entity, &mut Hound, &mut AiCar, &Transform, &LinearVelocity), Without<Car>>,
+    mut rng: ResMut<ShotRng>,
+    mut shake: ResMut<CameraShake>,
+    mut hounds: Query<
+        (
+            Entity,
+            &mut Hound,
+            &mut AiCar,
+            &Transform,
+            &mut LinearVelocity,
+            &mut AngularVelocity,
+        ),
+        Without<Car>,
+    >,
 ) {
     if entry.0.kind != RaceKind::Hounds {
         return;
@@ -152,9 +211,17 @@ pub(super) fn hunt(
     let mut nearest = f32::INFINITY;
     let mut around = 0;
     race.trains.clear();
-    for (entity, mut hound, mut ai, place, own) in &mut hounds {
+    for (entity, mut hound, mut ai, place, mut own, mut spin) in &mut hounds {
         let at = place.translation;
         let away = at.distance(car.translation);
+        if let Some(lain) = &mut hound.wrecked {
+            *lain += dt;
+            if *lain > LIES {
+                commands.entity(entity).despawn();
+            }
+            ai.controls = CarControls::default();
+            continue;
+        }
         nearest = nearest.min(away);
         around += usize::from(away < NEAR);
         race.trains.push(at.xz());
@@ -170,13 +237,41 @@ pub(super) fn hunt(
         } else {
             0.0
         };
-        if hound.tipped > TIPPED {
-            commands.entity(entity).despawn();
+        let was = std::mem::replace(&mut hound.was, own.0);
+        if (was - own.0).length() > CRASH || hound.tipped > TIPPED {
+            hound.wrecked = Some(0.0);
+            commands.entity(entity).insert(Burnt);
+            commands.write_message(SoundCue::at(Sfx::Explosion, at));
+            commands.burst(move |p| particles::explosion(p, at, Vec3::Y, 3.4));
+            own.0 = own.0.lerp(was, 0.5) + Vec3::Y * THROWN;
+            spin.0 += place.rotation * (rng.jitter() + Vec3::Z * 0.6) * TUMBLES;
+            shake.add(0.4 * (1.0 - away / FELT).max(0.0));
             continue;
         }
         let speed = own.0.dot(place.forward().as_vec3());
         let wish = PLACES[hound.place];
-        let target = if away > CLOSES_IN {
+        let (aim, left) = hound.lunge;
+        let mut left = left - dt;
+        if left > 0.0 || left < -WAITS.1 {
+            // Mid-lunge, or it has waited long enough.
+        } else if left + dt > 0.0 {
+            left = -rng.next() * (WAITS.1 - WAITS.0);
+        }
+        let mut aim = aim;
+        if left < -WAITS.1 {
+            left = -WAITS.1;
+            if away < LUNGES && speed > 6.0 {
+                let miss = (rng.jitter() * MISSES).with_y(0.0);
+                aim = car.translation + velocity.0 * (away / 26.0 + 0.35) + miss;
+                left = LUNGE;
+            }
+        }
+        hound.lunge = (aim, left);
+        let lunging = left > 0.0;
+        let target = if lunging {
+            // Through that place and on.
+            aim + (aim - at).with_y(0.0).normalize_or_zero() * 12.0
+        } else if away > CLOSES_IN {
             // Where the car will be.
             car.translation + velocity.0 * (away / 40.0).min(1.6)
         } else {
@@ -184,13 +279,14 @@ pub(super) fn hunt(
         };
         let to = target - at;
         let pace = velocity.0.dot(to.normalize_or_zero()).max(0.0);
-        let mut wanted = if away > CLOSES_IN {
+        let mut wanted = if away > CLOSES_IN || lunging {
             60.0
         } else {
-            pace + to.length() * 0.9 + 2.0
+            pace + to.length() * 1.3 + 4.0
         };
         let local = place.rotation.inverse() * to;
         let mut angle = (-local.x).atan2(-local.z);
+        angle += WANDERS * (race.clock * 2.3 + hound.place as f32 * 1.7).sin();
         // Not into the water.
         let look = 8.0 + speed.max(0.0) * 0.6;
         let ground = |way: Vec3| {
@@ -208,7 +304,7 @@ pub(super) fn hunt(
             wanted = wanted.min(10.0);
         }
         if angle.abs() > 1.0 {
-            wanted = wanted.min(13.0);
+            wanted = wanted.min(19.0);
         }
         let limit = steer_limit(speed);
         let mut steer_angle = (angle * 1.7).clamp(-limit, limit);
@@ -230,6 +326,13 @@ pub(super) fn hunt(
             }
         } else {
             hound.stuck = 0.0;
+        }
+        let ground_here = terrain.height.floor(at);
+        let rolls = place.up().y > 0.7 && at.y - ground_here < 1.6;
+        if rolls && throttle > 0.5 && speed < velocity.length() + FASTER {
+            own.0 += place.forward().as_vec3() * PUSH * dt;
+            // Its own doing, not a crash.
+            hound.was = own.0;
         }
         ai.controls = CarControls {
             throttle,

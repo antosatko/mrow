@@ -95,6 +95,8 @@ const PIPES: Vec3 = Vec3::new(1.0, -0.4, -3.3);
 const LAMP: Vec3 = Vec3::new(0.0, -1.12, -3.5);
 const LAMPLIGHT: f32 = 9.0e7;
 const SEARCHLIGHT: f32 = 1.3e9;
+/// How strong the lights beside the one to follow are, as a share of it.
+const OTHERS: f32 = 0.22;
 const SPREAD: f32 = 0.11;
 /// The same of one that searches: its light is some nine metres across the
 /// ground each way.
@@ -159,7 +161,7 @@ impl Heli {
     }
 
     fn searches(&self) -> bool {
-        self.caller == Caller::Search
+        matches!(self.caller, Caller::Search | Caller::Escort(_))
     }
 
     fn rockets(&self) -> u8 {
@@ -230,9 +232,12 @@ pub(super) fn mark(
     };
     for mut heli in &mut helis {
         (heli.mark, heli.drive) = (car.translation, drive.0);
-        if heli.searches() {
-            (heli.mark, heli.drive) = search.0.unwrap_or((heli.mark, heli.drive));
-        }
+        let shines = match heli.caller {
+            Caller::Search => search.lit,
+            Caller::Escort(number) => search.others.get(usize::from(number)).copied().flatten(),
+            _ => None,
+        };
+        (heli.mark, heli.drive) = shines.unwrap_or((heli.mark, heli.drive));
         if !heli.friend() {
             continue;
         }
@@ -331,7 +336,7 @@ pub(super) fn think(
         let (stays, runs) = match heli.caller {
             Caller::Boss if left < 0.5 => (f32::INFINITY, BOSS_RUNS.1),
             Caller::Boss => (f32::INFINITY, BOSS_RUNS.0),
-            Caller::Search => (f32::INFINITY, f32::INFINITY),
+            Caller::Search | Caller::Escort(_) => (f32::INFINITY, f32::INFINITY),
             Caller::Friend => (STAYS, RUNS),
         };
         let prey = heli.boss() || heli.quarry.is_some();
@@ -496,7 +501,13 @@ pub(super) fn turn(
     weather: Res<Weather>,
     mut helis: Query<(&mut Heli, &GlobalTransform)>,
     mut spinners: Query<(&Spinner, &mut Transform), (Without<SpotLight>, Without<Shaft>)>,
-    mut lamps: Query<(&mut SpotLight, &mut MistBeam, &mut Transform, &ChildOf)>,
+    mut lamps: Query<(
+        &mut SpotLight,
+        &mut MistBeam,
+        &mut Transform,
+        &ChildOf,
+        Option<&Children>,
+    )>,
     mut shafts: Query<&mut Transform, (With<Shaft>, Without<SpotLight>)>,
 ) {
     let dt = time.delta_secs();
@@ -522,23 +533,26 @@ pub(super) fn turn(
         }
     }
     let night = weather.day().night;
-    for (mut lamp, mut beam, mut place, parent) in &mut lamps {
+    for (mut lamp, mut beam, mut place, parent, cones) in &mut lamps {
         let Ok((heli, global)) = helis.get(parent.parent()) else {
             continue;
         };
         let works = !matches!(heli.task, Task::Falling(_));
         let lit = if works { night } else { 0.0 };
-        let strong = if heli.searches() {
-            SEARCHLIGHT
-        } else {
-            LAMPLIGHT
+        let strong = match heli.caller {
+            Caller::Search => SEARCHLIGHT,
+            Caller::Escort(_) => SEARCHLIGHT * OTHERS,
+            _ => LAMPLIGHT,
         };
         lamp.intensity = strong * lit;
         beam.tint = lamp.color.to_linear() * lit;
         let way = global.rotation().inverse() * (heli.mark - global.transform_point(LAMP));
         place.look_to(way.normalize_or(Vec3::NEG_Z), Vec3::Y);
         if heli.searches() {
-            for mut shaft in &mut shafts {
+            for cone in cones.into_iter().flatten() {
+                let Ok(mut shaft) = shafts.get_mut(*cone) else {
+                    continue;
+                };
                 let long = way.length().max(1.0);
                 shaft.translation = Vec3::NEG_Z * long * 0.5;
                 shaft.scale = Vec3::splat(long);

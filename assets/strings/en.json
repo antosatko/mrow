@@ -77,11 +77,15 @@
     },
     "fog-signal": {
       "name": "Fog Signal",
-      "description": "The sea road through the Spires before dawn, in fog. Somewhere on the water below a gunboat runs for the same shore. All you get of it are its lamps and its horn."
+      "description": "The sea road through the Spires before dawn, in fog. Somewhere on the water below a gunboat runs for the same shore. Listen for its horn: not every light out there is the boat."
     },
     "no-brakes": {
       "name": "No Brakes",
-      "description": "Something in the back of this truck does not like to go slowly. What it calls slow changes on the way."
+      "description": "Five gas bottles in the back of this truck, and a fuse that burns whenever it goes too slowly. What counts as slow changes on the way."
+    },
+    "bad-harvest": {
+      "name": "Bad Harvest",
+      "description": "Someone left hay bales, potatoes and a good tractor lying about. Every one you wreck buys you time, and quick rows of them buy more. Nothing buys as much as it used to."
     },
     "hounds": {
       "name": "Hounds",
@@ -153,6 +157,7 @@
       "tank": "{em: Get past the tank:} reach the finish any way you like. A shell throws the car but does no damage.",
       "signal": "{em: Beat the gunboat:} reach the far shore by the sea road before it does.",
       "no_brakes": "{em: Do not slow down:} the least speed keeps rising on the way to the finish.",
+      "harvest": "{em: Smash everything:} the clock starts at a minute, and only wrecking things keeps it going.",
       "hounds": "{em: Escape:} reach the finish with six raiders after you.",
       "last-car": "{em: Last car running:} every 25 seconds the car in last place blows up."
     },
@@ -163,21 +168,27 @@
       "chased": "You lose when the train catches you, or when you leave the tracks for more than a moment",
       "stowaway": "You lose if the train arrives without you",
       "duel": "You lose when the ghost's time is up",
-      "spotlight": "You lose after 12 seconds in the dark, all told",
+      "spotlight": "After 12 seconds in the dark, all told, the cruiser opens fire",
       "signal": "You lose when the gunboat is in",
       "no_brakes": "You blow up after 3 seconds below it",
+      "harvest": "It ends when the clock runs out: last as long as you can",
       "hounds": "You lose when they hold you still between them for 3 seconds",
       "last-car": "You are out if you are last when the time comes"
     },
     "medals": {
       "place": "Medals for the first three",
+      "lasting": "Medals go by how long you last",
       "dark": "Medals go by how little time you spend in the dark",
       "roof": "Medals go by how long you spend on the roof",
       "time": "Medals go by your time"
     },
     "map": {
       "drawing": "Drawing the map...",
-      "legend": "Arrow: the start. Orange: checkpoints. Chequered: the finish."
+      "legend": "Arrow: the start. Orange: checkpoints. Chequered: the finish.",
+      "legend_ghost": "Arrow: the start. Blue: the ghost's way. Chequered: the finish.",
+      "legend_boat": "Arrow: the start. Orange: checkpoints. Chequered: the finish. The gunboat: listen for it.",
+      "legend_hidden": "Arrow: the start. Blue: the cruiser. Only the light knows the rest.",
+      "legend_fields": "Arrow: the start. Orange: fields with things to smash."
     },
     "laps": "{laps} laps of {distance} km",
     "course": "About {distance} km",
@@ -189,6 +200,7 @@
       "truck": "{good: Pushes the others aside.} {bad: Turns slowly.}"
     },
     "pick_title": "Your car",
+    "fields": "Anywhere in the fields",
     "loop": "Round a loop of {distance} km",
     "car_own": "{em: Your own} car",
     "utilities": "Utilities: {names}",
@@ -213,6 +225,7 @@
       "spotlight": "Stay in the light",
       "tank": "Past the tank",
       "hounds": "Escape the raiders",
+      "harvest": "Smash everything",
       "signal": "Beat the gunboat",
       "no_brakes": "Do not slow down",
       "cross-country": "Cross-country",
@@ -259,12 +272,15 @@
       "ghost_due": "Time to beat: {seconds}",
       "in_light": "In the light",
       "in_dark": "Back into the light! {distance} m",
+      "under_fire": "The cruiser is firing! Drive!",
       "dark_left": "Darkness left: {seconds}",
       "head_start": "They set off in {seconds}",
       "pack": "Nearest raider: {distance} m",
       "pack_lost": "They have lost you",
       "stay_above": "Stay above {speed}",
       "speed_up": "Faster than {speed}! {seconds}",
+      "gained": "+{seconds} s, {hits} in a row",
+      "smash_on": "Smash something!",
       "boxed_in": "Break out! {seconds}",
       "last_behind": "The last car is {distance} m behind you",
       "left_running": "{count} left",

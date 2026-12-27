@@ -202,7 +202,7 @@ fn map() -> impl Scene {
                 Children [ @muted_text("race.map.drawing", 14.0) ]
             ]
             --
-            @muted_text("race.map.legend", 13.0)
+            @race_line(RaceText::Legend, 13.0)
         ]
     }
 }
@@ -376,6 +376,7 @@ const fn kind_label(kind: RaceKind) -> &'static str {
         RaceKind::Spotlight => "race.kind.spotlight",
         RaceKind::Tank => "race.kind.tank",
         RaceKind::Hounds => "race.kind.hounds",
+        RaceKind::Harvest => "race.kind.harvest",
         RaceKind::Signal => "race.kind.signal",
         RaceKind::NoBrakes => "race.kind.no_brakes",
     }

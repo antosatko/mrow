@@ -17,7 +17,10 @@ use super::{
     course::{self, START_LINE},
     map,
 };
-use crate::{assets::asset_exists, terrain::TerrainHeight};
+use crate::{
+    assets::asset_exists,
+    terrain::{TerrainHeight, lies_on},
+};
 
 /// Pixels along each side of a sketch.
 pub const SIDE: u32 = 640;
@@ -25,6 +28,10 @@ pub const SIDE: u32 = 640;
 /// many metres.
 const MARGIN: f32 = 0.12;
 const LEAST_MARGIN: f32 = 120.0;
+/// The same about the fields of a race that goes all over them, and how far
+/// apart the dots are that mark those with things on them.
+const FIELDS_MARGIN: f32 = 300.0;
+const DOTS: f32 = 26.0;
 /// Seconds a choice stands before its map is worked out, so that going
 /// through the options does not start one for each.
 const SETTLE: f32 = 0.5;
@@ -151,7 +158,12 @@ fn paint(height: &TerrainHeight, course: &Course, kind: RaceKind) -> Vec<u8> {
     let low = route.iter().copied().reduce(Vec2::min).unwrap_or_default();
     let high = route.iter().copied().reduce(Vec2::max).unwrap_or_default();
     let size = (high - low).max_element();
-    let span = size + 2.0 * (size * MARGIN).max(LEAST_MARGIN);
+    let margin = if kind == RaceKind::Harvest {
+        FIELDS_MARGIN
+    } else {
+        LEAST_MARGIN
+    };
+    let span = size + 2.0 * (size * MARGIN).max(margin);
     let low = (low + high - span) * 0.5;
     let mut canvas = Canvas {
         pixels: map::land(height, low, span, SIDE),
@@ -171,6 +183,17 @@ fn paint(height: &TerrainHeight, course: &Course, kind: RaceKind) -> Vec<u8> {
             }
         }
     }
+    if kind == RaceKind::Harvest {
+        let across = (span / DOTS) as i32;
+        for cell in (0..across).flat_map(|x| (0..across).map(move |z| IVec2::new(x, z))) {
+            let at = low + (cell.as_vec2() + 0.5) * DOTS;
+            let field = height.field_at(at).filter(|field| field.cover > 0.95);
+            if let Some((_, share)) = field.as_ref().and_then(lies_on) {
+                // Bigger where there is more.
+                canvas.line(at, at, 2.0 + 7.0 * share, GATE);
+            }
+        }
+    }
     if kind == RaceKind::Duel {
         // Dashes, straight there.
         let (from, to) = (course.at(START_LINE).xz(), course.at(last).xz());
@@ -183,7 +206,9 @@ fn paint(height: &TerrainHeight, course: &Course, kind: RaceKind) -> Vec<u8> {
     }
     let start = course.at(START_LINE).xz();
     let forward = course.direction(START_LINE).xz();
-    for pair in course.boat.iter().flat_map(|way| way.windows(2)) {
+    // Where the gunboat in the fog goes is for the player to hear.
+    let boat = course.boat.iter().filter(|_| kind != RaceKind::Signal);
+    for pair in boat.flat_map(|way| way.windows(2)) {
         canvas.line(pair[0], pair[1], 2.4, SPECTRE);
     }
     if course.hidden {

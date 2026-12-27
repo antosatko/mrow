@@ -92,6 +92,8 @@ pub(crate) fn sync_race_hud_view_model(
             "race.hud.lap",
             &[("lap", number(lap)), ("laps", number(laps))],
         )
+    } else if race.course().hidden {
+        String::new()
     } else if race.next + 1 >= count {
         strings.text("race.hud.finish")
     } else {
@@ -131,6 +133,7 @@ pub(crate) fn sync_race_hud_view_model(
         RaceNote::BoatBehind(gap) => {
             strings.plain("race.hud.boat_behind", &[("distance", metres(gap))])
         }
+        RaceNote::UnderFire => strings.text("race.hud.under_fire"),
         RaceNote::InTheLight => strings.text("race.hud.in_light"),
         RaceNote::InTheDark(gap) => {
             let gap = number(gap.ceil());
@@ -151,6 +154,14 @@ pub(crate) fn sync_race_hud_view_model(
                 &[("speed", speed(least)), ("seconds", left)],
             )
         }
+        RaceNote::Gained { seconds, hits } => {
+            let seconds = CarbonInline::text(format!("{seconds:.1}"));
+            strings.plain(
+                "race.hud.gained",
+                &[("seconds", seconds), ("hits", number(hits as usize))],
+            )
+        }
+        RaceNote::SmashOn => strings.text("race.hud.smash_on"),
         RaceNote::PackLost => strings.text("race.hud.pack_lost"),
         RaceNote::BoxedIn(left) => {
             let left = CarbonInline::text(format!("{left:.1}"));
@@ -169,7 +180,7 @@ pub(crate) fn sync_race_hud_view_model(
                 )
             }
         }
-        (Some(gate), Ok(car), Ok(camera)) => {
+        (Some(gate), Ok(car), Ok(camera)) if !race.course().hidden => {
             let way = gate.at.xz() - car.translation.xz();
             let view = camera.forward().xz();
             // X is east and Z south, so a positive angle is to the right.

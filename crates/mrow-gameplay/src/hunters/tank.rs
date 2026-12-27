@@ -21,7 +21,9 @@ use crate::{
     camera::CameraShake,
     car::Car,
     enemies::EnemyOrders,
+    mode::GameMode,
     particles::{self, Burst as _, Particles},
+    race::{Race, RaceEntry, RaceKind},
     terrain::{Terrain, TerrainChunks, woodiness},
     weapons::{Bombard, Caliber, ShotRng, WeaponAssets, explosion, shoot as shoot_round},
     weather::Weather,
@@ -82,6 +84,16 @@ const LEAD: f32 = 0.55;
 const MUZZLE: Vec3 = Vec3::new(0.016, 0.0, -4.0);
 const COAXIAL: Vec3 = Vec3::new(0.235, 0.0, -0.75);
 const RECOIL: f32 = 0.32;
+/// In a race past it: how far ahead on the course it lies in wait, and how far
+/// off it to either side; how near the course it rolls, how far it sees, the
+/// share of the usual time it loads in, and how far past it the player is when
+/// the next one takes over.
+const AHEAD: (f32, f32) = (105.0, 200.0);
+const ASIDE: (f32, f32) = (38.0, 72.0);
+const COMES: f32 = 20.0;
+const TOLD: f32 = 220.0;
+const LOADS: f32 = 0.6;
+const PASSED: f32 = 70.0;
 /// The turret's ring on the hull, about which its places are worked out.
 const RING: Vec3 = Vec3::new(0.0, 1.772, 0.186);
 
@@ -127,7 +139,12 @@ pub(super) enum Voice {
     Tracks,
 }
 
-/// Brings one on in a wood near the player.
+/// Whether a race past it is on.
+fn raced(entry: &RaceEntry, race: &Race) -> bool {
+    entry.0.kind == RaceKind::Tank && race.is_running()
+}
+
+/// Brings one on in a wood near the player, or in a race beside the way ahead.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn arrive(
     mut commands: Commands,
@@ -137,6 +154,7 @@ pub(super) fn arrive(
     server: Res<AssetServer>,
     terrain: Res<Terrain>,
     chunks: Res<TerrainChunks>,
+    (entry, race): (Res<RaceEntry>, Res<Race>),
     mut rng: ResMut<ShotRng>,
     cars: Query<&Transform, With<Car>>,
     tanks: Query<(), With<Tank>>,
@@ -150,16 +168,37 @@ pub(super) fn arrive(
         return;
     }
     let here = car.translation.xz();
-    let found = (0..10)
-        .map(|_| {
-            let way = Vec2::from_angle(rng.next() * std::f32::consts::TAU);
-            here + way * APPEARS.0.lerp(APPEARS.1, rng.next())
-        })
-        .find(|at| {
-            fit_for(&terrain, &chunks, *at)
-                && !terrain.height.on_road(*at)
-                && woodiness(&terrain.height, *at) > WOODED
-        });
+    let ambush = raced(&entry, &race);
+    // The first tries want a wood to hide it.
+    let beside = |index: usize, rng: &mut ShotRng| {
+        let along = race.along() + AHEAD.0.lerp(AHEAD.1, rng.next());
+        let forward = race.course().direction(along).xz();
+        let side = if rng.next() < 0.5 { 1.0 } else { -1.0 };
+        let off = ASIDE.0.lerp(ASIDE.1, rng.next()) * side;
+        let at = race.course().at(along).xz() + forward.perp() * off;
+        let hidden = index >= 24 || woodiness(&terrain.height, at) > WOODED * 0.6;
+        (hidden && fit_for(&terrain, &chunks, at) && !terrain.height.on_road(at)).then_some(at)
+    };
+    let found = if ambush {
+        (0..48).find_map(|index| beside(index, &mut rng))
+    } else {
+        None
+    };
+    let found = found.or_else(|| {
+        if ambush {
+            return None;
+        }
+        (0..10)
+            .map(|_| {
+                let way = Vec2::from_angle(rng.next() * std::f32::consts::TAU);
+                here + way * APPEARS.0.lerp(APPEARS.1, rng.next())
+            })
+            .find(|at| {
+                fit_for(&terrain, &chunks, *at)
+                    && !terrain.height.on_road(*at)
+                    && woodiness(&terrain.height, *at) > WOODED
+            })
+    });
     let Some(at) = found else {
         // No wood here: it waits for one, and so does an order.
         prowl.tank = 2.0;
@@ -167,7 +206,11 @@ pub(super) fn arrive(
         return;
     };
     let ground = Vec3::new(at.x, terrain.height.height(at.x, at.y), at.y);
-    let heading = rng.next() * std::f32::consts::TAU;
+    let heading = if ambush {
+        heading(car.translation - ground)
+    } else {
+        rng.next() * std::f32::consts::TAU
+    };
     let shapes = vec![
         (
             Vec3::new(0.0, 1.11, 0.24),
@@ -235,6 +278,7 @@ pub(super) fn think(
     time: Res<Time>,
     terrain: Res<Terrain>,
     chunks: Res<TerrainChunks>,
+    (mode, entry, race): (Res<GameMode>, Res<RaceEntry>, Res<Race>),
     weather: Res<Weather>,
     spatial: SpatialQuery,
     smoke: Query<&Smoke>,
@@ -251,7 +295,10 @@ pub(super) fn think(
     let player = car.translation;
     for (entity, mut tank, mut crawler, mut hunter) in &mut tanks {
         let away = crawler.at.distance(player);
-        if away > LOST || !chunks.ready_around(crawler.at, 0) {
+        let ambush = mode.is_race() && raced(&entry, &race);
+        let nearest = || (race.course()).nearest(crawler.at.xz(), race.along(), 300.0, 320.0);
+        let passed = ambush && race.along() - nearest().0 > PASSED;
+        if passed || away > LOST || !chunks.ready_around(crawler.at, 0) {
             commands.entity(entity).despawn();
             if tank.broken.is_none() {
                 prowl.tank = AGAIN;
@@ -307,6 +354,20 @@ pub(super) fn think(
         }
 
         let at = crawler.at.xz();
+        if ambush {
+            // Here it knows where the player is, and comes out of the wood to
+            // the edge of the course.
+            tank.alert = MEMORY;
+            tank.known = player;
+            tank.sees = away < TOLD;
+            tank.screened = false;
+            let (along, off) = nearest();
+            let way = race.course().at(along).xz();
+            tank.goal = way;
+            let on = off > COMES && crawler.steer(&terrain, &spatial, way);
+            crawler.wanted = if on { PROWL } else { 0.0 };
+            continue;
+        }
         let hunting = tank.alert > 0.0;
         tank.screened = hunting && hides(&smoke, eye, tank.known);
         let gap = at - tank.known.xz();
@@ -373,6 +434,7 @@ pub(super) fn shoot(
     mut commands: Commands,
     time: Res<Time>,
     assets: Res<WeaponAssets>,
+    (mode, entry, race): (Res<GameMode>, Res<RaceEntry>, Res<Race>),
     mut rng: ResMut<ShotRng>,
     cars: Query<(&Transform, &LinearVelocity), With<Car>>,
     mut tanks: Query<(&mut Tank, &Crawler, &GlobalTransform)>,
@@ -448,7 +510,8 @@ pub(super) fn shoot(
         if tank.shell > 0.0 || away > FAR || aside || tank.alert < MEMORY * 0.5 {
             continue;
         }
-        tank.shell = RELOAD * (0.85 + 0.35 * rng.next());
+        let ambush = mode.is_race() && raced(&entry, &race);
+        tank.shell = RELOAD * (0.85 + 0.35 * rng.next()) * if ambush { LOADS } else { 1.0 };
         tank.kick = 1.0;
         let from = global.transform_point(MUZZLE);
         let caliber = Caliber {

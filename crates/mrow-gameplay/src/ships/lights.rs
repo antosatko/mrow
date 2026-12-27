@@ -8,7 +8,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::Ship;
+use super::{Decoy, Ship};
 use crate::{
     environment::{MistBeam, MistLamp},
     lamps::{Lamp, LampGlass, lamp_light},
@@ -327,6 +327,28 @@ pub(super) fn light(commands: &mut Commands, lights: &Lights, mount: Entity, hom
         Visibility::default(),
         ChildOf(mount),
     ));
+}
+
+/// Lights new decoys.
+pub(super) fn deceive(
+    mut commands: Commands,
+    lights: Res<Lights>,
+    decoys: Query<(Entity, &Decoy), Added<Decoy>>,
+) {
+    for (entity, decoy) in &decoys {
+        light(&mut commands, &lights, entity, decoy.0);
+        commands.spawn((
+            Mesh3d(lights.bulb.clone()),
+            MeshMaterial3d(lights.looks[Look::Warm as usize].clone()),
+            glass(Look::Warm.glow()),
+            MistLamp {
+                tint: Look::Warm.glow() * (1.0 / 6.0),
+                strength: 1.2,
+            },
+            Transform::from_xyz(0.0, -0.6, 1.5),
+            ChildOf(entity),
+        ));
+    }
 }
 
 /// Turns the searchlights, and ends their beams where they meet rock.

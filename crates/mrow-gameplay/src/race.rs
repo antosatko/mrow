@@ -11,6 +11,7 @@ mod chase;
 mod course;
 mod duel;
 mod gates;
+mod harvest;
 mod hounds;
 mod levers;
 mod map;
@@ -55,7 +56,7 @@ use crate::{
     mode::racing,
     navigation::Guide,
     railways::Timetable,
-    terrain::TerrainChunks,
+    terrain::{Regrow, TerrainChunks},
     utilities::UtilitySlots,
     warmup::PipelinesIdle,
     weather::Weather,
@@ -208,6 +209,11 @@ impl Race {
         self.along
     }
 
+    /// Whether it is on: neither before the start nor over.
+    pub(crate) fn is_running(&self) -> bool {
+        self.phase == RacePhase::Running
+    }
+
     /// The lap the player is on and how many there are, round a loop.
     pub fn lap(&self) -> Option<(usize, usize)> {
         self.course.lap(self.next)
@@ -246,6 +252,7 @@ impl Race {
                 let (takes, medals) = signal::times(par);
                 (Some(takes), Some(medals))
             }
+            RaceKind::Harvest => (Some(harvest::CLOCK), Some(harvest::MEDALS)),
             RaceKind::Spotlight => (Some(spotlight::DARK), Some(spotlight::MEDALS)),
             _ => (left, rails.map(|(_, targets)| targets)),
         };
@@ -388,6 +395,8 @@ impl Plugin for RacePlugin {
                                 soldier::run,
                                 signal::run,
                                 no_brakes::run,
+                                no_brakes::load,
+                                harvest::run,
                             ),
                             (hounds::loose, hounds::hunt).chain(),
                             run_race,
@@ -430,6 +439,9 @@ fn restart(
         if let Some(body) = rival.and_then(|rival| rival.body) {
             commands.entity(body).try_despawn();
         }
+    }
+    if entry.0.kind == RaceKind::Harvest {
+        commands.write_message(Regrow);
     }
     let course = race.course.clone();
     *race = Race::new(&entry.0, course);
@@ -541,9 +553,9 @@ fn run_race(
         RacePhase::Running => {}
     }
     race.clock += dt;
-    // In the searchlight it stands still.
+    // Two kinds run it by rules of their own.
     if let Some(left) = &mut race.left
-        && entry.0.kind != RaceKind::Spotlight
+        && !matches!(entry.0.kind, RaceKind::Spotlight | RaceKind::Harvest)
     {
         *left -= dt;
     }

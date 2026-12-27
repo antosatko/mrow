@@ -39,6 +39,8 @@ pub enum RaceKind {
     Hounds,
     /// Along the sea road before a gunboat.
     Signal,
+    /// About the fields, against a clock that smashing things tops up.
+    Harvest,
     /// By road in a car that blows up when it is slow.
     NoBrakes,
 }
@@ -63,12 +65,18 @@ impl RaceKind {
             Self::Hounds => "hounds",
             Self::Signal => "signal",
             Self::NoBrakes => "no-brakes",
+            Self::Harvest => "harvest",
         }
     }
 
     /// Whether it is about a train (`race/rails.rs`).
     pub const fn rails(self) -> bool {
         matches!(self, Self::Train | Self::Chased | Self::Stowaway)
+    }
+
+    /// Whether it is won by lasting long, not by being quick.
+    pub const fn lasting(self) -> bool {
+        matches!(self, Self::Harvest)
     }
 
     /// Whether it goes round a loop.
@@ -235,7 +243,7 @@ impl Challenge {
                     ..Features::NONE
                 });
             }
-            RaceKind::Spotlight | RaceKind::NoBrakes => {
+            RaceKind::Spotlight | RaceKind::NoBrakes | RaceKind::Harvest => {
                 return bare(Features {
                     places: true,
                     landmarks: true,
@@ -309,7 +317,7 @@ const SMALL_RING: Places = Places::Ring {
 
 /// The premade races, in the order the list shows them. Each has a world of
 /// its own, picked for a course that suits it.
-pub const CHALLENGES: [Challenge; 21] = [
+pub const CHALLENGES: [Challenge; 22] = [
     Challenge {
         id: "ring-road",
         kind: RaceKind::Circuit,
@@ -403,10 +411,18 @@ pub const CHALLENGES: [Challenge; 21] = [
     Challenge {
         id: "no-brakes",
         kind: RaceKind::NoBrakes,
-        seed: 1,
+        seed: 7,
         length: 4000.0,
         car: given(VehicleModel::Truck, [9, 7, 8, 7], &[]),
         weather: WeatherKind::Cloudy,
+        ..BASE
+    },
+    Challenge {
+        id: "bad-harvest",
+        kind: RaceKind::Harvest,
+        seed: 38,
+        length: 500.0,
+        car: given(VehicleModel::Buggy, [9, 6, 8, 9], &[]),
         ..BASE
     },
     Challenge {

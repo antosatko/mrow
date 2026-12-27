@@ -13,7 +13,7 @@ const REJOIN: f32 = 30.0;
 impl Race {
     /// The place to point a car at `at` to, if the road does not show it.
     pub fn way(&self, at: Vec3) -> Option<Vec3> {
-        if matches!(self.phase, RacePhase::Over(_)) {
+        if matches!(self.phase, RacePhase::Over(_)) || self.course.hidden {
             return None;
         }
         if !self.course.on_road {

@@ -13,8 +13,9 @@ use super::{
     course::START_LINE,
 };
 use crate::{
+    audio::{Sfx, SoundCue},
     car::Car,
-    railways::{HALT, Special, Timetable, on_roof},
+    railways::{HALT, NOSE, Special, Timetable, on_roof},
     terrain::{Line, SiteKind, TerrainHeight},
 };
 
@@ -28,6 +29,23 @@ const OFF_ROOF: [f32; 3] = [0.35, 0.5, 0.75];
 const AHEAD_OF_TRAIN: [f32; 3] = [0.88, 0.94, 1.0];
 /// The train to beat is in a hurry: its speed, and how hard it pulls.
 const HURRY: (f32, f32) = (36.0, 1.2);
+
+/// The train with a stowaway: how fast it goes (m/s) from which share of the
+/// way on, and how hard it pulls. Slow at first, to get aboard.
+const PACES: [(f32, f32); 9] = [
+    (0.0, 18.0),
+    (0.09, 32.0),
+    (0.27, 20.0),
+    (0.36, 42.0),
+    (0.5, 17.0),
+    (0.57, 36.0),
+    (0.7, 25.0),
+    (0.78, 46.0),
+    (0.9, 28.0),
+];
+const LIVELY: f32 = 3.2;
+/// What it goes at on the whole, to time it.
+const OVERALL: f32 = 26.0;
 
 /// The course of such a race, on the line nearest `wanted` metres long.
 pub(super) fn course(height: &TerrainHeight, kind: RaceKind, wanted: f32) -> Option<Course> {
@@ -88,7 +106,14 @@ pub(super) fn timetable(kind: RaceKind, course: &Course) -> Timetable {
             };
             [None, Some(hurried)]
         }
-        _ => [None, Some(ordinary)],
+        _ => {
+            let lively = Special {
+                most: OVERALL,
+                pull: LIVELY,
+                ..ordinary
+            };
+            [None, Some(lively)]
+        }
     };
     Timetable::of(line, trains)
 }
@@ -105,6 +130,7 @@ pub(super) fn times(kind: RaceKind, course: &Course) -> Option<(Option<f32>, [f3
 
 /// Lets the trains go, and tells the race how it stands with them.
 pub(super) fn watch(
+    mut commands: Commands,
     time: Res<Time>,
     entry: Res<RaceEntry>,
     mut race: ResMut<Race>,
@@ -119,6 +145,19 @@ pub(super) fn watch(
     };
     let running = race.phase == RacePhase::Running;
     let at = car.translation;
+    if entry.0.kind == RaceKind::Stowaway
+        && let Some(train) = &mut timetable.trains[1]
+    {
+        let share = (train.x - HALT) / (train.end - HALT).max(1.0);
+        let pace = PACES.iter().rev().find(|(from, _)| share >= *from);
+        let speed = pace.map_or(PACES[0].1, |(_, speed)| *speed);
+        if running && (speed - train.most).abs() > 0.5 && race.clock > 1.0 {
+            // It says so.
+            let engine = line.at(train.x + NOSE) + Vec3::Y * 4.0;
+            commands.write_message(SoundCue::at(Sfx::TrainWhistle, engine).gain(0.7));
+        }
+        train.most = speed;
+    }
     race.trains.clear();
     for train in timetable.trains.iter_mut().flatten() {
         train.go = running;

@@ -59,11 +59,19 @@ pub(crate) enum Caller {
     Friend,
     /// Unarmed, to light what a race wants lit (`Search`).
     Search,
+    /// The same, one of the others there (`Search::others`).
+    Escort(u8),
 }
 
-/// Where the searching helicopter shines, and how that place moves.
+/// How many helicopters search beside the one with the light to follow.
+pub(crate) const ESCORTS: usize = 4;
+
+/// Where the searching helicopters shine, and how those places move.
 #[derive(Resource, Debug, Default)]
-pub(crate) struct Search(pub Option<(Vec3, Vec3)>);
+pub(crate) struct Search {
+    pub lit: Option<(Vec3, Vec3)>,
+    pub others: [Option<(Vec3, Vec3)>; ESCORTS],
+}
 
 /// Whether the race under way has a tank in it.
 fn tank_races(mode: Res<GameMode>, entry: Res<RaceEntry>) -> bool {

@@ -5,7 +5,10 @@ use std::collections::VecDeque;
 
 use bevy::{platform::collections::HashSet, prelude::*};
 
-use super::{PropKind, StandingProp, Structure, debris::Debris, fixtures::Fixture, fixtures::Span};
+use super::{
+    PropKind, StandingProp, Structure, TerrainChunks, debris::Debris, fixtures::Fixture,
+    fixtures::Span,
+};
 
 /// Most fallen props kept; the oldest fade out for new ones.
 const LYING: usize = 300;
@@ -54,6 +57,29 @@ impl Wreckage {
 
 pub(super) fn forget(mut wreckage: ResMut<Wreckage>) {
     *wreckage = default();
+}
+
+/// Asks for everything knocked down to stand again.
+#[derive(Message, Clone, Copy, Debug)]
+pub(crate) struct Regrow;
+
+/// Loads all the land anew, with nothing gone from it.
+pub(super) fn regrow(
+    mut asked: MessageReader<Regrow>,
+    mut commands: Commands,
+    mut wreckage: ResMut<Wreckage>,
+    mut chunks: ResMut<TerrainChunks>,
+    debris: Query<Entity, With<Debris>>,
+) {
+    if asked.is_empty() {
+        return;
+    }
+    asked.clear();
+    *wreckage = default();
+    chunks.renew();
+    for piece in &debris {
+        commands.entity(piece).try_despawn();
+    }
 }
 
 /// Takes away what land loaded anew put back up. Runs once the props'

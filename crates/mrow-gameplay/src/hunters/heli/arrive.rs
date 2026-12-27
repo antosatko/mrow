@@ -39,6 +39,7 @@ pub(in crate::hunters) fn arrive(
     if caller != Caller::Friend && helis.iter().any(same) {
         return;
     }
+    let searches = matches!(caller, Caller::Search | Caller::Escort(_));
     let way = Quat::from_rotation_y(rng.next() * std::f32::consts::TAU) * Vec3::NEG_Z;
     let from = car.translation - way * AFAR;
     let ground = terrain.height.height(from.x, from.z).max(WATER_LEVEL);
@@ -71,11 +72,7 @@ pub(in crate::hunters) fn arrive(
             spin: 0.0,
             round: if rng.next() < 0.5 { 1.0 } else { -1.0 },
             clock: 0.0,
-            next_run: if caller == Caller::Search {
-                f32::INFINITY
-            } else {
-                RUNS * 0.7
-            },
+            next_run: if searches { f32::INFINITY } else { RUNS * 0.7 },
             sees: false,
             look: 0.0,
             aim: default(),
@@ -91,7 +88,7 @@ pub(in crate::hunters) fn arrive(
         ),
     ));
     match caller {
-        Caller::Search => {
+        Caller::Search | Caller::Escort(_) => {
             body.insert(CollisionLayers::NONE);
         }
         // Nothing touches it but rounds (`Shootable`), and it stands in nobody's way.
@@ -116,39 +113,37 @@ pub(in crate::hunters) fn arrive(
     let light = match caller {
         Caller::Friend => Color::srgb(0.6, 1.0, 0.75),
         Caller::Boss | Caller::Search => Color::srgb(1.0, 0.96, 0.86),
+        // Colder, not to be taken for the one to follow.
+        Caller::Escort(_) => Color::srgb(0.55, 0.72, 1.0),
     };
-    let spread = if caller == Caller::Search {
-        WIDE
-    } else {
-        SPREAD
+    let spread = match caller {
+        Caller::Search => WIDE,
+        Caller::Escort(_) => WIDE * 0.6,
+        _ => SPREAD,
     };
     // Nested, so that it fades toward its edge.
-    let shafts: Vec<_> = (if caller == Caller::Search {
-        1..=SHAFTS
-    } else {
-        1..=0
-    })
-    .map(|ring| {
-        let mesh = meshes.add(Cone {
-            radius: spread.tan() * ring as f32 / SHAFTS as f32,
-            height: 1.0,
-        });
-        let material = materials.add(StandardMaterial {
-            base_color: light.with_alpha(0.055 / SHAFTS as f32),
-            unlit: true,
-            alpha_mode: AlphaMode::Add,
-            cull_mode: None,
-            ..default()
-        });
-        (
-            Shaft,
-            Mesh3d(mesh),
-            MeshMaterial3d(material),
-            Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-            NotShadowCaster,
-        )
-    })
-    .collect();
+    let shafts: Vec<_> = (if searches { 1..=SHAFTS } else { 1..=0 })
+        .map(|ring| {
+            let mesh = meshes.add(Cone {
+                radius: spread.tan() * ring as f32 / SHAFTS as f32,
+                height: 1.0,
+            });
+            let material = materials.add(StandardMaterial {
+                base_color: light.with_alpha(0.055 / SHAFTS as f32),
+                unlit: true,
+                alpha_mode: AlphaMode::Add,
+                cull_mode: None,
+                ..default()
+            });
+            (
+                Shaft,
+                Mesh3d(mesh),
+                MeshMaterial3d(material),
+                Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                NotShadowCaster,
+            )
+        })
+        .collect();
     body.with_children(|heli| {
         heli.spawn(model(&server, "hunters/heli.glb")).observe(fit);
         heli.spawn((

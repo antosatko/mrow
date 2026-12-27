@@ -5,7 +5,8 @@ use avian3d::prelude::{AngularVelocity, LinearVelocity};
 use bevy::prelude::*;
 
 use super::{
-    Course, Loss, Race, RaceEntry, RaceKind, RaceNote, RacePhase, Verdict, course::START_LINE,
+    Course, Loss, Race, RaceEntry, RaceKind, RaceNote, RacePart, RacePhase, Verdict,
+    course::START_LINE,
 };
 use crate::{
     audio::{Sfx, SoundCue},
@@ -15,16 +16,32 @@ use crate::{
 };
 
 /// The limit at the start and the finish in km/h, and the steps it rises by.
-const LIMIT: (f32, f32) = (60.0, 100.0);
+const LIMIT: (f32, f32) = (65.0, 110.0);
 const RISE: f32 = 5.0;
 const KMH: f32 = 3.6;
 /// Seconds to get up to speed, and those the fuse burns; it recovers at this
 /// many times the rate.
 const GRACE: f32 = 7.0;
-const FUSE: f32 = 3.0;
+const FUSE: f32 = 3.5;
 const RECOVERS: f32 = 1.5;
 /// The longest a clean drive of the course may be under the limit, in seconds.
-const FORCED: f32 = 1.5;
+const FORCED: f32 = 2.8;
+/// Bends that cannot be taken faster than this many times the limit ask for
+/// something. The road with the most of them is chosen, out of so many.
+const CLOSE: f32 = 1.3;
+pub(super) const TRIES: usize = 24;
+/// How far apart the gates are, which keep the truck on the road.
+pub(super) const GATES: f32 = 150.0;
+/// The floor of the truck's bed, about its middle.
+const BED: f32 = -0.05;
+/// What is in the back: the model, where on the truck, and its turn.
+const LOAD: [(&str, Vec3, f32); 5] = [
+    ("props/gas-bottle.glb", Vec3::new(-0.3, BED, 1.3), 0.0),
+    ("props/gas-bottle.glb", Vec3::new(0.03, BED, 1.24), 1.0),
+    ("props/gas-bottle.glb", Vec3::new(0.32, BED, 1.36), 2.2),
+    ("props/gas-bottle.glb", Vec3::new(-0.16, BED, 1.72), 0.7),
+    ("props/gas-bottle.glb", Vec3::new(0.2, BED, 1.75), 3.0),
+];
 /// How fast it is thrown up when it goes, in m/s.
 const THROWN: f32 = 11.0;
 
@@ -34,26 +51,90 @@ fn limit(share: f32) -> f32 {
     (wanted / RISE).floor() * RISE / KMH
 }
 
-/// Whether a clean drive of `course` can keep to the limit.
-pub(super) fn drivable(course: &Course) -> bool {
+/// How much of a clean drive of `course` goes close to the limit or under
+/// it, from 0 to 1; none if it cannot be kept to.
+pub(super) fn demands(course: &Course) -> Option<f32> {
     const STEP: f32 = 4.0;
     let finish = course.gates.last().map_or(0.0, |gate| gate.along);
     let long = (finish - START_LINE).max(1.0);
-    let mut under: f32 = 0.0;
+    let (mut under, mut close): (f32, f32) = (0.0, 0.0);
     // The first hundred metres go under the grace.
-    for index in 25..(long / STEP) as usize {
+    let steps = 25..(long / STEP) as usize;
+    let count = steps.len().max(1) as f32;
+    for index in steps {
         let gone = index as f32 * STEP;
         let pace = course.speed(START_LINE + gone);
-        if pace >= limit(gone / long) {
+        let least = limit(gone / long);
+        if pace < least * CLOSE {
+            close += 1.0;
+        }
+        if pace >= least {
             under = 0.0;
             continue;
         }
         under += STEP / pace;
         if under > FORCED {
-            return false;
+            return None;
         }
     }
-    true
+    Some(close / count)
+}
+
+/// What is in the back of the truck.
+#[derive(Component)]
+pub(super) struct Load;
+
+/// The lamp on it, which blinks while the fuse burns.
+#[derive(Component)]
+pub(super) struct Warning;
+
+/// Loads the truck.
+pub(super) fn load(
+    mut commands: Commands,
+    entry: Res<RaceEntry>,
+    race: Res<Race>,
+    server: Res<AssetServer>,
+    trucks: Query<Entity, With<Car>>,
+    loaded: Query<(), With<Load>>,
+    mut lamps: Query<&mut PointLight, With<Warning>>,
+) {
+    if entry.0.kind != RaceKind::NoBrakes {
+        return;
+    }
+    let burning = matches!(race.note, Some(RaceNote::SpeedUp { .. }));
+    let on = burning && race.is_running() && (race.clock * 5.0).fract() < 0.5;
+    for mut lamp in &mut lamps {
+        lamp.intensity = if on { 90_000.0 } else { 0.0 };
+    }
+    let Ok(truck) = trucks.single() else {
+        return;
+    };
+    if !loaded.is_empty() {
+        return;
+    }
+    for (model, at, turn) in LOAD {
+        commands.spawn((
+            Name::new("Load"),
+            Load,
+            RacePart,
+            WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(model))),
+            Transform::from_translation(at).with_rotation(Quat::from_rotation_y(turn)),
+            ChildOf(truck),
+        ));
+    }
+    commands.spawn((
+        Name::new("Warning lamp"),
+        Warning,
+        RacePart,
+        PointLight {
+            color: Color::srgb(1.0, 0.12, 0.05),
+            intensity: 0.0,
+            range: 9.0,
+            ..default()
+        },
+        Transform::from_translation(Vec3::new(0.0, BED + 1.0, 1.5)),
+        ChildOf(truck),
+    ));
 }
 
 pub(super) fn run(

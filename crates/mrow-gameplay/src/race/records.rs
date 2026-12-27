@@ -35,8 +35,12 @@ impl RaceRecords {
         medal: Option<Medal>,
     ) -> bool {
         let before = self.get(race);
+        let lasting = race.kind.lasting();
+        let better = |a: f32, b: f32| if lasting { a > b } else { a < b };
         let next = RaceRecord {
-            time: before.map_or(time, |record| record.time.min(time)),
+            time: (before.map(|record| record.time))
+                .filter(|old| better(*old, time))
+                .unwrap_or(time),
             medal: before.and_then(|record| record.medal).max(medal),
         };
         if before != Some(next) {
@@ -45,7 +49,7 @@ impl RaceRecords {
                 warn!("Could not save the race records: {error}");
             }
         }
-        before.is_none_or(|record| time < record.time)
+        before.is_none_or(|record| better(time, record.time))
     }
 
     fn to_text(&self) -> String {

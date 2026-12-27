@@ -65,7 +65,7 @@ use bevy::{
 
 pub use biome::{Biome, BiomeMap, BiomeParams};
 pub(crate) use breakables::Fragment;
-pub(crate) use debris::Debris;
+pub(crate) use debris::{Debris, Knocked};
 pub(crate) use debris::{PropWear, StandingProp, prop_toughness, sturdy, topple};
 pub use export::{MapRequest, SPAN as MAP_SPAN, export as export_map};
 pub use fade::{DistanceFade, visible_range};
@@ -73,6 +73,7 @@ use fade::{fade_new_detail, fade_new_mesh, update_fades};
 pub(crate) use fixtures::Fixture;
 pub(crate) use footing::Going;
 pub use footing::{ChunkFooting, Footing};
+pub(crate) use furnishings::lies_on;
 pub use ground::{GroundMaterial, TerrainMaterial};
 pub(crate) use height::SNOW_LINE;
 pub use height::{MUD, TerrainHeight, WATER_LEVEL, smoothstep};
@@ -104,6 +105,7 @@ pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
 pub use towns::{Sight, Town, TownKind, TownMap, Trade};
 pub(crate) use vegetation::woodiness;
+pub(crate) use wreckage::Regrow;
 
 use towns::{TownChunk, TownKit, TownMaterials, town_chunk};
 
@@ -222,6 +224,14 @@ pub struct TerrainChunks {
 }
 
 impl TerrainChunks {
+    /// Lets go of all of them, to load them anew.
+    fn renew(&mut self) {
+        let loaded: Vec<Entity> = self.loaded.drain().map(|(_, chunk)| chunk).collect();
+        self.dropped.extend(loaded);
+        self.pending.clear();
+        self.complete = None;
+    }
+
     /// Whether every chunk within `radius` chunks of `focus` is loaded.
     pub fn ready_around(&self, focus: Vec3, radius: i32) -> bool {
         let center = ChunkCoord::containing(focus).0;
@@ -254,7 +264,10 @@ pub struct TerrainPlugin;
 
 impl Plugin for TerrainPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<structures::Collapsed>();
+        app.add_message::<structures::Collapsed>()
+            .add_message::<Knocked>()
+            .add_message::<Regrow>()
+            .add_systems(First, wreckage::regrow);
         app.add_plugins((
             ground::plugin,
             grass::plugin,

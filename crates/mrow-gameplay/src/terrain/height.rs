@@ -463,6 +463,22 @@ impl TerrainHeight {
         self.roads.sample(point, self)
     }
 
+    /// How much of a road or street a map shows at `point`, 0 to 1, drawn at
+    /// least `half` metres to each side of its middle.
+    pub fn paved(&self, point: Vec2, half: f32) -> f32 {
+        const HALF: f32 = 4.0;
+        if let Some(town) = self.town_near(point) {
+            // `off` is from the street's edge.
+            if town.cover(point).off < (half - HALF).max(0.0) {
+                return 0.8;
+            }
+        }
+        (self.road(point)).map_or(0.0, |road| {
+            let edge = HALF.max(half);
+            1.0 - smoothstep(edge * 0.7, edge * 1.3, road.distance)
+        })
+    }
+
     /// Whether props must keep off world `point` for a road, a railway or a portal.
     pub fn on_road(&self, point: Vec2) -> bool {
         self.road(point).is_some_and(|road| road.clear())

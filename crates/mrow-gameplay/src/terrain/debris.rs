@@ -164,6 +164,14 @@ pub(crate) fn sturdy(kind: PropKind) -> bool {
     kind.sturdiness().is_some()
 }
 
+/// A prop has just been knocked over or broken, by anyone.
+#[derive(Message, Clone, Copy, Debug)]
+pub(crate) struct Knocked {
+    pub kind: PropKind,
+    /// Where it stood.
+    pub at: Vec3,
+}
+
 /// Knocks a standing prop at `velocity`: over about its base, away as loose
 /// debris, or into pieces.
 pub(crate) fn topple(
@@ -177,6 +185,10 @@ pub(crate) fn topple(
     let stood = global.translation();
     commands.queue(move |world: &mut World| {
         world.resource_mut::<Wreckage>().note(prop.kind, stood);
+    });
+    commands.write_message(Knocked {
+        kind: prop.kind,
+        at: stood,
     });
     let (mass, _) = impact(prop);
     let full = 0.5 + 0.4 * prop.scale.min(1.2);

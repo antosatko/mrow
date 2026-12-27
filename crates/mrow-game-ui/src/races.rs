@@ -72,6 +72,8 @@ pub(crate) enum RaceText {
     Rivals,
     Weather,
     Best,
+    /// What the marks on the map mean.
+    Legend,
     /// The seed of a world raced in before.
     Recent(usize),
 }
@@ -221,6 +223,7 @@ pub(crate) fn sync_races_view_model(
         RaceKind::Spotlight => "race.goal.spotlight",
         RaceKind::Tank => "race.goal.tank",
         RaceKind::Hounds => "race.goal.hounds",
+        RaceKind::Harvest => "race.goal.harvest",
         RaceKind::Signal => "race.goal.signal",
         RaceKind::NoBrakes => "race.goal.no_brakes",
     };
@@ -241,6 +244,7 @@ pub(crate) fn sync_races_view_model(
         RaceKind::Duel => "race.lose.duel",
         RaceKind::Spotlight => "race.lose.spotlight",
         RaceKind::Hounds => "race.lose.hounds",
+        RaceKind::Harvest => "race.lose.harvest",
         RaceKind::Signal => "race.lose.signal",
         RaceKind::NoBrakes => "race.lose.no_brakes",
         _ => "race.lose.none",
@@ -249,10 +253,19 @@ pub(crate) fn sync_races_view_model(
         "race.medals.roof"
     } else if race.kind == RaceKind::Spotlight {
         "race.medals.dark"
+    } else if race.kind.lasting() {
+        "race.medals.lasting"
     } else if race.rivals == 0 {
         "race.medals.time"
     } else {
         "race.medals.place"
+    };
+    let legend = match race.kind {
+        RaceKind::Duel => "race.map.legend_ghost",
+        RaceKind::Signal => "race.map.legend_boat",
+        RaceKind::Spotlight => "race.map.legend_hidden",
+        RaceKind::Harvest => "race.map.legend_fields",
+        _ => "race.map.legend",
     };
     let kilometres = emphasis(format!("{:.1}", race.length / 1000.0));
     let sky = emphasis(weather_name(&strings, race.weather));
@@ -280,7 +293,9 @@ pub(crate) fn sync_races_view_model(
         (RaceText::Medals, rich(medals, &[])),
         (
             RaceText::Course,
-            if race.kind == RaceKind::LastCar {
+            if race.kind == RaceKind::Harvest {
+                rich("race.fields", &[])
+            } else if race.kind == RaceKind::LastCar {
                 rich("race.loop", &[("distance", kilometres)])
             } else if race.kind.laps() {
                 let laps = emphasis(race.laps.to_string());
@@ -294,6 +309,7 @@ pub(crate) fn sync_races_view_model(
         (RaceText::Rivals, rivals),
         (RaceText::Weather, rich("race.weather", &[("weather", sky)])),
         (RaceText::Best, best),
+        (RaceText::Legend, rich(legend, &[])),
     ];
     let mut texts = vec![(RaceText::Title, race_name(&strings, &race))];
     let recent: Vec<u32> = (0..RaceWorlds::KEPT)

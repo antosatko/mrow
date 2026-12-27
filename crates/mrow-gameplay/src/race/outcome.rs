@@ -78,6 +78,15 @@ pub enum RaceNote {
     /// Metres to the nearest of them.
     PackBehind(f32),
     PackLost,
+    /// Seconds just added to the clock by a row of so many hits.
+    Gained {
+        seconds: f32,
+        hits: u32,
+    },
+    /// Nothing lately.
+    SmashOn,
+    /// Out of time in the dark, and shot at until hit.
+    UnderFire,
     /// The least speed, in m/s, and the seconds left to get back to it.
     StayAbove(f32),
     SpeedUp {
@@ -124,9 +133,9 @@ pub(super) fn end(
     let loss = time.err().unwrap_or_default();
     let time = time.ok();
     let medal = match time {
-        Some(time) => medal(time, place, race.targets),
+        Some(time) => medal(time, place, race.targets, challenge.kind.lasting()),
         // Being out third of eight is worth something too.
-        None if race.cut.is_some() => medal(0.0, place, None),
+        None if race.cut.is_some() => medal(0.0, place, None, false),
         None => None,
     };
     let best = records.get(challenge).map(|record| record.time);
@@ -147,10 +156,16 @@ pub(super) fn end(
 }
 
 /// By time in a race against the clock, else by place.
-fn medal(time: f32, place: usize, targets: Option<[f32; 3]>) -> Option<Medal> {
+fn medal(time: f32, place: usize, targets: Option<[f32; 3]>, lasting: bool) -> Option<Medal> {
     const MEDALS: [Medal; 3] = [Medal::Gold, Medal::Silver, Medal::Bronze];
     let index = match targets {
-        Some(targets) => targets.iter().position(|limit| time <= *limit)?,
+        Some(targets) => targets.iter().position(|limit| {
+            if lasting {
+                time >= *limit
+            } else {
+                time <= *limit
+            }
+        })?,
         None => place - 1,
     };
     MEDALS.get(index).copied()

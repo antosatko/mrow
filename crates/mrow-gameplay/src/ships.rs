@@ -26,6 +26,7 @@ use bevy::{
 use mrow_core::state::AppState;
 
 use guns::Gun;
+pub(crate) use guns::Salvo;
 pub(crate) use hitboxes::ShipPart;
 use lights::Lights;
 use mounts::{MachineGun, Turntable};
@@ -65,6 +66,7 @@ impl Plugin for ShipsPlugin {
         app.add_plugins(wake::plugin)
             .init_resource::<Flotillas>()
             .add_message::<RaftOrder>()
+            .add_message::<Salvo>()
             .add_systems(Startup, lights::setup)
             .add_systems(OnEnter(AppState::Loading), forget)
             .add_systems(OnExit(AppState::InGame), forget)
@@ -75,8 +77,8 @@ impl Plugin for ShipsPlugin {
                     (sway, raft::order, raft::sail).chain(),
                     (mounts::train, mounts::turn, mounts::shoot).chain(),
                     hitboxes::show,
-                    lights::sweep,
-                    (guns::command, guns::fire, guns::fly, guns::fade).chain(),
+                    (lights::deceive, lights::sweep).chain(),
+                    (guns::command, guns::obey, guns::fire, guns::fly, guns::fade).chain(),
                 )
                     .in_set(GameplaySet::Simulation)
                     .run_if(in_state(AppState::InGame)),
@@ -136,6 +138,13 @@ pub(crate) struct Wrecked(pub IVec2);
 /// (`ships/mounts.rs`), and the ship opens fire now and then.
 #[derive(Component, Clone, Copy)]
 pub(crate) struct Trained(f32);
+
+impl Trained {
+    /// Turned this far from the bow, in radians.
+    pub(crate) fn toward(turn: f32) -> Self {
+        Self(turn)
+    }
+}
 
 /// A ship's look, moved by the sea: how far it rolls, and where in its roll
 /// it began.
@@ -340,8 +349,34 @@ fn station(
     }
 }
 
+/// How much bigger than a monitor a cruiser is; its frame has this scale.
+pub(crate) const CRUISER: f32 = 2.3;
+
+/// Puts a cruiser into the frame `root`, and gives its look, which can be
+/// `Trained` and takes a `Salvo`.
+pub(crate) fn cruiser(commands: &mut Commands, server: &AssetServer, root: Entity) -> Entity {
+    let ship = Ship::Monitor;
+    let guns = Some(Trained(0.0));
+    launch(
+        commands,
+        server,
+        root,
+        ship,
+        ship.model(),
+        Transform::default(),
+        0.6,
+        0.0,
+        guns,
+    )
+}
+
+/// A light on the water that could be a ship's: a searchlight that sweeps about
+/// this way, from -Z, and a lamp under it.
+#[derive(Component, Clone, Copy)]
+pub(crate) struct Decoy(pub f32);
+
 /// Puts a gunboat with its lamps lit into the frame `root`, which someone
-/// else moves.
+/// else moves. It is under way, and its guns are manned.
 pub(crate) fn man(commands: &mut Commands, server: &AssetServer, root: Entity) {
     let ship = Ship::Omd(1);
     let place = Transform::default();
@@ -354,7 +389,7 @@ pub(crate) fn man(commands: &mut Commands, server: &AssetServer, root: Entity) {
         place,
         1.0,
         0.0,
-        None,
+        Some(Trained(0.0)),
     );
 }
 

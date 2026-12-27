@@ -1,6 +1,7 @@
 //! The race along the sea road of the Spires against a gunboat on the water
-//! below (`RaceKind::Signal`). In the fog it is only its lamps and its horn,
-//! which it sounds more often the nearer it is to the finish.
+//! below (`RaceKind::Signal`). In the fog it is only its lamps, its engine, its
+//! guns and its horn, which it sounds more often the nearer it is to the
+//! finish. Other lights on the water could be it, but make no sound.
 
 use std::{
     cmp::Reverse,
@@ -14,8 +15,8 @@ use mrow_core::state::AppState;
 use super::{Course, Race, RaceEntry, RaceKind, RaceNote, RacePart, RacePhase, course::START_LINE};
 use crate::{
     audio::{Sfx, SoundCue},
-    ships,
-    terrain::{TerrainHeight, WATER_LEVEL},
+    ships::{self, Decoy},
+    terrain::{Terrain, TerrainHeight, WATER_LEVEL},
 };
 
 /// How long it takes, as a multiple of a clean drive's time, and the shares
@@ -30,7 +31,13 @@ const WIDE: f32 = 260.0;
 /// Seconds it takes to get under way, and between two blasts of its horn at
 /// the start and the finish.
 const STARTING: f32 = 7.0;
-const HORN: (f32, f32) = (13.0, 4.0);
+const HORN: (f32, f32) = (8.0, 2.5);
+/// How loud that is, of a horn's usual.
+const LOUD: f32 = 2.2;
+/// How many other lights there are, how far off its way (m), and how high.
+const DECOYS: usize = 9;
+const OFF: (f32, f32) = (45.0, 130.0);
+const MAST: f32 = 4.5;
 /// How far its bow lifts, in radians.
 const LIFTS: f32 = 0.05;
 
@@ -147,6 +154,7 @@ pub(super) fn run(
     time: Res<Time>,
     entry: Res<RaceEntry>,
     server: Res<AssetServer>,
+    terrain: Res<Terrain>,
     mut race: ResMut<Race>,
     mut boats: Query<(&mut Gunboat, &mut Transform)>,
 ) {
@@ -181,6 +189,29 @@ pub(super) fn run(
             ))
             .id();
         ships::man(&mut commands, &server, root);
+        for number in 0..DECOYS {
+            let (at, way) = along(&way, (number as f32 + 0.8) / DECOYS as f32);
+            // The first place on open water, to one side or the other.
+            let spot = (0..12).find_map(|index| {
+                let side = if (number + index) % 2 == 0 { 1.0 } else { -1.0 };
+                let off = OFF
+                    .0
+                    .lerp(OFF.1, ((number * 5 + index * 3) % 12) as f32 / 11.0);
+                let spot = at + way.perp() * side * off;
+                (terrain.height.height(spot.x, spot.y) < WATER_LEVEL - 1.0).then_some(spot)
+            });
+            let Some(spot) = spot else {
+                continue;
+            };
+            commands.spawn((
+                Name::new("Decoy light"),
+                Decoy(number as f32 * 2.1),
+                RacePart,
+                DespawnOnExit::<AppState>(AppState::InGame),
+                Transform::from_translation(spot.extend(WATER_LEVEL + MAST).xzy()),
+                Visibility::default(),
+            ));
+        }
         return;
     };
     let dt = time.delta_secs();
@@ -190,18 +221,14 @@ pub(super) fn run(
     place.translation = faced.translation;
     let wanted = faced.rotation * Quat::from_rotation_x(lift);
     place.rotation = place.rotation.slerp(wanted, (2.5 * dt).min(1.0));
-    race.trains.clear();
-    race.trains.push(at);
     if race.phase != RacePhase::Running {
         return;
     }
     boat.horn -= dt;
     if boat.horn <= 0.0 {
         boat.horn = HORN.0 + (HORN.1 - HORN.0) * share;
-        commands.write_message(SoundCue::at(
-            Sfx::ShipHorn,
-            place.translation + Vec3::Y * 4.0,
-        ));
+        let funnel = place.translation + Vec3::Y * 4.0;
+        commands.write_message(SoundCue::at(Sfx::ShipHorn, funnel).gain(LOUD));
     }
     let finish = race.course.gates.last().map_or(0.0, |gate| gate.along);
     let own = (race.along - START_LINE) / (finish - START_LINE).max(1.0);

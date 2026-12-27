@@ -16,6 +16,8 @@ use crate::terrain::{Terrain, TerrainHeight, WATER_LEVEL};
 /// Pixels along each side, and the land shown beyond the course, in metres.
 const PIXELS: u32 = 320;
 const MARGIN: f32 = 450.0;
+/// The colour of roads.
+const ROAD: Vec3 = Vec3::new(0.70, 0.67, 0.58);
 
 #[derive(Resource, Default)]
 pub struct RaceMap {
@@ -82,24 +84,27 @@ pub(super) fn draw_map(
     )));
 }
 
-/// Water in blue, and land from green to bare rock and snow by its height,
+/// The sea, rivers, lakes and marsh pools in blue, roads and streets pale, and land from green to bare rock and snow by its height,
 /// lit from the north-west so hills show.
 pub(super) fn land(height: &TerrainHeight, low: Vec2, span: f32, pixels: u32) -> Vec<u8> {
     let side = pixels as usize;
     let step = span / pixels as f32;
-    let ground: Vec<f32> = (0..side * side)
+    let places: Vec<Vec2> = (0..side * side)
         .map(|index| {
             let pixel = Vec2::new((index % side) as f32, (index / side) as f32) + 0.5;
-            height.river_base(low + pixel * step)
+            low + pixel * step
         })
         .collect();
+    let (ground, water): (Vec<f32>, Vec<f32>) = (places.iter())
+        .map(|at| (height.height(at.x, at.y), height.water_surface(*at)))
+        .unzip();
     let mut bytes = Vec::with_capacity(side * side * 4);
     for (index, here) in ground.iter().enumerate() {
         let (x, y) = (index % side, index / side);
         let east = ground[y * side + (x + 1).min(side - 1)];
         let south = ground[(y + 1).min(side - 1) * side + x];
-        let color = if *here < WATER_LEVEL {
-            let depth = ((WATER_LEVEL - here) / 18.0).clamp(0.0, 1.0);
+        let color = if *here < water[index] {
+            let depth = ((water[index] - here) / 18.0).clamp(0.0, 1.0);
             Vec3::new(0.16, 0.40, 0.62).lerp(Vec3::new(0.07, 0.20, 0.38), depth)
         } else {
             let rise = here - WATER_LEVEL;
@@ -111,6 +116,11 @@ pub(super) fn land(height: &TerrainHeight, low: Vec2, span: f32, pixels: u32) ->
                 );
             let light = 1.0 + ((east - here) + (south - here)) / step * 0.9;
             land * light.clamp(0.45, 1.5)
+        };
+        // Roads, no thinner than can be seen, and streets.
+        let color = match height.paved(places[index], step * 0.6) {
+            0.0 => color,
+            share => color.lerp(ROAD, share),
         };
         let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0) as u8;
         bytes.extend([byte(color.x), byte(color.y), byte(color.z), u8::MAX]);

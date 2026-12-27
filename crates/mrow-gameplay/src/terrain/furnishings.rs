@@ -8,7 +8,10 @@ use bevy::prelude::*;
 
 use super::{
     CHUNK_SIZE, ChunkCoord, PropKind, PropPlacement, Site, SiteKind, SplitMix, TerrainHeight,
-    breakables::PANEL, farmland::Crop, scatter::in_field, treelines,
+    breakables::PANEL,
+    farmland::{Crop, Field},
+    scatter::in_field,
+    treelines,
 };
 
 /// Spacing of the spots on a field where something may lie, in metres, how
@@ -17,6 +20,18 @@ const SPOTS: f32 = 21.0;
 const STRAY: f32 = 3.5;
 /// Steepest ground a fence stands on, as rise over run.
 const STEEPEST: f32 = 0.45;
+
+/// What lies on a field, if anything, and the share of its spots that hold
+/// one.
+pub(crate) fn lies_on(field: &Field) -> Option<(PropKind, f32)> {
+    match (field.crop, field.mark % 100) {
+        (Crop::Stubble, 0..60) => Some((PropKind::Bale, 0.42)),
+        (Crop::Stubble, _) => Some((PropKind::Haystack, 0.2)),
+        (Crop::Ploughed, 0..60) => Some((PropKind::Potatoes, 0.26)),
+        (Crop::Ploughed, 60..85) => Some((PropKind::Haystack, 0.16)),
+        _ => None,
+    }
+}
 
 /// What stands on one chunk.
 struct Yard<'a> {
@@ -152,14 +167,8 @@ impl Yard<'_> {
                     continue;
                 }
                 let field = height.farmland.field(at);
-                // The kind of thing on this field, and how many of its spots
-                // hold one.
-                let (kind, share) = match (field.crop, field.mark % 100) {
-                    (Crop::Stubble, 0..60) => (PropKind::Bale, 0.42),
-                    (Crop::Stubble, _) => (PropKind::Haystack, 0.2),
-                    (Crop::Ploughed, 0..60) => (PropKind::Potatoes, 0.26),
-                    (Crop::Ploughed, 60..85) => (PropKind::Haystack, 0.16),
-                    _ => continue,
+                let Some((kind, share)) = lies_on(&field) else {
+                    continue;
                 };
                 if pick > share
                     || field.cover < 0.95

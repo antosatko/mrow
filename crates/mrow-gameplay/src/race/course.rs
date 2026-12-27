@@ -68,7 +68,10 @@ pub struct Course {
     /// gates span both tracks then.
     pub(super) line: Option<Arc<Line>>,
     pub(super) on_rails: bool,
-    /// The way of a boat it is raced against.
+    /// Where along it other roads meet it, for a course that is hidden.
+    pub(super) forks: Vec<f32>,
+    /// The way of a boat it is raced against, or the bow and stern of one that
+    /// lies there.
     pub(super) boat: Option<Arc<Vec<Vec2>>>,
 }
 
@@ -103,6 +106,7 @@ impl Course {
             line: None,
             on_rails: false,
             boat: None,
+            forks: Vec::new(),
         };
         let each = (long / GATE_SPACING)
             .round()
@@ -151,6 +155,27 @@ impl Course {
         Some(course)
     }
 
+    /// Sets gates this far apart, so that nobody cuts across between them.
+    fn mark_every(&mut self, spacing: f32) {
+        let Some(finish) = self.gates.last().copied() else {
+            return;
+        };
+        let count = ((finish.along - START_LINE) / spacing).round().max(1.0);
+        let each = (finish.along - START_LINE) / count;
+        self.gates = (1..count as usize)
+            .map(|index| {
+                let along = START_LINE + each * index as f32;
+                Gate {
+                    at: self.at(along),
+                    forward: self.direction(along),
+                    along,
+                    radius: ROAD_GATE,
+                }
+            })
+            .chain([finish])
+            .collect();
+    }
+
     /// Leaves only its end, which nobody has to pass.
     fn unmark(&mut self) {
         self.gates.drain(..self.gates.len().saturating_sub(1));
@@ -171,6 +196,7 @@ impl Course {
             line: None,
             on_rails: false,
             boat: None,
+            forks: Vec::new(),
         };
         let end = course.length();
         let count = if on_road {

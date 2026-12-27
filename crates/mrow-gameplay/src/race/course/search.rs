@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use super::{
     super::{
         challenges::{Challenge, Land, RaceKind},
-        no_brakes, rails, signal,
+        harvest, no_brakes, rails, signal, spotlight,
     },
     Course, START_LINE, STEP, resample,
 };
@@ -94,12 +94,27 @@ pub(in crate::race) fn plan(
             across_country(height, &starts, wanted, challenge.land)
         }
         RaceKind::Signal => signal::course(height),
-        RaceKind::NoBrakes => (starts.into_iter())
-            .filter_map(|from| along_road(height, from, wanted, progress))
-            .find(no_brakes::drivable),
+        RaceKind::Harvest => {
+            let line = harvest::fields(height)?.map(|at| at.extend(0.0).xzy());
+            let mut course = over_ground(height, &line);
+            course.unmark();
+            course.hidden = true;
+            Some(course)
+        }
+        RaceKind::NoBrakes => {
+            let mut course = (starts.into_iter().take(no_brakes::TRIES))
+                .filter_map(|from| turning_off(height, from, wanted))
+                .filter_map(|course| Some((no_brakes::demands(&course)?, course)))
+                .max_by(|a, b| a.0.total_cmp(&b.0))?
+                .1;
+            course.mark_every(no_brakes::GATES);
+            Some(course)
+        }
         RaceKind::Spotlight => {
             let mut course =
                 (starts.into_iter()).find_map(|from| along_road(height, from, wanted, progress))?;
+            course.boat = spotlight::berth(height, &course).map(std::sync::Arc::new);
+            course.forks = forks(height, &course);
             course.unmark();
             course.hidden = true;
             Some(course)
@@ -131,6 +146,89 @@ fn along_road(
     let points = resample(&way, wanted);
     let long_enough = points.len() as f32 * STEP > wanted * SHORTEST;
     long_enough.then(|| Course::new(points, true))
+}
+
+/// By roads that turn off sharply at one place after the other.
+fn turning_off(height: &TerrainHeight, from: Vec2, wanted: f32) -> Option<Course> {
+    /// How far apart two such places are, at least, and how sharp the turn
+    /// from one leg into the next is, as the cosine.
+    const LEG: f32 = 320.0;
+    const SHARP: (f32, f32) = (-0.45, 0.6);
+    let heading = |way: &[Vec3], at: usize| {
+        let to = (at + 1).min(way.len() - 1);
+        (way[to] - way[to.saturating_sub(12)])
+            .xz()
+            .normalize_or_zero()
+    };
+    let mut whole: Vec<Vec3> = Vec::new();
+    let mut here = from;
+    let mut been: Vec<Vec2> = Vec::new();
+    while whole.len() as f32 * STEP < wanted {
+        let last = (!whole.is_empty()).then(|| heading(&whole, whole.len() - 1));
+        let leg = height.roads.way(
+            here,
+            false,
+            |_, site| {
+                let to = site.center - here;
+                let turned = last.is_none_or(|last| {
+                    let bend = to.normalize_or_zero().dot(last);
+                    (SHARP.0..SHARP.1).contains(&bend)
+                });
+                let new = been.iter().all(|old| old.distance(site.center) > LEG);
+                to.length() > LEG && new && turned
+            },
+            height,
+        )?;
+        let leg = resample(&leg, wanted);
+        if leg.len() < 20 {
+            return None;
+        }
+        // Not back the way it came.
+        if last.is_some_and(|last| heading(&leg, 12).dot(last) < -0.5) {
+            return None;
+        }
+        been.push(here);
+        here = leg.last()?.xz();
+        whole.extend(leg);
+    }
+    let points = resample(&whole, wanted);
+    Some(Course::new(points, true))
+}
+
+/// Where along `course` other roads meet it: a ring about the place crosses
+/// more than the two arms of its own road.
+fn forks(height: &TerrainHeight, course: &Course) -> Vec<f32> {
+    const EACH: f32 = 12.0;
+    const RING: f32 = 30.0;
+    const SIDES: usize = 40;
+    let arms = |along: f32| {
+        let at = course.at(along).xz();
+        let paved: Vec<bool> = (0..SIDES)
+            .map(|side| {
+                let way = Vec2::from_angle(side as f32 / SIDES as f32 * std::f32::consts::TAU);
+                let road = height.road(at + way * RING);
+                road.is_some_and(|road| road.distance < 5.0)
+            })
+            .collect();
+        (0..SIDES)
+            .filter(|side| paved[*side] && !paved[(side + 1) % SIDES])
+            .count()
+    };
+    let last = course.gates.last().map_or(0.0, |gate| gate.along);
+    let mut forks: Vec<(f32, f32)> = Vec::new();
+    for step in (START_LINE / EACH) as usize..(last / EACH) as usize {
+        let along = step as f32 * EACH;
+        if arms(along) < 3 {
+            continue;
+        }
+        match forks.last_mut() {
+            Some((_, to)) if along - *to < 3.0 * EACH => *to = along,
+            _ => forks.push((along, along)),
+        }
+    }
+    (forks.into_iter())
+        .map(|(from, to)| (from + to) * 0.5)
+        .collect()
 }
 
 /// A way between two dry, fairly flat places the wanted distance apart, from

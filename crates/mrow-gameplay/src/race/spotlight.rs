@@ -1,15 +1,25 @@
 //! The race in a helicopter's searchlight (`RaceKind::Spotlight`): nothing
 //! else shows the way. The light goes along a road at its own changing pace
 //! and strays from side to side; each second out of it is taken off what the
-//! player has.
+//! player has. Others search the land about. When there is no time left they
+//! all turn on the car, and a cruiser in the bay shoots until it hits.
 
+use avian3d::prelude::LinearVelocity;
 use bevy::prelude::*;
+use mrow_core::state::AppState;
 
-use super::{Loss, Race, RaceEntry, RaceKind, RaceNote, RacePhase, Verdict, course::START_LINE};
+use super::{
+    Course, Loss, Race, RaceEntry, RaceKind, RaceNote, RacePart, RacePhase, Verdict,
+    course::START_LINE,
+};
 use crate::{
-    car::Car,
+    camera::CameraShake,
+    car::{Blow, Car, CarHit},
     enemies::EnemyOrders,
-    hunters::{Caller, Search},
+    hunters::{Caller, ESCORTS, Search},
+    ships::{self, Salvo, Trained},
+    terrain::{TerrainHeight, WATER_LEVEL},
+    weapons::Caliber,
 };
 
 /// Seconds in the dark the player has, and the most for each medal.
@@ -26,58 +36,249 @@ const RESTLESS: f32 = 0.42;
 const STRAYS: f32 = 6.0;
 /// Seconds it takes to get going.
 const STARTING: f32 = 5.0;
+/// Where roads meet it slows from this far before the middle, and waits this
+/// far past it, on the right road, until the car is this near it.
+const SLOWS: f32 = 70.0;
+const WAITS: f32 = 26.0;
+const NEAR: f32 = 14.0;
+/// This near it, the dark takes nothing there.
+const FORGIVEN: f32 = 45.0;
 
+/// The cruiser's shells, the seconds between two salvos, and how long it takes
+/// it at most to hit.
+const SHELL: Caliber = Caliber {
+    reach: 7.0,
+    impact: 5.0,
+    flight: 3.6,
+};
+const SALVOS: f32 = 1.7;
+const PATIENCE: f32 = 13.0;
+/// How far off the course it may lie, how deep the water must be, and how far
+/// about it.
+const OFFSHORE: (f32, f32) = (190.0, 520.0);
+const DRAUGHT: f32 = 3.0;
+const SEA_ROOM: f32 = 65.0;
+/// So near the end counts as there when the shells fall.
+const THERE: f32 = 15.0;
+
+/// The cruiser, and the look of it that carries the guns.
+#[derive(Component)]
+pub(super) struct Cruiser(Entity);
+
+/// What the lights and the guns are up to.
+#[derive(Default)]
+pub(super) struct Hunt {
+    /// Seconds since the time ran out, and until the next salvo.
+    out: Option<f32>,
+    salvo: f32,
+    others: [Vec3; ESCORTS],
+    calls: usize,
+}
+
+/// Where the cruiser lies, bow and stern: on the sea nearest the last part of
+/// the course.
+pub(super) fn berth(height: &TerrainHeight, course: &Course) -> Option<Vec<Vec2>> {
+    let sea = |at: Vec2| height.river_base(at) < WATER_LEVEL - DRAUGHT;
+    let end = course.gates.last()?.along;
+    let off = |at: Vec2| {
+        (course.points.iter().step_by(6))
+            .map(|point| point.xz().distance(at))
+            .fold(f32::INFINITY, f32::min)
+    };
+    let about = course.at(START_LINE + (end - START_LINE) * 0.75).xz();
+    let at = (0..900)
+        .map(|index| about + Vec2::from_angle(index as f32 * 2.4) * 30.0 * (index as f32).sqrt())
+        .filter(|at| (0..8).all(|side| sea(*at + Vec2::from_angle(side as f32 * 0.785) * SEA_ROOM)))
+        .find(|at| (OFFSHORE.0..OFFSHORE.1).contains(&off(*at)))?;
+    let bow = (about - at).perp().normalize_or(Vec2::X) * 55.0;
+    Some(vec![at + bow, at - bow])
+}
+
+/// How far it is on from the light to the middle of the nearest place where
+/// roads meet, less than nothing past it.
+fn fork(course: &Course, light: f32) -> f32 {
+    (course.forks.iter())
+        .map(|fork| fork - light)
+        .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+        .unwrap_or(f32::INFINITY)
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run(
+    mut commands: Commands,
     time: Res<Time>,
     entry: Res<RaceEntry>,
+    server: Res<AssetServer>,
     mut race: ResMut<Race>,
     mut search: ResMut<Search>,
     mut orders: ResMut<EnemyOrders>,
-    cars: Query<&Transform, With<Car>>,
+    mut shake: ResMut<CameraShake>,
+    mut hunt: Local<Hunt>,
+    mut hits: MessageReader<CarHit>,
+    mut salvos: MessageWriter<Salvo>,
+    mut cars: Query<(&Transform, &mut LinearVelocity), With<Car>>,
+    cruisers: Query<(&Cruiser, &Transform), Without<Car>>,
 ) {
+    let struck = (hits.read()).any(|hit| hit.from == Blow::Enemy && hit.impact > 2.0);
     if entry.0.kind != RaceKind::Spotlight {
         return;
     }
-    let Ok(car) = cars.single() else {
+    let Ok((car, mut velocity)) = cars.single_mut() else {
         return;
     };
+    let dt = time.delta_secs();
     if matches!(race.phase, RacePhase::Grid(_)) {
         race.light = START_LINE - 4.0;
-        orders.called = Some(Caller::Search);
+        // One is called at a time.
+        orders.called = Some(match hunt.calls % (ESCORTS + 1) {
+            0 => Caller::Search,
+            number => Caller::Escort(number as u8 - 1),
+        });
+        *hunt = Hunt {
+            calls: hunt.calls + 1,
+            others: hunt.others,
+            ..default()
+        };
+        if cruisers.is_empty()
+            && let Some(berth) = race.course.boat.as_deref()
+            && let [bow, stern] = berth[..]
+        {
+            let place =
+                Transform::from_translation(((bow + stern) * 0.5).extend(WATER_LEVEL).xzy())
+                    .looking_to((bow - stern).extend(0.0).xzy(), Vec3::Y)
+                    .with_scale(Vec3::splat(ships::CRUISER));
+            let root = commands
+                .spawn((
+                    Name::new("Cruiser"),
+                    RacePart,
+                    DespawnOnExit::<AppState>(AppState::InGame),
+                    place,
+                    Visibility::default(),
+                ))
+                .id();
+            let look = ships::cruiser(&mut commands, &server, root);
+            commands.entity(root).insert(Cruiser(look));
+        }
     }
     let clock = race.clock;
     let running = race.phase == RacePhase::Running;
+    let to_fork = fork(&race.course, race.light);
+    let behind = car
+        .translation
+        .xz()
+        .distance(race.course.at(race.light).xz());
+    // Nought far from where roads meet, one there.
+    let careful = if to_fork > 0.0 {
+        1.0 - (to_fork / SLOWS).min(1.0)
+    } else {
+        1.0 - ((-to_fork - WAITS) / 30.0).clamp(0.0, 1.0)
+    };
+    let careful = careful * careful * (3.0 - 2.0 * careful);
     let mut speed = 0.0;
     if running {
         let restless = (clock * 0.55).sin() * 0.6 + (clock * 1.37 + 1.0).sin() * 0.4;
-        speed = (race.course.speed(race.light) * PACE).clamp(SPEEDS.0, SPEEDS.1)
-            * (1.0 + RESTLESS * restless)
-            * (clock / STARTING).min(1.0);
-        race.light += speed * time.delta_secs();
+        let free = (race.course.speed(race.light) * PACE).clamp(SPEEDS.0, SPEEDS.1)
+            * (1.0 + RESTLESS * restless);
+        speed = free.lerp(free.min(SPEEDS.0), careful) * (clock / STARTING).min(1.0);
+        let waits = (-WAITS - 6.0..=-WAITS).contains(&to_fork) && behind > NEAR;
+        if waits && hunt.out.is_none() {
+            speed = 0.0;
+        }
+        race.light += speed * dt;
     }
     let forward = race.course.direction(race.light);
     let right = Vec3::new(-forward.z, 0.0, forward.x);
-    let aside = STRAYS * (clock * 0.43).sin() * (clock / STARTING).min(1.0);
+    let aside = STRAYS * (clock * 0.43).sin() * (clock / STARTING).min(1.0) * (1.0 - careful);
     let spot = race.course.at(race.light) + right * aside;
-    search.0 = Some((spot, forward * speed));
+    let hunted = hunt.out.is_some();
+    search.lit = Some(if hunted {
+        (car.translation, velocity.0)
+    } else {
+        (spot, forward * speed)
+    });
+    // The others search to both sides, well off the road.
+    for number in 0..ESCORTS {
+        let (side, pair) = (
+            if number % 2 == 0 { 1.0 } else { -1.0 },
+            (number / 2) as f32,
+        );
+        let turn = clock * (0.31 + 0.07 * number as f32) + number as f32 * 1.9;
+        let wanted = if hunted {
+            let ring = Vec2::from_angle(turn * 1.5 + number as f32 * 1.57) * 7.0;
+            car.translation + ring.extend(0.0).xzy()
+        } else {
+            spot + right * side * (62.0 + 34.0 * pair + 20.0 * turn.sin())
+                + forward * (70.0 * pair - 25.0 + 32.0 * (turn * 0.8).cos())
+        };
+        let before = hunt.others[number];
+        let now = if before.distance(wanted) > 400.0 {
+            wanted
+        } else {
+            before.lerp(wanted, 1.0 - (-2.0 * dt).exp())
+        };
+        let moved = if dt > 0.0 {
+            (now - before) / dt
+        } else {
+            Vec3::ZERO
+        };
+        hunt.others[number] = now;
+        search.others[number] = Some((now, moved.clamp_length_max(40.0)));
+    }
     if !running {
         return;
     }
-    let off = car.translation.xz().distance(spot.xz());
+    let end = race.course.gates.last().map_or(0.0, |gate| gate.along);
     race.trains.clear();
+    if let Some(out) = &mut hunt.out {
+        *out += dt;
+        let out = *out;
+        race.note = Some(RaceNote::UnderFire);
+        // Not nought, which would end the race.
+        race.left = Some(f32::EPSILON);
+        if race.verdict.is_some() {
+            return;
+        }
+        if race.along >= end - THERE {
+            race.verdict = Some(Verdict::Won(DARK + out));
+            return;
+        }
+        if struck || out > PATIENCE || cruisers.is_empty() {
+            velocity.0 += Vec3::Y * 8.0 - forward * 3.0;
+            shake.add(1.0);
+            race.verdict = Some(Verdict::Lost(Loss::Dark));
+            return;
+        }
+        let Ok((cruiser, place)) = cruisers.single() else {
+            return;
+        };
+        let way = place.rotation.inverse() * (car.translation - place.translation);
+        (commands.entity(cruiser.0)).insert(Trained::toward((-way.x).atan2(-way.z)));
+        hunt.salvo -= dt;
+        if hunt.salvo <= 0.0 {
+            hunt.salvo = SALVOS;
+            let lead = velocity.0.with_y(0.0) * SHELL.flight;
+            salvos.write(Salvo {
+                ship: cruiser.0,
+                to: car.translation + lead,
+                caliber: SHELL,
+            });
+        }
+        return;
+    }
     race.trains.push(spot.xz());
+    let off = car.translation.xz().distance(spot.xz());
     let left = race.left.unwrap_or(DARK);
     if off > LIT {
-        let left = left - time.delta_secs();
-        race.left = Some(left);
+        let spared = careful > 0.0 && off < FORGIVEN;
+        let left = if spared { left } else { left - dt };
+        race.left = Some(left.max(f32::EPSILON));
         race.note = Some(RaceNote::InTheDark(off - LIT));
         if left <= 0.0 {
-            race.verdict = Some(Verdict::Lost(Loss::Dark));
+            hunt.out = Some(0.0);
         }
     } else {
         race.note = Some(RaceNote::InTheLight);
     }
-    let end = race.course.gates.last().map_or(0.0, |gate| gate.along);
     if race.light >= end && race.verdict.is_none() {
         race.verdict = Some(Verdict::Won(DARK - race.left.unwrap_or(DARK)));
     }
