@@ -3,7 +3,7 @@
 //! copy turned a step further, and two orthographic cameras draw the
 //! grid of copies into a sheet, unlit colour and object-space normals.
 //! Once no pipeline is waiting to compile the sheets are read back, checked
-//! for being drawn at all, finished on the task pool (`sheet.rs`) and
+//! for being drawn at all, finished on the task pool (`textures/cutout.rs`) and
 //! uploaded as one texture array per kind, a layer per variant.
 
 use std::f32::consts::TAU;
@@ -31,11 +31,11 @@ use bevy::{
 
 use super::{
     COLUMNS, Frame, ImposterExtension, ImposterMaterial, ImposterVariant, Imposters, KINDS,
-    SheetUniform, VIEWS, cards, sheet,
+    SheetUniform, VIEWS, cards,
 };
 use crate::{
     terrain::{PropAssets, PropKind, prop_models::Part},
-    textures::on_card,
+    textures::{cutout, on_card},
     warmup::PipelinesIdle,
 };
 
@@ -410,7 +410,7 @@ fn run_bake(
     let blank = bake
         .sheets
         .iter()
-        .any(|sheet| !sheet::drew(sheet.data[0].as_deref().unwrap_or_default()));
+        .any(|sheet| !cutout::drew(sheet.data[0].as_deref().unwrap_or_default()));
     if blank && bake.attempts < ATTEMPTS {
         // Something was not drawn yet: wait and read again.
         for sheet in &mut bake.sheets {
@@ -457,9 +457,9 @@ struct Job {
 fn finish_all(jobs: Vec<Job>) -> Vec<Finished> {
     let mut out: Vec<Finished> = Vec::new();
     for job in jobs {
-        let drew = sheet::drew(&job.albedo) && job.size.x > 0;
+        let drew = cutout::drew(&job.albedo) && job.size.x > 0;
         let (albedo, normal, levels) = if drew {
-            sheet::finish(
+            cutout::finish(
                 &job.albedo,
                 &job.normal,
                 job.size.x,
@@ -469,7 +469,7 @@ fn finish_all(jobs: Vec<Job>) -> Vec<Finished> {
         } else {
             let length = job.size.x * job.size.y * 4;
             let empty = vec![0; length as usize];
-            sheet::finish(&empty, &empty, job.size.x, job.size.y, SUPERSAMPLE)
+            cutout::finish(&empty, &empty, job.size.x, job.size.y, SUPERSAMPLE)
         };
         let index = match out.iter().position(|kind| kind.kind == job.kind) {
             Some(index) => index,

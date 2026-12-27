@@ -19,7 +19,7 @@ use bevy::{
 use mrow_core::state::AppState;
 use mrow_texture::{Codec, compress};
 
-use super::mip_chain;
+use super::{cutout::leaf_chain, mip_chain};
 
 /// Bytes handed to the graphics card in a frame of play, so that a ship
 /// coming into view does not hold the picture up. At least one texture is.
@@ -32,6 +32,9 @@ pub(crate) struct Packed {
     pub codec: Option<Codec>,
     /// Mipmaps, and the filtering that goes with them.
     pub smooth: bool,
+    /// The alpha that leaves are cut out at: their mipmaps keep the share of
+    /// the picture they cover.
+    pub cutoff: Option<f32>,
 }
 
 /// Textures being packed, and those done but not yet on the card.
@@ -70,9 +73,13 @@ pub(crate) fn on_card(texture: &Image) -> bool {
 }
 
 /// Models whose textures cover large faces seen from afar: without mipmaps
-/// they shimmer.
+/// they shimmer. So do plants, small as their leaves and twigs are.
 fn smooth(path: &str) -> bool {
-    path.starts_with("ships/") || path == "props/lighthouse.glb" || path == "props/harpoon.glb"
+    path.starts_with("ships/")
+        || path.starts_with("props/tree")
+        || path.starts_with("props/bush")
+        || path == "props/lighthouse.glb"
+        || path == "props/harpoon.glb"
 }
 
 /// Has the textures of every model that has just loaded packed. Runs between
@@ -118,6 +125,13 @@ pub(super) fn take_model_textures(
         let packed = Packed {
             codec: compresses(support.as_deref()).then_some(codec),
             smooth: path.path().to_str().is_some_and(smooth),
+            cutoff: materials.iter().find_map(|(_, material)| {
+                let AlphaMode::Mask(cutoff) = material.alpha_mode else {
+                    return None;
+                };
+                let leaves = material.base_color_texture.as_ref()?;
+                (leaves.id() == *id).then_some(cutoff)
+            }),
         };
         packing.start(*id, image, packed);
     }
@@ -174,7 +188,10 @@ fn pack(image: &mut Image, packed: Packed) {
     };
     let mut levels = 1;
     if packed.smooth {
-        (texels, levels) = mip_chain(&texels, size.width, size.height, 1, format.is_srgb());
+        (texels, levels) = match packed.cutoff {
+            Some(cutoff) => leaf_chain(&texels, size.width, size.height, cutoff),
+            None => mip_chain(&texels, size.width, size.height, 1, format.is_srgb()),
+        };
         let mut sampler = match &image.sampler {
             ImageSampler::Descriptor(sampler) => sampler.clone(),
             ImageSampler::Default => ImageSamplerDescriptor::linear(),

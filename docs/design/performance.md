@@ -70,6 +70,8 @@ Every prop model is loaded at the start, so textures are what counts: about
 - The ground's arrays and the water stay uncompressed, since their channels
   hold unrelated values, which BC7 in one mode blurs together.
 - Only models named in `pack.rs` (`smooth`) get mipmaps, which add a third.
+  Those of leaves keep the share of the picture they cover
+  (`textures/cutout.rs`), or crowns would thin out with distance.
 - `src/app/memory.rs` has glibc return large freed blocks at once. Left to
   itself it kept some 3 GB of decoded pictures after loading. The same file
   has the card's memory reserved in small blocks, and turns off wgpu's checks

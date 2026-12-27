@@ -6,7 +6,6 @@
 //! at the kind's handoff distance.
 
 mod bake;
-mod sheet;
 
 use std::f32::consts::TAU;
 
