@@ -72,6 +72,11 @@ pub(in crate::terrain) fn wires(height: &TerrainHeight, coord: ChunkCoord) -> Ve
 }
 
 impl Span {
+    /// Whether an end of it hangs on the pole standing at `foot`.
+    pub(in crate::terrain) fn hangs_at(&self, foot: Vec2) -> bool {
+        (self.feet.iter()).any(|end| end.distance_squared(foot) < 0.25)
+    }
+
     /// The wires as they hang now, resting on `ground` where they reach it.
     fn mesh(&self, ground: impl Fn(Vec3) -> f32) -> Mesh {
         let mut cables = Cables::default();
@@ -115,7 +120,7 @@ pub(in crate::terrain) fn drag_wires(
         if !loose {
             commands
                 .entity(entity)
-                .insert((Fragment, Debris::lasting(DEBRIS_LIFETIME)));
+                .insert((Fragment, Debris::staying(DEBRIS_LIFETIME)));
         }
     }
 }

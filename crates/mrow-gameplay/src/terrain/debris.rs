@@ -4,7 +4,8 @@
 //! body and tumbles on the ground, and some things fly into pieces
 //! (`breakables.rs`, `shatter.rs`). Railings break by their own rule (`railings.rs`), and
 //! parked cars are real bodies (`parked.rs`).
-//! Knocked props never touch the car again, and fade out after a few seconds.
+//! Knocked props never touch the car again. Pieces fade out after a few
+//! seconds; whole props stay lying (`wreckage.rs`).
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -16,6 +17,7 @@ use super::{
     fixtures::{DownedPole, Fixture},
     parked,
     shatter::shatter,
+    wreckage::Wreckage,
 };
 use crate::{
     audio::{Sfx, SoundCue},
@@ -46,6 +48,8 @@ pub struct StandingProp {
 #[derive(Component, Debug)]
 pub(crate) struct Debris {
     remaining: f32,
+    /// Whether it comes to rest for good instead of fading out.
+    stays: bool,
     /// The prop's own copies of its materials, made when fading starts so
     /// other props keep theirs.
     fading: Vec<Handle<StandardMaterial>>,
@@ -55,7 +59,16 @@ impl Debris {
     pub(super) fn lasting(seconds: f32) -> Self {
         Self {
             remaining: seconds,
+            stays: false,
             fading: Vec::new(),
+        }
+    }
+
+    /// One that is only drawn from when it would start to fade.
+    pub(super) fn staying(seconds: f32) -> Self {
+        Self {
+            stays: true,
+            ..Self::lasting(seconds)
         }
     }
 }
@@ -161,6 +174,10 @@ pub(crate) fn topple(
     prop: StandingProp,
     velocity: Vec3,
 ) {
+    let stood = global.translation();
+    commands.queue(move |world: &mut World| {
+        world.resource_mut::<Wreckage>().note(prop.kind, stood);
+    });
     let (mass, _) = impact(prop);
     let full = 0.5 + 0.4 * prop.scale.min(1.2);
     let (sfx, gain) = match prop.kind {
@@ -200,7 +217,7 @@ pub(crate) fn topple(
             .insert((
                 place,
                 falling,
-                Debris::lasting(DEBRIS_LIFETIME),
+                Debris::staying(DEBRIS_LIFETIME),
                 DespawnOnExit::<AppState>(AppState::InGame),
             ));
         if prop.kind == PropKind::Fixture(Fixture::Pole) {
@@ -227,7 +244,7 @@ pub(crate) fn topple(
             Mass(mass),
             LinearVelocity(velocity),
             AngularVelocity(tip_axis * spin),
-            Debris::lasting(DEBRIS_LIFETIME),
+            Debris::staying(DEBRIS_LIFETIME),
             DespawnOnExit::<AppState>(AppState::InGame),
         ));
     commands
@@ -262,13 +279,27 @@ pub(crate) fn prop_toughness(prop: StandingProp) -> f32 {
 pub(crate) fn expire_debris(
     time: Res<Time>,
     mut commands: Commands,
+    mut wreckage: ResMut<Wreckage>,
     mut debris: Query<(Entity, &mut Debris)>,
     children: Query<&Children>,
     mut meshes: Query<&mut MeshMaterial3d<StandardMaterial>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let mut let_go = Vec::new();
     for (entity, mut debris) in &mut debris {
+        if debris.stays && debris.remaining <= DEBRIS_FADE {
+            continue;
+        }
         debris.remaining -= time.delta_secs();
+        if debris.stays && debris.remaining <= DEBRIS_FADE {
+            for part in std::iter::once(entity).chain(children.iter_descendants(entity)) {
+                commands
+                    .entity(part)
+                    .remove::<(RigidBody, Collider, ColliderOf)>();
+            }
+            let_go.extend(wreckage.keep(entity));
+            continue;
+        }
         if debris.remaining <= 0.0 {
             commands.entity(entity).despawn();
             continue;
@@ -301,6 +332,11 @@ pub(crate) fn expire_debris(
             {
                 material.base_color.set_alpha(alpha);
             }
+        }
+    }
+    for entity in let_go {
+        if let Ok((_, mut debris)) = debris.get_mut(entity) {
+            *debris = Debris::lasting(DEBRIS_FADE);
         }
     }
 }

@@ -53,6 +53,7 @@ mod swamp;
 mod towns;
 mod treelines;
 mod vegetation;
+mod wreckage;
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -263,6 +264,11 @@ impl Plugin for TerrainPlugin {
             towns::plugin,
         ))
         .init_resource::<TerrainChunks>()
+        .init_resource::<wreckage::Wreckage>()
+        .add_systems(
+            PostUpdate,
+            wreckage::clear_gone.after(TransformSystems::Propagate),
+        )
         .init_resource::<TerrainFocus>()
         .init_resource::<TerrainAnchor>()
         .init_resource::<TerrainHeading>()
@@ -270,7 +276,7 @@ impl Plugin for TerrainPlugin {
         .add_systems(Startup, scatter::setup_prop_assets)
         .add_systems(
             OnEnter(AppState::Loading),
-            (reset_chunks, glow::spawn_lamps),
+            (reset_chunks, wreckage::forget, glow::spawn_lamps),
         )
         .add_systems(
             Update,

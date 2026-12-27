@@ -40,7 +40,9 @@ into the cards across 10 m at the kind's handoff (trees 40 m, bushes 25 m, rocks
 overlapping `VisibilityRange`s (`Detail`); with a view too short for that,
 the mesh draws the whole way. The cards cast shadows from
 further along the light, so they never shade each other.
-A knocked-over prop drops its imposter.
+A knocked-over prop drops its imposter. For the rest of the drive it does not
+stand again when its land is loaded anew, and it stays lying where it came to
+rest, up to a few hundred of them (`gameplay/terrain/wreckage.rs`).
 
 The sheets are baked once at startup from whatever each kind looks like
 (models or primitives), so they follow the `.glb` files with nothing to
