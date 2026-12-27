@@ -68,7 +68,7 @@ car.
 ## The winch (`utilities/winch.rs`)
 
 A front utility no shop sells. Held, it hooks the ground, a prop or a raider's
-car within 48 m along the line of sight and reels in. Zen owns it and shows a
+car within 75 m along the line of sight and reels in. Zen owns it and shows a
 sight for it.
 
 ## Sound

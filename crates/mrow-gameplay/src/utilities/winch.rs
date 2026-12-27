@@ -20,11 +20,11 @@ use crate::{
 
 const HOOK: &str = "weapons/grapnel.glb";
 /// How far it reaches (m), and how fast it flies and is reeled in (m/s).
-pub(crate) const REACH: f32 = 48.0;
-const FLIES: f32 = 95.0;
-const REELS: f32 = 11.0;
+pub(crate) const REACH: f32 = 75.0;
+const FLIES: f32 = 160.0;
+const REELS: f32 = 24.0;
 /// How hard it pulls: up to so many m/s², this fast to answer.
-const PULLS: f32 = 19.0;
+const PULLS: f32 = 32.0;
 const ANSWERS: f32 = 5.0;
 /// Share of that a car that is dragged feels, and the share left for the
 /// player's own.
