@@ -13,6 +13,7 @@ mod map;
 mod planning;
 mod records;
 mod rivals;
+mod sketch;
 mod trail;
 mod way;
 mod worlds;
@@ -24,12 +25,13 @@ use bevy::prelude::*;
 use mrow_core::{state::AppState, storage::Storage};
 
 pub use challenges::{
-    CHALLENGES, CUSTOM, Challenge, Land, MAX_RIVALS, RaceCar, RaceKind, custom, race_seed,
+    CHALLENGES, CUSTOM, CUT, Challenge, Land, MAX_RIVALS, RaceCar, RaceKind, custom, race_seed,
 };
 pub use course::{Course, Gate};
 pub use map::RaceMap;
 pub(crate) use planning::{Planning, RaceStart};
 pub use records::{RaceRecord, RaceRecords};
+pub use sketch::{RaceSketch, SIDE as SKETCH_SIDE, picture, shipped, sketch};
 pub use worlds::RaceWorlds;
 
 use crate::{
@@ -71,6 +73,10 @@ impl Default for RaceEntry {
         Self(CHALLENGES[0])
     }
 }
+
+/// The model the player takes to races that let them pick.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RacePick(pub crate::vehicle::VehicleModel);
 
 /// The race the player has set up themself, kept while others are chosen.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -149,6 +155,12 @@ pub struct Race {
     /// The player's place and how many cars race.
     pub place: usize,
     pub field: usize,
+    /// Seconds until the last car is out, where it is.
+    pub cut: Option<f32>,
+    /// Cars still in the race, and how many metres the last of them is
+    /// behind the player.
+    pub running: usize,
+    pub last_behind: f32,
     /// How far along the course the player is.
     along: f32,
     /// Gold, silver and bronze times, in a race without rivals.
@@ -167,6 +179,9 @@ impl Default for Race {
             next: 0,
             place: 1,
             field: 1,
+            cut: None,
+            running: 1,
+            last_behind: 0.0,
             along: 0.0,
             targets: None,
             staged: false,
@@ -186,6 +201,16 @@ impl Race {
     /// How far along the course the player is.
     pub fn along(&self) -> f32 {
         self.along
+    }
+
+    /// The lap the player is on and how many there are, round a loop.
+    pub fn lap(&self) -> Option<(usize, usize)> {
+        self.course.lap(self.next)
+    }
+
+    /// The course's middle this many metres past the player.
+    pub fn ahead(&self, metres: f32) -> Vec3 {
+        self.course.at(self.along + metres)
     }
 
     /// Cars are held on the grid, and their utilities with them.
@@ -208,6 +233,9 @@ impl Race {
         let field = usize::from(challenge.rivals.min(MAX_RIVALS)) + 1;
         Self {
             left,
+            running: usize::from(challenge.rivals) + 1,
+            last_behind: 0.0,
+            cut: (challenge.kind == RaceKind::LastCar).then_some(CUT),
             targets: (challenge.rivals == 0).then(|| MEDAL_TIMES.map(|share| par * share)),
             place: field,
             field,
@@ -277,6 +305,12 @@ impl Plugin for RacePlugin {
     fn build(&self, app: &mut App) {
         let running = |time: Res<Time<Physics>>| !time.is_paused();
         app.init_resource::<RaceEntry>()
+            .init_resource::<RaceSketch>()
+            .init_resource::<RacePick>()
+            .add_systems(
+                Update,
+                sketch::follow_choice.run_if(in_state(AppState::RaceSelect)),
+            )
             .init_resource::<CustomRace>()
             .init_resource::<NoCourse>()
             .init_resource::<RaceRestart>()
@@ -368,6 +402,7 @@ fn stage_race(
     mut commands: Commands,
     mut race: ResMut<Race>,
     mut guide: ResMut<Guide>,
+    entry: Res<RaceEntry>,
     assets: Res<gates::GateAssets>,
 ) {
     if race.staged {
@@ -379,7 +414,7 @@ fn stage_race(
         commands.spawn((
             Name::new("Rival"),
             RacePart,
-            rivals::Rival::new(number, along, side),
+            rivals::Rival::new(number, along, side, entry.0.rival_build(number)),
             DespawnOnExit::<AppState>(AppState::InGame),
         ));
     }
@@ -411,7 +446,7 @@ fn run_race(
     mut records: ResMut<RaceRecords>,
     mut ended: MessageWriter<RaceEnded>,
     mut cars: Query<CarPose, With<Car>>,
-    rivals: Query<&rivals::Rival>,
+    mut rivals: Query<&mut rivals::Rival>,
 ) {
     let Ok((mut transform, mut position, mut rotation, mut linear, mut angular)) =
         cars.single_mut()
@@ -469,6 +504,25 @@ fn run_race(
     // A gate driven round still has to be passed.
     race.along = along.min(gate.along);
     guide.follow(at.xz());
+    if let Some(cut) = &mut race.cut {
+        *cut -= dt;
+        if *cut <= 0.0 {
+            *cut += CUT;
+            let left = race.remaining(at.xz(), race.along);
+            let out = rivals::cut_last(&mut rivals, left);
+            let running = rivals.iter().filter(|rival| !rival.out).count();
+            if out || running == 0 {
+                let place = running + 1;
+                let sfx = if out { Sfx::Checkpoint } else { Sfx::Finish };
+                commands.write_message(SoundCue::flat(sfx));
+                let time = (!out).then_some(race.clock);
+                end(&mut race, &entry.0, &storage, &mut records, time, place);
+                ended.write(RaceEnded);
+                return;
+            }
+            commands.write_message(SoundCue::flat(Sfx::Countdown));
+        }
+    }
     let passed =
         gate.at.xz().distance(at.xz()) < gate.radius && (at.y - gate.at.y).abs() < GATE_HEIGHT;
     let out_of_time = race.left.is_some_and(|left| left <= 0.0);
@@ -492,10 +546,28 @@ fn run_race(
     let finished = rivals.iter().filter(|rival| rival.finished).count();
     let place = if passed { finished + 1 } else { race.field };
     let time = passed.then_some(race.clock);
-    let medal = time.and_then(|time| medal(time, place, race.targets));
-    let best = records.get(&entry.0).map(|record| record.time);
+    end(&mut race, &entry.0, &storage, &mut records, time, place);
+    ended.write(RaceEnded);
+}
+
+/// Closes the race with the player in `place`, and keeps what it improved.
+fn end(
+    race: &mut Race,
+    challenge: &Challenge,
+    storage: &Storage,
+    records: &mut RaceRecords,
+    time: Option<f32>,
+    place: usize,
+) {
+    let medal = match time {
+        Some(time) => medal(time, place, race.targets),
+        // Being out third of eight is worth something too.
+        None if race.cut.is_some() => medal(0.0, place, None),
+        None => None,
+    };
+    let best = records.get(challenge).map(|record| record.time);
     let record = match time {
-        Some(time) if !entry.0.is_custom() => records.enter(&storage, &entry.0, time, medal),
+        Some(time) if !challenge.is_custom() => records.enter(storage, challenge, time, medal),
         _ => false,
     };
     race.place = place;
@@ -507,7 +579,6 @@ fn run_race(
         best,
         record,
     });
-    ended.write(RaceEnded);
 }
 
 /// By time in a race against the clock, else by place.

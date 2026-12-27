@@ -47,6 +47,14 @@
     "choose": "Choose another race",
     "main_menu": "Main menu",
     "no_course": "No course like this fits this world. Try another length or world.",
+    "ring-road": {
+      "name": "Ring Road",
+      "description": "Two laps of a country loop, with a tunnel and a long straight to pass on."
+    },
+    "last-car": {
+      "name": "Last Car Running",
+      "description": "Every 25 seconds the car in last place is out, and stays on the road to be driven round. Be the last one running."
+    },
     "first-lap": {
       "name": "First lap",
       "description": "A nimble car, a country road and a forgiving clock."
@@ -99,10 +107,29 @@
     "goal": {
       "timed": "{em: Timed run:} every checkpoint adds time to the clock.",
       "cross-country": "{em: Cross-country:} reach the finish any way you like.",
-      "road": "{em: Road race:} follow the road through every checkpoint."
+      "road": "{em: Road race:} follow the road through every checkpoint.",
+      "circuit": "{em: Laps:} go round the loop, and pass every checkpoint each time.",
+      "last-car": "{em: Last car running:} every 25 seconds the car in last place is out."
     },
+    "lose": {
+      "none": "Nothing puts you out: take the time you need",
+      "timed": "You are out when the clock reaches zero",
+      "last-car": "You are out if you are last when the time comes"
+    },
+    "medals": {
+      "place": "Medals for the first three",
+      "time": "Medals go by your time"
+    },
+    "map": {
+      "drawing": "Drawing the map...",
+      "legend": "Arrow: the start. Orange: checkpoints. Chequered: the finish."
+    },
+    "laps": "{laps} laps of {distance} km",
     "course": "About {distance} km",
     "car_given": "Car provided: {car}",
+    "car_picked": "Any of the cars above, all tuned alike",
+    "pick_title": "Your car",
+    "loop": "Round a loop of {distance} km",
     "car_own": "{em: Your own} car",
     "utilities": "Utilities: {names}",
     "utility_own": "one of your choice",
@@ -117,6 +144,8 @@
     "kind_title": "Kind of race",
     "kind": {
       "timed": "Timed run",
+      "circuit": "Laps",
+      "last-car": "Last car running",
       "cross-country": "Cross-country",
       "road": "Road race"
     },
@@ -143,6 +172,12 @@
     "hud": {
       "checkpoint": "Checkpoint {number} of {count}",
       "finish": "To the finish",
+      "lap": "Lap {lap} of {laps}",
+      "running": "{count} cars left",
+      "cut": "Next out in {seconds}",
+      "last": "You are last!",
+      "last_behind": "The last car is {distance} m behind you",
+      "left_running": "{count} left",
       "place": "{place} of {field}",
       "go": "Go!",
       "ahead": "{distance} m ahead",
@@ -155,6 +190,7 @@
       "finished": "Finished",
       "place": "Finished {place} of {field}",
       "out_of_time": "Out of time",
+      "out": "Out in place {place} of {field}",
       "time": "Your time: {time}",
       "no_time": "You did not reach the finish",
       "medal": "Medal: {medal}",

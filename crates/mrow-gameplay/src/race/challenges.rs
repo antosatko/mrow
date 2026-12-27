@@ -2,6 +2,7 @@
 //! the car it is driven with, and the custom race the player sets up.
 
 use crate::{
+    terrain::{Features, Places, WorldPlan},
     utilities::Utility,
     vehicle::{VehicleBuild, VehicleModel},
     weather::WeatherKind,
@@ -17,9 +18,15 @@ pub enum RaceKind {
     CrossCountry,
     /// Along a road through checkpoints, against rivals.
     RoadRace,
+    /// Laps of a loop of roads, for a place.
+    Circuit,
+    /// The same, but the last car is out every `CUT` seconds, until one is
+    /// left.
+    LastCar,
 }
 
 impl RaceKind {
+    /// Those the player's own race can be.
     pub const ALL: [Self; 3] = [Self::TimedRun, Self::CrossCountry, Self::RoadRace];
 
     pub const fn key(self) -> &'static str {
@@ -27,7 +34,14 @@ impl RaceKind {
             Self::TimedRun => "timed",
             Self::CrossCountry => "cross-country",
             Self::RoadRace => "road",
+            Self::Circuit => "circuit",
+            Self::LastCar => "last-car",
         }
+    }
+
+    /// Whether it goes round a loop.
+    pub const fn laps(self) -> bool {
+        matches!(self, Self::Circuit | Self::LastCar)
     }
 }
 
@@ -53,6 +67,8 @@ pub enum RaceCar {
         build: VehicleBuild,
         utilities: &'static [Utility],
     },
+    /// One of the whole models, as the player picks; all else is set.
+    Picked,
     /// The player's own from the garage, with a utility if allowed.
     Own { utility: bool },
 }
@@ -65,8 +81,12 @@ pub struct Challenge {
     pub kind: RaceKind,
     /// The world it is run in.
     pub seed: u32,
-    /// Length of the course in metres, along it.
+    /// Length of the course in metres, along it; of one lap in a loop.
     pub length: f32,
+    /// Times round a loop.
+    pub laps: u8,
+    /// Where the places of a loop's world stand.
+    pub places: Places,
     pub land: Land,
     pub car: RaceCar,
     pub rivals: u8,
@@ -80,7 +100,62 @@ pub const MAX_RIVALS: u8 = 7;
 /// any car.
 const OPEN_TOP_SPEED: f32 = 44.0;
 
+/// Seconds between two cars being taken out of `RaceKind::LastCar`.
+pub const CUT: f32 = 25.0;
+
+/// Driving levels of the whole models in races where the player picks one,
+/// and of the rivals there.
+const PICKED: [u8; 4] = [7, 7, 7, 8];
+
+impl RaceCar {
+    /// The car it comes to if the player picks `model`.
+    pub(crate) fn with(self, model: VehicleModel) -> Self {
+        match self {
+            Self::Picked => given(model, PICKED, &[]),
+            car => car,
+        }
+    }
+}
+
 impl Challenge {
+    /// What rival `number` drives: models take turns, tuned like the car the
+    /// race gives, whatever the player comes with.
+    pub(super) fn rival_build(&self, number: usize) -> VehicleBuild {
+        const TURNS: [VehicleModel; 4] = [
+            VehicleModel::Rally,
+            VehicleModel::Buggy,
+            VehicleModel::Hatchback,
+            VehicleModel::Truck,
+        ];
+        let model = TURNS[(number + self.seed as usize) % TURNS.len()];
+        let levels = match self.car {
+            RaceCar::Given { build, .. } => build.levels,
+            _ => [PICKED[0], PICKED[1], PICKED[2], PICKED[3], 1, 1, 1],
+        };
+        VehicleBuild {
+            model,
+            levels,
+            custom: None,
+        }
+    }
+
+    /// The world it is run in, with no more in it than it needs.
+    pub fn world(&self) -> WorldPlan {
+        if !self.kind.laps() {
+            return WorldPlan::full(self.seed);
+        }
+        WorldPlan {
+            seed: self.seed,
+            features: Features {
+                places: true,
+                landmarks: true,
+                ..Features::NONE
+            },
+            places: self.places,
+            least_land: Some(2),
+        }
+    }
+
     pub fn is_custom(&self) -> bool {
         self.id == CUSTOM
     }
@@ -90,7 +165,7 @@ impl Challenge {
     pub fn reference_speed(&self) -> f32 {
         match self.car {
             RaceCar::Given { build, .. } => build.tuning().top_speed,
-            RaceCar::Own { .. } => OPEN_TOP_SPEED,
+            RaceCar::Own { .. } | RaceCar::Picked => OPEN_TOP_SPEED,
         }
     }
 }
@@ -114,15 +189,45 @@ const BASE: Challenge = Challenge {
     kind: RaceKind::TimedRun,
     seed: 0,
     length: 3000.0,
+    laps: 1,
+    places: Places::Scattered,
     land: Land::Any,
     car: RaceCar::Own { utility: true },
     rivals: 0,
     weather: WeatherKind::Clear,
 };
 
+/// Gives laps of about three kilometres.
+const SMALL_RING: Places = Places::Ring {
+    stops: 4,
+    radius: 420,
+};
+
 /// The premade races, in the order the list shows them. Each has a world of
 /// its own, picked for a course that suits it.
-pub const CHALLENGES: [Challenge; 10] = [
+pub const CHALLENGES: [Challenge; 12] = [
+    Challenge {
+        id: "ring-road",
+        kind: RaceKind::Circuit,
+        seed: 44,
+        length: 3060.0,
+        laps: 2,
+        places: SMALL_RING,
+        car: given(VehicleModel::Hatchback, [6, 6, 7, 9], &[]),
+        rivals: 5,
+        ..BASE
+    },
+    Challenge {
+        id: "last-car",
+        kind: RaceKind::LastCar,
+        seed: 7,
+        length: 2670.0,
+        laps: 5,
+        places: SMALL_RING,
+        car: RaceCar::Picked,
+        rivals: 7,
+        ..BASE
+    },
     Challenge {
         id: "first-lap",
         seed: 7823,

@@ -12,11 +12,13 @@ use crate::{
 use mrow_gameplay::{
     camera::GameplayCamera,
     car::Car,
-    race::{Race, RaceOutcome, RacePhase},
+    race::{CUT, Race, RaceOutcome, RacePhase},
 };
 
 /// Seconds the call to go stays.
 const GO_TIME: f32 = 1.2;
+/// The same for how many cars are left.
+const CALL_TIME: f32 = 1.8;
 /// Seconds left on the clock at which it turns red.
 const HURRY: f32 = 6.0;
 /// Angles from the view's middle, in radians, up to which a gate is ahead,
@@ -27,10 +29,10 @@ const BEHIND: f32 = 2.2;
 /// A part of the race HUD the projection writes.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum RacePart {
-    /// The next gate among all.
+    /// The next gate among all, or the lap round a loop.
     #[default]
     Gate,
-    /// Time left, in a timed run.
+    /// Time left, in a timed run or until the last car is out.
     Left,
     Clock,
     Place,
@@ -75,7 +77,14 @@ pub(crate) fn sync_race_hud_view_model(
         return;
     }
     let count = race.gates().len();
-    let gate = if race.next + 1 >= count {
+    let gate = if race.cut.is_some() {
+        strings.plain("race.hud.running", &[("count", number(race.running))])
+    } else if let Some((lap, laps)) = race.lap() {
+        strings.plain(
+            "race.hud.lap",
+            &[("lap", number(lap)), ("laps", number(laps))],
+        )
+    } else if race.next + 1 >= count {
         strings.text("race.hud.finish")
     } else {
         strings.plain(
@@ -86,7 +95,18 @@ pub(crate) fn sync_race_hud_view_model(
             ],
         )
     };
+    let metres = |metres: f32| number((metres / 10.0).round() * 10.0);
     let bearing = match (race.next_gate(), cars.single(), cameras.single()) {
+        _ if race.cut.is_some() => {
+            if race.place == race.running {
+                strings.text("race.hud.last")
+            } else {
+                strings.plain(
+                    "race.hud.last_behind",
+                    &[("distance", metres(race.last_behind))],
+                )
+            }
+        }
         (Some(gate), Ok(car), Ok(camera)) => {
             let way = gate.at.xz() - car.translation.xz();
             let view = camera.forward().xz();
@@ -101,8 +121,7 @@ pub(crate) fn sync_race_hud_view_model(
             } else {
                 "race.hud.left"
             };
-            let metres = (way.length() / 10.0).round() * 10.0;
-            strings.plain(side, &[("distance", number(metres))])
+            strings.plain(side, &[("distance", metres(way.length()))])
         }
         _ => String::new(),
     };
@@ -110,27 +129,42 @@ pub(crate) fn sync_race_hud_view_model(
         // The last half second before the count shows nothing.
         RacePhase::Grid(left) if left <= 3.0 => format!("{:.0}", left.ceil()),
         RacePhase::Running if race.clock < GO_TIME => strings.text("race.hud.go"),
+        RacePhase::Running
+            if race.clock > CUT && race.cut.is_some_and(|cut| cut > CUT - CALL_TIME) =>
+        {
+            strings.plain("race.hud.left_running", &[("count", number(race.running))])
+        }
         _ => String::new(),
     };
     let place = if race.field > 1 {
         strings.plain(
             "race.hud.place",
-            &[("place", number(race.place)), ("field", number(race.field))],
+            &[
+                ("place", number(race.place)),
+                ("field", number(race.running)),
+            ],
         )
     } else {
         String::new()
     };
     let result = match &race.phase {
-        RacePhase::Over(outcome) => result(&strings, outcome, race.targets),
+        RacePhase::Over(outcome) => result(&strings, outcome, race.targets, race.cut.is_some()),
         _ => default(),
     };
+    let left = race.left.or(race.cut);
     view_model.set_if_neq(RaceHudViewModel {
         gate,
-        left: race
-            .left
-            .map(|left| format!("{:.1}", left.max(0.0)))
+        left: left
+            .map(|left| {
+                let left = format!("{:.1}", left.max(0.0));
+                if race.cut.is_some() {
+                    strings.plain("race.hud.cut", &[("seconds", CarbonInline::text(left))])
+                } else {
+                    left
+                }
+            })
             .unwrap_or_default(),
-        hurry: race.left.is_some_and(|left| left < HURRY),
+        hurry: left.is_some_and(|left| left < HURRY),
         clock: race_time(race.clock),
         place,
         bearing,
@@ -143,9 +177,17 @@ fn result(
     strings: &CarbonStrings,
     outcome: &RaceOutcome,
     targets: Option<[f32; 3]>,
+    cuts: bool,
 ) -> [String; 4] {
     let time = |seconds: f32| CarbonInline::text(race_time(seconds));
     let headline = match outcome.time {
+        None if cuts => strings.plain(
+            "race.result.out",
+            &[
+                ("place", number(outcome.place)),
+                ("field", number(outcome.field)),
+            ],
+        ),
         None => strings.text("race.result.out_of_time"),
         Some(_) if outcome.field > 1 => strings.plain(
             "race.result.place",

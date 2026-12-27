@@ -18,9 +18,10 @@ use mrow_core::state::AppState;
 use mrow_gameplay::{
     GameMode, GameStartMode,
     race::{
-        CHALLENGES, Challenge, CustomRace, Medal, NoCourse, RaceCar, RaceEntry, RaceKind,
-        RaceRecords, RaceWorlds, race_seed,
+        CHALLENGES, Challenge, CustomRace, Medal, NoCourse, RaceCar, RaceEntry, RaceKind, RacePick,
+        RaceRecords, RaceSketch, RaceWorlds, race_seed,
     },
+    vehicle::VehicleModel,
     weather::WeatherKind,
 };
 
@@ -41,6 +42,8 @@ pub(crate) enum RaceButton {
     Rivals(u8),
     Weather(WeatherKind),
     Utility(bool),
+    /// The model to take, where the race lets the player pick.
+    Car(VehicleModel),
     NewWorld,
     /// One of the worlds raced in before.
     Recent(usize),
@@ -61,6 +64,9 @@ pub(crate) enum RaceText {
     Description,
     Course,
     Goal,
+    /// How it is lost, if it can be, and what earns the medals.
+    Lose,
+    Medals,
     Car,
     Utilities,
     Rivals,
@@ -69,6 +75,10 @@ pub(crate) enum RaceText {
     /// The seed of a world raced in before.
     Recent(usize),
 }
+
+/// The picture of the course.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct RaceMapFace;
 
 /// The number input with the world's seed.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -80,6 +90,8 @@ pub(crate) enum RaceSection {
     /// Setting up the player's own race.
     #[default]
     Custom,
+    /// Picking a model.
+    Cars,
     /// The worlds raced in before, and one of them.
     Recents,
     Recent(usize),
@@ -88,12 +100,17 @@ pub(crate) enum RaceSection {
     SetUpCar,
     /// The chosen race could not be laid out.
     NoCourse,
+    /// Its map is still being worked out.
+    Drawing,
 }
 
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct RacesViewModel {
     pub(crate) chosen: Option<Challenge>,
+    pick: VehicleModel,
     no_course: bool,
+    map: Option<Handle<Image>>,
+    drawing: bool,
     rows: Vec<String>,
     texts: Vec<(RaceText, String)>,
     lines: Vec<(RaceText, CarbonRichText)>,
@@ -145,6 +162,8 @@ pub(crate) fn sync_races_view_model(
     records: Res<RaceRecords>,
     worlds: Res<RaceWorlds>,
     no_course: Res<NoCourse>,
+    sketch: Res<RaceSketch>,
+    pick: Res<RacePick>,
     strings: Res<CarbonStrings>,
     index: Res<CarbonReferenceIndex>,
     reveal: Res<CarbonReveal>,
@@ -176,6 +195,7 @@ pub(crate) fn sync_races_view_model(
                 (!names.is_empty()).then(|| names.join(", ")),
             )
         }
+        RaceCar::Picked => (rich("race.car_picked", &[]), None),
         RaceCar::Own { utility } => (
             rich("race.car_own", &[]),
             utility.then(|| strings.text("race.utility_own")),
@@ -189,6 +209,8 @@ pub(crate) fn sync_races_view_model(
         RaceKind::TimedRun => "race.goal.timed",
         RaceKind::CrossCountry => "race.goal.cross-country",
         RaceKind::RoadRace => "race.goal.road",
+        RaceKind::Circuit => "race.goal.circuit",
+        RaceKind::LastCar => "race.goal.last-car",
     };
     let rivals = if race.rivals == 0 {
         rich("race.rivals_none", &[])
@@ -197,6 +219,16 @@ pub(crate) fn sync_races_view_model(
             "race.rivals",
             &[("count", emphasis(race.rivals.to_string()))],
         )
+    };
+    let lose = match race.kind {
+        RaceKind::TimedRun => "race.lose.timed",
+        RaceKind::LastCar => "race.lose.last-car",
+        _ => "race.lose.none",
+    };
+    let medals = if race.rivals == 0 {
+        "race.medals.time"
+    } else {
+        "race.medals.place"
     };
     let kilometres = emphasis(format!("{:.1}", race.length / 1000.0));
     let sky = emphasis(weather_name(&strings, race.weather));
@@ -220,9 +252,18 @@ pub(crate) fn sync_races_view_model(
             rich(&format!("race.{}.description", race.id), &[]),
         ),
         (RaceText::Goal, rich(goal, &[])),
+        (RaceText::Lose, rich(lose, &[])),
+        (RaceText::Medals, rich(medals, &[])),
         (
             RaceText::Course,
-            rich("race.course", &[("distance", kilometres)]),
+            if race.kind == RaceKind::LastCar {
+                rich("race.loop", &[("distance", kilometres)])
+            } else if race.kind.laps() {
+                let laps = emphasis(race.laps.to_string());
+                rich("race.laps", &[("laps", laps), ("distance", kilometres)])
+            } else {
+                rich("race.course", &[("distance", kilometres)])
+            },
         ),
         (RaceText::Car, car),
         (RaceText::Utilities, utilities),
@@ -239,7 +280,10 @@ pub(crate) fn sync_races_view_model(
     }
     view_model.set_if_neq(RacesViewModel {
         chosen: Some(race),
+        pick: pick.0,
         no_course: no_course.0,
+        map: sketch.image.clone(),
+        drawing: sketch.drawing,
         rows,
         texts,
         lines,
@@ -249,12 +293,21 @@ pub(crate) fn sync_races_view_model(
 
 pub(crate) fn races_projection(
     view_model: Res<RacesViewModel>,
-    added: Query<(), Or<(Added<RaceText>, Added<RaceButton>, Added<RaceSection>)>>,
+    added: Query<
+        (),
+        Or<(
+            Added<RaceText>,
+            Added<RaceButton>,
+            Added<RaceSection>,
+            Added<RaceMapFace>,
+        )>,
+    >,
     mut texts: Query<(&RaceText, &mut Text), Without<CarbonRichText>>,
     mut lines: Query<(&RaceText, &mut CarbonRichText)>,
     mut tabs: Query<(&RaceButton, &mut CarbonTab)>,
     mut sections: Query<(&RaceSection, &mut Node, &mut Visibility)>,
     seeds: Query<(Entity, &NumberInputValue), With<SeedInput>>,
+    mut maps: Query<(&mut ImageNode, &mut Visibility), (With<RaceMapFace>, Without<RaceSection>)>,
     mut commands: Commands,
 ) {
     if !view_model.is_changed() && added.is_empty() {
@@ -268,6 +321,15 @@ pub(crate) fn races_projection(
         if *shown != seed {
             commands.entity(entity).insert(seed);
         }
+    }
+    for (mut face, mut visibility) in &mut maps {
+        visibility.set_if_neq(match &view_model.map {
+            Some(map) => {
+                face.image.clone_from(map);
+                Visibility::Inherited
+            }
+            None => Visibility::Hidden,
+        });
     }
     for (kind, mut line) in &mut lines {
         if let Some((_, value)) = view_model.lines.iter().find(|(text, _)| text == kind)
@@ -302,6 +364,7 @@ pub(crate) fn races_projection(
             RaceButton::Rivals(count) => race.rivals == count,
             RaceButton::Weather(kind) => race.weather == kind,
             RaceButton::Utility(utility) => race.car == RaceCar::Own { utility },
+            RaceButton::Car(model) => view_model.pick == model,
             RaceButton::NewWorld => false,
             RaceButton::Recent(index) => view_model.recent.get(index) == Some(&race.seed),
         };
@@ -311,11 +374,13 @@ pub(crate) fn races_projection(
     for (section, mut node, mut visibility) in &mut sections {
         let shown = match section {
             RaceSection::Custom => race.is_custom(),
+            RaceSection::Cars => race.car == RaceCar::Picked,
             RaceSection::Recents => !view_model.recent.is_empty(),
             RaceSection::Recent(index) => *index < view_model.recent.len(),
             RaceSection::Start => !own,
             RaceSection::SetUpCar => own,
             RaceSection::NoCourse => view_model.no_course,
+            RaceSection::Drawing => view_model.drawing,
         };
         // Hidden as well, so the keyboard skips it.
         let (display, visible) = if shown {
@@ -335,10 +400,15 @@ pub(crate) fn activate_race_button(
     mut custom: ResMut<CustomRace>,
     worlds: Res<RaceWorlds>,
     mut no_course: ResMut<NoCourse>,
+    mut pick: ResMut<RacePick>,
 ) {
     let Ok(button) = buttons.get(activate.entity) else {
         return;
     };
+    if let RaceButton::Car(model) = *button {
+        pick.0 = model;
+        return;
+    }
     no_course.0 = false;
     let race = &mut custom.0;
     match *button {
@@ -353,6 +423,7 @@ pub(crate) fn activate_race_button(
         RaceButton::Rivals(count) => race.rivals = count,
         RaceButton::Weather(kind) => race.weather = kind,
         RaceButton::Utility(utility) => race.car = RaceCar::Own { utility },
+        RaceButton::Car(_) => return,
         RaceButton::NewWorld => race.seed = race_seed(),
         RaceButton::Recent(index) => race.seed = worlds.get(index).unwrap_or(race.seed),
     }

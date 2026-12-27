@@ -174,7 +174,7 @@ pub(crate) fn begin_loading(
         *rules = setup.rules;
     }
     let entry = mode.is_race().then_some(race.entry.0);
-    let race_car = entry.map(|entry| entry.car);
+    let race_car = entry.map(|entry| entry.car.with(race.pick.0));
     if let Some(RaceCar::Given { build: given, .. }) = race_car {
         *build = given;
     }
@@ -215,7 +215,7 @@ pub(crate) fn begin_loading(
         race_car,
     };
     belongings.start(saved.as_ref(), &game, seed);
-    let terrain = Terrain::new(seed);
+    let terrain = entry.map_or_else(|| Terrain::new(seed), |entry| Terrain::new(entry.world()));
     if mode.is_race() {
         pose = race.begin(&terrain.height).unwrap_or(pose);
     } else {

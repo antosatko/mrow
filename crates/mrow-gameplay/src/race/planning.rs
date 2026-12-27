@@ -13,7 +13,7 @@ use bevy::{
 };
 use mrow_core::{state::AppState, storage::Storage};
 
-use super::{Challenge, Course, NoCourse, Race, RaceEntry, RaceWorlds, course};
+use super::{Challenge, Course, NoCourse, Race, RaceEntry, RacePick, RaceWorlds, course};
 use crate::{
     car::StartPose,
     terrain::{Survey, TerrainFocus, TerrainHeight},
@@ -29,6 +29,11 @@ pub(crate) struct Planning {
 }
 
 impl Planning {
+    /// Keeps the course of a race that was laid out ahead of it.
+    pub(super) fn know(&mut self, challenge: Challenge, course: Arc<Course>) {
+        self.planned = Some((challenge, course));
+    }
+
     /// Share of the search for a course that is done.
     pub fn progress(&self) -> f32 {
         self.searched.load(Ordering::Relaxed) as f32 / 1000.0
@@ -39,6 +44,7 @@ impl Planning {
 #[derive(SystemParam)]
 pub(crate) struct RaceStart<'w> {
     pub entry: Res<'w, RaceEntry>,
+    pub pick: Res<'w, RacePick>,
     planning: ResMut<'w, Planning>,
     race: ResMut<'w, Race>,
     no_course: ResMut<'w, NoCourse>,

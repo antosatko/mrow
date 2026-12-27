@@ -9,7 +9,7 @@ use bevy::prelude::*;
 
 use super::{Race, RaceMap, RacePhase, course::START_LINE};
 use crate::{
-    car::{AiCar, Car, CarControls, CarMake, CarTuning, spawn_ai_car, steer_limit},
+    car::{AiCar, Car, CarControls, CarMake, StartPose, spawn_ai_car, steer_limit},
     layers::GameLayer,
     terrain::TerrainChunks,
     vehicle::VehicleBuild,
@@ -17,12 +17,15 @@ use crate::{
 
 /// Share of the course's speed the slowest rival drives at, and what each
 /// faster one adds.
-const SLOWEST: f32 = 0.82;
-const FASTER: f32 = 0.035;
+const SLOWEST: f32 = 0.9;
+const FASTER: f32 = 0.02;
+/// Most over the course's speed one goes, however far behind.
+const BOLDEST: f32 = 1.12;
 /// How much rivals ease off ahead of the player and push on behind, and the
 /// gap in metres at which they do so fully.
-const CATCH_UP: f32 = 0.12;
-const CATCH_UP_GAP: f32 = 250.0;
+const EASE_OFF: f32 = 0.12;
+const PUSH_ON: f32 = 0.22;
+const CATCH_UP_GAP: f32 = 150.0;
 /// Seconds without moving, or tipped over, before a rival is set back.
 const STUCK: f32 = 3.0;
 /// The same for one this far off the course, in metres, at once.
@@ -32,17 +35,76 @@ const ROOM: f32 = 12.0;
 /// Height a car is set down from.
 const CLEARANCE: f32 = 0.9;
 
+/// Metres between the middles of two cars side by side.
+const ABEAM: f32 = 2.7;
+/// Seconds ahead a rival looks for cars in its way, and the least metres.
+const LOOK: f32 = 1.4;
+const LOOK_LEAST: f32 = 9.0;
+/// Metres from the course's middle a rival goes to pass, on a road and off.
+const ROAD_ROOM: f32 = 3.4;
+const OPEN_ROOM: f32 = 9.0;
+/// Metres to the side a rival moves in a second.
+const SWERVE: f32 = 4.5;
+
+/// A car on the course, as the others see it.
+#[derive(Clone, Copy, Debug)]
+struct Other {
+    who: Entity,
+    along: f32,
+    side: f32,
+    speed: f32,
+}
+
+/// The lane to take past what is in the way, and the speed to fall back to
+/// if there is no room beside it. `gaps` gives the metres to each car ahead.
+fn way_past(
+    side: f32,
+    lane: f32,
+    speed: f32,
+    room: f32,
+    gaps: impl Iterator<Item = (f32, Other)> + Clone,
+) -> (f32, Option<f32>) {
+    let look = (speed * LOOK).max(LOOK_LEAST);
+    let near = gaps.filter(|(gap, _)| (-3.0..look).contains(gap));
+    let free = |to: f32| (near.clone()).all(|(_, other)| (other.side - to).abs() > ABEAM);
+    // Only what it would catch up with, or already stands beside.
+    let slowest = (near.clone())
+        .filter(|(gap, other)| {
+            (other.side - lane).abs() < ABEAM && (other.speed < speed + 0.5 || *gap < 3.0)
+        })
+        .map(|(_, other)| other.speed)
+        .min_by(f32::total_cmp);
+    let Some(slowest) = slowest else {
+        return (lane, None);
+    };
+    let past = (near.clone())
+        .flat_map(|(_, other)| [other.side - ABEAM - 0.2, other.side + ABEAM + 0.2])
+        .filter(|to| to.abs() <= room && free(*to))
+        .min_by(|a, b| (a - side).abs().total_cmp(&(b - side).abs()));
+    match past {
+        Some(to) => (to, None),
+        None => (lane, Some(slowest)),
+    }
+}
+
 #[derive(Component, Debug)]
 pub(super) struct Rival {
     /// How far along the course it is, and how far right of it it keeps.
     along: f32,
     lane: f32,
+    /// Where it steers for now, off its lane to pass others.
+    aim: f32,
     speed: f32,
     skill: f32,
+    make: CarMake,
     /// Its car, while near the player.
     pub body: Option<Entity>,
     stuck: f32,
     pub finished: bool,
+    /// Taken out of the race: it rolls to a stop and stays.
+    pub out: bool,
+    /// Where it stands since then.
+    rest: Option<StartPose>,
     /// Metres left to the finish.
     remaining: f32,
     /// Where it is, seen from above.
@@ -52,16 +114,23 @@ pub(super) struct Rival {
 impl Rival {
     /// Rival `number` starts in front of those after it and is a little
     /// faster, so the field strings out.
-    pub fn new(number: usize, along: f32, lane: f32) -> Self {
+    pub fn new(number: usize, along: f32, lane: f32, build: VehicleBuild) -> Self {
         let rank = usize::from(super::MAX_RIVALS).saturating_sub(1 + number);
         Self {
             along,
             lane,
+            aim: lane,
             speed: 0.0,
             skill: SLOWEST + FASTER * rank as f32,
+            make: CarMake {
+                model: build.model,
+                tuning: build.tuning(),
+            },
             body: None,
             stuck: 0.0,
             finished: false,
+            out: false,
+            rest: None,
             remaining: f32::INFINITY,
             at: Vec2::ZERO,
         }
@@ -73,14 +142,12 @@ pub(super) fn drive_rivals(
     mut commands: Commands,
     time: Res<Time>,
     race: Res<Race>,
-    tuning: Res<CarTuning>,
-    build: Res<VehicleBuild>,
     chunks: Res<TerrainChunks>,
-    players: Query<&Transform, With<Car>>,
-    mut rivals: Query<&mut Rival>,
+    players: Query<(Entity, &Transform, &LinearVelocity), With<Car>>,
+    mut rivals: Query<(Entity, &mut Rival)>,
     mut cars: Query<(&mut AiCar, &Transform, &LinearVelocity), Without<Car>>,
 ) {
-    let Ok(player) = players.single() else {
+    let Ok((player_car, player, player_velocity)) = players.single() else {
         return;
     };
     let dt = time.delta_secs();
@@ -90,20 +157,86 @@ pub(super) fn drive_rivals(
     let Some(finish) = course.gates.last() else {
         return;
     };
-    for mut rival in &mut rivals {
+    let beside = |who, at: Vec2, along: f32, speed| Other {
+        who,
+        along,
+        side: course.side(at, along),
+        speed,
+    };
+    let here = player.translation.xz();
+    let (along, _) = course.nearest(here, race.along, 80.0, 120.0);
+    let pace = player_velocity.dot(course.direction(along));
+    let others: Vec<Other> = (rivals.iter())
+        .filter(|(_, rival)| rival.body.is_some())
+        .map(|(who, rival)| beside(who, rival.at, rival.along, rival.speed))
+        .chain([beside(player_car, here, along, pace)])
+        .collect();
+    let room = if course.on_road { ROAD_ROOM } else { OPEN_ROOM };
+    let layers = CollisionLayers::new(
+        GameLayer::Prop,
+        [GameLayer::Ground, GameLayer::Car, GameLayer::Prop],
+    );
+    for (who, mut rival) in &mut rivals {
+        if rival.out {
+            let body = rival.body.and_then(|body| cars.get_mut(body).ok());
+            if let Some((mut ai, transform, velocity)) = body {
+                rival.speed = velocity.length();
+                rival.at = transform.translation.xz();
+                rival.along = course.nearest(rival.at, rival.along, 20.0, 60.0).0;
+                ai.controls = CarControls {
+                    brake: 0.3,
+                    ..default()
+                };
+                let forward = transform.forward();
+                let rest = StartPose {
+                    position: transform.translation,
+                    yaw: (-forward.x).atan2(-forward.z),
+                    exact: true,
+                };
+                rival.rest = Some(rest);
+                // Without land under it, it would fall.
+                if !chunks.ready_around(rest.position, 0)
+                    && let Some(body) = rival.body.take()
+                {
+                    commands.entity(body).try_despawn();
+                }
+                continue;
+            }
+            // Out of the player's sight it stops where it was; its car stands
+            // there again whenever the land does.
+            let rest = match rival.rest {
+                Some(rest) => rest,
+                None => {
+                    let mut rest = race.pose(rival.along, rival.lane);
+                    rest.position.y += CLEARANCE;
+                    rest
+                }
+            };
+            rival.rest = Some(rest);
+            rival.speed = 0.0;
+            if player.translation.distance(rest.position) > ROOM
+                && chunks.ready_around(rest.position, 0)
+            {
+                let body = spawn_ai_car(&mut commands, rival.make, rest.position, rest.yaw, layers);
+                commands.entity(body).insert(Name::new("Rival car"));
+                rival.body = Some(body);
+            }
+            continue;
+        }
         let gap = if rival.remaining.is_finite() {
             ((player_left - rival.remaining) / CATCH_UP_GAP).clamp(-1.0, 1.0)
         } else {
             0.0
         };
-        let skill = rival.skill * (1.0 - CATCH_UP * gap);
+        let catch_up = if gap > 0.0 { EASE_OFF } else { PUSH_ON };
+        let skill = rival.skill * (1.0 - catch_up * gap);
         let allowed = course.speed(rival.along + rival.speed * 0.3);
         let wanted = if waiting {
             0.0
         } else if rival.finished {
             8.0
         } else {
-            allowed.min(tuning.top_speed) * skill
+            allowed.min(rival.make.tuning.top_speed) * skill.min(BOLDEST)
         };
 
         // A car spawned this frame is not in the world yet.
@@ -120,16 +253,8 @@ pub(super) fn drive_rivals(
             let clear = waiting || player.translation.distance(pose.position) > ROOM;
             let over = rival.along >= course.length() - 16.0;
             if clear && !over && chunks.ready_around(pose.position, 0) {
-                let layers = CollisionLayers::new(
-                    GameLayer::Prop,
-                    [GameLayer::Ground, GameLayer::Car, GameLayer::Prop],
-                );
                 let at = pose.position + Vec3::Y * CLEARANCE;
-                let make = CarMake {
-                    model: build.model,
-                    tuning: *tuning,
-                };
-                let body = spawn_ai_car(&mut commands, make, at, pose.yaw, layers);
+                let body = spawn_ai_car(&mut commands, rival.make, at, pose.yaw, layers);
                 let velocity = course.direction(rival.along) * rival.speed;
                 commands
                     .entity(body)
@@ -171,8 +296,20 @@ pub(super) fn drive_rivals(
             continue;
         }
 
+        let gaps = (others.iter())
+            .filter(|other| other.who != who)
+            .map(|other| (course.gap(along, other.along), *other));
+        let side = course.side(rival.at, along);
+        let (to, behind) = if waiting {
+            (rival.lane, None)
+        } else {
+            way_past(side, rival.lane, rival.speed, room, gaps)
+        };
+        rival.aim += (to - rival.aim).clamp(-SWERVE * dt, SWERVE * dt);
+        let wanted = behind.map_or(wanted, |behind| wanted.min((behind - 1.0).max(0.0)));
+
         // Aim at a point on the line ahead, further the faster it goes.
-        let ahead = race.pose(along + 7.0 + rival.speed * 0.45, rival.lane);
+        let ahead = race.pose(along + 7.0 + rival.speed * 0.45, rival.aim);
         let local = transform.rotation.inverse() * (ahead.position - position);
         let angle = (-local.x).atan2(-local.z);
         let limit = steer_limit(speed);
@@ -195,6 +332,21 @@ pub(super) fn drive_rivals(
     }
 }
 
+/// Takes the last car out each time the cut comes, while it is not the
+/// player's. Gives whether it is.
+pub(super) fn cut_last(rivals: &mut Query<&mut Rival>, player_left: f32) -> bool {
+    let last = (rivals.iter_mut())
+        .filter(|rival| !rival.out)
+        .max_by(|a, b| a.remaining.total_cmp(&b.remaining));
+    match last {
+        Some(mut rival) if rival.remaining > player_left => {
+            rival.out = true;
+            false
+        }
+        _ => true,
+    }
+}
+
 /// The player's place among the rivals, and the rivals' on the map.
 pub(super) fn rank(
     mut race: ResMut<Race>,
@@ -203,7 +355,12 @@ pub(super) fn rank(
     rivals: Query<&Rival>,
 ) {
     map.rivals.clear();
-    map.rivals.extend(rivals.iter().map(|rival| rival.at));
+    map.rivals.extend(
+        rivals
+            .iter()
+            .filter(|rival| !rival.out)
+            .map(|rival| rival.at),
+    );
     let Ok(player) = players.single() else {
         return;
     };
@@ -213,9 +370,12 @@ pub(super) fn rank(
     let left = race.remaining(player.translation.xz(), race.along);
     let ahead = rivals
         .iter()
-        .filter(|rival| rival.finished || rival.remaining < left)
+        .filter(|rival| !rival.out && (rival.finished || rival.remaining < left))
         .count();
-    if race.place != ahead + 1 {
-        race.place = ahead + 1;
-    }
+    let race = race.bypass_change_detection();
+    race.place = ahead + 1;
+    let running = || rivals.iter().filter(|rival| !rival.out);
+    race.running = running().count() + 1;
+    let last = running().map(|rival| rival.remaining).fold(left, f32::max);
+    race.last_behind = last - left;
 }

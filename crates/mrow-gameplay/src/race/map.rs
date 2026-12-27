@@ -50,7 +50,9 @@ pub(super) fn draw_map(
             low,
             span,
             course: race.course.clone(),
-            task: Some(AsyncComputeTaskPool::get().spawn(async move { paint(&height, low, span) })),
+            task: Some(
+                AsyncComputeTaskPool::get().spawn(async move { land(&height, low, span, PIXELS) }),
+            ),
             ..default()
         };
         return;
@@ -82,9 +84,9 @@ pub(super) fn draw_map(
 
 /// Water in blue, and land from green to bare rock and snow by its height,
 /// lit from the north-west so hills show.
-fn paint(height: &TerrainHeight, low: Vec2, span: f32) -> Vec<u8> {
-    let side = PIXELS as usize;
-    let step = span / PIXELS as f32;
+pub(super) fn land(height: &TerrainHeight, low: Vec2, span: f32, pixels: u32) -> Vec<u8> {
+    let side = pixels as usize;
+    let step = span / pixels as f32;
     let ground: Vec<f32> = (0..side * side)
         .map(|index| {
             let pixel = Vec2::new((index % side) as f32, (index / side) as f32) + 0.5;

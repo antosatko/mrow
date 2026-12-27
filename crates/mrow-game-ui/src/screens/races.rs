@@ -22,8 +22,8 @@ use crate::{
     hud_look::{HudIcon, MUTED, hud_icon},
     race_hud::ResultText,
     races::{
-        LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceSection, RaceText, RacesViewModel, SeedInput,
-        activate_race_button, start_race, type_seed,
+        LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceMapFace, RaceSection, RaceText, RacesViewModel,
+        SeedInput, activate_race_button, start_race, type_seed,
     },
 };
 use mrow_core::state::AppState;
@@ -31,6 +31,7 @@ use mrow_gameplay::{
     ExitRequest, ExitTarget,
     race::{RaceKind, RaceRestart, RaceWorlds},
     ui_stack::{UiLayer, UiStack},
+    vehicle::VehicleModel,
     weather::WeatherKind,
 };
 
@@ -64,6 +65,9 @@ pub(crate) fn scene() -> impl SceneList {
     }
 }
 
+/// Side of the map, in pixels.
+const MAP_SIDE: f32 = 380.0;
+
 fn list() -> impl SceneList {
     let rows: Vec<_> = (0..RACE_ROWS).map(race_row).collect();
     bsn_list! {
@@ -96,6 +100,9 @@ fn details() -> impl SceneList {
         --
         @race_line(RaceText::Description, 16.0)
         --
+        @choices("race.pick_title", cars())
+        RaceSection::Cars
+        --
         Node { width: percent(100) }
         RaceSection::NoCourse
         Children [
@@ -107,26 +114,77 @@ fn details() -> impl SceneList {
         --
         Node {
             width: percent(100),
-            flex_direction: FlexDirection::Column,
+            column_gap: px(28),
+            row_gap: px(12),
+            flex_wrap: FlexWrap::Wrap,
             margin: UiRect::vertical(px(8)),
         }
         Children [
-            @fact(HudIcon::Pointer, RaceText::Goal)
+            @map()
             --
-            @fact(HudIcon::TurnAround, RaceText::Course)
-            --
-            @fact(HudIcon::Engine, RaceText::Car)
-            --
-            @fact(HudIcon::Reactor, RaceText::Utilities)
-            --
-            @fact(HudIcon::Raider, RaceText::Rivals)
-            --
-            @fact(HudIcon::Cloudy, RaceText::Weather)
-            --
-            @fact(HudIcon::Praise, RaceText::Best)
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(300),
+                flex_direction: FlexDirection::Column,
+            }
+            Children [
+                @fact(HudIcon::Pointer, RaceText::Goal)
+                --
+                @fact(HudIcon::Warning, RaceText::Lose)
+                --
+                @fact(HudIcon::Raider, RaceText::Rivals)
+                --
+                @fact(HudIcon::Praise, RaceText::Medals)
+                --
+                @fact(HudIcon::TurnAround, RaceText::Course)
+                --
+                @fact(HudIcon::Engine, RaceText::Car)
+                --
+                @fact(HudIcon::Reactor, RaceText::Utilities)
+                --
+                @fact(HudIcon::Cloudy, RaceText::Weather)
+                --
+                @fact(HudIcon::Done, RaceText::Best)
+            ]
         ]
         --
         @custom_race()
+    }
+}
+
+/// The course over its land, and what the marks on it mean.
+fn map() -> impl Scene {
+    bsn! {
+        Node {
+            width: px(MAP_SIDE),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(8),
+        }
+        Children [
+            Node {
+                width: px(MAP_SIDE),
+                height: px(MAP_SIDE),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px(1)),
+            }
+            template(|ctx| Ok(BorderColor::all(ctx.resource::<CarbonTheme>().line)))
+            Children [
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                }
+                ImageNode
+                RaceMapFace
+                --
+                Node
+                RaceSection::Drawing
+                Children [ @muted_text("race.map.drawing", 14.0) ]
+            ]
+            --
+            @muted_text("race.map.legend", 13.0)
+        ]
     }
 }
 
@@ -148,6 +206,17 @@ fn fact(icon: HudIcon, text: RaceText) -> impl Scene {
             Children [ @race_line(text, 16.0) ]
         ]
     }
+}
+
+fn cars() -> Vec<impl Scene> {
+    [
+        (VehicleModel::Hatchback, "garage.model.hatchback"),
+        (VehicleModel::Rally, "garage.model.rally"),
+        (VehicleModel::Buggy, "garage.model.buggy"),
+        (VehicleModel::Truck, "garage.model.truck"),
+    ]
+    .map(|(model, label)| choice(label, RaceButton::Car(model)))
+    .into()
 }
 
 /// The choices for a race of one's own.
@@ -279,6 +348,8 @@ const fn kind_label(kind: RaceKind) -> &'static str {
         RaceKind::TimedRun => "race.kind.timed",
         RaceKind::CrossCountry => "race.kind.cross-country",
         RaceKind::RoadRace => "race.kind.road",
+        RaceKind::Circuit => "race.kind.circuit",
+        RaceKind::LastCar => "race.kind.last-car",
     }
 }
 

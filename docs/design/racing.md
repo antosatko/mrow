@@ -12,6 +12,20 @@ the car: a given build with its utilities, or the player's own
   says what lies between: land no straight line crosses, a drop to a finish
   well inland, or the strait the Spires stand in.
 - **Road race**: along a road through every gate, for a place.
+- **Circuit**: laps of a loop of roads, for a place. The world has its places
+  in a ring (`Places::Ring`); `Course::circuit` repeats the loop's points for
+  each lap, so nothing else needs to know that it comes round again.
+- **Last car**: the same loop, but every `CUT` seconds the last car is out.
+  It stays on the road where it stopped, also when its land is loaded anew.
+
+A car is given, the player's own, or picked from the whole models, all tuned
+alike (`RaceCar::Picked`, `RacePick`).
+
+The race screen shows the whole course on a map (`race/sketch.rs`). Those of
+the premade races ship in `assets/ui/races/`: draw them again with
+`examples/race_maps.rs` after changing a race or the land. The map of a custom
+race is worked out in the background, and says beforehand if there is no
+course.
 
 To add a challenge, add it to `CHALLENGES` with its strings
 (`race.<id>.*`). Give it a seed of its own, chosen by comparing the courses
@@ -53,6 +67,10 @@ multiples of it. Race places earn the medals where there are rivals.
 `records.txt`, so a challenge moved to another world starts afresh.
 
 ## Rivals (`race/rivals.rs`)
+
+What a rival drives follows from the race, never from the player's car
+(`Challenge::rival_build`). Rivals pass others, the player included, on the
+side with room, or fall in behind (`way_past`).
 
 A `Rival` is a position along the course. Near the player it drives a real
 car (`AiCar`) after the course's line, each a little faster than the one
