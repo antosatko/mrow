@@ -155,9 +155,11 @@ def start(*arguments, wait=300, **named):
 
 
 def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
-          save=None, idle=900, play=True, private=False, keep=False):
+          save=None, idle=900, play=True, private=False, keep=False,
+          race=None):
     """Starts a game with scratch data and waits until it can be played. `keep`
-    leaves what the last game of this name saved, except its settings."""
+    leaves what the last game of this name saved, except its settings. `race`
+    is the id of a race to start instead of a drive."""
     binary = pathlib.Path(binary or BINARY).resolve()
     if not binary.exists():
         raise GameError(f"{binary} is not built: tools/mrow.py build")
@@ -218,7 +220,10 @@ def _start(name=None, seed=3008233170, mode="zen", binary=None, settings=None,
         begun = ("MainMenu", "Loading", "InGame")
         app = game.until(lambda: (app := game.state()["app"]) in begun and app,
                          90, "the main menu")
-        if play:
+        if race:
+            game.call("mrow.race", {"id": race})
+            game.wait_ready(180)
+        elif play:
             if app == "MainMenu":
                 game.call("mrow.play")
             game.wait_ready(180)

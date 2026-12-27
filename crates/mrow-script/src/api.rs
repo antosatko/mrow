@@ -14,6 +14,7 @@ use mrow_gameplay::{
     car::{Car, CarDamage, CarTelemetry, heading},
     console::{ConsoleLog, ConsoleOutcome, TeleportHold, run_line},
     deliveries::Deliveries,
+    race::{CHALLENGES, Race, RaceEntry},
     settings::PlayerSettings,
     shops::Scrap,
     terrain::{Terrain, TerrainChunks, WATER_LEVEL},
@@ -60,6 +61,11 @@ pub static METHODS: &[Method] = &[
         "mrow.play",
         "{} -> load the autosave, from the main menu or anew from a drive, with nothing left of any script",
         play,
+    ),
+    method(
+        "mrow.race",
+        "{id?, show?} -> start a race by its id, such as ring-road, or with show: true open the race screen on it; without one, how the race stands, or the ids",
+        race,
     ),
     method(
         "mrow.do",
@@ -376,6 +382,59 @@ fn play(world: &mut World, _: &Value) -> Answer {
         .resource_mut::<NextState<AppState>>()
         .set(AppState::Loading);
     Ok(json!("loading"))
+}
+
+/// How far ahead on the course `standing` looks, for a script to steer to.
+const AHEAD: f32 = 18.0;
+
+/// Starts a race as its screen does, or tells how the one being run stands.
+fn race(world: &mut World, params: &Value) -> Answer {
+    let state = *world.resource::<State<AppState>>().get();
+    let Some(id) = params.get("id").and_then(Value::as_str) else {
+        if state != AppState::InGame || *world.resource::<GameMode>() != GameMode::Race {
+            let ids: Vec<&str> = CHALLENGES.iter().map(|race| race.id).collect();
+            return Ok(json!({ "ids": ids }));
+        }
+        return Ok(standing(world.resource::<Race>()));
+    };
+    if !matches!(
+        state,
+        AppState::MainMenu | AppState::RaceSelect | AppState::InGame
+    ) {
+        return Err(format!(
+            "the game is in {state:?}, not in the main menu or a drive"
+        ));
+    }
+    let challenge = (CHALLENGES.iter().find(|race| race.id == id))
+        .ok_or_else(|| format!("no race {id}; mrow.race without an id lists them"))?;
+    let show = params.get("show").and_then(Value::as_bool) == Some(true);
+    world.resource_mut::<RaceEntry>().0 = *challenge;
+    *world.resource_mut::<GameMode>() = GameMode::Race;
+    *world.resource_mut::<GameStartMode>() = GameStartMode::NewGame;
+    world.resource_mut::<NextState<AppState>>().set(if show {
+        AppState::RaceSelect
+    } else {
+        AppState::Loading
+    });
+    Ok(json!(if show { "shown" } else { "loading" }))
+}
+
+fn standing(race: &Race) -> Value {
+    let gate = race.next_gate();
+    json!({
+        "phase": format!("{:?}", race.phase),
+        "clock": race.clock,
+        "left": race.left,
+        "cut": race.cut,
+        "place": race.place,
+        "field": race.field,
+        "lap": race.lap(),
+        "ahead": race.ahead(AHEAD).to_array(),
+        "next": race.next,
+        "gates": race.gates().len(),
+        "gate": gate.map(|gate| gate.at.to_array()),
+        "forward": gate.map(|gate| gate.forward.to_array()),
+    })
 }
 
 fn outcome(line: &str, outcome: &ConsoleOutcome) -> Value {
