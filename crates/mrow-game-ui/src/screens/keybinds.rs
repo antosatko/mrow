@@ -29,9 +29,7 @@ use super::window::{app_window, game_window};
 const SLOT_WIDTH: f32 = 128.0;
 
 fn spec() -> WindowSpec {
-    WindowSpec::new("keybinds.title", WindowSize::Dock)
-        .with_help("keybinds.title", "keybinds.help")
-        .closable()
+    WindowSpec::new("keybinds.title", WindowSize::Dock).closable()
 }
 
 /// In-game keybinds window, opened from the Settings panel.

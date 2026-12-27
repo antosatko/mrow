@@ -1,6 +1,6 @@
 //! The Carbon window: the one shell every menu, dialog, and screen uses, so
-//! all windows share the backdrop, place, title bar, help card, and Close
-//! control by default.
+//! all windows share the backdrop, place, title bar, and Close control by
+//! default.
 //!
 //! `window(z, spec, contents)` returns the window root. Closing is reported,
 //! not performed: the Close button triggers `WindowCloseRequested` on the root,
@@ -22,7 +22,6 @@ use bevy::{
 use crate::{
     CarbonButtonTone, CarbonTheme, action_button,
     dusk::{heading, menu_shade, title_line},
-    help_affordance,
 };
 
 /// Where a window stands. None floats: menus and docks leave the world in
@@ -52,9 +51,6 @@ impl WindowSize {
 pub struct WindowSpec {
     pub title: &'static str,
     pub size: WindowSize,
-    /// Title and body of the "?" help card. Omit when the window's purpose is
-    /// obvious from its content.
-    pub help: Option<(&'static str, &'static str)>,
     /// Whether the title bar shows a Close button.
     pub closable: bool,
     /// Size of the title in px, if not the usual one.
@@ -67,15 +63,9 @@ impl WindowSpec {
         Self {
             title,
             size,
-            help: None,
             closable: false,
             title_size: None,
         }
-    }
-
-    pub const fn with_help(mut self, title: &'static str, description: &'static str) -> Self {
-        self.help = Some((title, description));
-        self
     }
 
     pub const fn titled(mut self, size: f32) -> Self {
@@ -155,7 +145,7 @@ pub(crate) fn dim_behind_topmost_window(
 }
 
 /// The Carbon window. Its title bar holds the title and, at the right, the
-/// "?" help and Close button. `contents` are stacked in a scrolling column
+/// Close button. `contents` are stacked in a scrolling column
 /// below it.
 pub fn window(z_index: i32, spec: WindowSpec, contents: impl SceneList) -> impl Scene {
     let size = spec.size;
@@ -237,9 +227,6 @@ fn plain(color: Color) -> BackgroundGradient {
 fn window_title_bar(spec: WindowSpec) -> impl Scene {
     let title = spec.title;
     let title_size = spec.title_size.unwrap_or(spec.size.title());
-    let help = spec
-        .help
-        .map(|(title, description)| vec![help_affordance(title, description)]);
     let close = spec.closable.then(|| vec![close_button()]);
     bsn! {
         Node {
@@ -265,8 +252,6 @@ fn window_title_bar(spec: WindowSpec) -> impl Scene {
                 flex_grow: 1.0,
                 min_width: px(0),
             }
-            --
-            {help}
             --
             {close}
         ]

@@ -34,9 +34,7 @@ use super::{
 };
 
 fn spec() -> WindowSpec {
-    WindowSpec::new("settings.title", WindowSize::Sheet)
-        .with_help("settings.title", "settings.help")
-        .closable()
+    WindowSpec::new("settings.title", WindowSize::Sheet).closable()
 }
 
 /// The Settings screen reached from the main menu.

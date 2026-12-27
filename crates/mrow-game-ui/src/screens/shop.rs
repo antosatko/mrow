@@ -16,9 +16,7 @@ use crate::shop::{BuyButton, JOB_ROW, ShopLine, ShopRowNode, ShopText, buy_ware}
 use mrow_gameplay::{shops::MAX_WARES, ui_stack::UiLayer};
 
 pub(crate) fn shop_panel() -> impl Scene {
-    let spec = WindowSpec::new("shop.title", WindowSize::Dock)
-        .with_help("shop.title", "shop.help")
-        .closable();
+    let spec = WindowSpec::new("shop.title", WindowSize::Dock).closable();
     let rows: Vec<_> = (0..MAX_WARES).map(ware_row).collect();
     bsn! {
         @game_window(32, UiLayer::Shop, spec, bsn_list! {

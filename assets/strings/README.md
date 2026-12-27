@@ -117,8 +117,7 @@ Every on-screen text is a key here. The groups:
 | `glossary.<term>.*` | Glossary terms (see below); `glossary.window.*` and `glossary.discovered` are the glossary window. Resource names are their glossary titles (`glossary.wood.title`). |
 | `notice.*` | Toasts. |
 
-Window help and "?" tips are a pair of keys: a title (often the window's
-title key) and a `…help` or `…_tip` text, shown in the reference card.
+"?" tips are a pair of keys: a title and a `…help` or `…_tip` text, shown in the reference card.
 
 Glossary terms:
 
@@ -186,7 +185,7 @@ English no longer has. `tools/strings_diff.py status` lists both.
 
 - Carbon widgets take keys wherever they take a label: `action_button`,
   `section_header`, `muted_text`, `eyebrow_text`, `key_hint`, cells and
-  tiles, `WindowSpec::new` and `with_help`, `CarbonReference::tip` and
+  tiles, `WindowSpec::new`, `CarbonReference::tip` and
   `guide`, and the game's `tipped_label`. For example
   `@action_button("menu.new_game", CarbonButtonTone::Secondary)`.
 - A `Text` that never changes gets `CarbonText("group.key")`, as in

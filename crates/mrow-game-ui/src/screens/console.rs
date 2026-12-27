@@ -22,9 +22,7 @@ use mrow_gameplay::{console::ConsoleRequest, ui_stack::UiLayer};
 use super::{gun_building::scrolling, window::game_window};
 
 pub(crate) fn console_panel() -> impl Scene {
-    let spec = WindowSpec::new("console.title", WindowSize::Dock)
-        .with_help("console.title", "console.help")
-        .closable();
+    let spec = WindowSpec::new("console.title", WindowSize::Dock).closable();
     bsn! {
         @game_window(35, UiLayer::Console, spec, bsn_list! {
             // As tall as `help`'s list, so the field stays in place.

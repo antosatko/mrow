@@ -300,7 +300,6 @@ pub const CARBON_DEFAULTS: &[(&str, &str)] = &[
     ("carbon.open_in_glossary", "Open in glossary"),
     ("carbon.unknown_title", "Unknown"),
     ("carbon.category.tip", "Tip"),
-    ("carbon.category.guide", "Screen guide"),
     (
         "carbon.gear_slot",
         "Equipment slot. Drag an item here to wear it, or drag it back to the bag to take it off.",

@@ -33,9 +33,7 @@ use super::window::{app_window, game_window};
 /// The load screen, from the main menu's Load game: the autosave and every
 /// manual slot.
 pub(crate) fn load_screen() -> impl SceneList {
-    let spec = WindowSpec::new("saves.load_title", WindowSize::Dock)
-        .with_help("saves.load_title", "saves.load_help")
-        .closable();
+    let spec = WindowSpec::new("saves.load_title", WindowSize::Dock).closable();
     let rows: Vec<_> = SaveSlot::all().map(|slot| load_row(slot, true)).collect();
     bsn_list! {
         Camera2d
@@ -54,9 +52,7 @@ pub(crate) fn load_screen() -> impl SceneList {
 /// the current game to the autosave first, so loading the autosave from here
 /// would change nothing.
 pub(crate) fn load_panel() -> impl Scene {
-    let spec = WindowSpec::new("saves.load_title", WindowSize::Dock)
-        .with_help("saves.load_title", "saves.load_game_help")
-        .closable();
+    let spec = WindowSpec::new("saves.load_title", WindowSize::Dock).closable();
     let rows: Vec<_> = SaveSlot::manual()
         .map(|slot| load_row(slot, false))
         .collect();
@@ -67,9 +63,7 @@ pub(crate) fn load_panel() -> impl Scene {
 
 /// The in-game save window: one row per manual slot.
 pub(crate) fn save_panel() -> impl Scene {
-    let spec = WindowSpec::new("saves.save_title", WindowSize::Dock)
-        .with_help("saves.save_title", "saves.save_help")
-        .closable();
+    let spec = WindowSpec::new("saves.save_title", WindowSize::Dock).closable();
     let rows: Vec<_> = SaveSlot::manual().map(save_row).collect();
     bsn! {
         @game_window(32, UiLayer::SaveGame, spec, bsn_list! { @slot_list(rows) })

@@ -56,7 +56,7 @@ pub use theme::{
 pub use widgets::{
     BUTTON_HEIGHT, CARBON_ICONS, CarbonIcon, CarbonItemGrid, Chooser, ITEM_GRID_MIN_CELL, MenuItem,
     PAPER_DOLL_SLOT_SIZE, action_button, badge, chooser, chooser_row, equipment_slot, eyebrow_text,
-    fitting_columns, gear_slot, help_affordance, item_art_card, item_art_slot, item_art_tile, item_grid,
+    fitting_columns, gear_slot, item_art_card, item_art_slot, item_art_tile, item_grid,
     item_grid_cell, item_grid_tile, item_icon_card, item_tile, item_tile_optional, key_badge,
     key_hint, key_hint_with, menu_item, muted_text, page_header, page_title, panel, paper_doll,
     paper_doll_slot, paper_doll_slot_with, reference_term, resource_cell, resource_grid,

@@ -50,22 +50,12 @@ pub(crate) fn spawn(world: &mut World) -> Result {
 
 /// `utility`: whether the car may carry one.
 fn scene(mode: GameMode, utility: bool) -> impl SceneList {
-    let (title, help, back) = match mode {
-        GameMode::Adventure => (
-            "garage.title.adventure",
-            "garage.help.adventure",
-            AppState::ModeSelect,
-        ),
-        GameMode::Race => (
-            "garage.title.race",
-            "garage.help.race",
-            AppState::RaceSelect,
-        ),
-        GameMode::Zen => ("garage.title.zen", "garage.help.zen", AppState::ModeSelect),
+    let (title, back) = match mode {
+        GameMode::Adventure => ("garage.title.adventure", AppState::ModeSelect),
+        GameMode::Race => ("garage.title.race", AppState::RaceSelect),
+        GameMode::Zen => ("garage.title.zen", AppState::ModeSelect),
     };
-    let spec = WindowSpec::new(title, WindowSize::Sheet)
-        .with_help(title, help)
-        .closable();
+    let spec = WindowSpec::new(title, WindowSize::Sheet).closable();
     bsn_list! {
         Camera2d
         DespawnOnExit::<AppState>(AppState::Garage)

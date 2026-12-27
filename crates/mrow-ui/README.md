@@ -125,8 +125,8 @@ angled coin with a reeded edge so it reads as currency even at text size.
 - Titles (page_title, page_header, window) are single-line text: a wrapping
   title is measured as one word per line and reserves that height.
 - window is the one window shell: backdrop, place (WindowSize), title bar
-  from WindowSpec (title, then the optional help_affordance "?" and
-  Close button at the top right), and a scrolling content
+  from WindowSpec (title, and the Close button at the top
+  right), and a scrolling content
   column. Close triggers WindowCloseRequested on the window root (CarbonWindow);
   the owner observes it and decides what closing means. Windows own no
   navigation, lifetime, or initial visibility: callers attach those.
@@ -170,8 +170,7 @@ angled coin with a reeded edge so it reads as currency even at text size.
   line, paragraphs, and facts rows.
   CarbonReferenceCard::is_open lets a game leave Escape and right-click to an
   open card. tip_marker and section_header_with_tip replace captions with a
-  small "?" trigger; help_affordance (the window "?") is a hover-only
-  trigger.
+  small "?" trigger.
 - rich_text is a wrapping line of words and highlighted terms (CarbonTerm:
   a coloured word, or a tinted icon alone), filled from its CarbonRichText
   component. A term with a reference opens the reference card.

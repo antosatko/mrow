@@ -109,8 +109,7 @@ fn game_menu_modal(mode: GameMode) -> impl Scene {
             @game_menu_action("race.choose", GameMenuAction::ExitToRaces, false)
         },
     );
-    let spec = WindowSpec::new("game_menu.title", WindowSize::Menu)
-        .with_help("game_menu.title", "game_menu.help");
+    let spec = WindowSpec::new("game_menu.title", WindowSize::Menu);
     bsn! {
         @game_window(30, UiLayer::GameMenu, spec, bsn_list! {
             @game_menu_action("game_menu.continue", GameMenuAction::Continue, true)
@@ -163,9 +162,7 @@ fn game_menu_action(label: &'static str, action: GameMenuAction, lead: bool) -> 
 }
 
 fn pause_overlay() -> impl Scene {
-    let spec = WindowSpec::new("pause.title", WindowSize::Menu)
-        .with_help("pause.title", "pause.help")
-        .closable();
+    let spec = WindowSpec::new("pause.title", WindowSize::Menu).closable();
     bsn! {
         @game_window(25, UiLayer::Pause, spec, bsn_list! {
             @menu_item("pause.open_menu", false)

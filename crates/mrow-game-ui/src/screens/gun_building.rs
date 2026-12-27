@@ -41,18 +41,12 @@ const EDGES: usize = 3;
 /// Without `weapons` the car has only its utilities.
 /// With `parts` the car itself can be rebuilt on a second page.
 pub(crate) fn gun_building_panel(weapons: bool, parts: bool) -> impl Scene {
-    let (title, help, size) = if weapons {
-        ("gun_building.title", "gun_building.help", WindowSize::Sheet)
+    let (title, size) = if weapons {
+        ("gun_building.title", WindowSize::Sheet)
     } else {
-        (
-            "gun_building.utilities_title",
-            "gun_building.utilities_help",
-            WindowSize::Sheet,
-        )
+        ("gun_building.utilities_title", WindowSize::Sheet)
     };
-    let spec = WindowSpec::new(title, size)
-        .with_help(title, help)
-        .closable();
+    let spec = WindowSpec::new(title, size).closable();
     let pages = when(
         parts,
         bsn_list! {

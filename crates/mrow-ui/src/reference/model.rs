@@ -60,7 +60,7 @@ pub enum ReferenceBody {
 #[derive(Clone, Copy)]
 pub struct CarbonReference {
     pub title: &'static str,
-    /// Line above the title, such as "Resource / Material" or "Screen guide".
+    /// Line above the title, such as "Resource / Material" or "Tip".
     pub category: &'static str,
     pub icon: CarbonIcon,
     /// Colour of the icon and title.
@@ -110,15 +110,6 @@ impl CarbonReference {
             related: &[],
             requires: None,
             details: None,
-        }
-    }
-
-    /// A window's help entry, shown by its "?" control.
-    pub const fn guide(title: &'static str, text: &'static str) -> Self {
-        Self {
-            category: "carbon.category.guide",
-            icon: CarbonIcon::Quest,
-            ..Self::tip(title, text)
         }
     }
 

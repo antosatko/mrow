@@ -24,9 +24,7 @@ const HOURS: [(&str, f32); 4] = [
 ];
 
 pub(crate) fn forecast_panel() -> impl Scene {
-    let spec = WindowSpec::new("weather.title", WindowSize::Dock)
-        .with_help("weather.title", "weather.help")
-        .closable();
+    let spec = WindowSpec::new("weather.title", WindowSize::Dock).closable();
     let rows: Vec<_> = (0..FORECAST).map(spell_row).collect();
     let hours: Vec<_> = (HOURS.into_iter())
         .map(|(label, hour)| sky_button(label, SkyRequest::Hour(hour)))

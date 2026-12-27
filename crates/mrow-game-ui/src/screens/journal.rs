@@ -37,9 +37,7 @@ const fn label(category: Category) -> &'static str {
 }
 
 pub(crate) fn journal_panel() -> impl Scene {
-    let spec = WindowSpec::new("journal.title", WindowSize::Sheet)
-        .with_help("journal.title", "journal.help")
-        .closable();
+    let spec = WindowSpec::new("journal.title", WindowSize::Sheet).closable();
     let tabs: Vec<_> = Category::ALL.into_iter().map(tab).collect();
     let pages: Vec<_> = Category::ALL.into_iter().map(page).collect();
     bsn! {
