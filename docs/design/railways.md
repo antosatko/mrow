@@ -70,6 +70,11 @@ view distance. They are kinematic bodies given the speed that takes them to
 their place, so they shove the car aside, and a car on a train's roof
 drives relative to it.
 
+The track is uneven: `uneven` in `trains.rs` lifts and leans carriages by where
+on the line their bogies are, so its swells run down a passing train as a
+wave. It fades out at the platforms, and the rails are drawn straight. `tune`
+has `train-rise` (m), `train-swell` (length in m) and `train-lean` (radians).
+
 ## The station clock and the armoured train
 
 A clock hangs in each station's gable, shows the hour and breaks when shot

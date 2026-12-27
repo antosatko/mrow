@@ -19,6 +19,7 @@ use crate::{
     car::Car,
     settings::PlayerSettings,
     terrain::{DistanceFade, Line, PropModels, TRACK_SIDE, visible_range},
+    tuning::tune,
 };
 
 /// Top speed (m/s), and how fast a train reaches it and brakes from it.
@@ -363,18 +364,47 @@ fn along(line: &Line, side: f32, clock: f64) -> f32 {
     }
 }
 
+/// How uneven the track is: the rise and fall of its bed (m), the length of a
+/// swell in it, and how far (radians) carriages lean over it. The swells stay
+/// where they are, so they run down a passing train as a wave.
+const RISE: f32 = 0.16;
+const SWELL: f32 = 58.0;
+const LEAN: f32 = 0.014;
+/// It is even at the platforms, and this far on as uneven as it gets.
+const EVEN: f32 = 130.0;
+
+/// How much higher the track is `along` metres down the line than it is drawn,
+/// and how far it leans.
+fn uneven(line: &Line, side: f32, along: f32) -> (f32, f32) {
+    let from_stop = (along - HALT).min(line.length() - HALT - along) - NOSE;
+    let share = (from_stop / EVEN).clamp(0.0, 1.0);
+    if share <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let turn = std::f32::consts::TAU * along / tune("train-swell", SWELL) + side;
+    // Swells of two lengths, which never quite repeat.
+    let rise = 0.85 * turn.sin() + 0.15 * (turn * 1.87 + 1.3).sin();
+    let lean = 0.6 * (turn * 0.71).sin() + 0.4 * (turn * 1.9 + 0.7).sin();
+    (
+        rise * share * tune("train-rise", RISE),
+        lean * share * tune("train-lean", LEAN),
+    )
+}
+
 /// Where a carriage stands with its middle `along` metres down the line, on
 /// its two bogies.
 pub(super) fn pose(line: &Line, side: f32, along: f32) -> (Vec3, Quat) {
     let on_rails = |along: f32| {
         let way = line.at(along + 2.0) - line.at(along - 2.0);
         let right = way.cross(Vec3::Y).normalize_or_zero();
-        line.at(along) + right * side * TRACK_SIDE + Vec3::Y * HEAD
+        let (rise, _) = uneven(line, side, along);
+        line.at(along) + right * side * TRACK_SIDE + Vec3::Y * (HEAD + rise)
     };
     let (back, front) = (on_rails(along - BOGIE), on_rails(along + BOGIE));
     let rotation = Transform::default()
         .looking_to(front - back, Vec3::Y)
         .rotation;
+    let rotation = rotation * Quat::from_rotation_z(uneven(line, side, along).1);
     (back.midpoint(front), rotation)
 }
 
