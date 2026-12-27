@@ -7,6 +7,7 @@ mod api;
 mod events;
 mod keys;
 mod memory;
+mod pad;
 mod pilot;
 mod props;
 mod wasm;
@@ -106,12 +107,14 @@ impl Plugin for ScriptPlugin {
             RemoteHttpPlugin::default().with_port(port),
             events::plugin,
             keys::plugin,
+            pad::plugin,
             pilot::plugin,
             wasm::plugin,
         ))
         .insert_resource(LastRequest(Instant::now()))
         .insert_resource(PlayerPresence {
             input: switched_on(INPUT_VARIABLE),
+            pads_unfocused: false,
             pauses_unfocused: switched_on(FOCUS_VARIABLE),
         })
         .init_resource::<api::Tuned>()

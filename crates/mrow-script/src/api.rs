@@ -23,7 +23,7 @@ use mrow_gameplay::{
 };
 use serde_json::{Value, json};
 
-use crate::{events, keys, memory, pilot, props, wasm};
+use crate::{events, keys, memory, pad, pilot, props, wasm};
 
 pub type Answer = Result<Value, String>;
 
@@ -96,6 +96,16 @@ pub static METHODS: &[Method] = &[
         "mrow.menu",
         "{key: tab|enter|escape|left|right|up|down} -> tap a key in a menu or window",
         keys::menu,
+    ),
+    method(
+        "mrow.pad",
+        "{button: a|b|x|y|up|down|left|right|lb|rb|lt|rt|start|select, seconds?} or {axis: left-x|left-y|right-x|right-y, value?, seconds?} -> use a controller; the game must listen to the player (player-input)",
+        pad::pad,
+    ),
+    method(
+        "mrow.focus",
+        "{} -> the control that has focus in a menu or window, and all that can have it",
+        pad::focus,
     ),
     method(
         "mrow.mouse",

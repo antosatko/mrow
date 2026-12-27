@@ -10,7 +10,7 @@
 //! - Reference: a reading panel whose terms open the shared reference card,
 //!   with nested entries (links, Related, Back), tip markers, and headings with
 //!   tips. Hover a term for 600 ms, or click it to pin the card.
-//! - Windows & toasts: a draggable window with help and Close, and toasts of
+//! - Windows & toasts: a draggable window with Close, and toasts of
 //!   each status that hold while hovered and dismiss on click.
 //!
 //! Cursors follow each element's action (pointer, help, grab and grabbing).
@@ -292,11 +292,7 @@ fn showcase() -> impl Scene {
                 overflow: Overflow::scroll_y(),
             }
             Children [
-                @page_header(
-                    "Carbon showcase",
-                    "Carbon showcase",
-                    "Each tab demonstrates a group of Carbon widgets with working interactions. Hover highlighted terms and \"?\" markers for reference cards."
-                )
+                @page_header("Carbon showcase")
                 --
                 @screen_tabs()
                 Children [
@@ -786,7 +782,7 @@ fn windows_page() -> impl Scene {
                 Children [
                     @section_header("Window shell")
                     --
-                    @muted_text("Every menu and dialog uses one window: title bar with optional \"?\" help and Close, dragging by the title bar (grab cursor), and a scrolling body.", 12.0)
+                    @muted_text("Every menu and dialog uses one window: title bar with Close, dragging by the title bar (grab cursor), and a scrolling body.", 12.0)
                     --
                     @action_button("Open window", CarbonButtonTone::Primary)
                     on(|_activate: On<Activate>, mut windows: Query<&mut Visibility, With<DemoWindow>>| {
@@ -813,12 +809,7 @@ fn windows_page() -> impl Scene {
 }
 
 fn demo_window() -> impl Scene {
-    let spec = WindowSpec::new("Demo window", WindowSize::Menu)
-        .with_help(
-            "Demo window",
-            "Drag the title bar to move the window. Close hides it again.",
-        )
-        .closable();
+    let spec = WindowSpec::new("Demo window", WindowSize::Menu).closable();
     bsn! {
         @window(40, spec, bsn_list! {
             @muted_text("Windows are presentation only: the owner observes WindowCloseRequested and decides what closing means.", 12.0)

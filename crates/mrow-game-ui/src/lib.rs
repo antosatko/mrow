@@ -57,6 +57,20 @@ impl Plugin for UiPlugin {
                 PreUpdate,
                 pad::press_menu_keys.before(bevy::input::InputSystems),
             )
+            .add_systems(
+                Update,
+                systems::turn_pages
+                    .in_set(UiSet::Input)
+                    .before(keybinds::capture_pad_binding),
+            )
+            .add_systems(
+                Update,
+                (
+                    keybinds::sync_action_key_texts,
+                    screens::page_tabs::page_hints_projection,
+                )
+                    .in_set(UiSet::Projection),
+            )
             .add_systems(Last, update_mode::hurry_state_change)
             .init_resource::<notifications::NotificationViewModel>()
             .init_resource::<screens::loading::LoadingViewModel>()
@@ -122,7 +136,7 @@ impl Plugin for UiPlugin {
                 (
                     screens::reference::scene.spawn(),
                     strings::load_strings,
-                    hud_look::hold_icons,
+                    mrow_ui::load_drawings(&[hud_look::ICONS]),
                 ),
             )
             .add_systems(Last, strings::save_language)
@@ -306,7 +320,6 @@ impl Plugin for UiPlugin {
                     systems::overlay_visibility_projection,
                     (systems::hud_visibility_projection, hud_look::apply_hud_font),
                     systems::ui_scale_slider_projection,
-                    keybinds::sync_action_key_texts,
                     (
                         hud::sync_hud_view_model,
                         hud::hud_projection,

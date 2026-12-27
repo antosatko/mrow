@@ -1,6 +1,9 @@
 //! BSN scene for the 3D picture of the car in menus (`ui/preview.rs`).
 
-use bevy::{picking::cursor::EntityCursor, prelude::*, window::SystemCursorIcon};
+use bevy::{
+    input_focus::tab_navigation::TabIndex, picking::cursor::EntityCursor, prelude::*,
+    window::SystemCursorIcon,
+};
 use mrow_ui::{CarbonButtonTone, action_button};
 
 use crate::preview::{TurnButton, drag_preview, turn_preview};
@@ -33,6 +36,8 @@ fn turn_button(label: &'static str, turn: f32) -> impl Scene {
     bsn! {
         @action_button(label, CarbonButtonTone::Ghost)
         Node { width: px(30), min_width: px(30), margin: UiRect::all(px(6)) }
+        // After the choices in tab order, so that focus starts on them.
+        TabIndex(1)
         TurnButton(turn)
         on(turn_preview)
     }

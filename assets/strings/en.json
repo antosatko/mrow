@@ -7,8 +7,7 @@
     "open_in_glossary": "Open in glossary",
     "unknown_title": "Unknown",
     "category": {
-      "tip": "Tip",
-      "guide": "Screen guide"
+      "tip": "Tip"
     }
   },
   "menu": {
@@ -37,10 +36,6 @@
   },
   "race": {
     "title": "Races",
-    "help": [
-      "Some races provide the car, others let you set up your own.",
-      "Best times and medals are kept, except in {em: Your own race}."
-    ],
     "start": "Race",
     "set_up_car": "Set up the car",
     "restart": "Race again",
@@ -333,7 +328,6 @@
   },
   "settings": {
     "title": "Settings",
-    "help": "Changes apply at once and are kept.",
     "tab": {
       "general": "General",
       "display": "Display",
@@ -478,11 +472,6 @@
   },
   "keybinds": {
     "title": "Keybinds",
-    "help": [
-      "Select a binding, then press its new input. If another action uses it, the two swap.",
-      "{em: Delete} clears a binding, {em: Escape} cancels.",
-      "The third column is for the controller or wheel you used last."
-    ],
     "action": "Action",
     "primary": "Primary",
     "secondary": "Secondary",
@@ -538,6 +527,8 @@
     "gun-building": "Gun and utilities",
     "console": "Developer console",
     "back": "Close window",
+    "previous-page": "Previous tab",
+    "next-page": "Next tab",
     "pause": "Pause",
     "save-and-quit": "Save and quit"
   },
@@ -620,7 +611,6 @@
   },
   "game_menu": {
     "title": "Game menu",
-    "help": "The drive is paused.",
     "continue": "Continue",
     "save": "Save game",
     "load": "Load game",
@@ -631,15 +621,6 @@
   "saves": {
     "load_title": "Load game",
     "save_title": "Save game",
-    "load_help": [
-      "The autosave is written every minute, around fights, and when you leave the game. The slots hold your own saves.",
-      "{bad: Deleting cannot be undone.}"
-    ],
-    "load_game_help": "Your current drive is kept in the {em: autosave}, so nothing is lost.",
-    "save_help": [
-      "Pick a slot for the current drive. Saving over a game asks for a second click.",
-      "A blank name shows the slot number."
-    ],
     "none": "No saved games yet.",
     "autosave": "Autosave",
     "slot": "Slot {number}",
@@ -670,7 +651,6 @@
   },
   "pause": {
     "title": "Paused",
-    "help": "{key-pause} resumes the game.",
     "open_menu": "Open game menu"
   },
   "boss": {
@@ -766,17 +746,6 @@
       "adventure": "Set up your drive",
       "race": "Set up your car",
       "zen": "Set up your drive"
-    },
-    "help": {
-      "adventure": [
-        "Every part changes how the car looks and what it can do. Point at one to compare it with what is fitted.",
-        "You can rebuild and repaint the car during the drive with {key-gun-building}."
-      ],
-      "race": [
-        "Every level above a car's lowest costs one point. Click a bar, or use − and +.",
-        "Only stats that matter for driving are shown. Point at a stat's name to read what it does."
-      ],
-      "zen": "Every stat is at its best, whatever the car."
     },
     "model": {
       "hatchback": "Hatchback",
@@ -1357,15 +1326,7 @@
   },
   "gun_building": {
     "title": "Build",
-    "help": [
-      "Your gun grows from left to right. Fit upgrades into its [sockets](socket); some open sockets of their own.",
-      "Pick a part, then a lit socket, or drag it there. Drag one fitted part onto another to swap them.",
-      "Pick another of your guns to put it on the car. Each keeps its own upgrades.",
-      "In Adventure, {em: Car} at the top changes the car's parts and paint.",
-      "The drive is paused."
-    ],
     "utilities_title": "Utilities",
-    "utilities_help": "The car carries one [utility] at the front, one at the sides and one on its back. The drive is paused.",
     "hint": "Pick a part, then a {good: lit socket}. Or pick a socket to see what fits it.",
     "only": "{turret} only",
     "fitted": "Fitted",
@@ -1425,12 +1386,6 @@
   },
   "shop": {
     "title": "For sale",
-    "help": [
-      "Most places also have a {em: delivery}. Follow the arrows there; raiders will try to stop you.",
-      "Each place has a small stock, and prices rise with everything you buy.",
-      "In towns, look for the round signs: {em: red} for guns, {em: blue} for utilities, {em: green} for repairs.",
-      "The drive is paused."
-    ],
     "farm": "[Utilities](utility) from the barn.",
     "town": "Upgrades, and sometimes a gun.",
     "gunsmith": "Guns and upgrades.",
@@ -1708,11 +1663,6 @@
   },
   "journal": {
     "title": "Journal",
-    "help": [
-      "Photos of what you come across go in here. {key-take-photo} takes one while you drive or fly the free camera.",
-      "Get near enough, and have nothing in the way. One photo can fill several entries.",
-      "A new photo of the same thing replaces the old one. The journal is yours in every Zen drive."
-    ],
     "how": "{key-take-photo} takes a photo.",
     "not_found": "Not found yet",
     "no_picture": "This picture is lost. Take a new one any time.",
@@ -1864,12 +1814,6 @@
   },
   "weather": {
     "title": "Weather forecast",
-    "help": [
-      "Stations stand on some big mountains, marked by a red lamp. {key-navigate} can lead you there.",
-      "The forecast always comes true, and the next change then shows at the top of the screen.",
-      "The station can also move the time on, and choose the weather for the next {em: two hours} of the day.",
-      "A day lasts {em: two hours} of driving. A new one refills gas stations and brings raiders back to the places you cleared."
-    ],
     "clock": "It is {time}",
     "set_time": "Move the time on to",
     "set_weather": "Change the weather to",
@@ -1907,10 +1851,6 @@
   },
   "console": {
     "title": "Developer console",
-    "help": [
-      "{em: Up} and {em: Down} bring back earlier commands. The drive is paused.",
-      "Start {em: tp} with {em: &} to keep driving while it searches."
-    ],
     "placeholder": "help, tp spires, tp 2054 -3080, give all",
     "command": "> {line}",
     "welcome": "Type help for the list of commands.",

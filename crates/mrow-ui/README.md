@@ -91,12 +91,14 @@ Icons are used only where they carry the information:
   the tile is recognisable at a glance while the text stays readable.
 - `equipment_slot` is the one icon-only control.
 
-`CarbonIcon` glyphs come from `assets/ui/icons/hud-icons.png` (64 px cells),
-generated from the vector source `hud-icons.svg` by
-`tools/build_icon_atlas.py`. To add an icon, add a `<symbol>` to the SVG, append
-it to the script's `SYMBOLS` list, add the `CarbonIcon` variant and its cell in
-`atlas_rect`, then rerun the script. It uses the `resvg` CLI, or librsvg through
-PyGObject when resvg is not installed. The coin glyph is a thick,
+Icons are drawn from SVG files while the game runs, with `resvg`, at the very
+pixels each covers, so they are sharp at every resolution and UI scale:
+`DrawnIcon` names the file and the part of it, and `draw_icons` gives the
+node its picture after layout. Files hold no text.
+
+`CarbonIcon` glyphs come from `assets/ui/icons/hud-icons.svg` (cells of 64).
+To add an icon, add a `<symbol>` and a `<use>` that puts it in a cell, and the
+`CarbonIcon` variant with that cell. The coin glyph is a thick,
 angled coin with a reeded edge so it reads as currency even at text size.
 
 ## Components
@@ -123,8 +125,8 @@ angled coin with a reeded edge so it reads as currency even at text size.
 - Titles (page_title, page_header, window) are single-line text: a wrapping
   title is measured as one word per line and reserves that height.
 - window is the one window shell: backdrop, place (WindowSize), title bar
-  from WindowSpec (title, then the optional help_affordance "?" and
-  Close button at the top right), and a scrolling content
+  from WindowSpec (title, and the Close button at the top
+  right), and a scrolling content
   column. Close triggers WindowCloseRequested on the window root (CarbonWindow);
   the owner observes it and decides what closing means. Windows own no
   navigation, lifetime, or initial visibility: callers attach those.
@@ -168,8 +170,7 @@ angled coin with a reeded edge so it reads as currency even at text size.
   line, paragraphs, and facts rows.
   CarbonReferenceCard::is_open lets a game leave Escape and right-click to an
   open card. tip_marker and section_header_with_tip replace captions with a
-  small "?" trigger; help_affordance (the window "?") is a hover-only
-  trigger.
+  small "?" trigger.
 - rich_text is a wrapping line of words and highlighted terms (CarbonTerm:
   a coloured word, or a tinted icon alone), filled from its CarbonRichText
   component. A term with a reference opens the reference card.
@@ -196,15 +197,22 @@ angled coin with a reeded edge so it reads as currency even at text size.
   The game's assets/strings/README.md documents the syntax for authors.
 
 
-Keyboard navigation: every `window` is a modal tab group, so Tab and
-Shift+Tab cycle its controls; the arrow keys move to the nearest control in
-that direction while a button, checkbox, or "?" is focused; Enter and Space
-activate it; and the focused control shows a Feathers focus outline. Focus
-follows the topmost visible window (title-bar controls have tab index 1, so
-content comes first) and is cleared when no window is open. Focusing a "?"
-opens its reference card. Set `CarbonNavigation::enabled` to false to switch
-arrow navigation and automatic focus off, for example while capturing a key.
-Give new focusable widgets a `TabIndex` and a `FocusIndicator`.
+Keyboard navigation: every `window` is a modal tab group, so Tab and Shift+Tab
+cycle its controls; the arrow keys move to the nearest control in that
+direction while a button, checkbox, or "?" is focused; Enter and Space activate
+it; and the focused control shows a Feathers focus outline. Focus follows the
+topmost visible window (title-bar controls have tab index 1, so content comes
+first) and is cleared when no window is open. Focusing a "?" opens its
+reference card. The window scrolls to what gets focus, and Up and Down scroll
+it where no control is further on; `ScrollWindow` scrolls it too. `TurnPage`
+picks the tab beside the one shown, among the `Chooser::Page`s and `PageTab`s
+of the window. Sliders and text fields keep Left and Right, a dropdown opens on
+Enter only, and a field with `KeepsArrows` keeps them all. A window that opens
+over another gives focus back where it was. Set `CarbonNavigation::enabled` to
+false to switch arrow navigation and automatic focus off, for example while
+capturing a key. Give new focusable widgets a `TabIndex` and a
+`FocusIndicator`, or `FocusOnHover` if they mark focus themselves, as menu
+lines do.
 
 Cursors follow what a pointer press would do, using Bevy's `EntityCursor`
 (installed by FeathersPlugins): Feathers controls set their own; Carbon gives

@@ -15,6 +15,7 @@
 //! owning model, and projection writes it back.
 
 use bevy::{
+    ecs::system::SystemParam,
     feathers::controls::{
         FeathersListRow, FeathersMenuButton, FeathersSelect, FeathersTextInput,
         FeathersTextInputContainer,
@@ -23,7 +24,7 @@ use bevy::{
     prelude::*,
     text::{EditableText, TextCursorStyle, TextEditChange},
     ui::{InteractionDisabled, Selected},
-    ui_widgets::{SetSelected, ValueChange},
+    ui_widgets::{MenuFocusState, MenuPopup, SetSelected, ValueChange},
 };
 
 use crate::{CarbonTheme, display::show_node, strings::CarbonText};
@@ -91,6 +92,16 @@ pub fn dropdown(slots: usize) -> impl Scene {
         Node { min_width: px(160) }
         CarbonDropdown
         on(report_dropdown_choice)
+    }
+}
+
+/// Whether the list of a dropdown is open, which then takes Escape.
+#[derive(SystemParam)]
+pub struct OpenDropdown<'w, 's>(Query<'w, 's, &'static MenuFocusState, With<MenuPopup>>);
+
+impl OpenDropdown<'_, '_> {
+    pub fn is_open(&self) -> bool {
+        self.0.iter().any(|state| *state != MenuFocusState::Closed)
     }
 }
 

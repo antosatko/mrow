@@ -9,7 +9,7 @@ use mrow_ui::{
 };
 
 use crate::{
-    hud_look::{ACTIVE, DANGER, GOOD, HudIcon, MUTED, show_icon},
+    hud_look::{ACTIVE, DANGER, GOOD, HudIcon, IconParts, MUTED, show_icon},
     strings::number,
 };
 use mrow_gameplay::{
@@ -328,7 +328,7 @@ fn short(toast: &Toast) -> bool {
 pub(super) fn notification_projection(
     view_model: Res<NotificationViewModel>,
     mut slots: Query<(&NotificationSlot, &mut Visibility, &mut Node), Without<NotificationText>>,
-    mut icons: Query<(&NotificationIcon, &mut ImageNode)>,
+    mut icons: Query<(&NotificationIcon, IconParts)>,
     mut texts: Query<(&NotificationText, &mut CarbonRichText, &mut Node)>,
 ) {
     if !view_model.is_changed() {

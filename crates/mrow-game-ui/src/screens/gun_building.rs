@@ -15,7 +15,7 @@ use bevy::{
 };
 use mrow_ui::{
     CarbonButtonTone, CarbonDropTarget, CarbonRichText, CarbonTextTone, CarbonTheme, Chooser,
-    WindowSize, WindowSpec, action_button, chooser_row, rich_label, rich_text,
+    WindowSize, WindowSpec, action_button, rich_label, rich_text,
 };
 
 use crate::car_editor::{EditorBox, EditorButton};
@@ -27,6 +27,7 @@ use mrow_gameplay::ui_stack::UiLayer;
 
 use super::{
     car_editor::{car_stage, editor_box, editor_pages, view_choice},
+    page_tabs::page_tabs,
     preview::car_preview,
     window::{game_window, when},
 };
@@ -41,27 +42,20 @@ const EDGES: usize = 3;
 /// Without `weapons` the car has only its utilities.
 /// With `parts` the car itself can be rebuilt on a second page.
 pub(crate) fn gun_building_panel(weapons: bool, parts: bool) -> impl Scene {
-    let (title, help, size) = if weapons {
-        ("gun_building.title", "gun_building.help", WindowSize::Sheet)
+    let (title, size) = if weapons {
+        ("gun_building.title", WindowSize::Sheet)
     } else {
-        (
-            "gun_building.utilities_title",
-            "gun_building.utilities_help",
-            WindowSize::Sheet,
-        )
+        ("gun_building.utilities_title", WindowSize::Sheet)
     };
-    let spec = WindowSpec::new(title, size)
-        .with_help(title, help)
-        .closable();
+    let spec = WindowSpec::new(title, size).closable();
     let pages = when(
         parts,
         bsn_list! {
-            @chooser_row(Chooser::Page)
-            Children [
+            @page_tabs(bsn_list! {
                 @view_choice(Chooser::Page, "car_editor.designer", EditorButton::Open(false))
                 --
                 @view_choice(Chooser::Page, "car_editor.editor", EditorButton::Open(true))
-            ]
+            })
         },
     );
     let editor = when(parts, bsn_list! { @editor() });

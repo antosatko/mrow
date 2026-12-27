@@ -12,10 +12,10 @@ use bevy::{
 
 use super::*;
 use crate::{
-    CarbonButtonTone, CarbonIcon, CarbonTextTone, CarbonTheme,
+    CarbonButtonTone, CarbonIcon, CarbonTextTone, CarbonTheme, DrawnIcon,
     rich_text::rich_text_links,
     theme::CarbonButtonStyle,
-    widgets::{CARBON_ICON_ATLAS_PATH, GlyphTone, carbon_icon},
+    widgets::{GlyphTone, carbon_icon},
 };
 
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -106,10 +106,7 @@ pub fn reference_card() -> impl Scene {
                 Children [
                     Node { width: px(24), height: px(24) }
                     ReferencePart::Icon
-                    template(|ctx| {
-                        let atlas = ctx.resource::<AssetServer>().load(CARBON_ICON_ATLAS_PATH);
-                        Ok(ImageNode::new(atlas).with_mode(NodeImageMode::Stretch))
-                    })
+                    DrawnIcon
                 ]
                 --
                 Node {

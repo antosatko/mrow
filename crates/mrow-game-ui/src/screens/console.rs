@@ -10,8 +10,8 @@ use bevy::{
     ui_widgets::Activate,
 };
 use mrow_ui::{
-    CarbonButtonTone, CarbonTextChanged, CarbonTheme, WindowSize, WindowSpec, action_button,
-    text_field,
+    CarbonButtonTone, CarbonTextChanged, CarbonTheme, KeepsArrows, WindowSize, WindowSpec,
+    action_button, text_field,
 };
 
 use crate::console::{
@@ -22,9 +22,7 @@ use mrow_gameplay::{console::ConsoleRequest, ui_stack::UiLayer};
 use super::{gun_building::scrolling, window::game_window};
 
 pub(crate) fn console_panel() -> impl Scene {
-    let spec = WindowSpec::new("console.title", WindowSize::Dock)
-        .with_help("console.title", "console.help")
-        .closable();
+    let spec = WindowSpec::new("console.title", WindowSize::Dock).closable();
     bsn! {
         @game_window(35, UiLayer::Console, spec, bsn_list! {
             // As tall as `help`'s list, so the field stays in place.
@@ -54,6 +52,8 @@ pub(crate) fn console_panel() -> impl Scene {
             --
             @text_field("console.placeholder", MAX_COMMAND_CHARS)
             ConsoleField
+            // Up and Down bring back lines sent before.
+            KeepsArrows
             Node { width: percent(100), min_width: px(240) }
             on(|change: On<CarbonTextChanged>, mut input: ResMut<ConsoleInput>| {
                 input.text.clone_from(&change.value);

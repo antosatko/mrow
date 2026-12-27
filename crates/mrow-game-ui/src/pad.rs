@@ -2,7 +2,7 @@
 //! and menu buttons press the arrow keys, Enter and Escape, so everything
 //! made for the keyboard works with them. Fields that keep the arrow keys to
 //! themselves are left by moving up and down, and numbers change by moving
-//! left and right.
+//! left and right. The right stick scrolls.
 
 use bevy::{
     input::{
@@ -14,18 +14,23 @@ use bevy::{
         tab_navigation::{NavAction, TabNavigation},
     },
     prelude::*,
-    text::EditableText,
-    ui_widgets::Slider,
     window::PrimaryWindow,
 };
 use mrow_core::state::AppState;
-use mrow_gameplay::{controls::Pads, settings::PlayerSettings, ui_stack::UiStack};
+use mrow_gameplay::{
+    controls::{Pads, PlayerPresence},
+    settings::PlayerSettings,
+    ui_stack::UiStack,
+};
+use mrow_ui::{KeepsArrows, ScrollWindow};
 
 use crate::{keybinds::KeybindCapture, screens::setting_controls::NumberSetting};
 
 /// Seconds a direction is held before it repeats, and between repeats.
 const REPEAT_AFTER: f32 = 0.4;
 const REPEAT: f32 = 0.12;
+/// Pixels a second the stick scrolls.
+const SCROLL: f32 = 1100.0;
 
 /// The direction held, and the time until it repeats.
 #[derive(Default)]
@@ -34,13 +39,19 @@ pub(super) struct Repeat(IVec2, f32);
 /// Runs before Bevy reads the keyboard, so these presses are like any other.
 pub(super) fn press_menu_keys(
     time: Res<Time<Real>>,
-    (state, ui, capture): (Res<State<AppState>>, Res<UiStack>, Res<KeybindCapture>),
+    (state, ui, capture, presence): (
+        Res<State<AppState>>,
+        Res<UiStack>,
+        Res<KeybindCapture>,
+        Res<PlayerPresence>,
+    ),
     mut pads: ResMut<Pads>,
     windows: Query<(Entity, &Window), With<PrimaryWindow>>,
     mut keys: MessageWriter<KeyboardInput>,
     navigation: TabNavigation,
     (mut focus, mut visible): (ResMut<InputFocus>, ResMut<InputFocusVisible>),
-    keeps_arrows: Query<(), Or<(With<EditableText>, With<Slider>)>>,
+    keeps_arrows: Query<(), With<KeepsArrows>>,
+    mut scroll: MessageWriter<ScrollWindow>,
     numbers: Query<&NumberSetting>,
     parents: Query<&ChildOf>,
     mut settings: ResMut<PlayerSettings>,
@@ -50,7 +61,10 @@ pub(super) fn press_menu_keys(
     let Ok((window, shown)) = windows.single() else {
         return;
     };
-    if !shown.focused || capture.0.is_some() || *state.get() == AppState::Loading {
+    if !(shown.focused || presence.pads_unfocused)
+        || capture.0.is_some()
+        || *state.get() == AppState::Loading
+    {
         return;
     }
     let mut press = |key_code, logical_key: Key| {
@@ -75,6 +89,9 @@ pub(super) fn press_menu_keys(
         *repeat = Repeat::default();
         return;
     }
+    if menu.scroll != 0.0 {
+        scroll.write(ScrollWindow(menu.scroll * SCROLL * time.delta_secs()));
+    }
     if menu.confirm {
         visible.0 = true;
         press(KeyCode::Enter, Key::Enter);
@@ -92,8 +109,9 @@ pub(super) fn press_menu_keys(
         return;
     }
     let focused = focus.get();
-    if let Some(focused) = focused.filter(|focused| keeps_arrows.contains(*focused)) {
-        if menu.way.y != 0 {
+    if let Some(focused) = focused {
+        let mut around = std::iter::once(focused).chain(parents.iter_ancestors(focused));
+        if menu.way.y != 0 && around.any(|entity| keeps_arrows.contains(entity)) {
             let way = if menu.way.y > 0 {
                 NavAction::Next
             } else {
@@ -108,7 +126,7 @@ pub(super) fn press_menu_keys(
         let number = std::iter::once(focused)
             .chain(parents.iter_ancestors(focused))
             .find_map(|entity| numbers.get(entity).ok());
-        if let Some(number) = number {
+        if let Some(number) = number.filter(|_| menu.way.x != 0) {
             number.step(&mut settings, menu.way.x > 0);
             return;
         }

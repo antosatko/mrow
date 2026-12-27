@@ -11,7 +11,7 @@ use bevy::{
 
 use super::*;
 use crate::{
-    CarbonRichText, CarbonTheme, display::show_node, markup::CarbonReferenceIndex,
+    CarbonRichText, CarbonTheme, DrawnIcon, display::show_node, markup::CarbonReferenceIndex,
     strings::CarbonStrings,
 };
 
@@ -78,6 +78,9 @@ pub(crate) fn track_reference_hover(
     let state = card.bypass_change_detection();
     let mut changed = false;
     state.hovered_trigger = hovered.map(|(entity, _)| entity);
+    if state.dismissed != focused.map(|(entity, _)| entity) {
+        state.dismissed = None;
+    }
 
     // A trigger that disappears (its window closed) takes the card with it.
     if let Some(trigger) = state.trigger
@@ -91,6 +94,7 @@ pub(crate) fn track_reference_hover(
 
     if let Some((entity, entry)) = focused
         && state.trigger != Some(entity)
+        && state.dismissed != Some(entity)
         && hovered.is_none()
     {
         state.open(entity, entry, false);
@@ -152,7 +156,9 @@ pub(crate) fn handle_reference_input(
     }
     if keys.just_pressed(KeyCode::Escape) {
         if !card.back() {
+            let trigger = card.trigger;
             card.close();
+            card.dismissed = trigger;
         }
         wheel.clear();
         return;
@@ -183,7 +189,7 @@ type PartData = (
     Option<&'static mut Node>,
     Option<&'static mut Text>,
     Option<&'static mut TextColor>,
-    Option<&'static mut ImageNode>,
+    Option<(&'static mut ImageNode, &'static mut DrawnIcon)>,
     Option<&'static mut CarbonRichText>,
 );
 
@@ -248,9 +254,9 @@ pub(crate) fn project_reference_card(
             color.0 = highlight;
         }
         if *part == ReferencePart::Icon
-            && let Some(mut image) = image
+            && let Some((mut image, mut icon)) = image
         {
-            image.rect = Some(entry.icon.atlas_rect());
+            *icon = entry.icon.drawn();
             image.color = highlight;
         }
 

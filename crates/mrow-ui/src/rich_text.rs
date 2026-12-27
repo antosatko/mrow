@@ -19,12 +19,11 @@ use bevy::{picking::cursor::EntityCursor, prelude::*, window::SystemCursorIcon};
 
 use crate::{
     CarbonHighlight, CarbonIcon, CarbonReference, CarbonReferenceTrigger, CarbonReveal,
-    CarbonStatus, CarbonTextTone, CarbonTheme,
+    CarbonStatus, CarbonTextTone, CarbonTheme, DrawnIcon,
     display::show_node,
     markup::{CarbonReferenceIndex, intern},
     reference::{ReferenceLink, reference_click},
     strings::CarbonStrings,
-    widgets::CARBON_ICON_ATLAS_PATH,
 };
 
 /// Word spacing as a fraction of the font size.
@@ -219,10 +218,7 @@ fn rich_slot(index: usize, font_size: f32, tone: CarbonTextTone) -> impl Scene {
                 height: px(icon_size),
             }
             RichIcon
-            template(|ctx| {
-                let atlas = ctx.resource::<AssetServer>().load(CARBON_ICON_ATLAS_PATH);
-                Ok(ImageNode::new(atlas).with_mode(NodeImageMode::Stretch))
-            })
+            DrawnIcon
         ]
     }
 }
@@ -381,7 +377,7 @@ pub(crate) fn project_rich_text(
         SlotFilter,
     >,
     mut words: Query<(&mut Node, &mut Text, &mut TextColor, &mut BackgroundColor), WordFilter>,
-    mut icons: Query<(&mut Node, &mut ImageNode), IconFilter>,
+    mut icons: Query<(&mut Node, &mut ImageNode, &mut DrawnIcon), IconFilter>,
 ) {
     for (content, style, children) in &lines {
         let tokens = tokenize(&content.0, children.len());
@@ -455,12 +451,11 @@ pub(crate) fn project_rich_text(
                         text.0 = word.to_owned();
                     }
                     text_color.set_if_neq(TextColor(text_tone));
-                } else if let Ok((mut node, mut image)) = icons.get_mut(*part) {
+                } else if let Ok((mut node, mut image, mut drawn)) = icons.get_mut(*part) {
                     show_node(&mut node, icon.is_some());
                     if let Some(icon) = icon {
-                        let rect = Some(icon.atlas_rect());
-                        if image.rect != rect || image.color != color {
-                            image.rect = rect;
+                        drawn.set_if_neq(icon.drawn());
+                        if image.color != color {
                             image.color = color;
                         }
                     }

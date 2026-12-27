@@ -41,9 +41,7 @@ use super::{
 };
 
 pub(crate) fn scene() -> impl SceneList {
-    let spec = WindowSpec::new("race.title", WindowSize::Sheet)
-        .with_help("race.title", "race.help")
-        .closable();
+    let spec = WindowSpec::new("race.title", WindowSize::Sheet).closable();
     bsn_list! {
         Camera2d
         DespawnOnExit::<AppState>(AppState::RaceSelect)

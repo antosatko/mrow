@@ -187,8 +187,9 @@ land under the car. The HUD is hidden meanwhile; the
 Pictures rather than words, without panels: parts stand on fades of one dark
 violet and share the colours, icons and fades of `ui/hud_look.rs`. Red is kept
 for what can wreck the car, amber for what is working or shows the way. Icons
-come from `assets/ui/icons/driving-icons.png`, white with a dark halo and
-tinted in code; its SVG says how to render it again. The font is Saira Semi
+come from `assets/ui/icons/driving-icons.svg`, white with a dark halo and
+tinted in code, and are drawn while the game runs
+([how](../../crates/mrow-ui/README.md)). The font is Saira Semi
 Condensed (`assets/ui/fonts/`), with the interface's for letters it lacks.
 
 - **Bottom middle** (`ui/hud.rs`): speed, durability to its left and energy to

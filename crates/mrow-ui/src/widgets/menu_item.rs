@@ -1,8 +1,7 @@
-//! A line of a menu: large text at the left, marked while it is pointed at,
-//! focused, or the way on.
+//! A line of a menu: large text at the left, marked while it has focus, which
+//! pointing at it gives it, or coloured as the way on.
 
 use bevy::{
-    feathers::focus::FocusIndicator,
     input_focus::{InputFocus, tab_navigation::TabIndex},
     picking::{cursor::EntityCursor, hover::Hovered},
     prelude::*,
@@ -10,7 +9,7 @@ use bevy::{
     window::SystemCursorIcon,
 };
 
-use crate::{CarbonText, CarbonTheme, dusk::heading};
+use crate::{CarbonText, CarbonTheme, FocusOnHover, dusk::heading};
 
 /// `lead`: the way on, which keeps its colour.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -36,7 +35,7 @@ pub fn menu_item(label: &'static str, lead: bool) -> impl Scene {
         Button
         Hovered(false)
         TabIndex(0)
-        FocusIndicator
+        FocusOnHover
         EntityCursor::System(SystemCursorIcon::Pointer)
         MenuItem { lead }
         BorderColor
@@ -59,15 +58,14 @@ pub(crate) fn update_menu_items(
     mut items: Query<(
         Entity,
         &MenuItem,
-        &Hovered,
         &Children,
         &mut BorderColor,
         &mut BackgroundGradient,
     )>,
     mut labels: Query<&mut TextColor, With<MenuItemLabel>>,
 ) {
-    for (entity, item, hovered, children, mut border, mut background) in &mut items {
-        let marked = hovered.get() || focus.get() == Some(entity);
+    for (entity, item, children, mut border, mut background) in &mut items {
+        let marked = focus.get() == Some(entity);
         let line = if marked { theme.accent } else { Color::NONE };
         border.set_if_neq(BorderColor::all(line));
         let shade = theme.accent.with_alpha(if marked { 0.2 } else { 0.0 });

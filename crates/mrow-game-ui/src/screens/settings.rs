@@ -9,9 +9,9 @@ use bevy::{
     ui_widgets::{Activate, SliderPrecision, SliderStep, ValueChange},
 };
 use mrow_ui::{
-    CarbonButtonTone, CarbonDropdownChanged, CarbonStrings, CarbonTab, WindowSize, WindowSpec,
-    action_button, dropdown, screen_tab, set_display, window_actions, window_columns_scrolling,
-    window_section,
+    CarbonButtonTone, CarbonDropdownChanged, CarbonStrings, CarbonTab, PageTab, WindowSize,
+    WindowSpec, action_button, dropdown, screen_tab, set_display, window_actions,
+    window_columns_scrolling, window_section,
 };
 
 use crate::{
@@ -26,6 +26,7 @@ use mrow_gameplay::{
 };
 
 use super::{
+    page_tabs::page_hints,
     setting_controls::{
         ChoiceSetting, NumberSetting, ToggleSetting, choice_setting, number_setting,
         round_decimals, setting_row, toggle_setting,
@@ -34,9 +35,7 @@ use super::{
 };
 
 fn spec() -> WindowSpec {
-    WindowSpec::new("settings.title", WindowSize::Sheet)
-        .with_help("settings.title", "settings.help")
-        .closable()
+    WindowSpec::new("settings.title", WindowSize::Sheet).closable()
 }
 
 /// The Settings screen reached from the main menu.
@@ -105,8 +104,13 @@ const PAGE: f32 = 860.0;
 
 fn settings_contents() -> impl SceneList {
     let tabs: Vec<_> = SettingsTab::ALL.into_iter().map(tab_button).collect();
+    let rail = bsn_list! {
+        {tabs}
+        --
+        @page_hints()
+    };
     bsn_list! {
-        @window_columns_scrolling(RAIL, tabs, pages())
+        @window_columns_scrolling(RAIL, rail, pages())
         --
         @window_actions(bsn_list! {
             @confirm_button("settings.restore", "settings.restore_confirm", CarbonButtonTone::Ghost)
@@ -220,6 +224,7 @@ fn tab_button(tab: SettingsTab) -> impl Scene {
     bsn! {
         @screen_tab(tab.label(), false)
         Node { width: percent(100), height: px(38), justify_content: JustifyContent::FlexStart }
+        PageTab
         template(move |_| Ok(tab))
         on(move |_activate: On<Activate>, mut shown: ResMut<ShownSettings>| {
             shown.set_if_neq(ShownSettings(tab));

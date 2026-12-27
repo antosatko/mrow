@@ -1,4 +1,4 @@
-//! The look of the driving HUD: its colours, its icons (`driving-icons.png`),
+//! The look of the driving HUD: its colours, its icons (`driving-icons.svg`),
 //! and the dusk-coloured fades that stand in for panels.
 
 use bevy::prelude::*;
@@ -6,7 +6,7 @@ use mrow_gameplay::{
     bosses::Boss, deliveries::Cargo, navigation::Goal, terrain::SiteKind, utilities::Utility,
     weapons::TurretKind, weather::WeatherKind,
 };
-use mrow_ui::narrow_font;
+use mrow_ui::{DrawnIcon, narrow_font};
 
 pub(crate) const INK: Color = Color::srgb(1.0, 0.965, 0.925);
 pub(crate) const MUTED: Color = Color::srgb(0.851, 0.796, 0.902);
@@ -27,16 +27,8 @@ const ALARM: Color = Color::srgb(0.639, 0.071, 0.18);
 /// Px from which text is set in the heavier face.
 const HEAVY: f32 = 17.0;
 
-const ATLAS: &str = "ui/icons/driving-icons.png";
-
-/// Keeps the icons loaded, so the HUD has them from its first frame.
-#[derive(Resource)]
-pub(crate) struct HeldIcons(#[expect(dead_code, reason = "held only")] Handle<Image>);
-
-pub(crate) fn hold_icons(mut commands: Commands, assets: Res<AssetServer>) {
-    commands.insert_resource(HeldIcons(assets.load(ATLAS)));
-}
-/// A cell of the atlas in pixels, and cells per row. A gun takes two.
+pub(crate) const ICONS: &str = "ui/icons/driving-icons.svg";
+/// A cell of the file in its own units, and cells per row. A gun takes two.
 const CELL: f32 = 48.0;
 const COLUMNS: usize = 8;
 /// Cells before the utilities', which follow `Utility::ALL`, and the row of
@@ -44,7 +36,7 @@ const COLUMNS: usize = 8;
 const UTILITIES: usize = 32;
 const GUNS: usize = 7;
 
-/// An icon of the atlas.
+/// An icon of the file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum HudIcon {
     #[default]
@@ -86,7 +78,14 @@ pub(crate) enum HudIcon {
 }
 
 impl HudIcon {
-    pub(crate) fn rect(self) -> Rect {
+    fn drawn(self) -> DrawnIcon {
+        DrawnIcon {
+            sheet: ICONS,
+            rect: self.rect(),
+        }
+    }
+
+    fn rect(self) -> Rect {
         let after = UTILITIES + Utility::ALL.len();
         let (cell, wide) = match self {
             Self::Utility(utility) => {
@@ -185,20 +184,21 @@ pub(crate) fn hud_icon(icon: HudIcon, size: f32, color: Color) -> impl Scene {
     bsn! {
         Node { width: px(width), height: px(size), flex_shrink: 0.0 }
         Pickable::IGNORE
-        template(move |ctx| {
-            let atlas = ctx.resource::<AssetServer>().load(ATLAS);
-            Ok(ImageNode::new(atlas)
-                .with_rect(rect)
-                .with_mode(NodeImageMode::Stretch)
-                .with_color(color))
-        })
+        template(move |_| Ok(icon.drawn()))
+        template(move |_| Ok(ImageNode::default().with_color(color)))
     }
 }
 
-pub(crate) fn show_icon(image: &mut Mut<ImageNode>, icon: HudIcon, color: Color) {
-    let rect = Some(icon.rect());
-    if image.rect != rect || image.color != color {
-        image.rect = rect;
+/// What [`show_icon`] changes of an icon's entity.
+pub(crate) type IconParts = (&'static mut ImageNode, &'static mut DrawnIcon);
+
+pub(crate) fn show_icon(
+    (image, drawn): &mut (Mut<ImageNode>, Mut<DrawnIcon>),
+    icon: HudIcon,
+    color: Color,
+) {
+    drawn.set_if_neq(icon.drawn());
+    if image.color != color {
         image.color = color;
     }
 }

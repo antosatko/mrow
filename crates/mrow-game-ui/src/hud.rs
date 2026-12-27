@@ -6,8 +6,8 @@ use bevy::prelude::*;
 use mrow_ui::show_node;
 
 use crate::hud_look::{
-    ACTIVE, DANGER, ENERGY, HULL, HudIcon, INK, energy_fill, glow, hull_fill, low_fill, show_icon,
-    spent_fill,
+    ACTIVE, DANGER, ENERGY, HULL, HudIcon, INK, IconParts, energy_fill, glow, hull_fill, low_fill,
+    show_icon, spent_fill,
 };
 use mrow_gameplay::{
     GameMode, Siege,
@@ -135,7 +135,7 @@ pub(crate) fn hud_projection(
         Option<&mut Text>,
         Option<&mut TextFont>,
         Option<&mut TextColor>,
-        Option<&mut ImageNode>,
+        Option<IconParts>,
         Option<&mut BackgroundGradient>,
     )>,
 ) {

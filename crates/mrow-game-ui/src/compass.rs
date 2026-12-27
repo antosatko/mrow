@@ -11,7 +11,7 @@ use mrow_gameplay::{
 };
 use mrow_ui::show_node;
 
-use crate::hud_look::{ACTIVE, DANGER, HudIcon, MUTED, goal_icon, show_icon};
+use crate::hud_look::{ACTIVE, DANGER, HudIcon, IconParts, MUTED, goal_icon, show_icon};
 
 /// Enemies shown at once, the nearest first.
 pub(crate) const MARKS: usize = 8;
@@ -107,7 +107,7 @@ pub(crate) fn sync_compass_view_model(
 pub(crate) fn compass_projection(
     view_model: Res<CompassViewModel>,
     added: Query<(), Added<CompassPart>>,
-    mut parts: Query<(&CompassPart, &mut Node, Option<&mut ImageNode>)>,
+    mut parts: Query<(&CompassPart, &mut Node, Option<IconParts>)>,
 ) {
     if !view_model.is_changed() && added.is_empty() {
         return;

@@ -4,17 +4,13 @@
 use crate::strings::{CarbonText, CarbonUppercase};
 use bevy::{
     app::Propagate,
-    feathers::focus::FocusIndicator,
     feathers::{
         controls::{ButtonVariant, FeathersButton},
         display::caption,
         theme::{SurfaceLevel, ThemeBackgroundColor, ThemeContext},
         tokens,
     },
-    input_focus::tab_navigation::TabIndex,
     picking::cursor::EntityCursor,
-    picking::hover::Hovered,
-    ui_widgets::Button,
     window::SystemCursorIcon,
 };
 
@@ -23,7 +19,7 @@ use crate::{
     CarbonButtonTone, CarbonReference, CarbonReferenceTrigger, CarbonStatus, CarbonTheme,
     dusk::heading,
     reference::{ReferenceLink, reference_click},
-    theme::{CarbonButtonStyle, CarbonTab},
+    theme::CarbonTab,
 };
 
 /// Height of a button and a tab in px.
@@ -89,11 +85,7 @@ pub fn page_title(title: &'static str) -> impl Scene {
 
 /// One-line screen title with a delayed help card. The optional second row is
 /// composed by placing screen_tabs() and screen_tab() directly below it.
-pub fn page_header(
-    title: &'static str,
-    help_title: &'static str,
-    help_description: &'static str,
-) -> impl Scene {
+pub fn page_header(title: &'static str) -> impl Scene {
     bsn! {
         Node {
             width: percent(100),
@@ -118,51 +110,7 @@ pub fn page_header(
                 TextLayout { linebreak: LineBreak::NoWrap }
                 @heading(28.0)
                 template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().ink)))
-                --
-                Node {
-                    flex_grow: 1.0,
-                    min_width: px(0),
-                }
-                --
-                @help_affordance(help_title, help_description)
             ]
-        ]
-    }
-}
-
-/// Round "?" control that shows a help card after a short hover dwell.
-pub fn help_affordance(help_title: &'static str, help_description: &'static str) -> impl Scene {
-    // Screen help is hover-only, as in the design: clicks stay with the window.
-    let guide = Some(CarbonReference::guide(help_title, help_description));
-    bsn! {
-        Button
-        Hovered(false)
-        CarbonButtonStyle { tone: CarbonButtonTone::Secondary, selected: false }
-        CarbonReferenceTrigger(guide)
-        // Title-bar controls come after the window's content in tab order.
-        TabIndex(1)
-        FocusIndicator
-        EntityCursor::System(SystemCursorIcon::Help)
-        Node {
-            width: px(28),
-            height: px(28),
-            flex_shrink: 0.0,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(px(14)),
-        }
-        template(|ctx| {
-            let theme = ctx.resource::<CarbonTheme>();
-            Ok(BackgroundColor(theme.button_background(
-                CarbonButtonTone::Secondary,
-                false,
-                false,
-            )))
-        })
-        Children [
-            Text("?")
-            TextFont { font_size: px(14) }
-            template(|ctx| Ok(TextColor(ctx.resource::<CarbonTheme>().muted)))
         ]
     }
 }

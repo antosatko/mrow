@@ -10,18 +10,21 @@ use super::{
     CarEditorState, ColorSliderKind, EditedCar, EditorButton, EditorPage, from_hsla, paint_of,
     painted, to_hsla,
 };
+use crate::components::Pointed;
 use mrow_gameplay::parts::{CustomCar, Paint, SWATCHES};
 
 pub(crate) fn track_hovered_card(
-    buttons: Query<(&EditorButton, &Hovered)>,
+    buttons: Query<(Entity, &EditorButton, &Hovered)>,
+    pointed: Pointed,
     mut state: ResMut<CarEditorState>,
 ) {
-    let hovered = buttons
+    let cards = buttons
         .iter()
-        .find_map(|(button, hovered)| match (button, hovered.get()) {
-            (EditorButton::Card(index), true) => Some(*index),
+        .filter_map(|(entity, button, hovered)| match button {
+            EditorButton::Card(index) => Some((entity, *index, hovered.get())),
             _ => None,
         });
+    let hovered = pointed.find(cards);
     if state.hovered != hovered {
         state.hovered = hovered;
     }

@@ -1,7 +1,7 @@
 //! UI input and navigation actions.
 
 use bevy::{prelude::*, window::WindowFocused};
-use mrow_ui::{CarbonReferenceCard, CarbonWindow, WindowCloseRequested};
+use mrow_ui::{CarbonReferenceCard, CarbonWindow, OpenDropdown, TurnPage, WindowCloseRequested};
 
 use mrow_gameplay::{
     GameMode,
@@ -18,6 +18,7 @@ pub fn handle_ui_input(
     input: ActionInput,
     mut ui: ResMut<UiStack>,
     reference_card: Res<CarbonReferenceCard>,
+    dropdown: OpenDropdown,
     nearby: Res<NearbyPlace>,
     mode: Res<GameMode>,
 ) {
@@ -26,8 +27,9 @@ pub fn handle_ui_input(
         return;
     }
     // Escape is fixed (not rebindable). An open reference card takes Escape
-    // and Back first; it handles them after this system.
-    let card_open = reference_card.is_open();
+    // and Back first; it handles them after this system. So does the list of
+    // a dropdown.
+    let card_open = reference_card.is_open() || dropdown.is_open();
 
     if keys.just_pressed(KeyCode::Escape) && !card_open {
         if ui.is_empty() {
@@ -95,6 +97,26 @@ pub fn handle_ui_input(
     }
 }
 
+/// Turns the pages of the open window. While a key is caught for a rebind it
+/// does nothing else.
+pub fn turn_pages(
+    input: ActionInput,
+    capture: Res<crate::keybinds::KeybindCapture>,
+    mut turns: MessageWriter<TurnPage>,
+) {
+    if capture.0.is_some() {
+        return;
+    }
+    for (action, forward) in [
+        (InputAction::PreviousPage, false),
+        (InputAction::NextPage, true),
+    ] {
+        if input.just_pressed(action) {
+            turns.write(TurnPage { forward });
+        }
+    }
+}
+
 /// Opens the pause window when the game window loses focus during play, so
 /// the car does not drive on while the player is away. Any open window
 /// already pauses, so it is left as it is. A scripted run drives on.
@@ -132,12 +154,13 @@ pub fn go_back_from_app_screen(
     keys: Res<ButtonInput<KeyCode>>,
     input: ActionInput,
     reference_card: Res<CarbonReferenceCard>,
+    dropdown: OpenDropdown,
     capture: Res<crate::keybinds::KeybindCapture>,
     windows: Query<(Entity, &InheritedVisibility), With<CarbonWindow>>,
 ) {
     let back = keys.just_pressed(KeyCode::Escape) || input.just_pressed(InputAction::Back);
 
-    if !back || reference_card.is_open() || capture.0.is_some() {
+    if !back || reference_card.is_open() || dropdown.is_open() || capture.0.is_some() {
         return;
     }
     for (entity, visibility) in &windows {

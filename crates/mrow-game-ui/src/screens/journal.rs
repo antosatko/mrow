@@ -15,11 +15,10 @@ use mrow_gameplay::{
     ui_stack::UiLayer,
 };
 use mrow_ui::{
-    CarbonTheme, Chooser, WindowSize, WindowSpec, chooser, chooser_row, muted_text,
-    window_columns_scrolling,
+    CarbonTheme, Chooser, WindowSize, WindowSpec, chooser, muted_text, window_columns_scrolling,
 };
 
-use super::window::game_window;
+use super::{page_tabs::page_tabs, window::game_window};
 use crate::journal::{EntryCard, EntryPart, EntryText, JournalPage, JournalTab, ShownEntry};
 
 /// Width of the entry shown large, and the cards in a row beside it.
@@ -37,15 +36,12 @@ const fn label(category: Category) -> &'static str {
 }
 
 pub(crate) fn journal_panel() -> impl Scene {
-    let spec = WindowSpec::new("journal.title", WindowSize::Sheet)
-        .with_help("journal.title", "journal.help")
-        .closable();
+    let spec = WindowSpec::new("journal.title", WindowSize::Sheet).closable();
     let tabs: Vec<_> = Category::ALL.into_iter().map(tab).collect();
     let pages: Vec<_> = Category::ALL.into_iter().map(page).collect();
     bsn! {
         @game_window(32, UiLayer::Journal, spec, bsn_list! {
-            @chooser_row(Chooser::Page)
-            Children [ {tabs} ]
+            @page_tabs(tabs)
             --
             @window_columns_scrolling(LARGE, shown_entry(), pages)
         })

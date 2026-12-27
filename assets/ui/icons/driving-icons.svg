@@ -1,10 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 432" width="384" height="432">
   <!--
-    Icons of the driving HUD (HudIcon in crates/mrow-game-ui/src/hud_style.rs),
+    Icons of the driving HUD (HudIcon in crates/mrow-game-ui/src/hud_look.rs),
     white in cells of 48 with a dark halo that survives tinting; guns take two
-    cells. Regenerate the PNG after editing with a Chromium browser:
-    msedge -headless=new -default-background-color=00000000
-      -window-size=384,432 -screenshot=driving-icons.png driving-icons.svg
+    cells.
   -->
   <defs><filter id="halo" x="0" y="0" width="100%" height="100%">
     <feMorphology in="SourceAlpha" operator="dilate" radius="1" result="wide"/>

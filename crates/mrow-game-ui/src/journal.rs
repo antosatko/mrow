@@ -2,7 +2,7 @@
 //! hints and pictures) and projection. The scene lives in
 //! `screens/journal.rs`.
 
-use bevy::{input_focus::InputFocus, prelude::*, ui_widgets::ScrollIntoView};
+use bevy::{input_focus::InputFocus, prelude::*};
 use mrow_gameplay::{
     journal::{Category, Journal, Subject},
     ui_stack::{UiLayer, UiStack},
@@ -83,13 +83,12 @@ pub(crate) fn subject_name(strings: &CarbonStrings, subject: Subject) -> String 
     strings.text(&format!("journal.subject.{}.name", subject.key()))
 }
 
-/// Shows the entry large whose card has focus, and scrolls to it, so that
-/// moving over the pages by keyboard is enough to look at them.
+/// Shows the entry large whose card has focus, so that moving over the pages
+/// by keyboard is enough to look at them.
 pub(crate) fn show_focused_entry(
     focus: Res<InputFocus>,
     cards: Query<&EntryCard>,
     mut shown: ResMut<ShownEntry>,
-    mut commands: Commands,
 ) {
     if !focus.is_changed() {
         return;
@@ -101,7 +100,6 @@ pub(crate) fn show_focused_entry(
             category: subject.category(),
             subject: *subject,
         });
-        commands.trigger(ScrollIntoView { entity });
     }
 }
 

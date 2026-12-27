@@ -80,6 +80,9 @@ pub enum InputAction {
     Console,
     /// Closes the topmost window.
     Back,
+    /// Turn to the tab before or after in a window.
+    PreviousPage,
+    NextPage,
     Pause,
     SaveAndQuit,
 }
@@ -98,7 +101,7 @@ pub enum ActionContext {
 
 impl InputAction {
     /// Every action, in the order the keybinds menu lists them.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 28] = [
         Self::Accelerate,
         Self::Brake,
         Self::SteerLeft,
@@ -123,15 +126,17 @@ impl InputAction {
         Self::GunBuilding,
         Self::Console,
         Self::Back,
+        Self::PreviousPage,
+        Self::NextPage,
         Self::Pause,
         Self::SaveAndQuit,
     ];
 
     pub const fn context(self) -> ActionContext {
         match self {
-            // Back only acts while a window is open, so it can share an
+            // These only act while a window is open, so they can share an
             // input (right mouse) with a driving action.
-            Self::Back => ActionContext::Interface,
+            Self::Back | Self::PreviousPage | Self::NextPage => ActionContext::Interface,
             _ => ActionContext::World,
         }
     }
@@ -164,6 +169,8 @@ impl InputAction {
             Self::GunBuilding => "gun-building",
             Self::Console => "console",
             Self::Back => "back",
+            Self::PreviousPage => "previous-page",
+            Self::NextPage => "next-page",
             Self::Pause => "pause",
             Self::SaveAndQuit => "save-and-quit",
         }
@@ -179,6 +186,8 @@ impl InputAction {
                 | Self::Journal
                 | Self::Console
                 | Self::Back
+                | Self::PreviousPage
+                | Self::NextPage
                 | Self::Pause
                 | Self::SaveAndQuit
         )
@@ -193,6 +202,8 @@ impl InputAction {
                 | Self::Journal
                 | Self::Console
                 | Self::Back
+                | Self::PreviousPage
+                | Self::NextPage
                 | Self::Pause
                 | Self::SaveAndQuit
         )
@@ -243,6 +254,8 @@ impl InputAction {
             Self::GunBuilding => [Some(Key(KeyCode::Tab)), Some(Key(KeyCode::KeyB))],
             Self::Console => [Some(Key(KeyCode::Backquote)), Some(Key(KeyCode::F1))],
             Self::Back => [Some(Mouse(MouseButton::Right)), None],
+            Self::PreviousPage => [Some(Key(KeyCode::KeyQ)), Some(Key(KeyCode::PageUp))],
+            Self::NextPage => [Some(Key(KeyCode::KeyE)), Some(Key(KeyCode::PageDown))],
             Self::Pause => [Some(Key(KeyCode::KeyP)), None],
             // Unbound by default so it cannot be triggered by accident.
             Self::SaveAndQuit => [None, None],
