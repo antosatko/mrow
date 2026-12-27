@@ -19,7 +19,7 @@ use crate::{
     audio::{Drone, Movement, Sfx, SoundCue},
     bosses::{Plated, PlatedDamage},
     camera::CameraShake,
-    car::Car,
+    car::{AiCar, Car},
     enemies::EnemyOrders,
     mode::GameMode,
     particles::{self, Burst as _, Particles},
@@ -101,6 +101,8 @@ const RANGING: (f32, f32) = (24.0, 15.0);
 const TREES: f32 = 16.0;
 const SLOWER: f32 = 0.8;
 const NOTICE: (f32, f32) = (1.3, 2.3);
+/// Woods this thick hide a car from it.
+const THICK: f32 = 0.6;
 /// There it aims well: how far off its shells fall, and how fast it lays.
 const TRAINED: f32 = 2.4;
 const LAYS: f32 = 2.4;
@@ -128,6 +130,11 @@ pub(super) struct Tank {
     sweep: f32,
     /// Which side it slants to.
     side: f32,
+    /// In a race: whether it has a shot at the player, which of the others it
+    /// aims at instead, and how many shells in a row went to them.
+    pub(super) clear: bool,
+    prey: Option<Entity>,
+    pub(super) strays: u32,
     /// Seconds since it was killed.
     pub(super) broken: Option<f32>,
 }
@@ -249,6 +256,9 @@ pub(super) fn arrive(
         lit: 0.0,
         sweep: 0.0,
         side: 1.0,
+        clear: true,
+        prey: None,
+        strays: 0,
         broken: None,
     };
     info!("A tank is about at {at}");
@@ -377,6 +387,8 @@ pub(super) fn think(
             tank.alert = MEMORY;
             tank.known = player;
             tank.sees = away < TOLD;
+            tank.clear =
+                tank.sees && wood < THICK && in_sight(&spatial, eye, player + Vec3::Y * 0.6);
             tank.screened = false;
             tank.goal = chase::pursue(&mut crawler, &race, &terrain, &spatial, player, velocity);
             continue;
@@ -450,10 +462,14 @@ pub(super) fn shoot(
     (mode, entry, race): (Res<GameMode>, Res<RaceEntry>, Res<Race>),
     terrain: Res<Terrain>,
     mut rng: ResMut<ShotRng>,
-    cars: Query<(&Transform, &LinearVelocity), With<Car>>,
+    (cars, others, spatial): (
+        Query<(&Transform, &LinearVelocity), With<Car>>,
+        Query<(Entity, &Transform, &LinearVelocity), (With<AiCar>, Without<Car>)>,
+        SpatialQuery,
+    ),
     mut tanks: Query<(&mut Tank, &Crawler, &GlobalTransform)>,
-    mut turrets: Query<(&Turret, &mut Transform), (Without<Car>, Without<Gun>)>,
-    mut guns: Query<(&Gun, &mut Transform, &GlobalTransform), Without<Car>>,
+    mut turrets: Query<(&Turret, &mut Transform), (Without<Car>, Without<AiCar>, Without<Gun>)>,
+    mut guns: Query<(&Gun, &mut Transform, &GlobalTransform), (Without<Car>, Without<AiCar>)>,
     mut bombard: MessageWriter<Bombard>,
     mut cues: MessageWriter<SoundCue>,
 ) {
@@ -470,7 +486,10 @@ pub(super) fn shoot(
         }
         let hunting = tank.alert > 0.0;
         let way = if hunting {
-            let target = if tank.sees {
+            let prey = tank.prey.and_then(|prey| others.get(prey).ok());
+            let target = if let Some((_, prey, _)) = prey {
+                prey.translation
+            } else if tank.sees {
                 car.translation
             } else {
                 tank.known
@@ -512,11 +531,13 @@ pub(super) fn shoot(
         place.translation = gun.rest.translation + place.rotation * Vec3::Z * RECOIL * tank.kick;
         tank.shell -= dt;
         tank.round -= dt;
-        let away = car.translation.distance(crawler.at);
+        let prey = tank.prey.and_then(|prey| others.get(prey).ok());
+        let (_, aimed, pace) = prey.unwrap_or((gun.tank, car, velocity));
+        let away = aimed.translation.distance(crawler.at);
         if tank.alert <= 0.0 || tank.off > TRUE {
             continue;
         }
-        if tank.sees && away < NEAR {
+        if tank.sees && prey.is_none() && away < NEAR {
             tank.trigger = (tank.trigger + dt) % (BURST.0 + BURST.1);
             if tank.trigger < BURST.0 && tank.round <= 0.0 {
                 let from = global.transform_point(COAXIAL);
@@ -530,7 +551,7 @@ pub(super) fn shoot(
             continue;
         }
         let ambush = mode.is_race() && raced(&entry, &race);
-        let wood = if ambush {
+        let wood = if ambush && prey.is_none() {
             woodiness(&terrain.height, car.translation.xz()).clamp(0.0, 1.0)
         } else {
             0.0
@@ -548,14 +569,18 @@ pub(super) fn shoot(
                 (away / SHELL).clamp(0.75, 2.6)
             },
         };
-        let (target, lead) = if tank.sees {
-            let lead = velocity.0.with_y(0.0) * caliber.flight * if ambush { 1.0 } else { LEAD };
-            (car.translation, lead)
+        let (target, lead) = if tank.sees || prey.is_some() {
+            let lead = pace.0.with_y(0.0) * caliber.flight * if ambush { 1.0 } else { LEAD };
+            (aimed.translation, lead)
         } else {
             (tank.known, Vec3::ZERO)
         };
         let spread = if ambush {
-            let ranging = RANGING.0 * (1.0 - race.clock / RANGING.1).max(0.0);
+            let ranging = if prey.is_some() {
+                0.0
+            } else {
+                RANGING.0 * (1.0 - race.clock / RANGING.1).max(0.0)
+            };
             TRAINED + TREES * wood + ranging
         } else {
             SCATTER
@@ -566,6 +591,11 @@ pub(super) fn shoot(
             to: target + lead + off,
             caliber,
         });
+        if ambush {
+            let (ranging, chance) = (race.clock < RANGING.1, rng.next());
+            let next = chase::prey(&mut tank, crawler.at, ranging, chance, &spatial, &others);
+            tank.prey = next;
+        }
         cues.write(SoundCue::at(Sfx::TankGun, from));
         let way = global.forward().as_vec3();
         commands.burst(move |p| {

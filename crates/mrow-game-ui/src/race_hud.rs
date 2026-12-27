@@ -164,6 +164,13 @@ pub(crate) fn sync_race_hud_view_model(
             strings.plain("race.hud.tank_ahead", &[("distance", metres(gap))])
         }
         RaceNote::PackLost => strings.text("race.hud.pack_lost"),
+        RaceNote::Landings(left) => {
+            strings.plain("race.hud.landings", &[("count", number(left as usize))])
+        }
+        RaceNote::Stalled(left) => {
+            let left = CarbonInline::text(format!("{left:.1}"));
+            strings.plain("race.hud.stalled", &[("seconds", left)])
+        }
         RaceNote::BoxedIn(left) => {
             let left = CarbonInline::text(format!("{left:.1}"));
             strings.plain("race.hud.boxed_in", &[("seconds", left)])
@@ -210,7 +217,7 @@ pub(crate) fn sync_race_hud_view_model(
         }
         _ => String::new(),
     };
-    let place = if race.field > 1 {
+    let place = if race.ranked {
         strings.plain(
             "race.hud.place",
             &[
@@ -282,6 +289,7 @@ fn result(
             Loss::Boxed => "race.result.boxed",
             Loss::Shot => "race.result.shot",
             Loss::Rammed => "race.result.rammed",
+            Loss::Landed => "race.result.landed",
             _ => "race.result.out_of_time",
         }),
         Some(_) if outcome.field > 1 => strings.plain(

@@ -68,7 +68,7 @@ impl Plugin for PickupsPlugin {
                 (spawn_pickups, collect_pickups, hover_pickups)
                     .chain()
                     .in_set(GameplaySet::Simulation)
-                    .run_if(crate::mode::with_weapons)
+                    .run_if(crate::mode::with_trade)
                     .run_if(in_state(AppState::InGame)),
             );
     }

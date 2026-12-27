@@ -6,9 +6,10 @@ use bevy::prelude::*;
 
 use super::{
     drive::{Crawler, fit_for},
-    heading,
+    heading, in_sight,
 };
 use crate::{
+    car::{AiCar, Car},
     race::Race,
     terrain::{Terrain, TerrainChunks},
 };
@@ -24,6 +25,37 @@ const STEERS: f32 = 26.0;
 /// Left this far behind, out of sight, it has found a shorter way to here.
 const BEATEN: f32 = 250.0;
 const SHORTCUT: f32 = 160.0;
+
+/// How far from it the others may be that it shoots at instead of the player,
+/// and how fast at least; wrecks stand still.
+const PREY: (f32, f32) = (25.0, 210.0);
+const MOVING: f32 = 4.0;
+/// How many shells in a row go to them, and the share while it finds the range.
+const STRAYS: u32 = 2;
+const SPARES: f32 = 0.5;
+
+/// Which of the others its next shell is for: the nearest, when it has no
+/// shot at the player, and now and then while it still finds the range.
+pub(super) fn prey(
+    tank: &mut super::tank::Tank,
+    at: Vec3,
+    ranging: bool,
+    chance: f32,
+    spatial: &SpatialQuery,
+    others: &Query<(Entity, &Transform, &LinearVelocity), (With<AiCar>, Without<Car>)>,
+) -> Option<Entity> {
+    let wants = (!tank.clear && tank.strays < STRAYS) || (ranging && chance < SPARES);
+    let found = (others.iter())
+        .filter(|_| wants)
+        .filter(|(_, _, velocity)| velocity.length() > MOVING)
+        .map(|(entity, car, _)| (entity, car.translation, car.translation.distance(at)))
+        .filter(|(_, _, away)| (PREY.0..PREY.1).contains(away))
+        .filter(|(_, to, _)| in_sight(spatial, at + Vec3::Y * 2.5, *to + Vec3::Y * 0.8))
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(entity, ..)| entity);
+    tank.strays = if found.is_some() { tank.strays + 1 } else { 0 };
+    found
+}
 
 /// How far along the course it is.
 fn along(crawler: &Crawler, race: &Race) -> f32 {

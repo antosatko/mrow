@@ -10,8 +10,9 @@ use bevy::prelude::*;
 
 use super::{
     super::{
-        challenges::{Challenge, Land, RaceKind},
-        harvest, no_brakes, rails, signal, spotlight, switchback,
+        RaceKind,
+        challenges::{Challenge, Land},
+        harvest, no_brakes, rails, signal, skips, spotlight, summit, switchback,
     },
     Course, START_LINE, STEP, resample,
 };
@@ -28,13 +29,7 @@ const CELL: f32 = 24.0;
 const STEEPEST: f32 = 0.55;
 /// How much further than driving on land crossing a river counts as.
 const WADING: f32 = 5.0;
-/// How far down a race from high up goes at least, in metres, and how high
-/// over the sea it ends, so the finish is plainly on land.
-const DOWNHILL: f32 = 45.0;
-const INLAND: f32 = 6.0;
-/// Share of the straight line to the finish that cannot be driven, at least,
-/// where a race is to be a search for a way, and the slope that stops a car.
-const BLOCKED: f32 = 0.06;
+/// The slope that stops a car.
 const WALL: f32 = 0.45;
 /// Share of the line that is woods where a race wants them, at least and at
 /// most.
@@ -46,8 +41,6 @@ const IN_SWAMP: f32 = 0.25;
 /// Where such a race may start: cells about the world's start, in metres.
 const SWAMP_CELL: f32 = 200.0;
 const SWAMP_CELLS: i32 = 25;
-/// Rings of cells around the world's start searched for Spires.
-const SPIRES_RINGS: i32 = 3;
 /// Places tried for a course whose turns where roads meet are at most this
 /// sharp, in radians.
 const LOOKS: usize = 40;
@@ -78,10 +71,13 @@ pub(in crate::race) fn plan(
         RaceKind::Circuit | RaceKind::LastCar => {
             (height.roads.circuit(height)).map(|way| Course::circuit(&way, challenge.laps))
         }
-        RaceKind::TimedRun | RaceKind::RoadRace => starts
+        RaceKind::TimedRun
+        | RaceKind::RoadRace
+        | RaceKind::Armed
+        | RaceKind::Relay
+        | RaceKind::Journey => starts
             .into_iter()
             .find_map(|from| along_road(height, from, wanted, progress)),
-        RaceKind::CrossCountry if challenge.land == Land::Spires => across_spires(height),
         RaceKind::CrossCountry | RaceKind::Duel | RaceKind::Tank | RaceKind::Hounds => {
             // Swamps are small, and have to be looked for closer together.
             let starts = if challenge.land == Land::Swamp {
@@ -99,6 +95,8 @@ pub(in crate::race) fn plan(
         }
         RaceKind::Signal => signal::course(height),
         RaceKind::Downhill => switchback::course(height),
+        RaceKind::Glide | RaceKind::Coast => summit::course(height, challenge.kind, wanted),
+        RaceKind::Skips => skips::course(height, challenge.seed),
         RaceKind::Harvest => {
             let line = harvest::fields(height)?.map(|at| at.extend(0.0).xzy());
             let mut course = over_ground(height, &line);
@@ -288,16 +286,10 @@ fn across_country(
                 let angle = bearing as f32 / BEARINGS as f32 * std::f32::consts::TAU;
                 let end = settle(start + Vec2::from_angle(angle) * wanted)?;
                 let look = Look::along(height, start, end);
-                let drop = ground(start) - ground(end);
                 let (fits, score) = match land {
                     // The harder the straight line, the more there is to
                     // find.
                     Land::Any => (look.sea < 0.2, look.blocked),
-                    Land::Broken => (look.sea < 0.25 && look.blocked > BLOCKED, look.blocked),
-                    Land::Downhill => (
-                        look.sea < 0.05 && drop > DOWNHILL && ground(end) > WATER_LEVEL + INLAND,
-                        drop,
-                    ),
                     Land::Swamp => {
                         let share = Look::share(start, end, |at| {
                             height.biome_weights(at)[Biome::SWAMP] > IN_SWAMP
@@ -309,7 +301,6 @@ fn across_country(
                         let fits = look.sea < 0.05 && (WOODS.0..WOODS.1).contains(&wood);
                         (fits, wood)
                     }
-                    Land::Spires => return None,
                 };
                 fits.then_some((score, end))
             })
@@ -326,22 +317,8 @@ fn across_country(
     })
 }
 
-/// Straight over the strait of the Spires nearest the world's start, from a
-/// little up one shore to a little up the other. Their road winds across;
-/// the water does not.
-fn across_spires(height: &TerrainHeight) -> Option<Course> {
-    let rings = -SPIRES_RINGS..SPIRES_RINGS;
-    let spires = rings
-        .clone()
-        .flat_map(|x| rings.clone().map(move |z| IVec2::new(x, z)))
-        .filter_map(|cell| height.biomes.crossing_in_cell(cell))
-        .min_by(|a, b| a.center().length().total_cmp(&b.center().length()))?;
-    let line = spires.shores().map(|at| at.extend(0.0).xzy());
-    Some(over_ground(height, &line))
-}
-
 /// The course along `line` over the land and the sea.
-fn over_ground(height: &TerrainHeight, line: &[Vec3]) -> Course {
+pub(in crate::race) fn over_ground(height: &TerrainHeight, line: &[Vec3]) -> Course {
     let mut points = resample(line, f32::INFINITY);
     for point in &mut points {
         point.y = height.height(point.x, point.z).max(WATER_LEVEL);
@@ -388,7 +365,11 @@ impl Look {
 }
 
 /// A way over dry land that is not too steep, rounded off.
-fn drivable_way(height: &TerrainHeight, start: Vec2, end: Vec2) -> Option<Vec<Vec2>> {
+pub(in crate::race) fn drivable_way(
+    height: &TerrainHeight,
+    start: Vec2,
+    end: Vec2,
+) -> Option<Vec<Vec2>> {
     let cell = |at: Vec2| (at / CELL).round().as_ivec2();
     let place = |cell: IVec2| cell.as_vec2() * CELL;
     let (from, to) = (cell(start), cell(end));

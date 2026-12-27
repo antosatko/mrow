@@ -22,13 +22,7 @@ const LEAST: (usize, f32) = (6, 1100.0);
 
 /// The track with the most hairpins, of those nearest the world's start.
 pub(super) fn course(height: &TerrainHeight) -> Option<Course> {
-    let home = SummitMap::cell_of(Vec2::ZERO);
-    let mut stations: Vec<(IVec2, Vec2)> = (-CELLS..=CELLS)
-        .flat_map(|x| (-CELLS..=CELLS).map(move |z| home + IVec2::new(x, z)))
-        .filter_map(|cell| Some((cell, height.station_in_cell(cell)?.center)))
-        .collect();
-    stations.sort_by(|a, b| a.1.length().total_cmp(&b.1.length()));
-    (stations.into_iter().take(STATIONS))
+    (stations(height).into_iter().take(STATIONS))
         .filter_map(|(cell, _)| {
             let road = height.roads.climb(cell, height)?;
             // It is laid out from the station down.
@@ -46,6 +40,18 @@ pub(super) fn course(height: &TerrainHeight) -> Option<Course> {
             course.cuts = true;
             course
         })
+}
+
+/// The forecast stations about the world's start, the nearest first: their
+/// cells and middles.
+pub(super) fn stations(height: &TerrainHeight) -> Vec<(IVec2, Vec2)> {
+    let home = SummitMap::cell_of(Vec2::ZERO);
+    let mut stations: Vec<(IVec2, Vec2)> = (-CELLS..=CELLS)
+        .flat_map(|x| (-CELLS..=CELLS).map(move |z| home + IVec2::new(x, z)))
+        .filter_map(|cell| Some((cell, height.station_in_cell(cell)?.center)))
+        .collect();
+    stations.sort_by(|a, b| a.1.length().total_cmp(&b.1.length()));
+    stations
 }
 
 /// Where along the course the middle of each hairpin is.

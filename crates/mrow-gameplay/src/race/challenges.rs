@@ -1,7 +1,7 @@
-//! The races on offer: what kind each is, the world and place it is run in,
+//! The races on offer: of what kind (`race/kinds.rs`), the world and place it is run in,
 //! the car it is driven with, and the custom race the player sets up.
 
-use super::designs;
+use super::{RaceKind, designs, journey, relay};
 use crate::{
     parts::CustomCar,
     terrain::{Features, Places, WorldPlan},
@@ -10,98 +10,11 @@ use crate::{
     weather::WeatherKind,
 };
 
-/// How a race is won.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RaceKind {
-    /// Along a road against a clock that every checkpoint tops up.
-    #[default]
-    TimedRun,
-    /// To a point across country, whichever way one likes.
-    CrossCountry,
-    /// Along a road through checkpoints, against rivals.
-    RoadRace,
-    /// Laps of a loop of roads, for a place.
-    Circuit,
-    /// The same, but the last car is out every `CUT` seconds, until one is
-    /// left.
-    LastCar,
-    /// From one town to the next by road, before the train gets there.
-    Train,
-    /// Along the track, with a train behind.
-    Chased,
-    /// On the roof of a train, for as long as possible, and into the station.
-    Stowaway,
-    /// To a point across country before the swamps' ghost.
-    Duel,
-    /// In the light of a helicopter, wherever it goes.
-    Spotlight,
-    /// Across country with a tank after the player.
-    Tank,
-    /// Across country with raiders after the player.
-    Hounds,
-    /// Along the sea road through a battle of warships.
-    Signal,
-    /// About the fields, to ruin all that stands and lies there in time.
-    Harvest,
-    /// By road in a car that blows up when it is slow.
-    NoBrakes,
-    /// Down a mountain's hairpin track, or straight down its side.
-    Downhill,
-}
-
-impl RaceKind {
-    /// Those the player's own race can be.
-    pub const ALL: [Self; 3] = [Self::TimedRun, Self::CrossCountry, Self::RoadRace];
-
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::TimedRun => "timed",
-            Self::CrossCountry => "cross-country",
-            Self::RoadRace => "road",
-            Self::Circuit => "circuit",
-            Self::LastCar => "last-car",
-            Self::Train => "train",
-            Self::Chased => "chased",
-            Self::Stowaway => "stowaway",
-            Self::Duel => "duel",
-            Self::Spotlight => "spotlight",
-            Self::Tank => "tank",
-            Self::Hounds => "hounds",
-            Self::Signal => "signal",
-            Self::NoBrakes => "no-brakes",
-            Self::Harvest => "harvest",
-            Self::Downhill => "downhill",
-        }
-    }
-
-    /// Whether it is about a train (`race/rails.rs`).
-    pub const fn rails(self) -> bool {
-        matches!(self, Self::Train | Self::Chased | Self::Stowaway)
-    }
-
-    /// Whether the car can be wrecked in it (`race/shelled.rs`).
-    pub const fn harms(self) -> bool {
-        matches!(self, Self::Tank | Self::Signal | Self::Harvest)
-    }
-
-    /// Whether it goes round a loop.
-    pub const fn laps(self) -> bool {
-        matches!(self, Self::Circuit | Self::LastCar)
-    }
-}
-
 /// What land a cross-country race looks for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Land {
     #[default]
     Any,
-    /// From high up down into the lowland.
-    Downhill,
-    /// Where no straight line gets there: hills, bays and cliffs lie
-    /// between.
-    Broken,
-    /// Over the strait the Spires stand in, by their road or by water.
-    Spires,
     /// Swamp all the way, with pools in between.
     Swamp,
     /// Past woods, but not through the thick of them.
@@ -185,6 +98,12 @@ impl Challenge {
     /// What rival `number` drives: models take turns, each with its own
     /// strengths, and on the whole as good as the car the race gives,
     /// whatever the player comes with.
+    /// Whether the places earn the medals. The others who flee from the tank
+    /// are only there to be shot.
+    pub fn ranked(&self) -> bool {
+        self.rivals > 0 && self.kind != RaceKind::Tank
+    }
+
     pub(super) fn rival_build(&self, number: usize) -> VehicleBuild {
         const TURNS: [VehicleModel; 4] = [
             VehicleModel::Rally,
@@ -192,6 +111,9 @@ impl Challenge {
             VehicleModel::Hatchback,
             VehicleModel::Truck,
         ];
+        if self.kind == RaceKind::Relay {
+            return relay::LEGS[0];
+        }
         let model = TURNS[(number + self.seed as usize) % TURNS.len()];
         let better = match self.car {
             RaceCar::Given { build, .. } => {
@@ -252,13 +174,41 @@ impl Challenge {
                     })
                 };
             }
+            RaceKind::Glide | RaceKind::Coast => {
+                return bare(Features {
+                    places: true,
+                    summits: true,
+                    ..Features::NONE
+                });
+            }
+            RaceKind::Skips => {
+                return bare(Features {
+                    reefs: true,
+                    ..Features::NONE
+                });
+            }
+            RaceKind::Journey
+            | RaceKind::TimedRun
+            | RaceKind::RoadRace
+            | RaceKind::CrossCountry => {
+                return bare(Features {
+                    places: true,
+                    landmarks: true,
+                    rivers: true,
+                    ..Features::NONE
+                });
+            }
             RaceKind::Signal => {
                 return bare(Features {
                     spires: true,
                     ..Features::NONE
                 });
             }
-            RaceKind::Spotlight | RaceKind::NoBrakes | RaceKind::Harvest => {
+            RaceKind::Spotlight
+            | RaceKind::NoBrakes
+            | RaceKind::Harvest
+            | RaceKind::Armed
+            | RaceKind::Relay => {
                 return bare(Features {
                     places: true,
                     landmarks: true,
@@ -347,7 +297,7 @@ const SMALL_RING: Places = Places::Ring {
 
 /// The premade races, in the order the list shows them. Each has a world of
 /// its own, picked for a course that suits it.
-pub const CHALLENGES: [Challenge; 23] = [
+pub const CHALLENGES: [Challenge; 19] = [
     Challenge {
         id: "ring-road",
         kind: RaceKind::Circuit,
@@ -425,6 +375,7 @@ pub const CHALLENGES: [Challenge; 23] = [
         length: 2600.0,
         land: Land::Wooded,
         car: designed(designs::OLD_SOLDIER, [8, 6, 8, 8], &[]),
+        rivals: 7,
         weather: WeatherKind::Cloudy,
         ..BASE
     },
@@ -478,98 +429,69 @@ pub const CHALLENGES: [Challenge; 23] = [
         ..BASE
     },
     Challenge {
-        id: "first-lap",
-        seed: 7823,
-        length: 2500.0,
-        car: given(VehicleModel::Hatchback, [6, 6, 7, 9], &[]),
+        id: "three-landings",
+        kind: RaceKind::Glide,
+        seed: 5,
+        length: 1900.0,
+        car: designed(
+            designs::THREE_LANDINGS,
+            [7, 7, 7, 8],
+            &[Utility::Glider, Utility::Gyro, Utility::Springs],
+        ),
+        hour: Some(6.5),
         ..BASE
     },
     Challenge {
-        id: "afterburner",
-        seed: 9467,
+        id: "skipping-stones",
+        kind: RaceKind::Skips,
+        seed: 3,
+        length: 1800.0,
+        car: designed(
+            designs::SKIPPING_STONES,
+            [10, 9, 9, 8],
+            &[Utility::FloatRing, Utility::Gyro, Utility::RocketBoost],
+        ),
+        ..BASE
+    },
+    Challenge {
+        id: "dead-engine",
+        kind: RaceKind::Coast,
+        seed: 1,
+        length: 950.0,
+        car: designed(designs::DEAD_ENGINE, [5, 5, 9, 9], &[Utility::Winch]),
+        hour: Some(17.5),
+        ..BASE
+    },
+    Challenge {
+        id: "live-rounds",
+        kind: RaceKind::Armed,
+        seed: 2,
         length: 4000.0,
-        car: given(VehicleModel::Rally, [8, 9, 9, 8], &[Utility::RocketBoost]),
-        ..BASE
-    },
-    Challenge {
-        id: "wet-delivery",
-        seed: 8919,
-        length: 3000.0,
-        car: given(VehicleModel::Truck, [9, 5, 8, 5], &[]),
-        weather: WeatherKind::Rain,
-        ..BASE
-    },
-    Challenge {
-        id: "crow-flies",
-        kind: RaceKind::CrossCountry,
-        seed: 10_152,
-        length: 2200.0,
-        land: Land::Broken,
-        car: given(VehicleModel::Rally, [9, 7, 9, 8], &[]),
-        rivals: 3,
-        ..BASE
-    },
-    Challenge {
-        id: "summit-drop",
-        kind: RaceKind::CrossCountry,
-        seed: 10_426,
-        length: 2000.0,
-        land: Land::Downhill,
-        car: given(
-            VehicleModel::Hatchback,
-            [6, 7, 7, 8],
-            &[Utility::Gyro, Utility::Glider],
-        ),
-        ..BASE
-    },
-    Challenge {
-        id: "strait-crossing",
-        kind: RaceKind::CrossCountry,
-        seed: 10_563,
-        length: 2000.0,
-        land: Land::Spires,
-        car: given(
-            VehicleModel::Rally,
-            [9, 9, 9, 6],
-            &[Utility::FloatRing, Utility::Propeller],
-        ),
-        ..BASE
-    },
-    Challenge {
-        id: "open-country",
-        kind: RaceKind::CrossCountry,
-        seed: 8097,
-        length: 2400.0,
-        land: Land::Broken,
-        rivals: 5,
-        ..BASE
-    },
-    Challenge {
-        id: "country-road",
-        kind: RaceKind::RoadRace,
-        seed: 10_700,
-        length: 3000.0,
-        car: given(VehicleModel::Hatchback, [6, 6, 7, 9], &[]),
-        rivals: 3,
-        ..BASE
-    },
-    Challenge {
-        id: "heavy-haulage",
-        kind: RaceKind::RoadRace,
-        seed: 7138,
-        length: 3000.0,
-        car: given(VehicleModel::Truck, [9, 5, 8, 5], &[]),
+        car: RaceCar::Picked,
         rivals: 5,
         weather: WeatherKind::Cloudy,
         ..BASE
     },
     Challenge {
-        id: "grand-tour",
-        kind: RaceKind::RoadRace,
-        seed: 7001,
+        id: "three-cars",
+        kind: RaceKind::Relay,
+        seed: 2,
+        length: 5400.0,
+        car: RaceCar::Given {
+            build: relay::LEGS[0],
+            utilities: &[],
+        },
+        rivals: 3,
+        ..BASE
+    },
+    Challenge {
+        id: "long-way-home",
+        kind: RaceKind::Journey,
+        seed: 1,
         length: 10000.0,
-        car: RaceCar::Own { utility: false },
-        rivals: 5,
+        car: RaceCar::Picked,
+        rivals: 7,
+        hour: Some(journey::HOURS.0),
         ..BASE
     },
 ];
@@ -577,6 +499,26 @@ pub const CHALLENGES: [Challenge; 23] = [
 /// The race the player sets up, in a world of their choice.
 pub const fn custom() -> Challenge {
     Challenge { rivals: 3, ..BASE }
+}
+
+/// Such a race of `kind` in world `seed`, otherwise as the premade one is.
+pub fn custom_of(kind: RaceKind, seed: u32) -> Challenge {
+    let like = CHALLENGES.iter().find(|race| race.kind == kind);
+    Challenge {
+        id: CUSTOM,
+        kind,
+        seed,
+        ..like.copied().unwrap_or(custom())
+    }
+}
+
+/// The car a race of `kind` brings.
+pub fn provided(kind: RaceKind) -> RaceCar {
+    (CHALLENGES.iter())
+        .find(|race| race.kind == kind && matches!(race.car, RaceCar::Given { .. }))
+        .map_or(given(VehicleModel::Rally, [8, 8, 8, 8], &[]), |race| {
+            race.car
+        })
 }
 
 /// A world for a custom race.

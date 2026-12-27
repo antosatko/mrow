@@ -19,13 +19,15 @@ use super::window::{game_window, when};
 /// All in-game UI is declared as BSN scenes. Gameplay setup must not spawn UI.
 pub(crate) fn spawn(world: &mut World) -> Result {
     let mode = *world.resource::<GameMode>();
-    let harms = mode.is_race() && world.resource::<RaceEntry>().0.kind.harms();
-    world.spawn_scene_list(scene(mode, harms))?;
+    let kind = world.resource::<RaceEntry>().0.kind;
+    let harms = mode.is_race() && kind.harms();
+    let armed = mode.has_weapons() || (mode.is_race() && kind.armed());
+    world.spawn_scene_list(scene(mode, harms, armed))?;
     Ok(())
 }
 
 /// The windows and the HUD `mode` has use for.
-fn scene(mode: GameMode, harms: bool) -> impl SceneList {
+fn scene(mode: GameMode, harms: bool, armed: bool) -> impl SceneList {
     let saves = when(
         mode.saves(),
         bsn_list! { @super::saves::save_panel() -- @super::saves::load_panel() },
@@ -61,7 +63,7 @@ fn scene(mode: GameMode, harms: bool) -> impl SceneList {
         IsDefaultUiCamera
         DespawnOnExit::<AppState>(AppState::InGame)
         --
-        @super::hud::hud(mode, harms)
+        @super::hud::hud(mode, harms, armed)
         --
         @super::settings::settings_panel()
         --

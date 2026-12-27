@@ -6,14 +6,18 @@
 //! `race/trail.rs`, the minimap's picture in `race/map.rs`, best results in
 //! `race/records.rs`, and worlds raced in `race/worlds.rs`.
 
+mod armed;
 mod challenges;
 mod chase;
 mod course;
 mod designs;
 mod duel;
+mod facts;
 mod gates;
 mod harvest;
 mod hounds;
+mod journey;
+mod kinds;
 mod levers;
 mod map;
 mod no_brakes;
@@ -21,13 +25,16 @@ mod outcome;
 mod planning;
 mod rails;
 mod records;
+mod relay;
 mod rivals;
 mod shelled;
 mod shove;
 mod signal;
 mod sketch;
+mod skips;
 mod soldier;
 mod spotlight;
+mod summit;
 mod switchback;
 mod trail;
 mod way;
@@ -41,15 +48,18 @@ use bevy::prelude::*;
 use mrow_core::{state::AppState, storage::Storage};
 
 pub use challenges::{
-    CHALLENGES, CUSTOM, CUT, Challenge, Land, MAX_RIVALS, RaceCar, RaceKind, custom, race_seed,
+    CHALLENGES, CUSTOM, CUT, Challenge, Land, MAX_RIVALS, RaceCar, custom, custom_of, provided,
+    race_seed,
 };
 pub use course::{Course, Gate};
+pub use facts::RaceFacts;
+pub use kinds::RaceKind;
 pub use map::RaceMap;
 pub use outcome::{Loss, Medal, RaceNote, RaceOutcome};
 use outcome::{Verdict, end};
 pub(crate) use planning::{Planning, RaceStart};
 pub use records::{RaceRecord, RaceRecords};
-pub use sketch::{RaceSketch, SIDE as SKETCH_SIDE, picture, shipped, sketch};
+pub use sketch::{RaceSketch, SIDE as SKETCH_SIDE, SeekWorld, picture, shipped, sketch};
 pub use worlds::RaceWorlds;
 
 use crate::{
@@ -175,6 +185,8 @@ pub struct Race {
     along: f32,
     /// Gold, silver and bronze times, in a race without rivals.
     pub targets: Option<[f32; 3]>,
+    /// Whether places count.
+    pub ranked: bool,
     /// The rivals and gates have been set out.
     staged: bool,
     /// Quick frames in a row on the grid, and seconds waited for them.
@@ -206,6 +218,7 @@ impl Default for Race {
             whole: 1.0,
             along: 0.0,
             targets: None,
+            ranked: false,
             staged: false,
             steady: 0,
             waited: 0.0,
@@ -273,6 +286,11 @@ impl Race {
             }
             // Medals go by the state of the car.
             RaceKind::Harvest => (None, None),
+            RaceKind::Glide | RaceKind::Coast => (
+                None,
+                Some(summit::medals(challenge.kind, finish - START_LINE)),
+            ),
+            RaceKind::Skips => (None, Some(skips::medals(finish - START_LINE))),
             RaceKind::Spotlight => (Some(spotlight::DARK), Some(spotlight::MEDALS)),
             _ => (left, rails.map(|(_, targets)| targets)),
         };
@@ -289,10 +307,11 @@ impl Race {
             last_behind: 0.0,
             cut: (challenge.kind == RaceKind::LastCar).then_some(CUT),
             targets: targets.or_else(|| {
-                (challenge.rivals == 0 && challenge.kind != RaceKind::Harvest)
+                (!challenge.ranked() && challenge.kind != RaceKind::Harvest)
                     .then(|| MEDAL_TIMES.map(|share| par * share * hurry))
             }),
             place: field,
+            ranked: challenge.ranked(),
             field,
             along: START_LINE,
             course,
@@ -367,6 +386,7 @@ impl Plugin for RacePlugin {
                 sketch::follow_choice.run_if(in_state(AppState::RaceSelect)),
             )
             .init_resource::<CustomRace>()
+            .init_resource::<SeekWorld>()
             .init_resource::<NoCourse>()
             .init_resource::<RaceRestart>()
             .init_resource::<Race>()
@@ -420,16 +440,22 @@ impl Plugin for RacePlugin {
                             (
                                 duel::run,
                                 spotlight::run,
-                                (soldier::run, shelled::run).chain(),
+                                (soldier::run, soldier::wreck_others, shelled::run).chain(),
                                 signal::run,
                                 no_brakes::run,
                                 no_brakes::load,
                                 harvest::run,
+                                summit::run,
+                                skips::run,
+                                relay::run,
+                                journey::run,
                             ),
                             (hounds::loose, hounds::hunt).chain(),
                             run_race,
                             trail::mark_trail,
                             rivals::drive_rivals,
+                            rivals::change_cars,
+                            armed::run,
                             rivals::rank,
                             shove::shove,
                             wreck::blow_up,

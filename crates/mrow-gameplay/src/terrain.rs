@@ -117,7 +117,9 @@ use grass::{ChunkGrass, chunk_grass, store_grass};
 use lod::GroundLevel;
 use mesh::ChunkData;
 use mrow_core::state::AppState;
-pub(crate) use reefs::{Part as ReefPart, Reef, Wreck as ReefWreck, size as wave_size, wave_at};
+pub(crate) use reefs::{
+    Part as ReefPart, Reef, ReefsMap, Wreck as ReefWreck, size as wave_size, wave_at,
+};
 pub(crate) use scatter::{PropAssets, body_collider, spawn_prop};
 pub(crate) use shatter::{Smashed, Sturdy, Triangle, mesh_of, sturdiness, triangles};
 pub(crate) use spires::{

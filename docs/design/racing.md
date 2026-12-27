@@ -1,11 +1,18 @@
 # Racing (`gameplay/race.rs`)
 
-`GameMode::Race` runs one `Challenge` at a time, without guns, enemies,
-damage, shops or saving. `race/challenges.rs` lists them (`CHALLENGES`) next
-to the custom race the player sets up. A challenge fixes the world's seed, the
-kind (`RaceKind`), the course's length, the weather, the number of rivals and
-the car: a given build with its utilities, or the player's own
-(`GameSetup::build`), with or without a utility.
+`GameMode::Race` runs one `Challenge` at a time, without enemies, shops or
+saving; guns and damage only where the kind (`race/kinds.rs`) has them.
+`race/challenges.rs` lists the premade ones (`CHALLENGES`), one of each kind
+that has rules of its own. A challenge fixes the world's seed, the kind, the
+course's length, the weather and hour, the number of rivals and the car: a
+given build with its utilities, one of the four models as the player picks, or
+the player's own from the garage.
+
+The player's own race can be of any kind (`custom_of`): it is the premade one
+in another world, and the race screen shows only the choices its kind leaves
+open (`fixed_length`, `has_rivals`, `brings_car`). Where a world has no course
+for it, the screen tries others (`SeekWorld`), unless the player typed the
+world's number.
 
 - **Timed run**: along a road, against a clock every gate tops up.
 - **Cross-country**: to one far gate, whichever way the player likes. `Land`
@@ -21,6 +28,20 @@ the car: a given build with its utilities, or the player's own
 - **Downhill** (`race/switchback.rs`): from a forecast station down its
   climb (`RoadMap::climb`), with a gate at every third hairpin. The course
   `cuts`: a car that drops down the slope counts from the stretch it lands on.
+- **Glide** and **Coast** (`race/summit.rs`): from a forecast station down on
+  wings, lost at the fourth touch of the ground (a long roll counts as more),
+  or down on wheels without an engine (`EngineCut`), with a winch, by the
+  way with the fewest trees.
+- **Skips** (`race/skips.rs`): off the Reefs' brow and through gates at sea,
+  close by the rocks, skipping off the water (`car/skim.rs`), where steering
+  turns the way at each skip. A sunk car is thrown out from the last gate.
+- **Armed** (`race/armed.rs`): a road race with guns (`RaceKind::armed`), the
+  player's from the garage. Rivals are `Plated` with endless health; enough
+  hits in a short time spin a car, the player's too, and stop its engine.
+- **Relay** (`race/relay.rs`): a road race in three cars. Gates at a third and
+  at two thirds of the way swap the player's car, and rivals change there too.
+- **Journey** (`race/journey.rs`): a long road race on which the hour and the
+  weather follow the way.
 - **Rails** (`race/rails.rs`, `race/chase.rs`): beside a train, on its roof,
   or on the tracks before one. The one behind is faster than any car; levers
   the car rams (`race/levers.rs`) hold it up, longer the worse they stand,
@@ -40,7 +61,10 @@ the car: a given build with its utilities, or the player's own
 - **Tank** (`race/soldier.rs`): from the hunters' tank, without its spotter.
   It waits up the road, only finds the range at first, and then comes after the
   car (`hunters/chase.rs`), moving up unseen when left far behind. Among
-  trees, where a car cannot dodge, it shoots slower and wider.
+  trees, where a car cannot dodge, it shoots slower and wider. The rivals are
+  only there to be shot (`Challenge::ranked`): it aims at one when a hill or
+  thick wood hides the player, two shells in a row at most, and now and then
+  while it finds the range.
 - **Hounds** (`race/hounds.rs`): before six raiders, lost when boxed in. They
   lunge at where the car will be, and blow up when they hit something hard.
 - **Signal** (`race/signal.rs`): along the sea road between two fleets. They
@@ -72,7 +96,8 @@ A car is given, the player's own, or picked from the whole models, all tuned
 alike (`RaceCar::Picked`, `RacePick`).
 
 The race screen shows the whole course on a map (`race/sketch.rs`). Those of
-the premade races ship in `assets/ui/races/`: draw them again with
+the premade races ship in `assets/ui/races/`, with their length, medal times
+and heights beside them as text (`race/facts.rs`): draw them again with
 `examples/race_maps.rs` after changing a race or the land. The map of a custom
 race is worked out in the background, and says beforehand if there is no
 course.

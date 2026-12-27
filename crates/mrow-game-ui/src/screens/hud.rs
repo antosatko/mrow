@@ -38,10 +38,10 @@ const BESIDE: f32 = 56.0;
 const MIDDLE: Vec2 = Vec2::new(700.0, 112.0);
 
 /// The parts `mode` has use for. In a race the car's durability only shows if
-/// the race can wreck it, `harms`.
-pub(crate) fn hud(mode: GameMode, harms: bool) -> impl Scene {
+/// the race can wreck it, `harms`, and the gun where cars are `armed`.
+pub(crate) fn hud(mode: GameMode, harms: bool, armed: bool) -> impl Scene {
     let ghost = when(mode.has_enemies(), ghost_hud());
-    let crosshair = when(mode.has_weapons(), bsn_list! { @sight::crosshair() });
+    let crosshair = when(armed, bsn_list! { @sight::crosshair() });
     let guide = when(
         !mode.is_race(),
         bsn_list! { @top(mode) -- @place_prompt() -- @sight::harpoon() },
@@ -71,7 +71,7 @@ pub(crate) fn hud(mode: GameMode, harms: bool) -> impl Scene {
             --
             {race}
             --
-            @middle(mode, harms)
+            @middle(mode, harms, armed)
             --
             @left_corner(mode)
             --
@@ -98,9 +98,9 @@ fn veil() -> impl Scene {
 
 /// Speed with durability on its left and energy on its right, the gun and the
 /// utilities above them.
-fn middle(mode: GameMode, harms: bool) -> impl Scene {
+fn middle(mode: GameMode, harms: bool, armed: bool) -> impl Scene {
     let hull = when(mode.has_weapons() || harms, bsn_list! { @hull() });
-    let bars = when(mode.has_weapons(), bsn_list! { @energy() -- @gun() });
+    let bars = when(armed, bsn_list! { @energy() -- @gun() });
     bsn! {
         Node {
             position_type: PositionType::Absolute,

@@ -7,7 +7,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{Race, RaceMap, RacePhase, course::START_LINE};
+use super::{Race, RaceEntry, RaceKind, RaceMap, RacePhase, course::START_LINE, relay};
 use crate::{
     car::{AiCar, Car, CarControls, CarMake, StartPose, spawn_ai_car, steer_limit},
     layers::GameLayer,
@@ -87,6 +87,13 @@ fn way_past(
     }
 }
 
+fn rival_layers() -> CollisionLayers {
+    CollisionLayers::new(
+        GameLayer::Prop,
+        [GameLayer::Ground, GameLayer::Car, GameLayer::Prop],
+    )
+}
+
 #[derive(Component, Debug)]
 pub(super) struct Rival {
     /// How far along the course it is, and how far right of it it keeps.
@@ -110,7 +117,7 @@ pub(super) struct Rival {
     /// Metres left to the finish.
     remaining: f32,
     /// Where it is, seen from above.
-    at: Vec2,
+    pub at: Vec2,
 }
 
 impl Rival {
@@ -175,10 +182,7 @@ pub(super) fn drive_rivals(
         .chain([beside(player_car, here, along, pace)])
         .collect();
     let room = if course.on_road { ROAD_ROOM } else { OPEN_ROOM };
-    let layers = CollisionLayers::new(
-        GameLayer::Prop,
-        [GameLayer::Ground, GameLayer::Car, GameLayer::Prop],
-    );
+    let layers = rival_layers();
     for (who, mut rival) in &mut rivals {
         if rival.out {
             let body = rival.body.and_then(|body| cars.get_mut(body).ok());
@@ -335,6 +339,43 @@ pub(super) fn drive_rivals(
     }
 }
 
+/// Puts rivals into the car for where they are, in a relay.
+pub(super) fn change_cars(
+    mut commands: Commands,
+    entry: Res<RaceEntry>,
+    race: Res<Race>,
+    mut rivals: Query<&mut Rival>,
+    places: Query<(&Transform, &LinearVelocity)>,
+) {
+    if entry.0.kind != RaceKind::Relay {
+        return;
+    }
+    for mut rival in &mut rivals {
+        let build = relay::car(&race.course, rival.along);
+        if rival.make.model == build.model {
+            continue;
+        }
+        rival.make = CarMake {
+            model: build.model,
+            tuning: build.tuning(),
+        };
+        let Some(old) = rival.body.take() else {
+            continue;
+        };
+        commands.entity(old).try_despawn();
+        if let Ok((place, velocity)) = places.get(old) {
+            let forward = place.forward();
+            let yaw = (-forward.x).atan2(-forward.z);
+            let at = place.translation + Vec3::Y * 0.2;
+            let body = spawn_ai_car(&mut commands, rival.make, at, yaw, rival_layers());
+            commands
+                .entity(body)
+                .insert((Name::new("Rival car"), LinearVelocity(velocity.0)));
+            rival.body = Some(body);
+        }
+    }
+}
+
 /// Takes the last car out each time the cut comes, while it is not the
 /// player's. Gives whether it is.
 pub(super) fn cut_last(rivals: &mut Query<&mut Rival>, player_left: f32) -> bool {
@@ -361,7 +402,8 @@ pub(super) fn rank(
     map.rivals.extend(
         rivals
             .iter()
-            .filter(|rival| !rival.out)
+            // Else they would be taken for what is hunting the player.
+            .filter(|rival| race.ranked && !rival.out)
             .map(|rival| rival.at),
     );
     map.rivals.extend(&race.trains);

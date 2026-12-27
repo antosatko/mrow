@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 
-use crate::{parts::CustomCar, vehicle::VehicleBuild, weather::WeatherKind};
+use crate::{parts::CustomCar, race::RaceEntry, vehicle::VehicleBuild, weather::WeatherKind};
 
 /// How a game plays. Picked on the mode screen and saved with the drive.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -90,8 +90,9 @@ impl GameMode {
 }
 
 /// Run conditions on the current mode.
-pub(crate) fn with_weapons(mode: Res<GameMode>) -> bool {
-    mode.has_weapons()
+/// Guns that shoot: also in the races that have them.
+pub(crate) fn with_weapons(mode: Res<GameMode>, entry: Res<RaceEntry>) -> bool {
+    mode.has_weapons() || (mode.is_race() && entry.0.kind.armed())
 }
 
 pub(crate) fn with_enemies(mode: Res<GameMode>) -> bool {

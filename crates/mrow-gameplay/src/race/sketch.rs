@@ -13,9 +13,9 @@ use bevy::{
 };
 
 use super::{
-    Challenge, Course, NoCourse, Planning, RaceEntry, RaceKind,
+    Challenge, Course, CustomRace, NoCourse, Planning, RaceEntry, RaceFacts, RaceKind,
     course::{self, START_LINE},
-    map,
+    map, race_seed,
 };
 use crate::{
     assets::asset_exists,
@@ -44,14 +44,26 @@ const START: Vec3 = Vec3::new(0.35, 0.8, 0.35);
 
 struct Drawn {
     challenge: Challenge,
-    course: Option<Course>,
+    course: Option<Arc<Course>>,
+    facts: RaceFacts,
     pixels: Vec<u8>,
+}
+
+/// How many more worlds may be tried for the player's own race when the one it
+/// is set in has no course for it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SeekWorld(pub u8);
+
+impl SeekWorld {
+    pub const MOST: Self = Self(40);
 }
 
 /// The map of the race that is chosen.
 #[derive(Resource, Default)]
 pub struct RaceSketch {
     pub image: Option<Handle<Image>>,
+    /// What its course settles, once that is known.
+    pub facts: Option<RaceFacts>,
     /// Whether it is still being worked out.
     pub drawing: bool,
     of: Option<Challenge>,
@@ -64,21 +76,28 @@ pub fn shipped(challenge: &Challenge) -> String {
     format!("ui/races/{}.png", challenge.id)
 }
 
-/// The map of a race, `SIDE` pixels square; none if the
+/// The map of a race, `SIDE` pixels square, and its facts; none if the
 /// world has no course for it.
-pub fn sketch(challenge: &Challenge) -> Option<Vec<u8>> {
+pub fn sketch(challenge: &Challenge) -> Option<(Vec<u8>, RaceFacts)> {
     let drawn = draw(*challenge);
-    drawn.course.is_some().then_some(drawn.pixels)
+    drawn
+        .course
+        .is_some()
+        .then_some((drawn.pixels, drawn.facts))
 }
 
 fn draw(challenge: Challenge) -> Drawn {
     let height = TerrainHeight::new(challenge.world());
-    let course = course::plan(&height, &challenge, &|_| ());
+    let course = course::plan(&height, &challenge, &|_| ()).map(Arc::new);
+    let facts = (course.clone())
+        .map(|course| RaceFacts::new(&challenge, course))
+        .unwrap_or_default();
     let pixels =
         (course.as_ref()).map_or_else(Vec::new, |course| paint(&height, course, challenge.kind));
     Drawn {
         challenge,
         course,
+        facts,
         pixels,
     }
 }
@@ -86,11 +105,13 @@ fn draw(challenge: Challenge) -> Drawn {
 /// Keeps the sketch that of the race chosen.
 pub(super) fn follow_choice(
     time: Res<Time>,
-    entry: Res<RaceEntry>,
+    mut entry: ResMut<RaceEntry>,
     server: Res<AssetServer>,
     mut sketch: ResMut<RaceSketch>,
     mut planning: ResMut<Planning>,
     mut no_course: ResMut<NoCourse>,
+    mut seek: ResMut<SeekWorld>,
+    mut custom: ResMut<CustomRace>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let chosen = entry.0;
@@ -98,6 +119,7 @@ pub(super) fn follow_choice(
         let path = shipped(&chosen);
         let ready = !chosen.is_custom() && asset_exists(&path);
         sketch.image = ready.then(|| server.load(path));
+        sketch.facts = (ready.then(|| RaceFacts::shipped(&chosen))).flatten();
         sketch.drawing = !ready;
         sketch.of = Some(chosen);
         sketch.settled = 0.0;
@@ -112,8 +134,17 @@ pub(super) fn follow_choice(
         }
         sketch.drawing = false;
         if let Some(course) = drawn.course {
-            planning.know(chosen, Arc::new(course));
+            planning.know(chosen, course);
+            sketch.facts = Some(drawn.facts);
             sketch.image = Some(images.add(picture(drawn.pixels, RenderAssetUsages::RENDER_WORLD)));
+        } else if chosen.is_custom() && seek.0 > 0 {
+            // On to the next world, and at once.
+            seek.0 -= 1;
+            custom.0.seed = race_seed();
+            entry.0 = custom.0;
+            sketch.of = Some(entry.0);
+            sketch.drawing = true;
+            sketch.settled = SETTLE;
         } else {
             no_course.0 = true;
         }

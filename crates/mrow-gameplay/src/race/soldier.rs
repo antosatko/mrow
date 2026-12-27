@@ -4,8 +4,11 @@
 
 use bevy::prelude::*;
 
-use super::{Race, RaceEntry, RaceKind, RaceNote};
-use crate::{car::Car, enemies::EnemyOrders, hunters::Stalker};
+use super::{Race, RaceEntry, RaceKind, RaceNote, rivals::Rival};
+use crate::{car::Car, enemies::EnemyOrders, hunters::Stalker, weapons::Bombard};
+
+/// How much further than its own reach a shell wrecks one of the others.
+const WRECKS: f32 = 1.4;
 
 pub(super) fn run(
     entry: Res<RaceEntry>,
@@ -29,5 +32,35 @@ pub(super) fn run(
         RaceNote::TankBehind(to.length())
     } else {
         RaceNote::TankAhead(to.length())
+    });
+}
+
+/// The others are blown up by the shells that come down on them.
+pub(super) fn wreck_others(
+    time: Res<Time>,
+    entry: Res<RaceEntry>,
+    race: Res<Race>,
+    mut fired: MessageReader<Bombard>,
+    mut coming: Local<Vec<(Bombard, f32)>>,
+    mut rivals: Query<&mut Rival>,
+) {
+    if entry.0.kind != RaceKind::Tank || !race.is_running() {
+        fired.clear();
+        coming.clear();
+        return;
+    }
+    coming.extend(fired.read().map(|shell| (*shell, shell.caliber.flight)));
+    coming.retain_mut(|(shell, left)| {
+        *left -= time.delta_secs();
+        if *left > 0.0 {
+            return true;
+        }
+        let reach = shell.caliber.reach * WRECKS;
+        for mut rival in &mut rivals {
+            if !rival.out && rival.at.distance(shell.to.xz()) < reach {
+                rival.out = true;
+            }
+        }
+        false
     });
 }

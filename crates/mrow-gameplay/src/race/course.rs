@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 
-pub(super) use search::plan;
+pub(super) use search::{drivable_way, over_ground, plan};
 
 use crate::terrain::{Line, WATER_LEVEL};
 

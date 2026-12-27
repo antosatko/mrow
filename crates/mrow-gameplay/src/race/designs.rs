@@ -202,3 +202,55 @@ pub(super) const SWITCHBACK: CustomCar = CustomCar::designed(
     paint(WHITE, [206, 74, 18], Finish::Worn, Pattern::Stripes),
     rims([206, 74, 18]),
 );
+
+/// White and red, bare of all that weighs, with a tail to fly by.
+pub(super) const THREE_LANDINGS: CustomCar = CustomCar::designed(
+    &[
+        (Slot::Cabin, "fastback"),
+        (Slot::Nose, "wedge"),
+        (Slot::Sides, "stripped"),
+        (Slot::Tail, "sport"),
+        (Slot::RearBumper, "none"),
+        (Slot::Skirts, "none"),
+        (Slot::Wing, "gt"),
+        (Slot::Rims, "wire"),
+    ],
+    paint(WHITE, [196, 38, 34], Finish::Gloss, Pattern::Stripes),
+    rims(STEEL),
+);
+
+/// Sea green, flat and wide.
+pub(super) const SKIPPING_STONES: CustomCar = CustomCar::designed(
+    &[
+        (Slot::Nose, "rally"),
+        (Slot::Sides, "sport"),
+        (Slot::Tail, "sport"),
+        (Slot::FrontBumper, "splitter"),
+        (Slot::RearBumper, "diffuser"),
+        (Slot::Skirts, "sport"),
+        (Slot::Arches, "wide"),
+        (Slot::Wing, "ducktail"),
+        (Slot::Rims, "turbine"),
+    ],
+    paint([24, 128, 118], WHITE, Finish::Gloss, Pattern::TwoTone),
+    rims(WHITE),
+);
+
+/// Rusty red, and all that is left of a buggy.
+pub(super) const DEAD_ENGINE: CustomCar = CustomCar::designed(
+    &[
+        (Slot::Cabin, "cage"),
+        (Slot::Nose, "offroad"),
+        (Slot::Sides, "stripped"),
+        (Slot::Tail, "utility"),
+        (Slot::FrontBumper, "bullbar"),
+        (Slot::RearBumper, "none"),
+        (Slot::Arches, "bolted"),
+        (Slot::Skirts, "none"),
+        (Slot::Wing, "none"),
+        (Slot::Rims, "beadlock"),
+        (Slot::Tyres, "mud"),
+    ],
+    paint([132, 58, 34], STEEL, Finish::Matte, Pattern::Camouflage),
+    rims(STEEL),
+);

@@ -52,6 +52,8 @@ pub enum Loss {
     Shelled,
     /// Wrecked by raiders.
     Rammed,
+    /// Came down once too often.
+    Landed,
 }
 
 /// What a race's own rules have to say to the player as it goes.
@@ -94,6 +96,10 @@ pub enum RaceNote {
         least: f32,
         left: f32,
     },
+    /// How often the ground may still be touched.
+    Landings(u32),
+    /// Seconds until the engine runs again.
+    Stalled(f32),
     /// Seconds left to break out from between them.
     BoxedIn(f32),
 }
@@ -153,7 +159,7 @@ pub(super) fn end(
     race.phase = RacePhase::Over(RaceOutcome {
         time,
         place,
-        field: race.field,
+        field: if race.ranked { race.field } else { 1 },
         medal,
         best,
         record,

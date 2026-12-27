@@ -22,14 +22,15 @@ use crate::{
     hud_look::{HudIcon, MUTED, hud_icon},
     race_hud::ResultText,
     races::{
-        LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceMapFace, RaceSection, RaceText, RacesViewModel,
-        SeedInput, activate_race_button, start_race, type_seed,
+        CarFrom, HOURS, HeightBar, LENGTHS, RACE_ROWS, RIVALS, RaceButton, RaceMapFace,
+        RaceSection, RaceText, RacesViewModel, SeedInput, activate_race_button, start_race,
+        type_seed,
     },
 };
 use mrow_core::state::AppState;
 use mrow_gameplay::{
     ExitRequest, ExitTarget,
-    race::{RaceKind, RaceRestart, RaceWorlds},
+    race::{RaceFacts, RaceKind, RaceRestart, RaceWorlds},
     ui_stack::{UiLayer, UiStack},
     vehicle::VehicleModel,
     weather::WeatherKind,
@@ -171,6 +172,7 @@ fn details() -> impl SceneList {
 
 /// The course over its land, and what the marks on it mean.
 fn map() -> impl Scene {
+    let bars: Vec<_> = (0..RaceFacts::STEPS).map(height_bar).collect();
     bsn! {
         Node {
             width: px(MAP_SIDE),
@@ -201,7 +203,34 @@ fn map() -> impl Scene {
             ]
             --
             @race_line(RaceText::Legend, 13.0)
+            --
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+            }
+            RaceSection::Heights
+            Children [
+                Node {
+                    width: percent(100),
+                    height: px(44),
+                    align_items: AlignItems::FlexEnd,
+                    column_gap: px(1),
+                }
+                Children [ {bars} ]
+                --
+                @race_line(RaceText::Heights, 13.0)
+            ]
         ]
+    }
+}
+
+/// How high the course goes at one step along it.
+fn height_bar(index: usize) -> impl Scene {
+    bsn! {
+        Node { flex_grow: 1.0, flex_basis: px(0) }
+        BackgroundColor(MUTED)
+        template(move |_| Ok(HeightBar(index)))
     }
 }
 
@@ -266,6 +295,26 @@ fn custom_race() -> impl Scene {
         .into_iter()
         .map(|kind| choice(weather_label(kind), RaceButton::Weather(kind)))
         .collect();
+    let cars: Vec<_> = CarFrom::ALL
+        .into_iter()
+        .zip([
+            "race.brings.race",
+            "race.brings.choice",
+            "race.brings.garage",
+        ])
+        .map(|(from, label)| choice(label, RaceButton::Brings(from)))
+        .collect();
+    let hours: Vec<_> = HOURS
+        .into_iter()
+        .zip([
+            "race.hour.any",
+            "race.hour.dawn",
+            "race.hour.noon",
+            "race.hour.dusk",
+            "race.hour.night",
+        ])
+        .map(|(hour, label)| choice(label, RaceButton::Hour(hour)))
+        .collect();
     let utilities = vec![
         choice("race.utility_allowed", RaceButton::Utility(true)),
         choice("race.utility_banned", RaceButton::Utility(false)),
@@ -276,10 +325,19 @@ fn custom_race() -> impl Scene {
             @choices("race.kind_title", kinds)
             --
             @choices("race.length_title", lengths)
+            RaceSection::Lengths
             --
             @choices("race.rivals_title", rivals)
+            RaceSection::Rivals
+            --
+            @choices("race.brings_title", cars)
+            RaceSection::Brings
             --
             @choices("race.utility_title", utilities)
+            RaceSection::Utility
+            --
+            @choices("race.hour_title", hours)
+            RaceSection::Hours
             --
             @choices("garage.weather", skies)
             --
@@ -346,8 +404,11 @@ fn choices(title: &'static str, options: Vec<impl Scene>) -> impl Scene {
             @muted_text(title, 14.0)
             Node { width: px(110), flex_shrink: 0.0 }
             --
-            @screen_tabs()
-            Children [ {options} ]
+            Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0) }
+            Children [
+                @screen_tabs()
+                Children [ {options} ]
+            ]
         ]
     }
 }
@@ -377,6 +438,12 @@ const fn kind_label(kind: RaceKind) -> &'static str {
         RaceKind::Harvest => "race.kind.harvest",
         RaceKind::Signal => "race.kind.signal",
         RaceKind::Downhill => "race.kind.downhill",
+        RaceKind::Glide => "race.kind.glide",
+        RaceKind::Coast => "race.kind.coast",
+        RaceKind::Skips => "race.kind.skips",
+        RaceKind::Armed => "race.kind.armed",
+        RaceKind::Relay => "race.kind.relay",
+        RaceKind::Journey => "race.kind.journey",
         RaceKind::NoBrakes => "race.kind.no_brakes",
     }
 }
