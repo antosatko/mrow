@@ -24,6 +24,9 @@ const RING_LANDING: f32 = 0.15;
 const BOTTOMED_LENGTH: f32 = 0.06;
 /// Extra tire friction computer-driven cars get, so they hold their line.
 const AI_FRICTION: f32 = 1.25;
+/// Share of its grip one keeps while shoved: held sideways in full, it would
+/// not give way at all.
+const SHOVED_GRIP: f32 = 0.28;
 use crate::{
     GameMode,
     camera::CameraShake,
@@ -231,7 +234,9 @@ pub(super) fn drive(
             Some((ai, make)) => (
                 ai.controls,
                 CarTuning {
-                    friction: make.tuning.friction * AI_FRICTION,
+                    friction: make.tuning.friction
+                        * AI_FRICTION
+                        * 1.0f32.lerp(SHOVED_GRIP, ai.shoved),
                     front_grip: 1.0,
                     rear_grip: 1.0,
                     ..make.tuning

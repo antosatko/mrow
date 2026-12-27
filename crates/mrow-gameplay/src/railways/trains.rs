@@ -1,8 +1,8 @@
 //! Trains: two to a line, one on each track, going back and forth between
 //! its stations with a stop in each. Where a train is depends only on the
 //! clock, so one out of sight costs nothing and is where it should be when
-//! it comes into view. Only trains fleeing the armoured train (`Cleared`) go
-//! their own way.
+//! it comes into view. Only trains fleeing the armoured train (`Cleared`) and
+//! those of a race (`Timetable`) go their own way.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -28,7 +28,11 @@ const PULL: f32 = 0.7;
 const DWELL: f32 = 25.0;
 /// Where the middle of a standing train is from that of the station, on its
 /// own line's half: the next line's train stands on the other.
-const HALT: f32 = 42.0;
+pub(crate) const HALT: f32 = 42.0;
+/// From its middle to its front.
+pub(crate) const NOSE: f32 = 38.4;
+/// How close to its last stop it has arrived.
+const ARRIVED: f32 = 4.0;
 /// The carriages, by how far their middle is from the train's, and whether
 /// they are engines.
 const MAKE_UP: [(f32, bool); 4] = [(-29.6, true), (-10.25, false), (10.25, false), (29.6, true)];
@@ -186,6 +190,93 @@ impl Block {
     }
 }
 
+/// A train that goes when a race says so, once, from where it stands to
+/// `end`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Special {
+    pub go: bool,
+    /// Where its middle is, in metres along the line.
+    pub x: f32,
+    pub(crate) speed: f32,
+    /// Where it stops.
+    pub(crate) end: f32,
+    pub most: f32,
+    pub pull: f32,
+}
+
+impl Special {
+    /// An ordinary train from `x` to `end`.
+    pub fn new(x: f32, end: f32) -> Self {
+        Self {
+            go: false,
+            x,
+            speed: 0.0,
+            end,
+            most: CRUISE,
+            pull: PULL,
+        }
+    }
+
+    pub fn arrived(&self) -> bool {
+        (self.end - self.x).abs() < ARRIVED
+    }
+
+    fn step(&mut self, dt: f32) {
+        if !self.go {
+            return;
+        }
+        let room = self.end - self.x;
+        let most = (2.0 * self.pull * room.abs()).sqrt().min(self.most);
+        self.speed += (most - self.speed).clamp(-self.pull * 1.5 * dt, self.pull * dt);
+        self.x += room.signum() * (self.speed * dt).min(room.abs());
+    }
+}
+
+/// The trains of a race: on its line only they run.
+#[derive(Resource, Clone, Debug, Default)]
+pub(crate) struct Timetable {
+    /// The line, by the middles of its stations.
+    line: Option<[Vec3; 2]>,
+    /// On its left track and its right.
+    pub trains: [Option<Special>; 2],
+}
+
+impl Timetable {
+    pub fn of(line: &Line, trains: [Option<Special>; 2]) -> Self {
+        Self {
+            line: Some(line.stops.map(|stop| stop.middle)),
+            trains,
+        }
+    }
+
+    /// Metres along `line` the middle of the train on track `side` is, if one
+    /// runs there.
+    fn along(&self, line: &Line, side: f32, clock: f64) -> Option<f32> {
+        if self.line != Some(line.stops.map(|stop| stop.middle)) {
+            return Some(along(line, side, clock));
+        }
+        self.trains[usize::from(side > 0.0)].map(|train| train.x)
+    }
+}
+
+pub(super) fn clear_timetable(mut timetable: ResMut<Timetable>) {
+    *timetable = default();
+}
+
+/// Whether a car at `at` is on top of the train on track `side` whose middle
+/// is `x` metres along `line`.
+pub(crate) fn on_roof(line: &Line, side: f32, x: f32, at: Vec3) -> bool {
+    MAKE_UP.iter().any(|(offset, engine)| {
+        let (middle, rotation) = pose(line, side, x + offset);
+        let size = if *engine { ENGINE } else { COACH };
+        let off = rotation.inverse() * (at - middle);
+        let top = MIDDLE + size.y * 0.5;
+        off.x.abs() < size.x * 0.5 + 0.4
+            && off.z.abs() < size.z * 0.5 + 0.8
+            && (top..top + 2.2).contains(&off.y)
+    })
+}
+
 #[derive(Resource)]
 pub(super) struct TrainAssets {
     /// The coach's model and the engine's.
@@ -214,7 +305,7 @@ pub(super) fn load(
 }
 
 /// Seconds a train takes over `run` metres, from standing to standing.
-fn trip(run: f32) -> f32 {
+pub(crate) fn trip(run: f32) -> f32 {
     let (peak, ramp) = pace(run);
     ramp + run / peak
 }
@@ -281,6 +372,7 @@ pub(super) fn run(
     physics: Res<Time<Physics>>,
     mut clock: ResMut<Clock>,
     mut cleared: ResMut<Cleared>,
+    mut timetable: ResMut<Timetable>,
     mut cues: MessageWriter<SoundCue>,
     mut carriages: Query<(
         &Carriage,
@@ -295,6 +387,9 @@ pub(super) fn run(
         return;
     }
     clock.0 += f64::from(dt);
+    for train in timetable.trains.iter_mut().flatten() {
+        train.step(dt);
+    }
     if let Some(block) = &mut cleared.0 {
         for (Carriage { line, side, .. }, ..) in &carriages {
             let known = (block.fled.iter())
@@ -311,7 +406,9 @@ pub(super) fn run(
         let (at, turned) = match cleared.fled(&carriage.line, carriage.side) {
             Some((block, train)) => block.route.pose(train.side, train.x + carriage.offset),
             None => {
-                let middle = along(&carriage.line, carriage.side, clock.0);
+                let Some(middle) = timetable.along(&carriage.line, carriage.side, clock.0) else {
+                    continue;
+                };
                 pose(&carriage.line, carriage.side, middle + carriage.offset)
             }
         };
@@ -352,7 +449,7 @@ pub(crate) fn shove(
 pub(super) fn stream(
     time: Res<Time<Real>>,
     mut wait: Local<f32>,
-    clock: Res<Clock>,
+    (clock, timetable): (Res<Clock>, Res<Timetable>),
     mut cleared: ResMut<Cleared>,
     settings: Res<PlayerSettings>,
     mut assets: ResMut<TrainAssets>,
@@ -380,8 +477,10 @@ pub(super) fn stream(
     }
     let seen = visible_range(settings.graphics.view_chunks()).y;
     let away = |line: &Line, side: f32| {
-        let middle = line.at(along(line, side, clock.0));
-        middle.xz().distance(car.translation.xz())
+        // Where none runs, it is out of sight.
+        (timetable.along(line, side, clock.0)).map_or(f32::INFINITY, |along| {
+            line.at(along).xz().distance(car.translation.xz())
+        })
     };
     let key = |line: &Arc<Line>, side: f32| (Arc::as_ptr(line), side > 0.0);
     let mut running = HashMap::new();
@@ -433,7 +532,10 @@ pub(super) fn stream(
                     offset,
                     engine,
                 };
-                spawn(&mut commands, &assets, carriage, clock.0);
+                let Some(middle) = timetable.along(line, side, clock.0) else {
+                    continue;
+                };
+                spawn(&mut commands, &assets, carriage, middle);
             }
         }
     }
@@ -442,9 +544,8 @@ pub(super) fn stream(
     }
 }
 
-fn spawn(commands: &mut Commands, assets: &TrainAssets, carriage: Carriage, clock: f64) {
+fn spawn(commands: &mut Commands, assets: &TrainAssets, carriage: Carriage, middle: f32) {
     let engine = carriage.engine;
-    let middle = along(&carriage.line, carriage.side, clock);
     let (at, rotation) = pose(&carriage.line, carriage.side, middle + carriage.offset);
     let size = if engine { ENGINE } else { COACH };
     let root = commands

@@ -4,7 +4,7 @@
 use crate::{
     terrain::{Features, Places, WorldPlan},
     utilities::Utility,
-    vehicle::{VehicleBuild, VehicleModel},
+    vehicle::{MAX_LEVEL, STAT_COUNT, VehicleBuild, VehicleModel},
     weather::WeatherKind,
 };
 
@@ -23,6 +23,12 @@ pub enum RaceKind {
     /// The same, but the last car is out every `CUT` seconds, until one is
     /// left.
     LastCar,
+    /// From one town to the next by road, before the train gets there.
+    Train,
+    /// Along the track, with a train behind.
+    Chased,
+    /// On the roof of a train, for as long as possible, and into the station.
+    Stowaway,
 }
 
 impl RaceKind {
@@ -36,7 +42,15 @@ impl RaceKind {
             Self::RoadRace => "road",
             Self::Circuit => "circuit",
             Self::LastCar => "last-car",
+            Self::Train => "train",
+            Self::Chased => "chased",
+            Self::Stowaway => "stowaway",
         }
+    }
+
+    /// Whether it is about a train (`race/rails.rs`).
+    pub const fn rails(self) -> bool {
+        matches!(self, Self::Train | Self::Chased | Self::Stowaway)
     }
 
     /// Whether it goes round a loop.
@@ -103,23 +117,37 @@ const OPEN_TOP_SPEED: f32 = 44.0;
 /// Seconds between two cars being taken out of `RaceKind::LastCar`.
 pub const CUT: f32 = 25.0;
 
-/// Driving levels of the whole models in races where the player picks one,
-/// and of the rivals there.
-const PICKED: [u8; 4] = [7, 7, 7, 8];
+/// Driving levels (power, top speed, grip, handling) of a whole model where
+/// the player picks one, and of the rivals there. Each is best at something:
+/// the hatchback in bends, the rally car on the straights, the buggy at
+/// getting away, and the truck at pushing the others about.
+const fn picked(model: VehicleModel) -> [u8; 4] {
+    match model {
+        VehicleModel::Hatchback => [6, 6, 8, 10],
+        VehicleModel::Rally => [7, 9, 7, 6],
+        VehicleModel::Buggy => [10, 7, 5, 8],
+        VehicleModel::Truck => [9, 7, 7, 5],
+    }
+}
+
+/// How levels are spread about what a race gives its rivals: 7 of each is as
+/// `picked` has it.
+const MIDDLE: i8 = 7;
 
 impl RaceCar {
     /// The car it comes to if the player picks `model`.
     pub(crate) fn with(self, model: VehicleModel) -> Self {
         match self {
-            Self::Picked => given(model, PICKED, &[]),
+            Self::Picked => given(model, picked(model), &[]),
             car => car,
         }
     }
 }
 
 impl Challenge {
-    /// What rival `number` drives: models take turns, tuned like the car the
-    /// race gives, whatever the player comes with.
+    /// What rival `number` drives: models take turns, each with its own
+    /// strengths, and on the whole as good as the car the race gives,
+    /// whatever the player comes with.
     pub(super) fn rival_build(&self, number: usize) -> VehicleBuild {
         const TURNS: [VehicleModel; 4] = [
             VehicleModel::Rally,
@@ -128,10 +156,17 @@ impl Challenge {
             VehicleModel::Truck,
         ];
         let model = TURNS[(number + self.seed as usize) % TURNS.len()];
-        let levels = match self.car {
-            RaceCar::Given { build, .. } => build.levels,
-            _ => [PICKED[0], PICKED[1], PICKED[2], PICKED[3], 1, 1, 1],
+        let better = match self.car {
+            RaceCar::Given { build, .. } => {
+                let sum: u8 = build.levels[..4].iter().sum();
+                (sum / 4).cast_signed() - MIDDLE
+            }
+            _ => 0,
         };
+        let mut levels = [1; STAT_COUNT];
+        for (level, own) in levels.iter_mut().zip(picked(model)) {
+            *level = own.saturating_add_signed(better).clamp(1, MAX_LEVEL);
+        }
         VehicleBuild {
             model,
             levels,
@@ -141,6 +176,18 @@ impl Challenge {
 
     /// The world it is run in, with no more in it than it needs.
     pub fn world(&self) -> WorldPlan {
+        if self.kind.rails() {
+            return WorldPlan {
+                features: Features {
+                    places: true,
+                    towns: true,
+                    railways: true,
+                    landmarks: true,
+                    ..Features::NONE
+                },
+                ..WorldPlan::full(self.seed)
+            };
+        }
         if !self.kind.laps() {
             return WorldPlan::full(self.seed);
         }
@@ -205,7 +252,7 @@ const SMALL_RING: Places = Places::Ring {
 
 /// The premade races, in the order the list shows them. Each has a world of
 /// its own, picked for a course that suits it.
-pub const CHALLENGES: [Challenge; 12] = [
+pub const CHALLENGES: [Challenge; 15] = [
     Challenge {
         id: "ring-road",
         kind: RaceKind::Circuit,
@@ -226,6 +273,34 @@ pub const CHALLENGES: [Challenge; 12] = [
         places: SMALL_RING,
         car: RaceCar::Picked,
         rivals: 7,
+        ..BASE
+    },
+    Challenge {
+        id: "train",
+        kind: RaceKind::Train,
+        seed: 9,
+        length: 3900.0,
+        car: given(VehicleModel::Hatchback, [7, 6, 8, 9], &[]),
+        ..BASE
+    },
+    Challenge {
+        id: "chased",
+        kind: RaceKind::Chased,
+        seed: 2,
+        length: 3420.0,
+        car: given(VehicleModel::Hatchback, [7, 5, 8, 9], &[]),
+        ..BASE
+    },
+    Challenge {
+        id: "stowaway",
+        kind: RaceKind::Stowaway,
+        seed: 3,
+        length: 2760.0,
+        car: given(
+            VehicleModel::Hatchback,
+            [8, 7, 8, 9],
+            &[Utility::Springs, Utility::Gyro, Utility::RocketBoost],
+        ),
         ..BASE
     },
     Challenge {

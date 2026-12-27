@@ -103,6 +103,8 @@ pub(super) struct Rival {
     pub finished: bool,
     /// Taken out of the race: it rolls to a stop and stays.
     pub out: bool,
+    /// Its car has blown up.
+    pub burst: bool,
     /// Where it stands since then.
     rest: Option<StartPose>,
     /// Metres left to the finish.
@@ -130,6 +132,7 @@ impl Rival {
             stuck: 0.0,
             finished: false,
             out: false,
+            burst: false,
             rest: None,
             remaining: f32::INFINITY,
             at: Vec2::ZERO,
@@ -361,6 +364,7 @@ pub(super) fn rank(
             .filter(|rival| !rival.out)
             .map(|rival| rival.at),
     );
+    map.rivals.extend(&race.trains);
     let Ok(player) = players.single() else {
         return;
     };

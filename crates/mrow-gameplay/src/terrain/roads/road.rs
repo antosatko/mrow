@@ -30,7 +30,7 @@ pub struct RoadPoint {
 }
 
 /// A road from one site to another.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Road {
     pub points: Vec<RoadPoint>,
     /// Whether each point wants a railing on its right and left side.

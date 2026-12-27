@@ -26,7 +26,7 @@ use crate::{
 };
 pub use armoured::KitPrompt;
 pub(crate) use armoured::{RaidSnapshot, Returning, SavedRaid};
-pub(crate) use trains::{Carriage, shove};
+pub(crate) use trains::{Carriage, HALT, NOSE, Special, Timetable, on_roof, shove, trip};
 
 pub struct RailwaysPlugin;
 
@@ -38,6 +38,8 @@ impl Plugin for RailwaysPlugin {
         app.add_plugins(armoured::plugin)
             .init_resource::<trains::Cleared>()
             .init_resource::<trains::Clock>()
+            .init_resource::<Timetable>()
+            .add_systems(OnEnter(AppState::Loading), trains::clear_timetable)
             .add_systems(Startup, (setup_track_assets, trains::load))
             .add_systems(
                 Update,

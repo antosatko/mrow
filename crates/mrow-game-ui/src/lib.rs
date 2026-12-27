@@ -108,14 +108,22 @@ impl Plugin for UiPlugin {
             )
             .add_systems(
                 Update,
-                preview::choose_previewed_car.in_set(UiSet::Projection),
+                (
+                    preview::choose_previewed_car,
+                    preview::turn_by_itself.run_if(in_state(AppState::RaceSelect)),
+                )
+                    .in_set(UiSet::Projection),
             )
             // Key names in strings follow the bindings on every screen;
             // projections that render strings run after.
             .add_systems(Update, keybinds::sync_key_arguments.in_set(UiSet::Input))
             .add_systems(
                 Startup,
-                (screens::reference::scene.spawn(), strings::load_strings),
+                (
+                    screens::reference::scene.spawn(),
+                    strings::load_strings,
+                    hud_look::hold_icons,
+                ),
             )
             .add_systems(Last, strings::save_language)
             .add_systems(OnEnter(AppState::MainMenu), screens::menu::spawn)

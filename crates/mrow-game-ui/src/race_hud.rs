@@ -12,7 +12,7 @@ use crate::{
 use mrow_gameplay::{
     camera::GameplayCamera,
     car::Car,
-    race::{CUT, Race, RaceOutcome, RacePhase},
+    race::{CUT, Loss, Race, RaceEntry, RaceKind, RaceNote, RaceOutcome, RacePhase},
 };
 
 /// Seconds the call to go stays.
@@ -66,6 +66,7 @@ pub(crate) struct RaceHudViewModel {
 
 pub(crate) fn sync_race_hud_view_model(
     race: Res<Race>,
+    entry: Res<RaceEntry>,
     strings: Res<CarbonStrings>,
     cars: Query<&Transform, With<Car>>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
@@ -96,7 +97,19 @@ pub(crate) fn sync_race_hud_view_model(
         )
     };
     let metres = |metres: f32| number((metres / 10.0).round() * 10.0);
+    let note = race.note.map(|note| match note {
+        RaceNote::TrainBehind(gap) => {
+            strings.plain("race.hud.train_behind", &[("distance", metres(gap))])
+        }
+        RaceNote::OffTrack => strings.text("race.hud.off_track"),
+        RaceNote::OnRoof(seconds) => {
+            let time = CarbonInline::text(race_time(seconds));
+            strings.plain("race.hud.on_roof", &[("time", time)])
+        }
+        RaceNote::OffRoof => strings.text("race.hud.off_roof"),
+    });
     let bearing = match (race.next_gate(), cars.single(), cameras.single()) {
+        _ if let Some(note) = note => note,
         _ if race.cut.is_some() => {
             if race.place == race.running {
                 strings.text("race.hud.last")
@@ -148,7 +161,7 @@ pub(crate) fn sync_race_hud_view_model(
         String::new()
     };
     let result = match &race.phase {
-        RacePhase::Over(outcome) => result(&strings, outcome, race.targets, race.cut.is_some()),
+        RacePhase::Over(outcome) => result(&strings, outcome, race.targets),
         _ => default(),
     };
     let left = race.left.or(race.cut);
@@ -157,7 +170,12 @@ pub(crate) fn sync_race_hud_view_model(
         left: left
             .map(|left| {
                 let left = format!("{:.1}", left.max(0.0));
-                if race.cut.is_some() {
+                if entry.0.kind == RaceKind::Train {
+                    strings.plain(
+                        "race.hud.train_due",
+                        &[("seconds", CarbonInline::text(left))],
+                    )
+                } else if race.cut.is_some() {
                     strings.plain("race.hud.cut", &[("seconds", CarbonInline::text(left))])
                 } else {
                     left
@@ -177,18 +195,22 @@ fn result(
     strings: &CarbonStrings,
     outcome: &RaceOutcome,
     targets: Option<[f32; 3]>,
-    cuts: bool,
 ) -> [String; 4] {
     let time = |seconds: f32| CarbonInline::text(race_time(seconds));
     let headline = match outcome.time {
-        None if cuts => strings.plain(
+        None if outcome.loss == Loss::Last => strings.plain(
             "race.result.out",
             &[
                 ("place", number(outcome.place)),
                 ("field", number(outcome.field)),
             ],
         ),
-        None => strings.text("race.result.out_of_time"),
+        None => strings.text(match outcome.loss {
+            Loss::Train => "race.result.train_first",
+            Loss::Caught => "race.result.caught",
+            Loss::LeftBehind => "race.result.left_behind",
+            _ => "race.result.out_of_time",
+        }),
         Some(_) if outcome.field > 1 => strings.plain(
             "race.result.place",
             &[

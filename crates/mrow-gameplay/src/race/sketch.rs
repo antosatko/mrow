@@ -154,6 +154,19 @@ fn paint(height: &TerrainHeight, course: &Course) -> Vec<u8> {
         low,
         scale: SIDE as f32 / span,
     };
+    if let Some(line) = course.line.as_ref().filter(|_| !course.on_rails) {
+        // Sleepers across the rails.
+        let at = |along: f32| line.at(along).xz();
+        for index in 0..(line.length() / 10.0) as usize {
+            let along = index as f32 * 10.0;
+            canvas.line(at(along), at(along + 10.0), 2.2, DARK);
+            if index % 3 == 0 {
+                let across = (at(along + 4.0) - at(along)).perp().normalize_or_zero();
+                let reach = across * 6.0 / canvas.scale;
+                canvas.line(at(along) - reach, at(along) + reach, 1.4, DARK);
+            }
+        }
+    }
     for (radius, color) in [(5.5, DARK), (3.2, ROUTE)] {
         for pair in route.windows(2) {
             canvas.line(pair[0], pair[1], radius, color);

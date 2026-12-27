@@ -195,7 +195,10 @@ pub(crate) fn sync_races_view_model(
                 (!names.is_empty()).then(|| names.join(", ")),
             )
         }
-        RaceCar::Picked => (rich("race.car_picked", &[]), None),
+        RaceCar::Picked => (
+            rich(&format!("race.car_picked.{}", pick.0.key()), &[]),
+            None,
+        ),
         RaceCar::Own { utility } => (
             rich("race.car_own", &[]),
             utility.then(|| strings.text("race.utility_own")),
@@ -211,6 +214,9 @@ pub(crate) fn sync_races_view_model(
         RaceKind::RoadRace => "race.goal.road",
         RaceKind::Circuit => "race.goal.circuit",
         RaceKind::LastCar => "race.goal.last-car",
+        RaceKind::Train => "race.goal.train",
+        RaceKind::Chased => "race.goal.chased",
+        RaceKind::Stowaway => "race.goal.stowaway",
     };
     let rivals = if race.rivals == 0 {
         rich("race.rivals_none", &[])
@@ -223,9 +229,14 @@ pub(crate) fn sync_races_view_model(
     let lose = match race.kind {
         RaceKind::TimedRun => "race.lose.timed",
         RaceKind::LastCar => "race.lose.last-car",
+        RaceKind::Train => "race.lose.train",
+        RaceKind::Chased => "race.lose.chased",
+        RaceKind::Stowaway => "race.lose.stowaway",
         _ => "race.lose.none",
     };
-    let medals = if race.rivals == 0 {
+    let medals = if race.kind == RaceKind::Stowaway {
+        "race.medals.roof"
+    } else if race.rivals == 0 {
         "race.medals.time"
     } else {
         "race.medals.place"

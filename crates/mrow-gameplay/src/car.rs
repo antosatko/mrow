@@ -181,6 +181,8 @@ impl Default for WaterLine {
 #[require(WaterLine)]
 pub struct AiCar {
     pub controls: CarControls,
+    /// How far it has lost its grip to a shove, from 0 to 1.
+    pub shoved: f32,
 }
 
 /// Which car an `AiCar` is, and how it drives; its wreck keeps it.

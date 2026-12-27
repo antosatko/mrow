@@ -26,7 +26,7 @@ const LANDING: f32 = 3.5;
 const DECK: usize = 3;
 
 /// A line from one station to the next.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Line {
     /// Its two ends, in the way its points run.
     pub stops: [Stop; 2],

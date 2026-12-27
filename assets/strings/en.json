@@ -51,9 +51,21 @@
       "name": "Ring Road",
       "description": "Two laps of a country loop, with a tunnel and a long straight to pass on."
     },
+    "train": {
+      "name": "The 8:15",
+      "description": "The passenger train leaves for the next town now. Take the road and be there first."
+    },
+    "chased": {
+      "name": "Wrong Side of the Tracks",
+      "description": "Drive the railway line with a frightened train behind you, and another one coming the other way."
+    },
+    "stowaway": {
+      "name": "Stowaway",
+      "description": "Drive beside the train, jump onto its roof with your springs, and ride it into the station."
+    },
     "last-car": {
       "name": "Last Car Running",
-      "description": "Every 25 seconds the car in last place is out, and stays on the road to be driven round. Be the last one running."
+      "description": "Every 25 seconds the car in last place blows up, and its wreck stays on the road. Be the last one running."
     },
     "first-lap": {
       "name": "First lap",
@@ -109,15 +121,22 @@
       "cross-country": "{em: Cross-country:} reach the finish any way you like.",
       "road": "{em: Road race:} follow the road through every checkpoint.",
       "circuit": "{em: Laps:} go round the loop, and pass every checkpoint each time.",
-      "last-car": "{em: Last car running:} every 25 seconds the car in last place is out."
+      "train": "{em: Beat the train:} reach the next town by road before it gets there.",
+      "chased": "{em: Outrun the train:} stay on the tracks and reach the next station.",
+      "stowaway": "{em: Ride the roof:} be on top of the train when it arrives.",
+      "last-car": "{em: Last car running:} every 25 seconds the car in last place blows up."
     },
     "lose": {
       "none": "Nothing puts you out: take the time you need",
       "timed": "You are out when the clock reaches zero",
+      "train": "You lose when the train arrives",
+      "chased": "You lose when the train catches you. Missing a checkpoint holds you back until it does",
+      "stowaway": "You lose if the train arrives without you",
       "last-car": "You are out if you are last when the time comes"
     },
     "medals": {
       "place": "Medals for the first three",
+      "roof": "Medals go by how long you spend on the roof",
       "time": "Medals go by your time"
     },
     "map": {
@@ -127,7 +146,12 @@
     "laps": "{laps} laps of {distance} km",
     "course": "About {distance} km",
     "car_given": "Car provided: {car}",
-    "car_picked": "Any of the cars above, all tuned alike",
+    "car_picked": {
+      "hatchback": "{good: Best in the bends.} {bad: Slowest on the straights.}",
+      "rally": "{good: Fastest on the straights.} {bad: Wide in tight bends.}",
+      "buggy": "{good: Quickest away.} {bad: Slides, and is easily pushed.}",
+      "truck": "{good: Pushes the others aside.} {bad: Turns slowly.}"
+    },
     "pick_title": "Your car",
     "loop": "Round a loop of {distance} km",
     "car_own": "{em: Your own} car",
@@ -146,6 +170,9 @@
       "timed": "Timed run",
       "circuit": "Laps",
       "last-car": "Last car running",
+      "train": "Beat the train",
+      "chased": "Outrun the train",
+      "stowaway": "Ride the roof",
       "cross-country": "Cross-country",
       "road": "Road race"
     },
@@ -176,6 +203,11 @@
       "running": "{count} cars left",
       "cut": "Next out in {seconds}",
       "last": "You are last!",
+      "train_due": "Train arrives in {seconds}",
+      "train_behind": "The train is {distance} m behind you",
+      "off_track": "Back onto the tracks!",
+      "on_roof": "On the roof: {time}",
+      "off_roof": "Get on the roof!",
       "last_behind": "The last car is {distance} m behind you",
       "left_running": "{count} left",
       "place": "{place} of {field}",
@@ -190,6 +222,9 @@
       "finished": "Finished",
       "place": "Finished {place} of {field}",
       "out_of_time": "Out of time",
+      "train_first": "The train was there first",
+      "caught": "The train caught you",
+      "left_behind": "The train arrived without you",
       "out": "Out in place {place} of {field}",
       "time": "Your time: {time}",
       "no_time": "You did not reach the finish",

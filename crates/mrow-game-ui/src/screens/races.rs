@@ -35,7 +35,10 @@ use mrow_gameplay::{
     weather::WeatherKind,
 };
 
-use super::window::{app_window, game_window};
+use super::{
+    preview::car_preview,
+    window::{app_window, game_window},
+};
 
 pub(crate) fn scene() -> impl SceneList {
     let spec = WindowSpec::new("race.title", WindowSize::Sheet)
@@ -66,7 +69,9 @@ pub(crate) fn scene() -> impl SceneList {
 }
 
 /// Side of the map, in pixels.
-const MAP_SIDE: f32 = 380.0;
+const MAP_SIDE: f32 = 320.0;
+/// Width of the car's picture.
+const CAR_WIDTH: f32 = 260.0;
 
 fn list() -> impl SceneList {
     let rows: Vec<_> = (0..RACE_ROWS).map(race_row).collect();
@@ -96,12 +101,26 @@ fn race_row(row: usize) -> impl Scene {
 
 fn details() -> impl SceneList {
     bsn_list! {
-        @race_title()
-        --
-        @race_line(RaceText::Description, 16.0)
-        --
-        @choices("race.pick_title", cars())
-        RaceSection::Cars
+        Node { width: percent(100), column_gap: px(24) }
+        Children [
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(0),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(12),
+            }
+            Children [
+                @race_title()
+                --
+                @race_line(RaceText::Description, 16.0)
+                --
+                @choices("race.pick_title", cars())
+                RaceSection::Cars
+            ]
+            --
+            @car_preview(CAR_WIDTH)
+        ]
         --
         Node { width: percent(100) }
         RaceSection::NoCourse
@@ -350,6 +369,9 @@ const fn kind_label(kind: RaceKind) -> &'static str {
         RaceKind::RoadRace => "race.kind.road",
         RaceKind::Circuit => "race.kind.circuit",
         RaceKind::LastCar => "race.kind.last-car",
+        RaceKind::Train => "race.kind.train",
+        RaceKind::Chased => "race.kind.chased",
+        RaceKind::Stowaway => "race.kind.stowaway",
     }
 }
 

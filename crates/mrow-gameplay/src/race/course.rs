@@ -6,12 +6,16 @@
 use std::{
     cmp::Reverse,
     collections::{BinaryHeap, HashMap},
+    sync::Arc,
 };
 
 use bevy::prelude::*;
 
-use super::challenges::{Challenge, Land, RaceKind};
-use crate::terrain::{SplitMix, TerrainHeight, WATER_LEVEL};
+use super::{
+    challenges::{Challenge, Land, RaceKind},
+    rails,
+};
+use crate::terrain::{Line, SplitMix, TerrainHeight, WATER_LEVEL};
 
 /// Spacing of a course's points, in metres.
 const STEP: f32 = 4.0;
@@ -87,6 +91,10 @@ pub struct Course {
     pub on_road: bool,
     /// Length of a lap, if it goes round.
     lap: Option<f32>,
+    /// The railway line it is about, if any, and whether it runs on it: the
+    /// gates span both tracks then.
+    pub(super) line: Option<Arc<Line>>,
+    pub(super) on_rails: bool,
 }
 
 impl Course {
@@ -116,6 +124,8 @@ impl Course {
             gates: Vec::new(),
             on_road: true,
             lap: Some(long),
+            line: None,
+            on_rails: false,
         };
         let each = (long / GATE_SPACING)
             .round()
@@ -143,6 +153,30 @@ impl Course {
         Some((((next / each) + 1).min(count), count))
     }
 
+    /// All of a way by road.
+    pub(super) fn by_road(way: &[Vec3]) -> Option<Self> {
+        let points = resample(way, f32::INFINITY);
+        (points.len() > 100).then(|| Self::new(points, true))
+    }
+
+    /// Along the bed of a railway line, with gates on the way or with only
+    /// its end, which nobody has to pass.
+    pub(super) fn by_line(points: Vec<Vec3>, gates: bool) -> Option<Self> {
+        let points = resample(&points, f32::INFINITY);
+        if points.len() < 100 {
+            return None;
+        }
+        let mut course = Self::new(points, true);
+        course.on_rails = true;
+        if !gates {
+            course.gates.drain(..course.gates.len().saturating_sub(1));
+            for gate in &mut course.gates {
+                gate.radius = 0.0;
+            }
+        }
+        Some(course)
+    }
+
     fn new(points: Vec<Vec3>, on_road: bool) -> Self {
         let pace = pace(&points, on_road);
         let mut course = Self {
@@ -151,6 +185,8 @@ impl Course {
             gates: Vec::new(),
             on_road,
             lap: None,
+            line: None,
+            on_rails: false,
         };
         let end = course.length();
         let count = if on_road {
@@ -324,6 +360,9 @@ pub(super) fn plan(
             .find_map(|from| along_road(height, from, wanted, progress)),
         RaceKind::CrossCountry if challenge.land == Land::Spires => across_spires(height),
         RaceKind::CrossCountry => across_country(height, &starts, wanted, challenge.land),
+        RaceKind::Train | RaceKind::Chased | RaceKind::Stowaway => {
+            rails::course(height, challenge.kind, challenge.length)
+        }
     }
 }
 

@@ -119,12 +119,16 @@ pub(super) fn setup_gate_assets(
 
 pub(super) fn spawn_gates(commands: &mut Commands, race: &Race, assets: &GateAssets) {
     let last = race.gates().len().saturating_sub(1);
-    let reach = if race.course.on_road {
+    let reach = if race.course.on_road && !race.course.on_rails {
         ROAD_REACH
     } else {
         OPEN_REACH
     };
     for (number, gate) in race.gates().iter().enumerate() {
+        // Nobody has to pass it.
+        if gate.radius <= 0.0 {
+            continue;
+        }
         spawn_gate(commands, assets, gate, number, number == last, reach);
     }
 }

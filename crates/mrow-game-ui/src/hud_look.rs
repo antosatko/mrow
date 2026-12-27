@@ -28,6 +28,14 @@ const ALARM: Color = Color::srgb(0.639, 0.071, 0.18);
 const HEAVY: f32 = 17.0;
 
 const ATLAS: &str = "ui/icons/driving-icons.png";
+
+/// Keeps the icons loaded, so the HUD has them from its first frame.
+#[derive(Resource)]
+pub(crate) struct HeldIcons(#[expect(dead_code, reason = "held only")] Handle<Image>);
+
+pub(crate) fn hold_icons(mut commands: Commands, assets: Res<AssetServer>) {
+    commands.insert_resource(HeldIcons(assets.load(ATLAS)));
+}
 /// A cell of the atlas in pixels, and cells per row. A gun takes two.
 const CELL: f32 = 48.0;
 const COLUMNS: usize = 8;
