@@ -46,7 +46,7 @@ SETTINGS = {
     "shadows": "off", "bloom": "false", "view-distance": "3", "grass": "false",
     "grass-distance": "50", "grass-density": "10", "grass-shadows": "false",
     "reflections": "low", "screen-reflections": "false", "cinematic": "false", "raindrops": "false",
-    "sharpening": "0", "motion-blur": "0", "render-scale": "50",
+    "sharpening": "0", "motion-blur": "0", "hit-flash": "0", "render-scale": "50",
     "field-of-view": "62", "fullscreen": "false", "vsync": "false",
     "brightness": "100", "gamma": "100", "contrast": "100", "saturation": "100",
     "camera-follow": "true", "aim-toggle": "false",

@@ -128,6 +128,11 @@ pub static METHODS: &[Method] = &[
         pilot::push,
     ),
     method(
+        "mrow.hit",
+        "{impact, enemy?, blast?, from?: degrees} -> strike the car, from 0 ahead, 90 right of it",
+        pilot::hit,
+    ),
+    method(
         "mrow.place",
         "{at: [x,y,z], heading?} -> put the car exactly there, at rest; heading in degrees",
         pilot::place,

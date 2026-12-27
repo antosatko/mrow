@@ -10,7 +10,7 @@ use bevy::{
 use mrow_core::state::AppState;
 use mrow_gameplay::{
     camera::{GameplayCamera, follow_car},
-    car::{Car, CarControls, CarTelemetry, CarTuning, heading, steer_limit, upright},
+    car::{Car, CarControls, CarHit, CarTelemetry, CarTuning, heading, steer_limit, upright},
     console::TeleportHold,
     screenshots::pass_times,
 };
@@ -159,6 +159,28 @@ pub fn push(world: &mut World, params: &Value) -> Answer {
         speed.0 += by;
         spin.0 += turn;
     }
+    Ok(Value::Null)
+}
+
+pub fn hit(world: &mut World, params: &Value) -> Answer {
+    in_game(world)?;
+    let is = |name: &str| params.get(name).and_then(Value::as_bool) == Some(true);
+    let impact = number(params, "impact").ok_or("impact must be a number")?;
+    let mut hit = if is("enemy") {
+        CarHit::enemy(impact)
+    } else {
+        CarHit::world(impact)
+    };
+    if is("blast") {
+        hit = hit.blast();
+    }
+    if let Some(from) = number(params, "from") {
+        let mut cars = world.query_filtered::<&Transform, With<Car>>();
+        let car = cars.iter(world).next().ok_or("there is no car")?;
+        let turn = Quat::from_rotation_y(-from.to_radians());
+        hit = hit.toward(car.rotation * turn * Vec3::NEG_Z);
+    }
+    world.write_message(hit);
     Ok(Value::Null)
 }
 
