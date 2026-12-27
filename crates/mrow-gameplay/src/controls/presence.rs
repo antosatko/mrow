@@ -8,6 +8,9 @@ pub struct PlayerPresence {
     /// Keyboard, mouse, controllers and wheels reach the game. Without it
     /// only the window's own buttons work.
     pub input: bool,
+    /// Controllers work menus while the window has no focus too, for one that
+    /// a script plays.
+    pub pads_unfocused: bool,
     /// The drive pauses when the window loses focus.
     pub pauses_unfocused: bool,
 }
@@ -16,6 +19,7 @@ impl Default for PlayerPresence {
     fn default() -> Self {
         Self {
             input: true,
+            pads_unfocused: false,
             pauses_unfocused: true,
         }
     }
