@@ -1,5 +1,5 @@
-//! The middle level of detail of trees and bushes, made from their models as
-//! they load: branches with fewer sides and rings, and fewer but larger
+//! What is made of the leaves and branches of tree and bush models as they
+//! load: thicker crowns, and a middle level of detail: branches with fewer sides and rings, and fewer but larger
 //! leaves, so that a crown stays as dense from some way off.
 
 use std::ops::Range;
@@ -23,6 +23,59 @@ const MANY: usize = 40;
 /// mesh is not made of leaf cards.
 const FEWEST_LEAVES: usize = 50;
 const LARGEST_LEAF: usize = 16;
+
+/// Extra leaves a tree gets, as a share of those its model has.
+const THICKER: f32 = 0.7;
+
+/// Thickens the crown whose leaves are `mesh`: a share of its cards gets a
+/// copy, turned about the stem so that it still grows from the same twig.
+/// Other meshes, and willows with their curtains, stay as they are.
+pub(super) fn thicken(mesh: &mut Mesh) {
+    let Some(extra) = extra_leaves(mesh) else {
+        return;
+    };
+    if let Err(error) = mesh.merge(&extra) {
+        warn!("Could not thicken a crown: {error}");
+    }
+}
+
+fn extra_leaves(mesh: &Mesh) -> Option<Mesh> {
+    let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()?;
+    let VertexAttributeValues::Float32x2(uvs) = mesh.attribute(Mesh::ATTRIBUTE_UV_0)? else {
+        return None;
+    };
+    let indices = indices(mesh)?;
+    let cards = pieces(positions.len(), &indices);
+    if cards.len() < FEWEST_LEAVES || cards.iter().any(|card| card.len() != 4) {
+        return None;
+    }
+    let mut picked = Picked::default();
+    let mut places = Vec::new();
+    let mut moved = vec![None; positions.len()];
+    let mut rng = SplitMix::from_key(!(cards.len() as u64));
+    for card in cards {
+        if rng.unit() >= THICKER {
+            continue;
+        }
+        // The picture's lower edge, where its twig comes in.
+        let foot = card.clone().filter(|&at| uvs[at][1] > 0.5);
+        let stem = foot.map(|at| Vec3::from(positions[at])).sum::<Vec3>() / 2.0;
+        // Never near the leaf itself or its back, where it would hide.
+        let turn = Quat::from_rotation_y(1.0 + rng.unit() * 1.1)
+            * Quat::from_rotation_x((rng.unit() - 0.5) * 0.7);
+        for at in card {
+            moved[at] = Some(picked.vertices.len() as u32);
+            picked.vertices.push(at);
+            places.push((stem + turn * (Vec3::from(positions[at]) - stem)).to_array());
+        }
+    }
+    picked.keep_triangles(&indices, &moved);
+    Some(
+        picked
+            .of(mesh)?
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places),
+    )
+}
 
 /// Which vertices of the old mesh the new one takes, and its triangles.
 #[derive(Default)]
@@ -56,13 +109,7 @@ pub(super) fn leaves(mesh: &Mesh) -> Option<Mesh> {
             places.push((middle + (Vec3::from(positions[at]) - middle) * LARGER).to_array());
         }
     }
-    for corners in indices.chunks_exact(3) {
-        if let [Some(a), Some(b), Some(c)] =
-            [corners[0], corners[1], corners[2]].map(|at| moved[at])
-        {
-            picked.triangles.extend([a, b, c]);
-        }
-    }
+    picked.keep_triangles(&indices, &moved);
     Some(
         picked
             .of(mesh)?
@@ -141,6 +188,17 @@ pub(super) fn bark(mesh: &Mesh) -> Option<Mesh> {
 }
 
 impl Picked {
+    /// Takes the triangles whose corners all have a new place in `moved`.
+    fn keep_triangles(&mut self, indices: &[usize], moved: &[Option<u32>]) {
+        for corners in indices.chunks_exact(3) {
+            if let [Some(a), Some(b), Some(c)] =
+                [corners[0], corners[1], corners[2]].map(|at| moved[at])
+            {
+                self.triangles.extend([a, b, c]);
+            }
+        }
+    }
+
     /// The new mesh, with every attribute `mesh` has.
     fn of(self, mesh: &Mesh) -> Option<Mesh> {
         let mut new = Mesh::new(
