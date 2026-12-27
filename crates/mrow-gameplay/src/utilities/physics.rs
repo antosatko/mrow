@@ -215,12 +215,14 @@ pub(super) fn float_car(
     car.apply_linear_acceleration(
         (forward * (throttle * PROPELLER - drag) - right * slide * 1.4) * wet,
     );
-    let reverse = if velocity.dot(forward) < -0.5 {
+    // Drifting backward does not turn the steering round while the propeller
+    // pushes ahead: its wash is on the rudder.
+    let reverse = if throttle < 0.0 || (throttle == 0.0 && velocity.dot(forward) < -0.5) {
         -1.0
     } else {
         1.0
     };
-    let moving = (velocity.length() / 5.0).min(1.0);
+    let moving = (velocity.length() / 5.0).max(throttle.abs()).min(1.0);
     let turn = controls.steer_input * RUDDER * moving * reverse;
     let spin = car.angular_velocity();
     let steer = Vec3::Y * (turn - spin.y) * 4.0;

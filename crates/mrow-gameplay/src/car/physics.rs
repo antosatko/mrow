@@ -304,8 +304,13 @@ pub(super) fn drive(
             };
             wheel.before = (wheel.length, wheel.spin);
             let mount = position.0 + rotation.0 * mounts[wheel.index];
+            // A car that slips back along a train's roof still goes where it is
+            // steered, unless it is backing up.
+            let slips = wheel.carried.length() > 1.0
+                && controls.throttle >= 0.0
+                && (body_velocity - wheel.carried).dot(rotation.0 * Vec3::NEG_Z) < -0.1;
             let steer = if wheel.front {
-                controls.steer_angle
+                controls.steer_angle * if slips { -1.0 } else { 1.0 }
             } else {
                 0.0
             };
