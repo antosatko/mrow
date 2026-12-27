@@ -27,25 +27,28 @@ the car: a given build with its utilities, or the player's own
 - **Spotlight** (`race/spotlight.rs`): after a helicopter's searchlight at
   night. `Race::left` is the darkness left and the medals go by what was
   used. The course is `hidden`: no map or arrow gives it away. Where roads
-  meet (`Course::forks`) the light slows and waits past the turn. Four more
-  helicopters search the land about. Out of time, a cruiser in the bay
-  (`berth`) shoots until it hits; the finish still counts until then.
-- **Tank** (`race/soldier.rs`): past the hunters' tank and its spotter, whose
-  shells throw the car without damage. One always lies in wait beside the way
-  ahead and knows where the player is (`raced` in `hunters/tank.rs`).
+  meet (`Course::forks`) the light slows and waits past the turn; it never
+  strays toward water. Four more helicopters search the land about, and up to
+  three warships in the bay (`berth`) sweep the shore with their searchlights
+  (`ships::Seeks`). Out of time, those find the car and shoot until they hit,
+  while the light goes on to the finish, which still counts until then.
+- **Tank** (`race/soldier.rs`): from the hunters' tank, without its spotter.
+  It lies in wait near the start and then comes after the car
+  (`hunters/chase.rs`), moving up unseen when left far behind. Four shells
+  wreck the car. Only this kind and Signal do damage (`race/shelled.rs`).
 - **Hounds** (`race/hounds.rs`): before six raiders, lost when boxed in. They
   lunge at where the car will be, and blow up when they hit something hard.
-- **Signal** (`race/signal.rs`): along the sea road against a gunboat, whose
-  way is searched over open water when the course is planned. It is heard, not
-  marked on the minimap, and there are decoy lights on the water.
+- **Signal** (`race/signal.rs`): along the sea road between two fleets. They
+  shell each other, and the road where the car will be on the side it is on,
+  more often toward the finish.
 - **No brakes** (`race/no_brakes.rs`): by road above a rising least speed.
   The route turns off sharply at one place after the other (`turning_off`),
   and of those a clean drive can take that fast the one that asks the most is
   chosen, with gates close enough together that corners cannot be cut.
-- **Harvest** (`race/harvest.rs`): about farmland with no finish, until the
-  clock runs out. `Knocked`, which `topple` sends for every prop, adds time.
-  Longer is better (`RaceKind::lasting`), for medals and records alike.
-  Starting over sends `Regrow`, which loads the land anew with nothing gone.
+- **Harvest** (`race/harvest.rs`): about farmland with no finish, until
+  enough of it is ruined or the clock runs out. `Knocked`, which `topple`
+  sends for every prop, counts toward it, more in a quick row. Starting over
+  sends `Regrow`, which loads the land anew with nothing gone.
 
 These rules run before `run_race`, tell the player things through
 `Race::note`, and end a race by setting `Race::verdict`.

@@ -244,6 +244,7 @@ pub(crate) fn sync_races_view_model(
         RaceKind::Duel => "race.lose.duel",
         RaceKind::Spotlight => "race.lose.spotlight",
         RaceKind::Hounds => "race.lose.hounds",
+        RaceKind::Tank => "race.lose.tank",
         RaceKind::Harvest => "race.lose.harvest",
         RaceKind::Signal => "race.lose.signal",
         RaceKind::NoBrakes => "race.lose.no_brakes",
@@ -253,8 +254,6 @@ pub(crate) fn sync_races_view_model(
         "race.medals.roof"
     } else if race.kind == RaceKind::Spotlight {
         "race.medals.dark"
-    } else if race.kind.lasting() {
-        "race.medals.lasting"
     } else if race.rivals == 0 {
         "race.medals.time"
     } else {
@@ -262,7 +261,7 @@ pub(crate) fn sync_races_view_model(
     };
     let legend = match race.kind {
         RaceKind::Duel => "race.map.legend_ghost",
-        RaceKind::Signal => "race.map.legend_boat",
+        RaceKind::Signal => "race.map.legend_ships",
         RaceKind::Spotlight => "race.map.legend_hidden",
         RaceKind::Harvest => "race.map.legend_fields",
         _ => "race.map.legend",

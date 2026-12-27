@@ -64,15 +64,15 @@
     },
     "spotlight": {
       "name": "Spotlight",
-      "description": "A storm at night, and a helicopter that knows the way. Its searchlight hurries, dawdles and wanders. Stay in it."
+      "description": "A storm at night, and a helicopter that knows the way. Its searchlight hurries and dawdles. Stay in it: the warships in the bay are searching the shore for you too."
     },
     "old-soldier": {
       "name": "Old Soldier",
-      "description": "An old tank still guards these woods. It sees badly and shells the place where it thinks you are. Do not be there."
+      "description": "One old tank still guards these woods. It lies in wait near the start, and once you are past it comes after you. It is faster than it looks."
     },
     "fog-signal": {
-      "name": "Fog Signal",
-      "description": "The sea road through the Spires before dawn, in fog. Somewhere on the water below a gunboat runs for the same shore. Listen for its horn: not every light out there is the boat."
+      "name": "Crossfire",
+      "description": "The sea road through the Spires before dawn, in fog, with a naval battle on both sides of it. Both fleets have seen your lights. Keep changing sides."
     },
     "no-brakes": {
       "name": "No Brakes",
@@ -80,7 +80,7 @@
     },
     "bad-harvest": {
       "name": "Bad Harvest",
-      "description": "Someone left hay bales, potatoes and a good tractor lying about. Every one you wreck buys you time, and quick rows of them buy more. Nothing buys as much as it used to."
+      "description": "Three minutes to ruin a whole harvest: hay bales, potatoes, fences, carts and a good tractor. Quick rows of hits count up to three times as much."
     },
     "hounds": {
       "name": "Hounds",
@@ -149,10 +149,10 @@
       "stowaway": "{em: Ride the roof:} be on top of the train when it arrives.",
       "duel": "{em: Beat the ghost:} reach the finish before it, any way you like.",
       "spotlight": "{em: Stay in the light:} follow the helicopter's searchlight to the end.",
-      "tank": "{em: Get past the tank:} reach the finish any way you like. A shell throws the car but does no damage.",
-      "signal": "{em: Beat the gunboat:} reach the far shore by the sea road before it does.",
+      "tank": "{em: Outrun the tank:} reach the finish any way you like. A red ring shows where a shell will land.",
+      "signal": "{em: Get through the battle:} reach the far shore by the sea road. A red ring shows where a shell will land.",
       "no_brakes": "{em: Do not slow down:} the least speed keeps rising on the way to the finish.",
-      "harvest": "{em: Smash everything:} the clock starts at a minute, and only wrecking things keeps it going.",
+      "harvest": "{em: Ruin the harvest:} smash things in the fields until it is 100 % ruined.",
       "hounds": "{em: Escape:} reach the finish with six raiders after you.",
       "last-car": "{em: Last car running:} every 25 seconds the car in last place blows up."
     },
@@ -163,16 +163,16 @@
       "chased": "You lose when the train catches you, or when you leave the tracks for more than a moment",
       "stowaway": "You lose if the train arrives without you",
       "duel": "You lose when the ghost's time is up",
-      "spotlight": "After 12 seconds in the dark, all told, the cruiser opens fire",
-      "signal": "You lose when the gunboat is in",
-      "no_brakes": "You blow up after 3 seconds below it",
-      "harvest": "It ends when the clock runs out: last as long as you can",
+      "spotlight": "After 12 seconds in the dark, all told, the warships open fire",
+      "signal": "You lose when your car is shot to pieces: four shells do it",
+      "no_brakes": "You blow up after 2.5 seconds below it",
+      "harvest": "You lose when three minutes are up",
+      "tank": "You lose when it has shot your car to pieces: four shells do it",
       "hounds": "You lose when they hold you still between them for 3 seconds",
       "last-car": "You are out if you are last when the time comes"
     },
     "medals": {
       "place": "Medals for the first three",
-      "lasting": "Medals go by how long you last",
       "dark": "Medals go by how little time you spend in the dark",
       "roof": "Medals go by how long you spend on the roof",
       "time": "Medals go by your time"
@@ -181,8 +181,8 @@
       "drawing": "Drawing the map...",
       "legend": "Arrow: the start. Orange: checkpoints. Chequered: the finish.",
       "legend_ghost": "Arrow: the start. Blue: the ghost's way. Chequered: the finish.",
-      "legend_boat": "Arrow: the start. Orange: checkpoints. Chequered: the finish. The gunboat: listen for it.",
-      "legend_hidden": "Arrow: the start. Blue: the cruiser. Only the light knows the rest.",
+      "legend_ships": "Arrow: the start. Orange: checkpoints. Blue: warships. Chequered: the finish.",
+      "legend_hidden": "Arrow: the start. Blue: the warships. Only the light knows the rest.",
       "legend_fields": "Arrow: the start. Orange: fields with things to smash."
     },
     "laps": "{laps} laps of {distance} km",
@@ -218,10 +218,10 @@
       "stowaway": "Ride the roof",
       "duel": "Beat the ghost",
       "spotlight": "Stay in the light",
-      "tank": "Past the tank",
+      "tank": "Outrun the tank",
       "hounds": "Escape the raiders",
-      "harvest": "Smash everything",
-      "signal": "Beat the gunboat",
+      "harvest": "Ruin the harvest",
+      "signal": "Through the battle",
       "no_brakes": "Do not slow down",
       "cross-country": "Cross-country",
       "road": "Road race"
@@ -262,20 +262,20 @@
       "off_roof": "Get on the roof!",
       "ghost_ahead": "The ghost is {distance} m ahead",
       "ghost_behind": "The ghost is {distance} m behind you",
-      "boat_ahead": "The gunboat is {distance} m ahead",
-      "boat_behind": "The gunboat is {distance} m behind you",
       "ghost_due": "Time to beat: {seconds}",
       "in_light": "In the light",
       "in_dark": "Back into the light! {distance} m",
-      "under_fire": "The cruiser is firing! Drive!",
+      "under_fire": "They found you! Drive!",
       "dark_left": "Darkness left: {seconds}",
       "head_start": "They set off in {seconds}",
       "pack": "Nearest raider: {distance} m",
       "pack_lost": "They have lost you",
       "stay_above": "Stay above {speed}",
       "speed_up": "Faster than {speed}! {seconds}",
-      "gained": "+{seconds} s, {hits} in a row",
-      "smash_on": "Smash something!",
+      "ruined": "Harvest ruined: {percent} %",
+      "ruined_row": "Harvest ruined: {percent} %, {hits} in a row",
+      "tank_behind": "The tank is {distance} m behind you",
+      "tank_ahead": "The tank is {distance} m ahead",
       "boxed_in": "Break out! {seconds}",
       "last_behind": "The last car is {distance} m behind you",
       "left_running": "{count} left",
@@ -296,10 +296,11 @@
       "off_tracks": "You left the tracks",
       "left_behind": "The train arrived without you",
       "ghost_first": "The ghost was there first",
-      "boat_first": "The gunboat was there first",
+      "shelled": "Shot to pieces",
       "blown": "Too slow. It went off",
       "dark": "The dark has you",
       "boxed": "The raiders have you",
+      "shot": "The tank got you",
       "out": "Out in place {place} of {field}",
       "time": "Your time: {time}",
       "no_time": "You did not reach the finish",
@@ -463,6 +464,8 @@
     "sharpening_tip": "Brings back fine detail that {em: TAA} softens.",
     "motion_blur": "Motion blur (%)",
     "motion_blur_tip": "Smears what moves fast across the screen.",
+    "hit_flash": "Hit flashes (%)",
+    "hit_flash_tip": "How strongly the screen reacts when the car is hit. {good: At 0 nothing flashes}.",
     "cinematic": "Cinematic effects",
     "cinematic_tip": "Sunbeams, contact shadows and the look of a film lens.",
     "raindrops": "Raindrops on the lens",

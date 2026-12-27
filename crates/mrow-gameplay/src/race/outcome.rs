@@ -41,14 +41,15 @@ pub enum Loss {
     LeftBehind,
     /// The ghost was there first.
     Ghost,
-    /// The gunboat was there first.
-    Boat,
     /// Too long out of the searchlight.
     Dark,
     /// Too slow for too long, with a bomb in the back.
     Blown,
     /// Held fast between the raiders.
     Boxed,
+    /// Shot to pieces by the tank, or by warships.
+    Shot,
+    Shelled,
 }
 
 /// What a race's own rules have to say to the player as it goes.
@@ -67,9 +68,6 @@ pub enum RaceNote {
     /// Metres between the ghost and the player.
     GhostAhead(f32),
     GhostBehind(f32),
-    /// The same for the gunboat.
-    BoatAhead(f32),
-    BoatBehind(f32),
     InTheLight,
     /// Metres back to the light.
     InTheDark(f32),
@@ -78,13 +76,14 @@ pub enum RaceNote {
     /// Metres to the nearest of them.
     PackBehind(f32),
     PackLost,
-    /// Seconds just added to the clock by a row of so many hits.
-    Gained {
-        seconds: f32,
+    /// The share of the harvest that is ruined, and the hits in a quick row.
+    Ruined {
+        share: f32,
         hits: u32,
     },
-    /// Nothing lately.
-    SmashOn,
+    /// Metres back to the tank, and on to it.
+    TankBehind(f32),
+    TankAhead(f32),
     /// Out of time in the dark, and shot at until hit.
     UnderFire,
     /// The least speed, in m/s, and the seconds left to get back to it.
@@ -133,9 +132,9 @@ pub(super) fn end(
     let loss = time.err().unwrap_or_default();
     let time = time.ok();
     let medal = match time {
-        Some(time) => medal(time, place, race.targets, challenge.kind.lasting()),
+        Some(time) => medal(time, place, race.targets),
         // Being out third of eight is worth something too.
-        None if race.cut.is_some() => medal(0.0, place, None, false),
+        None if race.cut.is_some() => medal(0.0, place, None),
         None => None,
     };
     let best = records.get(challenge).map(|record| record.time);
@@ -156,16 +155,10 @@ pub(super) fn end(
 }
 
 /// By time in a race against the clock, else by place.
-fn medal(time: f32, place: usize, targets: Option<[f32; 3]>, lasting: bool) -> Option<Medal> {
+fn medal(time: f32, place: usize, targets: Option<[f32; 3]>) -> Option<Medal> {
     const MEDALS: [Medal; 3] = [Medal::Gold, Medal::Silver, Medal::Bronze];
     let index = match targets {
-        Some(targets) => targets.iter().position(|limit| {
-            if lasting {
-                time >= *limit
-            } else {
-                time <= *limit
-            }
-        })?,
+        Some(targets) => targets.iter().position(|limit| time <= *limit)?,
         None => place - 1,
     };
     MEDALS.get(index).copied()

@@ -46,6 +46,8 @@ pub(super) struct Crawler {
     backing: f32,
     /// It was killed, and stands where it is.
     pub dead: bool,
+    /// How much quicker than usual it gains speed and turns.
+    pub haste: f32,
 }
 
 impl Crawler {
@@ -64,6 +66,7 @@ impl Crawler {
             wanted: 0.0,
             backing: 0.0,
             dead: false,
+            haste: 1.0,
         }
     }
 
@@ -76,6 +79,13 @@ impl Crawler {
             None => self.backing = 2.5,
         }
         way.is_some()
+    }
+
+    /// Puts it somewhere else, going that way.
+    pub fn move_to(&mut self, at: Vec3, heading: f32) {
+        (self.at, self.heading, self.course) = (at, heading, heading);
+        self.turned = Quat::from_rotation_y(heading);
+        self.backing = 0.0;
     }
 
     /// The same in reverse, with its front to what it leaves; `wanted` must
@@ -155,16 +165,16 @@ pub(super) fn drive(
             // It turns where it stands when it must turn far.
             let share = (1.0 - off.abs() / 0.9).clamp(0.0, 1.0);
             let turning = if crawler.wanted != 0.0 {
-                off * 1.6
+                off * 1.6 * crawler.haste
             } else {
                 0.0
             };
             (
                 crawler.wanted * share,
-                turning.clamp(-gear.swing, gear.swing),
+                turning.clamp(-gear.swing * crawler.haste, gear.swing * crawler.haste),
             )
         };
-        let gain = gear.gain * dt;
+        let gain = gear.gain * crawler.haste * dt;
         crawler.speed += (speed - crawler.speed).clamp(-2.0 * gain, gain);
         crawler.turning += (turning - crawler.turning).clamp(-gain, gain);
         crawler.heading = short(crawler.heading + crawler.turning * dt);

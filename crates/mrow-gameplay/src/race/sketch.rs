@@ -206,9 +206,8 @@ fn paint(height: &TerrainHeight, course: &Course, kind: RaceKind) -> Vec<u8> {
     }
     let start = course.at(START_LINE).xz();
     let forward = course.direction(START_LINE).xz();
-    // Where the gunboat in the fog goes is for the player to hear.
-    let boat = course.boat.iter().filter(|_| kind != RaceKind::Signal);
-    for pair in boat.flat_map(|way| way.windows(2)) {
+    // Ships at anchor, told apart by bow and stern.
+    for pair in course.boat.iter().flat_map(|way| way.chunks_exact(2)) {
         canvas.line(pair[0], pair[1], 2.4, SPECTRE);
     }
     if course.hidden {

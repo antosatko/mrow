@@ -16,16 +16,16 @@ use crate::{
 };
 
 /// The limit at the start and the finish in km/h, and the steps it rises by.
-const LIMIT: (f32, f32) = (65.0, 110.0);
+const LIMIT: (f32, f32) = (75.0, 125.0);
 const RISE: f32 = 5.0;
 const KMH: f32 = 3.6;
 /// Seconds to get up to speed, and those the fuse burns; it recovers at this
 /// many times the rate.
 const GRACE: f32 = 7.0;
-const FUSE: f32 = 3.5;
-const RECOVERS: f32 = 1.5;
+const FUSE: f32 = 2.5;
+const RECOVERS: f32 = 0.6;
 /// The longest a clean drive of the course may be under the limit, in seconds.
-const FORCED: f32 = 2.8;
+const FORCED: f32 = 2.2;
 /// Bends that cannot be taken faster than this many times the limit ask for
 /// something. The road with the most of them is chosen, out of so many.
 const CLOSE: f32 = 1.3;

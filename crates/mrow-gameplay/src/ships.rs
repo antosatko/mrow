@@ -77,7 +77,7 @@ impl Plugin for ShipsPlugin {
                     (sway, raft::order, raft::sail).chain(),
                     (mounts::train, mounts::turn, mounts::shoot).chain(),
                     hitboxes::show,
-                    (lights::deceive, lights::sweep).chain(),
+                    lights::sweep,
                     (guns::command, guns::obey, guns::fire, guns::fly, guns::fade).chain(),
                 )
                     .in_set(GameplaySet::Simulation)
@@ -370,28 +370,9 @@ pub(crate) fn cruiser(commands: &mut Commands, server: &AssetServer, root: Entit
     )
 }
 
-/// A light on the water that could be a ship's: a searchlight that sweeps about
-/// this way, from -Z, and a lamp under it.
+/// On a ship's look: its searchlight shines at this place instead of sweeping.
 #[derive(Component, Clone, Copy)]
-pub(crate) struct Decoy(pub f32);
-
-/// Puts a gunboat with its lamps lit into the frame `root`, which someone
-/// else moves. It is under way, and its guns are manned.
-pub(crate) fn man(commands: &mut Commands, server: &AssetServer, root: Entity) {
-    let ship = Ship::Omd(1);
-    let place = Transform::default();
-    launch(
-        commands,
-        server,
-        root,
-        ship,
-        ship.model(),
-        place,
-        1.0,
-        0.0,
-        Some(Trained(0.0)),
-    );
-}
+pub(crate) struct Seeks(pub Vec3);
 
 #[derive(Resource)]
 struct Rope(Handle<StandardMaterial>);

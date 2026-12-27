@@ -85,11 +85,17 @@ pub(super) fn launch(
     mut commands: Commands,
     mut fired: MessageReader<Bombard>,
     terrain: Res<Terrain>,
+    spatial: SpatialQuery,
     assets: Res<WeaponAssets>,
     look: Res<RingLook>,
 ) {
     for &Bombard { from, to, caliber } in fired.read() {
         let ground = terrain.height.floor(to).max(WATER_LEVEL);
+        // Or the bridge it is aimed at.
+        let over = to + Vec3::Y * 2.0;
+        let deck = SpatialQueryFilter::from_mask(GameLayer::Ground);
+        let ground = (spatial.cast_ray(over, Dir3::NEG_Y, 6.0, true, &deck))
+            .map_or(ground, |hit| (over.y - hit.distance).max(ground));
         let to = to.with_y(ground);
         let velocity = caliber.lob(from, to);
         let ring = commands

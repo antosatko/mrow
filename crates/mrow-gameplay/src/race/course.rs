@@ -70,8 +70,7 @@ pub struct Course {
     pub(super) on_rails: bool,
     /// Where along it other roads meet it, for a course that is hidden.
     pub(super) forks: Vec<f32>,
-    /// The way of a boat it is raced against, or the bow and stern of one that
-    /// lies there.
+    /// The bow and stern of each ship that lies beside it.
     pub(super) boat: Option<Arc<Vec<Vec2>>>,
 }
 

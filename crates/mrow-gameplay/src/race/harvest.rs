@@ -1,6 +1,6 @@
-//! The race against a clock that only smashing things keeps going
-//! (`RaceKind::Harvest`): what the car knocks down in the fields adds time,
-//! more in a quick row, and ever less as the race goes on.
+//! The race to ruin a harvest (`RaceKind::Harvest`): what the car knocks down
+//! in the fields counts toward it, more in a quick row, and it is won once all
+//! is ruined, before the clock runs out.
 
 use bevy::prelude::*;
 
@@ -11,12 +11,11 @@ use crate::{
     terrain::{Biome, Fixture, Knocked, PropKind, TerrainHeight, lies_on},
 };
 
-/// Seconds on the clock at the start, which is also the most it holds, and
-/// how long to last for each medal.
-pub(super) const CLOCK: f32 = 60.0;
-pub(super) const MEDALS: [f32; 3] = [200.0, 130.0, 80.0];
-/// Seconds after which things are worth half.
-const HALVED: f32 = 60.0;
+/// Seconds there are for it, and those for each medal.
+pub(super) const CLOCK: f32 = 180.0;
+pub(super) const MEDALS: [f32; 3] = [100.0, 135.0, CLOCK];
+/// What has to be ruined, in the measure of `worth`.
+const HARVEST: f32 = 220.0;
 /// Seconds between two hits that still belong to one row, what each adds to
 /// what the next is worth, and the most that comes to.
 const ROW: f32 = 2.5;
@@ -24,20 +23,18 @@ const EACH: f32 = 0.2;
 const MOST: f32 = 3.0;
 /// Things further from the car than this were not its doing.
 const REACH: f32 = 12.0;
-/// Seconds a gain stays on the screen.
-const SHOWN: f32 = 1.4;
 
 /// The row of hits the player is on.
 #[derive(Default)]
 pub(super) struct Row {
     hits: u32,
-    /// Seconds left to go on with it, and to show what it gained.
+    /// Seconds left to go on with it.
     left: f32,
-    shown: f32,
-    gained: f32,
+    /// What is ruined so far.
+    ruined: f32,
 }
 
-/// Seconds a thing is worth at the start, on its own.
+/// How much of the harvest a thing is, on its own.
 fn worth(kind: PropKind) -> f32 {
     match kind {
         PropKind::Haystack => 2.0,
@@ -81,12 +78,9 @@ pub(super) fn run(
     };
     let dt = time.delta_secs();
     row.left -= dt;
-    row.shown -= dt;
     if row.left <= 0.0 {
         row.hits = 0;
     }
-    let mut left = race.left.unwrap_or(CLOCK) - dt;
-    let tired = HALVED / (HALVED + race.clock);
     let mut gained = 0.0;
     for hit in knocked.read() {
         let worth = worth(hit.kind);
@@ -94,32 +88,20 @@ pub(super) fn run(
             continue;
         }
         let more = (1.0 + EACH * row.hits as f32).min(MOST);
-        gained += worth * more * tired;
+        gained += worth * more;
         row.hits += 1;
         row.left = ROW;
     }
     if gained > 0.0 {
-        // What is gained in one go is told in one sum.
-        row.gained = if row.shown > 0.0 {
-            row.gained + gained
-        } else {
-            gained
-        };
-        row.shown = SHOWN;
-        left = (left + gained).min(CLOCK);
+        row.ruined += gained;
         let gain = 0.2 + 0.03 * row.hits.min(12) as f32;
         commands.write_message(SoundCue::flat(Sfx::Checkpoint).gain(gain));
     }
-    race.left = Some(left);
-    race.note = Some(if row.shown > 0.0 {
-        RaceNote::Gained {
-            seconds: row.gained,
-            hits: row.hits,
-        }
-    } else {
-        RaceNote::SmashOn
+    race.note = Some(RaceNote::Ruined {
+        share: (row.ruined / HARVEST).min(1.0),
+        hits: row.hits,
     });
-    if left <= 0.0 && race.verdict.is_none() {
+    if row.ruined >= HARVEST && race.verdict.is_none() {
         race.verdict = Some(Verdict::Won(race.clock));
     }
 }

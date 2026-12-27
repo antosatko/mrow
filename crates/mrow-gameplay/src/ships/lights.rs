@@ -8,7 +8,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{Decoy, Ship};
+use super::{Seeks, Ship};
 use crate::{
     environment::{MistBeam, MistLamp},
     lamps::{Lamp, LampGlass, lamp_light},
@@ -31,6 +31,11 @@ const DIP: f32 = 0.014;
 /// These go evenly into the hour after which the clock starts again.
 const SWEEP: f32 = 0.6;
 const EVERY: f32 = 30.0;
+/// One that seeks something shines this much brighter, and reaches this much
+/// past it, and turns so fast.
+const SEEKING: f32 = 2.5;
+const PAST: f32 = 1.35;
+const FOLLOWS: f32 = 2.2;
 /// How far ahead of the lens the beam is clear of the ship.
 const CLEAR: f32 = 3.0;
 
@@ -329,47 +334,53 @@ pub(super) fn light(commands: &mut Commands, lights: &Lights, mount: Entity, hom
     ));
 }
 
-/// Lights new decoys.
-pub(super) fn deceive(
-    mut commands: Commands,
-    lights: Res<Lights>,
-    decoys: Query<(Entity, &Decoy), Added<Decoy>>,
-) {
-    for (entity, decoy) in &decoys {
-        light(&mut commands, &lights, entity, decoy.0);
-        commands.spawn((
-            Mesh3d(lights.bulb.clone()),
-            MeshMaterial3d(lights.looks[Look::Warm as usize].clone()),
-            glass(Look::Warm.glow()),
-            MistLamp {
-                tint: Look::Warm.glow() * (1.0 / 6.0),
-                strength: 1.2,
-            },
-            Transform::from_xyz(0.0, -0.6, 1.5),
-            ChildOf(entity),
-        ));
-    }
-}
-
 /// Turns the searchlights, and ends their beams where they meet rock.
 pub(super) fn sweep(
     time: Res<Time>,
     spatial: SpatialQuery,
-    mut mounts: Query<(&Searchlight, &mut Transform)>,
-    mut beams: Query<(&mut MistBeam, &GlobalTransform), With<SpotLight>>,
+    seekers: Query<&Seeks>,
+    parents: Query<&ChildOf>,
+    globals: Query<&GlobalTransform>,
+    mut mounts: Query<(Entity, &Searchlight, &mut Transform)>,
+    mut beams: Query<(&mut MistBeam, &mut SpotLight, &GlobalTransform, &ChildOf)>,
 ) {
     let now = time.elapsed_secs_wrapped();
-    for (searchlight, mut place) in &mut mounts {
+    let sought =
+        |mount: Entity| (parents.iter_ancestors(mount)).find_map(|above| seekers.get(above).ok());
+    for (mount, searchlight, mut place) in &mut mounts {
+        if let Some(Seeks(target)) = sought(mount)
+            && let Ok(frame) = parents
+                .get(mount)
+                .and_then(|above| globals.get(above.parent()))
+        {
+            let to = frame.affine().inverse().transform_point3(*target) - place.translation;
+            let turn = (-to.x).atan2(-to.z);
+            let tilt = to.y.atan2(to.xz().length()) + DIP;
+            let wanted = Quat::from_rotation_y(turn) * Quat::from_rotation_x(tilt);
+            let share = 1.0 - (-FOLLOWS * time.delta_secs()).exp();
+            place.rotation = place.rotation.slerp(wanted, share);
+            continue;
+        }
         let swing = (now * TAU / EVERY + searchlight.phase).sin();
         place.rotation = Quat::from_rotation_y(searchlight.home + SWEEP * swing);
     }
     let ground = SpatialQueryFilter::from_mask(GameLayer::Ground);
-    for (mut beam, global) in &mut beams {
+    for (mut beam, mut light, global, mount) in &mut beams {
+        let reach = match sought(mount.parent()) {
+            Some(Seeks(target)) => {
+                light.intensity = BEAM * SEEKING;
+                (global.translation().distance(*target) * PAST).max(REACH)
+            }
+            None => REACH,
+        };
+        if light.range != reach {
+            light.range = reach;
+        }
         let ahead = global.forward();
         let from = global.translation() + ahead * CLEAR;
         let length = spatial
-            .cast_ray(from, ahead, REACH - CLEAR, true, &ground)
-            .map_or(REACH, |hit| hit.distance + CLEAR);
+            .cast_ray(from, ahead, reach - CLEAR, true, &ground)
+            .map_or(reach, |hit| hit.distance + CLEAR);
         // Not at once, as it slides off an edge.
         let share = 1.0 - (-8.0 * time.delta_secs()).exp();
         beam.length += (length - beam.length) * share;

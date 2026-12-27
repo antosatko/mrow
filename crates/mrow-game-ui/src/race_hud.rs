@@ -127,12 +127,6 @@ pub(crate) fn sync_race_hud_view_model(
         RaceNote::GhostBehind(gap) => {
             strings.plain("race.hud.ghost_behind", &[("distance", metres(gap))])
         }
-        RaceNote::BoatAhead(gap) => {
-            strings.plain("race.hud.boat_ahead", &[("distance", metres(gap))])
-        }
-        RaceNote::BoatBehind(gap) => {
-            strings.plain("race.hud.boat_behind", &[("distance", metres(gap))])
-        }
         RaceNote::UnderFire => strings.text("race.hud.under_fire"),
         RaceNote::InTheLight => strings.text("race.hud.in_light"),
         RaceNote::InTheDark(gap) => {
@@ -154,14 +148,21 @@ pub(crate) fn sync_race_hud_view_model(
                 &[("speed", speed(least)), ("seconds", left)],
             )
         }
-        RaceNote::Gained { seconds, hits } => {
-            let seconds = CarbonInline::text(format!("{seconds:.1}"));
-            strings.plain(
-                "race.hud.gained",
-                &[("seconds", seconds), ("hits", number(hits as usize))],
-            )
+        RaceNote::Ruined { share, hits } => {
+            let share = number((share * 100.0).floor());
+            if hits > 1 {
+                let hits = number(hits as usize);
+                strings.plain("race.hud.ruined_row", &[("percent", share), ("hits", hits)])
+            } else {
+                strings.plain("race.hud.ruined", &[("percent", share)])
+            }
         }
-        RaceNote::SmashOn => strings.text("race.hud.smash_on"),
+        RaceNote::TankBehind(gap) => {
+            strings.plain("race.hud.tank_behind", &[("distance", metres(gap))])
+        }
+        RaceNote::TankAhead(gap) => {
+            strings.plain("race.hud.tank_ahead", &[("distance", metres(gap))])
+        }
         RaceNote::PackLost => strings.text("race.hud.pack_lost"),
         RaceNote::BoxedIn(left) => {
             let left = CarbonInline::text(format!("{left:.1}"));
@@ -275,10 +276,11 @@ fn result(
             Loss::OffTracks => "race.result.off_tracks",
             Loss::LeftBehind => "race.result.left_behind",
             Loss::Ghost => "race.result.ghost_first",
-            Loss::Boat => "race.result.boat_first",
+            Loss::Shelled => "race.result.shelled",
             Loss::Blown => "race.result.blown",
             Loss::Dark => "race.result.dark",
             Loss::Boxed => "race.result.boxed",
+            Loss::Shot => "race.result.shot",
             _ => "race.result.out_of_time",
         }),
         Some(_) if outcome.field > 1 => strings.plain(

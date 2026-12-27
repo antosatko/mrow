@@ -33,13 +33,13 @@ pub enum RaceKind {
     Duel,
     /// In the light of a helicopter, wherever it goes.
     Spotlight,
-    /// Across country past a tank in the woods.
+    /// Across country with a tank after the player.
     Tank,
     /// Across country with raiders after the player.
     Hounds,
-    /// Along the sea road before a gunboat.
+    /// Along the sea road through a battle of warships.
     Signal,
-    /// About the fields, against a clock that smashing things tops up.
+    /// About the fields, to ruin all that stands and lies there in time.
     Harvest,
     /// By road in a car that blows up when it is slow.
     NoBrakes,
@@ -74,9 +74,9 @@ impl RaceKind {
         matches!(self, Self::Train | Self::Chased | Self::Stowaway)
     }
 
-    /// Whether it is won by lasting long, not by being quick.
-    pub const fn lasting(self) -> bool {
-        matches!(self, Self::Harvest)
+    /// Whether shells hurt the car in it (`race/shelled.rs`).
+    pub const fn shells(self) -> bool {
+        matches!(self, Self::Tank | Self::Signal)
     }
 
     /// Whether it goes round a loop.
@@ -411,7 +411,7 @@ pub const CHALLENGES: [Challenge; 22] = [
     Challenge {
         id: "no-brakes",
         kind: RaceKind::NoBrakes,
-        seed: 7,
+        seed: 4,
         length: 4000.0,
         car: given(VehicleModel::Truck, [9, 7, 8, 7], &[]),
         weather: WeatherKind::Cloudy,

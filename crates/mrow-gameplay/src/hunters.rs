@@ -6,6 +6,7 @@
 //! (`hunters/heli.rs`). This file owns when the tank comes, how a gun is laid,
 //! and what they pay.
 
+mod chase;
 mod drive;
 mod heli;
 mod reflector;
@@ -63,6 +64,10 @@ pub(crate) enum Caller {
     Escort(u8),
 }
 
+/// Where the tank of a race is.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct Stalker(pub Option<Vec3>);
+
 /// How many helicopters search beside the one with the light to follow.
 pub(crate) const ESCORTS: usize = 4;
 
@@ -105,12 +110,11 @@ impl Plugin for HuntersPlugin {
         let running = |time: Res<Time<Physics>>| !time.is_paused();
         app.init_resource::<Prowl>()
             .init_resource::<Search>()
+            .init_resource::<Stalker>()
             .add_systems(
                 Update,
                 (
                     (tank::arrive, tank::think, tank::shoot, tank::hurt),
-                    (spotter::arrive, spotter::think, spotter::shoot),
-                    (spotter::cover, spotter::hurt, spotter::burn),
                     (tank::burn, tracks::lay, smoke::billow),
                     (reflector::mount, reflector::shine),
                 )

@@ -21,6 +21,7 @@ mod planning;
 mod rails;
 mod records;
 mod rivals;
+mod shelled;
 mod shove;
 mod signal;
 mod sketch;
@@ -153,8 +154,9 @@ pub struct Race {
     aboard: f32,
     /// Seconds off the tracks.
     astray: f32,
-    /// How far along the course the searchlight is.
+    /// How far along the course the searchlight is, and how far to its right.
     light: f32,
+    stray: f32,
     trains: Vec<Vec2>,
     /// How far along the course the player is.
     along: f32,
@@ -185,6 +187,7 @@ impl Default for Race {
             aboard: 0.0,
             astray: 0.0,
             light: 0.0,
+            stray: 0.0,
             trains: Vec::new(),
             along: 0.0,
             targets: None,
@@ -246,10 +249,6 @@ impl Race {
         let (left, targets) = match challenge.kind {
             RaceKind::Duel => {
                 let (takes, medals) = duel::times(par);
-                (Some(takes), Some(medals))
-            }
-            RaceKind::Signal => {
-                let (takes, medals) = signal::times(par);
                 (Some(takes), Some(medals))
             }
             RaceKind::Harvest => (Some(harvest::CLOCK), Some(harvest::MEDALS)),
@@ -392,7 +391,7 @@ impl Plugin for RacePlugin {
                             (
                                 duel::run,
                                 spotlight::run,
-                                soldier::run,
+                                (soldier::run, shelled::run).chain(),
                                 signal::run,
                                 no_brakes::run,
                                 no_brakes::load,
@@ -553,9 +552,9 @@ fn run_race(
         RacePhase::Running => {}
     }
     race.clock += dt;
-    // Two kinds run it by rules of their own.
+    // This kind runs it by rules of its own.
     if let Some(left) = &mut race.left
-        && !matches!(entry.0.kind, RaceKind::Spotlight | RaceKind::Harvest)
+        && entry.0.kind != RaceKind::Spotlight
     {
         *left -= dt;
     }
@@ -630,7 +629,6 @@ fn run_race(
     let loss = match entry.0.kind {
         RaceKind::Train => Loss::Train,
         RaceKind::Duel => Loss::Ghost,
-        RaceKind::Signal => Loss::Boat,
         _ => Loss::Clock,
     };
     let time = passed.then_some(race.clock).ok_or(loss);

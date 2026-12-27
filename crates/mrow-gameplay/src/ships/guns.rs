@@ -43,6 +43,8 @@ pub(crate) struct Salvo {
     pub ship: Entity,
     pub to: Vec3,
     pub caliber: Caliber,
+    /// One shell that lands just there; the ship's other guns fire for show.
+    pub exact: bool,
 }
 
 /// Seconds until a ship's next salvo.
@@ -58,6 +60,7 @@ pub(super) struct Gun {
     pub target: Option<Vec3>,
     /// What it throws there, if not its own shells.
     throws: Option<Caliber>,
+    exact: bool,
     muzzles: &'static [Vec3],
     /// Size of its flash, and how far (m) the barrels kick back.
     size: f32,
@@ -100,6 +103,7 @@ impl Gun {
             aft,
             target: None,
             throws: None,
+            exact: false,
             muzzles,
             size,
             kick,
@@ -171,7 +175,8 @@ pub(super) fn command(
 pub(super) fn obey(mut salvos: MessageReader<Salvo>, mut guns: Query<&mut Gun>) {
     for salvo in salvos.read() {
         for mut gun in guns.iter_mut().filter(|gun| gun.ship == salvo.ship) {
-            gun.target = Some(salvo.to);
+            gun.target = (!salvo.exact || !gun.aft).then_some(salvo.to);
+            gun.exact = salvo.exact;
             gun.throws = Some(salvo.caliber);
             gun.due = Some(if gun.aft { 0.35 } else { 0.0 });
         }
@@ -209,8 +214,9 @@ pub(super) fn fire(
         let way = global.forward().as_vec3();
         let caliber = gun.throws.take().unwrap_or(gun.caliber());
         let target = gun.target.take();
+        let exact = std::mem::take(&mut gun.exact);
         let mut middle = Vec3::ZERO;
-        for muzzle in gun.muzzles {
+        for (index, muzzle) in gun.muzzles.iter().enumerate() {
             let at = global.transform_point(*muzzle);
             middle += at / gun.muzzles.len() as f32;
             let size = gun.size;
@@ -219,9 +225,17 @@ pub(super) fn fire(
                 particles::gun_smoke(p, at, way, size * 1.5);
             });
             if let Some(to) = target {
+                if exact && index > 0 {
+                    continue;
+                }
+                let off = if exact {
+                    Vec3::ZERO
+                } else {
+                    rng.jitter() * Vec3::new(4.0, 0.0, 4.0)
+                };
                 bombard.write(Bombard {
                     from: at,
-                    to: to + rng.jitter() * Vec3::new(4.0, 0.0, 4.0),
+                    to: to + off,
                     caliber,
                 });
                 continue;

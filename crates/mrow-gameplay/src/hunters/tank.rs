@@ -9,7 +9,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 
 use super::{
-    Aim, Hunter, Look, Prowl, Spoils, body, clang,
+    Aim, Hunter, Look, Prowl, Spoils, Stalker, body, chase, clang,
     drive::{Crawler, fit_for},
     drone, due, heading, in_sight, model, reflector, roused, short,
     smoke::{Smoke, hides},
@@ -84,16 +84,16 @@ const LEAD: f32 = 0.55;
 const MUZZLE: Vec3 = Vec3::new(0.016, 0.0, -4.0);
 const COAXIAL: Vec3 = Vec3::new(0.235, 0.0, -0.75);
 const RECOIL: f32 = 0.32;
-/// In a race past it: how far ahead on the course it lies in wait, and how far
-/// off it to either side; how near the course it rolls, how far it sees, the
-/// share of the usual time it loads in, and how far past it the player is when
-/// the next one takes over.
+/// In a race: how far ahead on the course it lies in wait at first, and how far
+/// off it to either side; how far it sees, and the share of the usual time it
+/// loads in.
 const AHEAD: (f32, f32) = (105.0, 200.0);
 const ASIDE: (f32, f32) = (38.0, 72.0);
-const COMES: f32 = 20.0;
 const TOLD: f32 = 220.0;
-const LOADS: f32 = 0.6;
-const PASSED: f32 = 70.0;
+const LOADS: f32 = 1.05;
+/// There it aims well: how far off its shells fall, and how fast it lays.
+const TRAINED: f32 = 2.4;
+const LAYS: f32 = 2.4;
 /// The turret's ring on the hull, about which its places are worked out.
 const RING: Vec3 = Vec3::new(0.0, 1.772, 0.186);
 
@@ -279,26 +279,33 @@ pub(super) fn think(
     terrain: Res<Terrain>,
     chunks: Res<TerrainChunks>,
     (mode, entry, race): (Res<GameMode>, Res<RaceEntry>, Res<Race>),
+    mut stalker: ResMut<Stalker>,
     weather: Res<Weather>,
     spatial: SpatialQuery,
     smoke: Query<&Smoke>,
     mut prowl: ResMut<Prowl>,
     mut rng: ResMut<ShotRng>,
-    cars: Query<&Transform, With<Car>>,
+    cars: Query<(&Transform, &LinearVelocity), With<Car>>,
     mut tanks: Query<(Entity, &mut Tank, &mut Crawler, &mut Hunter), Without<Car>>,
     mut voices: Query<(&Voice, &mut Drone, &ChildOf)>,
 ) {
-    let Ok(car) = cars.single() else {
+    let Ok((car, velocity)) = cars.single() else {
         return;
     };
     let dt = time.delta_secs();
     let player = car.translation;
+    stalker.0 = None;
     for (entity, mut tank, mut crawler, mut hunter) in &mut tanks {
         let away = crawler.at.distance(player);
         let ambush = mode.is_race() && raced(&entry, &race);
-        let nearest = || (race.course()).nearest(crawler.at.xz(), race.along(), 300.0, 320.0);
-        let passed = ambush && race.along() - nearest().0 > PASSED;
-        if passed || away > LOST || !chunks.ready_around(crawler.at, 0) {
+        if ambush {
+            stalker.0 = Some(crawler.at);
+        }
+        if ambush && chase::cut_across(&mut crawler, &race, &terrain, &chunks, player, velocity) {
+            tank.look = 0.0;
+            continue;
+        }
+        if away > LOST || !chunks.ready_around(crawler.at, 0) {
             commands.entity(entity).despawn();
             if tank.broken.is_none() {
                 prowl.tank = AGAIN;
@@ -355,17 +362,13 @@ pub(super) fn think(
 
         let at = crawler.at.xz();
         if ambush {
-            // Here it knows where the player is, and comes out of the wood to
-            // the edge of the course.
+            // Here it knows where the player is. It waits until they are past,
+            // and then comes after them.
             tank.alert = MEMORY;
             tank.known = player;
             tank.sees = away < TOLD;
             tank.screened = false;
-            let (along, off) = nearest();
-            let way = race.course().at(along).xz();
-            tank.goal = way;
-            let on = off > COMES && crawler.steer(&terrain, &spatial, way);
-            crawler.wanted = if on { PROWL } else { 0.0 };
+            tank.goal = chase::pursue(&mut crawler, &race, &terrain, &spatial, player, velocity);
             continue;
         }
         let hunting = tank.alert > 0.0;
@@ -477,7 +480,12 @@ pub(super) fn shoot(
             // On the prowl it looks about.
             Quat::from_rotation_y((time.elapsed_secs() * 0.23).sin() * 0.9) * Vec3::NEG_Z
         };
-        let step = TRAVERSE * dt * if hunting { 1.0 } else { 0.5 };
+        let lays = if mode.is_race() && raced(&entry, &race) {
+            LAYS
+        } else {
+            1.0
+        };
+        let step = TRAVERSE * lays * dt * if hunting { 1.0 } else { 0.5 };
         tank.off = tank.aim.follow(way, TILT, step);
         place.rotation = Quat::from_rotation_y(tank.aim.turn);
     }
@@ -520,12 +528,12 @@ pub(super) fn shoot(
             flight: (away / SHELL).clamp(0.75, 2.6),
         };
         let (target, lead) = if tank.sees {
-            let lead = velocity.0.with_y(0.0) * caliber.flight * LEAD;
+            let lead = velocity.0.with_y(0.0) * caliber.flight * if ambush { 1.0 } else { LEAD };
             (car.translation, lead)
         } else {
             (tank.known, Vec3::ZERO)
         };
-        let off = rng.jitter() * Vec3::new(1.0, 0.0, 1.0) * SCATTER;
+        let off = rng.jitter() * Vec3::new(1.0, 0.0, 1.0) * if ambush { TRAINED } else { SCATTER };
         bombard.write(Bombard {
             from,
             to: target + lead + off,
