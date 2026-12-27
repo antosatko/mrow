@@ -64,6 +64,27 @@ pub(in crate::swamp) fn load_look(mut commands: Commands, server: Res<AssetServe
     });
 }
 
+/// What it takes to bring it forth.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(in crate::swamp) struct SpectreAssets<'w> {
+    look: Res<'w, Look>,
+    paints: Res<'w, Assets<StandardMaterial>>,
+    materials: ResMut<'w, Assets<SpectreMaterial>>,
+}
+
+impl SpectreAssets<'_> {
+    pub(super) fn summon(
+        &mut self,
+        commands: &mut Commands,
+        height: &TerrainHeight,
+        places: (Vec2, Vec2),
+        mood: Mood,
+    ) -> bool {
+        let assets = (&*self.paints, &mut *self.materials);
+        summon(commands, &self.look, assets, height, places, mood)
+    }
+}
+
 /// A piece of it that may be missing.
 #[derive(Component, Clone, Copy)]
 pub(in crate::swamp) enum Piece {
@@ -132,7 +153,7 @@ pub(super) fn summon(
             },
         ))
         .id();
-    if !matches!(mood, Mood::Guarding(_)) {
+    if !matches!(mood, Mood::Guarding(_) | Mood::Racing) {
         commands.entity(ghost).insert((
             Plated { health: HEALTH },
             // Nothing but shots finds it: cars go right through.
@@ -267,8 +288,9 @@ pub(in crate::swamp) fn show(
         }
         ghost.warned = threatens;
         let errand = story.errand.as_ref();
+        let whole = story.blessed() || ghost.mood == Mood::Racing;
         let has = |part: LostPart| {
-            story.blessed()
+            whole
                 || errand
                     .is_some_and(|errand: &Errand| errand.parts[part as usize] == Fate::Returned)
         };
@@ -287,7 +309,7 @@ pub(in crate::swamp) fn show(
                 Piece::Wheel(0) => has(LostPart::Wheel),
                 Piece::Wheel(index) => index > ghost.shed,
                 Piece::Part(part) => has(part),
-                Piece::Engine => story.blessed(),
+                Piece::Engine => whole,
             };
             visibility.set_if_neq(if shown {
                 Visibility::Inherited

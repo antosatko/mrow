@@ -51,6 +51,8 @@ pub enum DataFile {
     Records,
     /// Worlds the player's own races were run in.
     Worlds,
+    /// The player's best run against the ghost, place by place.
+    Shadow,
     /// What the player has photographed for the journal.
     Journal,
     /// The last run's log, in the build for players.
@@ -161,6 +163,7 @@ impl Storage {
             DataFile::Language => self.config.join("language.txt"),
             DataFile::Records => self.data.join("records.txt"),
             DataFile::Worlds => self.data.join("worlds.txt"),
+            DataFile::Shadow => self.data.join("shadow.txt"),
             DataFile::Journal => self.data.join("journal.txt"),
             DataFile::Settings => self.config.join("settings.txt"),
             DataFile::Log => self.data.join("log.txt"),

@@ -3,6 +3,7 @@
 //! (`Event`); what it says is in `swamp/talk.rs`.
 
 mod look;
+mod racer;
 mod spectre;
 
 use avian3d::prelude::*;
@@ -27,6 +28,8 @@ use crate::{
 
 use look::{HANGS, RADIUS, shed_wheel, summon};
 pub(super) use look::{Look, load_look, show};
+pub(crate) use racer::GhostRun;
+pub(super) use racer::race;
 use spectre::SpectreMaterial;
 pub(super) use spectre::plugin as looks;
 
@@ -80,6 +83,8 @@ enum Mood {
     Stalled(f32),
     /// Beside the car it has just saved, for so long.
     Guarding(f32),
+    /// In a race (`racer.rs`).
+    Racing,
     /// Fading away: down into the mud, or up, once it is free.
     Leaving { up: bool },
 }
@@ -365,7 +370,7 @@ pub(super) fn glide(
                 let gone = (side - ghost.at.xz()) * 3.0;
                 (car_velocity.xz() + gone.clamp_length_max(12.0), false)
             }
-            Mood::Leaving { .. } => (ghost.velocity * 0.97, false),
+            Mood::Leaving { .. } | Mood::Racing => (ghost.velocity * 0.97, false),
         };
         let gain = if matches!(ghost.mood, Mood::Guarding(_)) {
             80.0

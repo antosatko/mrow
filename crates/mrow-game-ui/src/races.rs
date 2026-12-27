@@ -217,6 +217,12 @@ pub(crate) fn sync_races_view_model(
         RaceKind::Train => "race.goal.train",
         RaceKind::Chased => "race.goal.chased",
         RaceKind::Stowaway => "race.goal.stowaway",
+        RaceKind::Duel => "race.goal.duel",
+        RaceKind::Spotlight => "race.goal.spotlight",
+        RaceKind::Tank => "race.goal.tank",
+        RaceKind::Hounds => "race.goal.hounds",
+        RaceKind::Signal => "race.goal.signal",
+        RaceKind::NoBrakes => "race.goal.no_brakes",
     };
     let rivals = if race.rivals == 0 {
         rich("race.rivals_none", &[])
@@ -232,10 +238,17 @@ pub(crate) fn sync_races_view_model(
         RaceKind::Train => "race.lose.train",
         RaceKind::Chased => "race.lose.chased",
         RaceKind::Stowaway => "race.lose.stowaway",
+        RaceKind::Duel => "race.lose.duel",
+        RaceKind::Spotlight => "race.lose.spotlight",
+        RaceKind::Hounds => "race.lose.hounds",
+        RaceKind::Signal => "race.lose.signal",
+        RaceKind::NoBrakes => "race.lose.no_brakes",
         _ => "race.lose.none",
     };
     let medals = if race.kind == RaceKind::Stowaway {
         "race.medals.roof"
+    } else if race.kind == RaceKind::Spotlight {
+        "race.medals.dark"
     } else if race.rivals == 0 {
         "race.medals.time"
     } else {

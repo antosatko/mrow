@@ -28,7 +28,7 @@ use crate::{
     bosses::PlatedDamage,
     car::{Car, DrivePhysics},
     fireflies::Gathering,
-    mode::with_enemies,
+    mode::{racing, with_enemies},
     notifications::GameNotice,
     terrain::Terrain,
     weather::Weather,
@@ -36,6 +36,7 @@ use crate::{
 
 pub(crate) use blessing::Blessing;
 pub use body::BodyPrompt;
+pub(crate) use ghost::GhostRun;
 pub use story::{Ending, Errand, Fate, Grudge, LostPart, Story};
 pub use talk::Line;
 
@@ -191,6 +192,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Story>()
         .init_resource::<Event>()
         .init_resource::<GhostOrders>()
+        .init_resource::<GhostRun>()
         .init_resource::<Blessing>()
         .init_resource::<quest::Sites>()
         .init_resource::<grudge::Lair>()
@@ -213,6 +215,20 @@ pub(crate) fn plugin(app: &mut App) {
             (cables::pull, ghost::glide)
                 .before(DrivePhysics)
                 .run_if(with_enemies)
+                .run_if(in_state(AppState::InGame)),
+        )
+        .add_systems(
+            FixedUpdate,
+            ghost::race
+                .run_if(racing)
+                .run_if(in_state(AppState::InGame)),
+        )
+        .add_systems(
+            Update,
+            ghost::show
+                .in_set(GameplaySet::Simulation)
+                .run_if(running)
+                .run_if(racing)
                 .run_if(in_state(AppState::InGame)),
         )
         .add_systems(

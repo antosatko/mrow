@@ -215,6 +215,9 @@ pub(crate) fn begin_loading(
         race_car,
     };
     belongings.start(saved.as_ref(), &game, seed);
+    if let Some(hour) = entry.and_then(|entry| entry.hour) {
+        belongings.weather.fixed_hour = Some(hour);
+    }
     let terrain = entry.map_or_else(|| Terrain::new(seed), |entry| Terrain::new(entry.world()));
     if mode.is_race() {
         pose = race.begin(&terrain.height).unwrap_or(pose);

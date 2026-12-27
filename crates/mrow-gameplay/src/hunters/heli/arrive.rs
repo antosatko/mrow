@@ -2,11 +2,11 @@
 //! console has called it, as a boss or a friend.
 
 use avian3d::prelude::*;
-use bevy::prelude::*;
+use bevy::{light::NotShadowCaster, prelude::*};
 
 use super::{
     super::{Caller, Hunter, drone, heading, model},
-    AFAR, CRUISE, HEALTH, HIGH, Heli, LAMP, RUNS, SPREAD, Task, fit,
+    AFAR, CRUISE, HEALTH, HIGH, Heli, LAMP, RUNS, SPREAD, Shaft, Task, WIDE, fit,
 };
 use crate::{
     audio::{Movement, Sfx},
@@ -18,6 +18,9 @@ use crate::{
     weapons::{Shootable, ShotRng},
 };
 
+/// Cones, one in the other, that make up the shaft of a searchlight.
+const SHAFTS: usize = 14;
+
 #[allow(clippy::too_many_arguments)]
 pub(in crate::hunters) fn arrive(
     mut commands: Commands,
@@ -25,13 +28,15 @@ pub(in crate::hunters) fn arrive(
     server: Res<AssetServer>,
     terrain: Res<Terrain>,
     mut rng: ResMut<ShotRng>,
+    (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
     cars: Query<&Transform, With<Car>>,
     helis: Query<&Heli>,
 ) {
     let (Ok(car), Some(caller)) = (cars.single(), orders.called.take()) else {
         return;
     };
-    if caller == Caller::Boss && helis.iter().any(Heli::boss) {
+    let same = |heli: &Heli| heli.caller == caller;
+    if caller != Caller::Friend && helis.iter().any(same) {
         return;
     }
     let way = Quat::from_rotation_y(rng.next() * std::f32::consts::TAU) * Vec3::NEG_Z;
@@ -66,7 +71,11 @@ pub(in crate::hunters) fn arrive(
             spin: 0.0,
             round: if rng.next() < 0.5 { 1.0 } else { -1.0 },
             clock: 0.0,
-            next_run: RUNS * 0.7,
+            next_run: if caller == Caller::Search {
+                f32::INFINITY
+            } else {
+                RUNS * 0.7
+            },
             sees: false,
             look: 0.0,
             aim: default(),
@@ -82,6 +91,9 @@ pub(in crate::hunters) fn arrive(
         ),
     ));
     match caller {
+        Caller::Search => {
+            body.insert(CollisionLayers::NONE);
+        }
         // Nothing touches it but rounds (`Shootable`), and it stands in nobody's way.
         Caller::Friend => {
             body.insert((
@@ -103,8 +115,40 @@ pub(in crate::hunters) fn arrive(
     }
     let light = match caller {
         Caller::Friend => Color::srgb(0.6, 1.0, 0.75),
-        Caller::Boss => Color::srgb(1.0, 0.96, 0.86),
+        Caller::Boss | Caller::Search => Color::srgb(1.0, 0.96, 0.86),
     };
+    let spread = if caller == Caller::Search {
+        WIDE
+    } else {
+        SPREAD
+    };
+    // Nested, so that it fades toward its edge.
+    let shafts: Vec<_> = (if caller == Caller::Search {
+        1..=SHAFTS
+    } else {
+        1..=0
+    })
+    .map(|ring| {
+        let mesh = meshes.add(Cone {
+            radius: spread.tan() * ring as f32 / SHAFTS as f32,
+            height: 1.0,
+        });
+        let material = materials.add(StandardMaterial {
+            base_color: light.with_alpha(0.055 / SHAFTS as f32),
+            unlit: true,
+            alpha_mode: AlphaMode::Add,
+            cull_mode: None,
+            ..default()
+        });
+        (
+            Shaft,
+            Mesh3d(mesh),
+            MeshMaterial3d(material),
+            Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+            NotShadowCaster,
+        )
+    })
+    .collect();
     body.with_children(|heli| {
         heli.spawn(model(&server, "hunters/heli.glb")).observe(fit);
         heli.spawn((
@@ -116,16 +160,21 @@ pub(in crate::hunters) fn arrive(
                 color: light,
                 intensity: 0.0,
                 range: 170.0,
-                inner_angle: SPREAD * 0.5,
-                outer_angle: SPREAD,
+                inner_angle: spread * 0.8,
+                outer_angle: spread,
                 ..default()
             },
             MistBeam {
                 tint: LinearRgba::BLACK,
-                spread: SPREAD,
+                spread,
                 length: 120.0,
             },
             Transform::from_translation(LAMP),
-        ));
+        ))
+        .with_children(|lamp| {
+            for shaft in shafts {
+                lamp.spawn(shaft);
+            }
+        });
     });
 }

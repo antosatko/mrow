@@ -25,8 +25,9 @@ use crate::{
     audio::{Drone, Movement, Sfx, SoundCue},
     enemies::EnemyOrders,
     layers::GameLayer,
-    mode::with_enemies,
+    mode::{GameMode, with_enemies},
     notifications::GameNotice,
+    race::{RaceEntry, RaceKind},
     shops::Scrap,
     weapons::{Armory, ShotRng, Upgrade},
 };
@@ -56,6 +57,21 @@ impl Hunter {
 pub(crate) enum Caller {
     Boss,
     Friend,
+    /// Unarmed, to light what a race wants lit (`Search`).
+    Search,
+}
+
+/// Where the searching helicopter shines, and how that place moves.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct Search(pub Option<(Vec3, Vec3)>);
+
+/// Whether the race under way has a tank in it.
+fn tank_races(mode: Res<GameMode>, entry: Res<RaceEntry>) -> bool {
+    mode.is_race() && entry.0.kind == RaceKind::Tank
+}
+
+fn light_races(mode: Res<GameMode>, entry: Res<RaceEntry>) -> bool {
+    mode.is_race() && entry.0.kind == RaceKind::Spotlight
 }
 
 /// The model of a hunter, a child of its body.
@@ -78,7 +94,33 @@ pub(crate) struct HuntersPlugin;
 
 impl Plugin for HuntersPlugin {
     fn build(&self, app: &mut App) {
+        let running = |time: Res<Time<Physics>>| !time.is_paused();
         app.init_resource::<Prowl>()
+            .init_resource::<Search>()
+            .add_systems(
+                Update,
+                (
+                    (tank::arrive, tank::think, tank::shoot, tank::hurt),
+                    (spotter::arrive, spotter::think, spotter::shoot),
+                    (spotter::cover, spotter::hurt, spotter::burn),
+                    (tank::burn, tracks::lay, smoke::billow),
+                    (reflector::mount, reflector::shine),
+                )
+                    .chain()
+                    .in_set(GameplaySet::Simulation)
+                    .run_if(running)
+                    .run_if(tank_races)
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                (heli::arrive, heli::mark, heli::think, heli::turn)
+                    .chain()
+                    .in_set(GameplaySet::Simulation)
+                    .run_if(running)
+                    .run_if(light_races)
+                    .run_if(in_state(AppState::InGame)),
+            )
             .add_systems(OnEnter(AppState::InGame), |mut prowl: ResMut<Prowl>| {
                 *prowl = Prowl::default();
             })
