@@ -50,9 +50,11 @@ mod structures;
 mod summits;
 mod survey;
 mod swamp;
+mod thin;
 mod towns;
 mod treelines;
 mod vegetation;
+mod wind;
 mod wreckage;
 
 use std::{collections::HashMap, sync::Arc};
@@ -105,6 +107,7 @@ pub use summits::SummitMap;
 pub use survey::{Survey, SurveyStage};
 pub use towns::{Sight, Town, TownKind, TownMap, Trade};
 pub(crate) use vegetation::woodiness;
+pub(crate) use wind::WindMaterial;
 pub(crate) use wreckage::Regrow;
 
 use towns::{TownChunk, TownKit, TownMaterials, town_chunk};
@@ -272,6 +275,7 @@ impl Plugin for TerrainPlugin {
             ground::plugin,
             grass::plugin,
             imposters::plugin,
+            wind::plugin,
             parked::plugin,
             survey::plugin,
             towns::plugin,

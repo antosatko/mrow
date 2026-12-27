@@ -14,7 +14,7 @@ use crate::{
     camera::GameplayCamera,
     car::preview::PreviewCamera,
     settings::PlayerSettings,
-    terrain::{GroundMaterial, ImposterMaterial},
+    terrain::{GroundMaterial, ImposterMaterial, WindMaterial},
     tuning::tune,
 };
 
@@ -50,6 +50,7 @@ pub(super) fn plugin(app: &mut App) {
     redraw_with_mirrors::<StandardMaterial>(app);
     redraw_with_mirrors::<GroundMaterial>(app);
     redraw_with_mirrors::<ImposterMaterial>(app);
+    redraw_with_mirrors::<WindMaterial>(app);
 }
 
 /// Has materials of this kind follow when drawing turns deferred or back.

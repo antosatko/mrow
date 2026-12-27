@@ -44,12 +44,12 @@ const KINDS: [KindSpec; 3] = [
     KindSpec {
         kind: PropKind::Tree,
         cell: 256,
-        handoff: 40.0,
+        handoff: 50.0,
     },
     KindSpec {
         kind: PropKind::Bush,
         cell: 112,
-        handoff: 25.0,
+        handoff: 30.0,
     },
     KindSpec {
         kind: PropKind::Rock,
@@ -110,6 +110,9 @@ impl MaterialExtension for ImposterExtension {
 #[derive(Component, Clone, Copy, PartialEq)]
 pub enum Detail {
     Model(f32),
+    /// The lighter model (`thin.rs`), from the end of the full one to the
+    /// imposter's handoff, or to the fade where there is none.
+    Middle(f32, Option<f32>),
     Imposter(f32),
 }
 
@@ -118,35 +121,30 @@ impl Detail {
     /// between `fade.x` and `fade.y`. With too short a view for a handoff,
     /// the model draws the whole way and the imposter never.
     pub(super) fn range(self, fade: Vec2) -> Option<VisibilityRange> {
-        let (handoff, model) = match self {
-            Self::Model(handoff) => (handoff, true),
-            Self::Imposter(handoff) => (handoff, false),
+        let fits = |handoff: f32| handoff + BAND <= fade.x;
+        let out = |handoff: f32| handoff..handoff + BAND;
+        let (start_margin, end_margin) = match self {
+            Self::Model(handoff) if fits(handoff) => (0.0..0.0, out(handoff)),
+            Self::Model(_) => return None,
+            Self::Middle(near, far) if fits(near) => (
+                out(near),
+                far.filter(|&far| fits(far)).map_or(fade.x..fade.y, out),
+            ),
+            Self::Imposter(handoff) if fits(handoff) => (out(handoff), fade.x..fade.y),
+            Self::Middle(..) | Self::Imposter(_) => (0.0..0.0, 0.0..0.0),
         };
-        let fits = handoff + BAND <= fade.x;
-        Some(match (model, fits) {
-            (true, false) => return None,
-            (true, true) => VisibilityRange {
-                start_margin: 0.0..0.0,
-                end_margin: handoff..handoff + BAND,
-                use_aabb: false,
-            },
-            (false, true) => VisibilityRange {
-                start_margin: handoff..handoff + BAND,
-                end_margin: fade.x..fade.y,
-                use_aabb: false,
-            },
-            (false, false) => VisibilityRange {
-                start_margin: 0.0..0.0,
-                end_margin: 0.0..0.0,
-                use_aabb: false,
-            },
+        Some(VisibilityRange {
+            start_margin,
+            end_margin,
+            use_aabb: false,
         })
     }
 }
 
-/// Marks the imposter under a prop.
+/// Marks what stands in for a prop's model further off: its imposter, and the
+/// parts of its lighter model.
 #[derive(Component)]
-struct Imposter;
+pub(super) struct StandIn;
 
 /// One baked variant: its cards and material, and where it takes over.
 pub(super) struct ImposterVariant {
@@ -163,7 +161,7 @@ impl ImposterVariant {
             MeshMaterial3d(self.material.clone()),
             super::DistanceFade,
             Detail::Imposter(self.handoff),
-            Imposter,
+            StandIn,
             ChildOf(root),
         ));
     }
@@ -240,8 +238,8 @@ fn cards(frame: Frame) -> Mesh {
     .with_inserted_indices(Indices::U16(indices))
 }
 
-/// A knocked-over prop keeps its model to the end: an upright imposter
-/// would stand back up as it passes the handoff. Its meshes get the plain fade
+/// A knocked-over prop keeps its model to the end, and stands still in the
+/// wind: an upright imposter would stand back up as it passes the handoff. Its meshes get the plain fade
 /// rather than no range at all: Bevy keeps drawing a mesh with the crossfading
 /// pipeline it had, which hides whatever has lost its range.
 pub(super) fn drop_imposter(world: &mut World, root: Entity) {
@@ -252,9 +250,12 @@ pub(super) fn drop_imposter(world: &mut World, root: Entity) {
         .map(|children| children.iter().collect())
         .unwrap_or_default();
     for part in parts {
-        if world.get::<Imposter>(part).is_some() {
+        if world.get::<StandIn>(part).is_some() {
             world.despawn(part);
-        } else if let Ok(mut entity) = world.get_entity_mut(part)
+            continue;
+        }
+        super::wind::calm(world, part);
+        if let Ok(mut entity) = world.get_entity_mut(part)
             && entity.contains::<Detail>()
         {
             entity.remove::<Detail>().insert(fade.clone());
