@@ -25,6 +25,9 @@ use super::window::{app_window, land_part};
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(crate) struct ModeCard;
 
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct CardShade;
+
 pub(crate) fn scene() -> impl SceneList {
     let spec = WindowSpec::new("mode.title", WindowSize::Sheet).closable();
     let modes: Vec<_> = GameMode::ALL.into_iter().map(mode_card).collect();
@@ -59,7 +62,7 @@ const fn icon(mode: GameMode) -> HudIcon {
 fn view(mode: GameMode) -> Rect {
     let place = GameMode::ALL.iter().position(|other| *other == mode);
     let left = place.unwrap_or(0) as f32 * 640.0;
-    Rect::new(left, 330.0, left + 640.0, 1000.0)
+    Rect::new(left, 330.0, left + 640.0, 1041.0)
 }
 
 /// The whole card is the button.
@@ -76,6 +79,8 @@ fn mode_card(mode: GameMode) -> impl Scene {
             flex_basis: px(0),
             min_width: px(220),
             flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::FlexEnd,
+            overflow: Overflow::clip(),
             border: UiRect::bottom(px(4)),
         }
         Button
@@ -93,8 +98,27 @@ fn mode_card(mode: GameMode) -> impl Scene {
             next_state.set(next);
         })
         Children [
-            Node { width: percent(100), flex_grow: 1.0, flex_basis: px(0), min_height: px(80) }
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                width: percent(100),
+                height: percent(72),
+            }
             @land_part(view(mode))
+            --
+            // The picture runs out into the card, and the card into the
+            // accent while it is marked.
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                width: percent(100),
+                height: percent(100),
+            }
+            CardShade
+            Pickable::IGNORE
+            template(|_| Ok(BackgroundGradient::default()))
             --
             Node {
                 width: percent(100),
@@ -133,16 +157,30 @@ fn mode_card(mode: GameMode) -> impl Scene {
 pub(crate) fn update_mode_cards(
     theme: Res<CarbonTheme>,
     focus: Res<InputFocus>,
-    mut cards: Query<(Entity, &Hovered, &mut BorderColor, &mut BackgroundColor), With<ModeCard>>,
+    mut cards: Query<(Entity, &Hovered, &Children, &mut BorderColor), With<ModeCard>>,
+    mut shades: Query<&mut BackgroundGradient, With<CardShade>>,
 ) {
-    for (entity, hovered, mut border, mut background) in &mut cards {
+    let ground = theme.panel_alt;
+    for (entity, hovered, children, mut border) in &mut cards {
         let marked = hovered.get() || focus.get() == Some(entity);
-        let (line, ground) = if marked {
-            (theme.accent, theme.panel_raised)
+        let (line, foot) = if marked {
+            (theme.accent, ground.mix(&theme.accent, 0.3))
         } else {
-            (theme.line_strong, theme.panel_alt)
+            (theme.line_strong, ground)
         };
         border.set_if_neq(BorderColor::all(line));
-        background.set_if_neq(BackgroundColor(ground));
+        for child in children {
+            if let Ok(mut shade) = shades.get_mut(*child) {
+                shade.set_if_neq(
+                    LinearGradient::to_bottom(vec![
+                        ColorStop::new(ground.with_alpha(0.0), percent(28)),
+                        ColorStop::new(ground.with_alpha(0.86), percent(58)),
+                        ColorStop::new(ground, percent(70)),
+                        ColorStop::new(foot, percent(100)),
+                    ])
+                    .into(),
+                );
+            }
+        }
     }
 }
