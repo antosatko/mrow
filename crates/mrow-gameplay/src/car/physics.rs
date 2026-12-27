@@ -27,6 +27,8 @@ const AI_FRICTION: f32 = 1.25;
 /// Share of its grip one keeps while shoved: held sideways in full, it would
 /// not give way at all.
 const SHOVED_GRIP: f32 = 0.28;
+/// How much better tires hold on the roof of a train.
+const ROOF_GRIP: f32 = 1.4;
 use crate::{
     GameMode,
     camera::CameraShake,
@@ -203,7 +205,10 @@ pub(super) fn drive(
     (weather, deliveries, blessing): (Res<Weather>, Res<Deliveries>, Res<Blessing>),
     (footings, moving): (
         Query<&ChunkFooting>,
-        Query<&LinearVelocity, (With<Carriage>, Without<Car>, Without<AiCar>)>,
+        Query<
+            (&Position, &LinearVelocity, &AngularVelocity),
+            (With<Carriage>, Without<Car>, Without<AiCar>),
+        >,
     ),
 ) {
     // Forces applied while paused would pile up and all act on the first
@@ -284,6 +289,7 @@ pub(super) fn drive(
         }
         let mounts = tuning.wheel_mounts();
         let mut grounded_wheels = 0;
+        let mut ride = Vec3::ZERO;
 
         for &entity in &wheel_entities[..count] {
             let Ok(mut wheel) = wheels.get_mut(entity) else {
@@ -313,7 +319,13 @@ pub(super) fn drive(
             wheel.length = (hit.distance - tuning.wheel_radius).max(0.0);
             let contact = mount + down.as_vec3() * hit.distance;
             // On a train's roof, the car drives relative to the train.
-            let carried = moving.get(hit.entity).map_or(Vec3::ZERO, |speed| speed.0);
+            // Each wheel goes round with it in a bend, which turns the car.
+            let train = moving.get(hit.entity).ok();
+            let carried = train.map_or(Vec3::ZERO, |(middle, speed, spin)| {
+                speed.0 + spin.0.cross(contact - middle.0)
+            });
+            wheel.carried = carried;
+            ride = carried;
             let point_velocity = forces.velocity_at_point(contact) - carried;
 
             // Suspension: spring on compression, damper on its rate.
@@ -385,7 +397,9 @@ pub(super) fn drive(
                     brake: controls.brake,
                     locked,
                     grip,
-                    traction: slope_traction(normal, tuning.slope_grip) * eased.grip(wet),
+                    traction: slope_traction(normal, tuning.slope_grip)
+                        * eased.grip(wet)
+                        * if train.is_some() { ROOF_GRIP } else { 1.0 },
                     // The freed ghost carries the car over mud.
                     drag: if player && blessing.on() {
                         eased.drag.min(1.0)
@@ -411,9 +425,11 @@ pub(super) fn drive(
         }
 
         let airborne = grounded_wheels == 0;
-        let speed = body_velocity.length();
+        // On a train the wind would push it off the back.
+        let through = body_velocity - ride;
+        let speed = through.length();
         if speed > 0.0 {
-            forces.apply_force(-body_velocity * speed * tuning.air_drag);
+            forces.apply_force(-through * speed * tuning.air_drag);
         }
         // Downforce grows with the square of forward speed and presses the
         // wheels into the ground, adding grip in fast corners.
@@ -450,8 +466,11 @@ pub(super) fn update_telemetry(
         .iter()
         .any(|wheel| wheel.grounded && wheel.length < BOTTOMED_LENGTH);
     let odometer = telemetry.odometer + velocity.0.length() * time.delta_secs();
+    let carried = (wheels.iter().find(|wheel| wheel.grounded))
+        .map_or(telemetry.carried, |wheel| wheel.carried);
     let next = CarTelemetry {
         speed,
+        carried,
         odometer,
         grounded_wheels: grounded,
         bottomed,

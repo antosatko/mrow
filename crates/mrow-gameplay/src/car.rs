@@ -229,6 +229,8 @@ pub struct Wheel {
     pub in_water: bool,
     /// The ground it last touched.
     pub footing: Footing,
+    /// Velocity of what it stands on, where it touches it.
+    pub carried: Vec3,
     /// Where it stands while it holds a stopped car.
     pub hold: Option<Vec3>,
 }
@@ -248,6 +250,9 @@ pub struct StartPose {
 pub struct CarTelemetry {
     /// Forward speed in m/s; negative when reversing.
     pub speed: f32,
+    /// Velocity of what it stands on or last stood on: a train's, if it is
+    /// on the roof of one.
+    pub carried: Vec3,
     /// Distance driven in this save, in metres.
     pub odometer: f32,
     pub grounded_wheels: u8,
@@ -475,6 +480,7 @@ fn build_car(commands: &mut Commands, car: Entity, tuning: &CarTuning, ai: bool)
                 slip: 0.0,
                 in_water: false,
                 footing: Footing::PAVED,
+                carried: Vec3::ZERO,
                 hold: None,
             },
             Transform::from_translation(mount),
