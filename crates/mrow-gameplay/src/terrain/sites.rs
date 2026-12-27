@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use super::{
     height::{SNOW_LINE, WATER_LEVEL, smoothstep},
     once_map::OnceMap,
-    plan::WorldPlan,
+    plan::{Places, WorldPlan},
     scatter::SplitMix,
 };
 
@@ -21,6 +21,8 @@ pub const PAD_BLEND: f32 = 45.0;
 const CHANCE: f32 = 0.95;
 /// No sites this close to the world origin, where a new game starts.
 const START_CLEAR: f32 = 300.0;
+/// What stands at the places of a ring: roads run straight past it.
+const RING_KIND: SiteKind = SiteKind::GasStation;
 /// Most a pad may differ from the ground it replaces, in metres.
 const MAX_CUT: f32 = 16.0;
 
@@ -184,6 +186,8 @@ pub struct SiteMap {
     seed: u32,
     /// Whether the world has places at all.
     places: bool,
+    /// The only places there are, in a world that has them in a ring.
+    ring: Option<Vec<Vec2>>,
     checked: OnceMap<IVec2, Option<Site>>,
     /// Which way each site that stands is turned, by its region.
     pub(super) turned: OnceMap<IVec2, f32>,
@@ -194,6 +198,7 @@ impl SiteMap {
         Self {
             seed: plan.seed,
             places: plan.features.places,
+            ring: (plan.places != Places::Scattered).then(|| plan.ring()),
             checked: OnceMap::default(),
             turned: OnceMap::default(),
         }
@@ -203,12 +208,36 @@ impl SiteMap {
         (world / REGION).floor().as_ivec2()
     }
 
+    /// The places of a ring in order, if the world has one.
+    pub(super) fn ring(&self) -> &[Vec2] {
+        self.ring.as_deref().unwrap_or_default()
+    }
+
+    /// `at` moved as far inside its region as a site of any kind needs.
+    pub(super) fn kept_in(at: Vec2) -> Vec2 {
+        let margin = RING_KIND.radius() + PAD_BLEND + 4.0;
+        let low = Self::region_of(at).as_vec2() * REGION;
+        at.clamp(low + margin, low + REGION - margin)
+    }
+
     /// The site a region would hold if the ground allows it. Kept inside
     /// the region with room for its pad and blend, so a point only ever
     /// looks at its own region.
     pub(super) fn candidate(&self, region: IVec2) -> Option<Site> {
         if !self.places {
             return None;
+        }
+        if let Some(ring) = &self.ring {
+            let center = *ring.iter().find(|at| Self::region_of(**at) == region)?;
+            let mut rng = SplitMix::new(self.seed ^ 0x51_7E5, region);
+            return Some(Site {
+                kind: RING_KIND,
+                center,
+                ground: 0.0,
+                yaw: rng.unit() * std::f32::consts::TAU,
+                seed: rng.next(),
+                shop: center,
+            });
         }
         let mut rng = SplitMix::new(self.seed ^ 0x51_7E5, region);
         if rng.unit() >= CHANCE {

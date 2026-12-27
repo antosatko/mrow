@@ -17,6 +17,7 @@
 
 mod canal;
 mod channel;
+mod circuit;
 mod climb;
 mod junctions;
 mod links;

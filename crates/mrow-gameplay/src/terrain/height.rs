@@ -80,7 +80,7 @@ pub struct TerrainHeight {
 impl TerrainHeight {
     pub fn new(plan: impl Into<WorldPlan>) -> Self {
         let plan = plan.into();
-        let WorldPlan { seed, features } = plan;
+        let WorldPlan { seed, features, .. } = plan;
         Self {
             features,
             // Three broad octaves: rolling, not lumpy.

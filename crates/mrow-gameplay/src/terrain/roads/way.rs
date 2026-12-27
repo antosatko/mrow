@@ -15,9 +15,9 @@ const SAME_ROAD: f32 = 6.0;
 /// Places looked at before giving up.
 const MAX_PLACES: usize = 60;
 /// Two roads run together where their points are this close, in metres.
-const TOGETHER: f32 = 1.5;
+pub(super) const TOGETHER: f32 = 1.5;
 /// Spacing of points laid across a place, as along a road.
-const STEP: f32 = 4.0;
+pub(super) const STEP: f32 = 4.0;
 
 /// The best way found to a place so far.
 struct Reached {
@@ -243,7 +243,7 @@ impl RoadMap {
     }
 }
 
-fn surface(points: &[RoadPoint]) -> Vec<Vec3> {
+pub(super) fn surface(points: &[RoadPoint]) -> Vec<Vec3> {
     points
         .iter()
         .map(|point| point.position.extend(point.height).xzy())
@@ -269,7 +269,12 @@ fn nearest_point(points: &[Vec3], from: Vec2) -> Option<(usize, f32)> {
 /// `before`, which ends at `site`, going on along `onward`, which starts
 /// there. Where both share a stretch of road the way turns off at the fork
 /// instead of driving into the place and back out.
-fn join(before: &[Vec3], onward: &[Vec3], site: &Site, height: &TerrainHeight) -> Vec<Vec3> {
+pub(super) fn join(
+    before: &[Vec3],
+    onward: &[Vec3],
+    site: &Site,
+    height: &TerrainHeight,
+) -> Vec<Vec3> {
     let fork = (0..onward.len()).rev().find_map(|on| {
         before
             .iter()

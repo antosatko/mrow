@@ -171,6 +171,8 @@ const BIOME_WIDTH: f32 = 0.38;
 pub struct BiomeMap {
     /// The largest height layer: below about -0.16 is sea.
     continents: Fbm<Perlin>,
+    /// It goes down no further than this.
+    least: f32,
     moisture: Fbm<Perlin>,
     /// Neither is there in worlds without them.
     spires: Option<SpiresMap>,
@@ -183,12 +185,13 @@ pub struct BiomeMap {
 
 impl BiomeMap {
     pub fn new(plan: WorldPlan) -> Self {
-        let WorldPlan { seed, features } = plan;
+        let WorldPlan { seed, features, .. } = plan;
         Self {
             continents: Fbm::<Perlin>::new(seed)
                 .set_octaves(4)
                 .set_frequency(1.0 / 1500.0)
                 .set_persistence(0.5),
+            least: (plan.least_land).map_or(f32::NEG_INFINITY, |least| f32::from(least) / 100.0),
             moisture: Fbm::<Perlin>::new(seed.wrapping_add(10))
                 .set_octaves(3)
                 .set_frequency(1.0 / 1600.0),
@@ -201,7 +204,7 @@ impl BiomeMap {
 
     /// The continent layer at world `x`, `z`, about `-1..=1`.
     pub fn continents(&self, x: f32, z: f32) -> f32 {
-        self.continents.get([f64::from(x), f64::from(z)]) as f32
+        (self.continents.get([f64::from(x), f64::from(z)]) as f32).max(self.least)
     }
 
     /// The Spires in a cell (`SpiresMap::cell_of`), if it has them.

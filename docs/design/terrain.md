@@ -9,6 +9,13 @@ does not need, which is then never worked out: most of the loading time goes
 into rivers, towns and railways. Features are asked for once per cell or tile,
 never per point of ground.
 
+`Places::Ring` stands a few places in a ring instead of all over the land. The
+roads between neighbours then close a loop, which `RoadMap::circuit` gives as
+one way round, or nothing if a place found no ground: another seed is then
+tried, as that takes a fraction of a second. `least_land` keeps the continent
+layer from going down to the sea. Do not have rivers with it: they have nowhere
+to run to and take very long.
+
 ## Height field (`gameplay/terrain/height.rs`)
 
 `TerrainHeight` is a pure function of the world seed. The broad shape is

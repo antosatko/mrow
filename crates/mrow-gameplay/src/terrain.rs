@@ -80,7 +80,7 @@ pub(crate) use imposters::Detail;
 pub(crate) use imposters::ImposterMaterial;
 pub use imposters::Imposters;
 pub use landmarks::LandmarkKind;
-pub use plan::{Features, WorldPlan};
+pub use plan::{Features, Places, WorldPlan};
 pub(crate) use prop_models::{PropModels, model_paths};
 pub(crate) use railways::Crossing;
 pub use railways::{
