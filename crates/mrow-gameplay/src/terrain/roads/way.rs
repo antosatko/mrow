@@ -52,6 +52,37 @@ impl RoadMap {
         wanted: impl Fn(IVec2, &Site) -> bool,
         height: &TerrainHeight,
     ) -> Option<Vec<Vec3>> {
+        let way = self.by_places(from, stations, wanted, height)?;
+        Some(self.straightened(way, height))
+    }
+
+    /// `way`, by other roads wherever one parts from it and comes back to it
+    /// sooner: roads between other places may run beside its own.
+    fn straightened(&self, mut way: Vec<Vec3>, height: &TerrainHeight) -> Vec<Vec3> {
+        /// How often roads are asked for along the way, in points.
+        const EVERY: usize = 60;
+        let mut roads: Vec<Arc<Road>> = Vec::new();
+        for point in way.iter().step_by(EVERY) {
+            for road in self.roads_near(point.xz(), EVERY as f32 * STEP, height) {
+                if !roads.iter().any(|known| Arc::ptr_eq(known, &road)) {
+                    roads.push(road);
+                }
+            }
+        }
+        for road in roads {
+            way = cut(way, &driven(&road));
+        }
+        way
+    }
+
+    /// The way from place to place, each by its own road.
+    fn by_places(
+        &self,
+        from: Vec2,
+        stations: bool,
+        wanted: impl Fn(IVec2, &Site) -> bool,
+        height: &TerrainHeight,
+    ) -> Option<Vec<Vec3>> {
         let mut open: Vec<Reached> = Vec::new();
         let mut starts = self.starts(from, height);
         let mut lead = Vec::new();
@@ -100,18 +131,22 @@ impl RoadMap {
             if here.top {
                 return Some(here.points);
             }
-            if done.insert(here.site.0.into(), ()).is_some() {
-                continue;
-            }
             if !stations && wanted(here.site.0, &here.site.1) {
                 let mut points = here.points;
                 if here.site.1.kind == SiteKind::Town
                     && let Some(end) = points.last().map(|end| end.xz())
                     && let Some(town) = height.town_near(end)
                 {
+                    // Not there yet: another road may still be shorter with
+                    // the streets that follow it.
                     points.extend(town.way(end, here.site.1.shop));
+                    open.push(Reached::new(here.site, points, true));
+                    continue;
                 }
                 return Some(points);
+            }
+            if done.insert(here.site.0.into(), ()).is_some() {
+                continue;
             }
             for other in sites_within(height, here.site.1.center, MAX_LENGTH) {
                 if done.contains_key(&other.0.into()) || other.0 == here.site.0 {
@@ -281,6 +316,41 @@ fn length(points: &[Vec3]) -> f32 {
 }
 
 /// The index of the point nearest `from`, and its distance.
+/// `way` along `road` instead wherever it leaves it and meets it again by a
+/// longer way.
+fn cut(way: Vec<Vec3>, road: &[Vec3]) -> Vec<Vec3> {
+    /// How near (m) both are where one can turn from one into the other, and
+    /// what it must save.
+    const MEET: f32 = 3.0;
+    const SAVES: f32 = 6.0;
+    let meets = |point: &Vec3| {
+        let (index, _) = nearest_point(road, point.xz())?;
+        (road[index].distance(*point) < MEET).then_some(index)
+    };
+    let mut out: Vec<Vec3> = Vec::with_capacity(way.len());
+    // Where the way was last on the road: its own index, that on the road.
+    let mut left: Option<(usize, usize)> = None;
+    for (index, point) in way.iter().enumerate() {
+        if let Some(on) = meets(point) {
+            if let Some((from, off)) = left
+                && index > from + 1
+            {
+                let mut across = road[off.min(on)..=off.max(on)].to_vec();
+                if on < off {
+                    across.reverse();
+                }
+                if length(&across) + SAVES < length(&way[from..=index]) {
+                    out.truncate(out.len() - (index - from - 1));
+                    out.extend(across);
+                }
+            }
+            left = Some((index, on));
+        }
+        out.push(*point);
+    }
+    out
+}
+
 fn nearest_point(points: &[Vec3], from: Vec2) -> Option<(usize, f32)> {
     points
         .iter()
