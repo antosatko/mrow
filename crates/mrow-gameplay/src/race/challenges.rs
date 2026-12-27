@@ -45,6 +45,8 @@ pub enum RaceKind {
     Harvest,
     /// By road in a car that blows up when it is slow.
     NoBrakes,
+    /// Down a mountain's hairpin track, or straight down its side.
+    Downhill,
 }
 
 impl RaceKind {
@@ -68,6 +70,7 @@ impl RaceKind {
             Self::Signal => "signal",
             Self::NoBrakes => "no-brakes",
             Self::Harvest => "harvest",
+            Self::Downhill => "downhill",
         }
     }
 
@@ -239,6 +242,16 @@ impl Challenge {
                     ..Features::NONE
                 });
             }
+            RaceKind::Downhill => {
+                return WorldPlan {
+                    winding: true,
+                    ..bare(Features {
+                        places: true,
+                        summits: true,
+                        ..Features::NONE
+                    })
+                };
+            }
             RaceKind::Signal => {
                 return bare(Features {
                     spires: true,
@@ -266,6 +279,7 @@ impl Challenge {
             },
             places: self.places,
             least_land: Some(2),
+            winding: false,
         }
     }
 
@@ -333,7 +347,7 @@ const SMALL_RING: Places = Places::Ring {
 
 /// The premade races, in the order the list shows them. Each has a world of
 /// its own, picked for a course that suits it.
-pub const CHALLENGES: [Challenge; 22] = [
+pub const CHALLENGES: [Challenge; 23] = [
     Challenge {
         id: "ring-road",
         kind: RaceKind::Circuit,
@@ -397,7 +411,7 @@ pub const CHALLENGES: [Challenge; 22] = [
     Challenge {
         id: "spotlight",
         kind: RaceKind::Spotlight,
-        seed: 4,
+        seed: 1,
         length: 2800.0,
         car: designed(designs::SPOTLIGHT, [9, 7, 9, 9], &[]),
         weather: WeatherKind::Storm,
@@ -438,7 +452,11 @@ pub const CHALLENGES: [Challenge; 22] = [
         kind: RaceKind::Harvest,
         seed: 38,
         length: 500.0,
-        car: designed(designs::BAD_HARVEST, [9, 6, 8, 9], &[]),
+        car: designed(
+            designs::BAD_HARVEST,
+            [10, 7, 10, 10],
+            &[Utility::RocketBoost],
+        ),
         ..BASE
     },
     Challenge {
@@ -447,6 +465,16 @@ pub const CHALLENGES: [Challenge; 22] = [
         seed: 3,
         length: 3000.0,
         car: designed(designs::HOUNDS, [8, 7, 8, 9], &[]),
+        ..BASE
+    },
+    Challenge {
+        id: "switchback",
+        kind: RaceKind::Downhill,
+        seed: 1,
+        length: 1800.0,
+        car: designed(designs::SWITCHBACK, [9, 6, 9, 9], &[]),
+        rivals: 3,
+        hour: Some(7.5),
         ..BASE
     },
     Challenge {

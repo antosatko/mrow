@@ -21,6 +21,8 @@ const RISE: f32 = 5.0;
 /// How much more it asks for by the finish, and from which share of the way.
 const LATE: (f32, f32) = (12.0, 0.65);
 const KMH: f32 = 3.6;
+/// Medal times are this share of what other races would give.
+pub(super) const HURRY: f32 = 0.74;
 /// The speedometer rounds: a speed it shows as the limit is enough (m/s).
 const SHOWN: f32 = 0.25;
 /// Seconds to get up to speed, and those the fuse burns; it recovers at this

@@ -18,6 +18,9 @@ the car: a given build with its utilities, or the player's own
 - **Last car**: the same loop, but every `CUT` seconds the last car is out.
   It stays on the road where it stopped, also when its land is loaded anew.
 
+- **Downhill** (`race/switchback.rs`): from a forecast station down its
+  climb (`RoadMap::climb`), with a gate at every third hairpin. The course
+  `cuts`: a car that drops down the slope counts from the stretch it lands on.
 - **Rails** (`race/rails.rs`, `race/chase.rs`): beside a train, on its roof,
   or on the tracks before one. The one behind is faster than any car; levers
   the car rams (`race/levers.rs`) hold it up, longer the worse they stand,
@@ -28,18 +31,22 @@ the car: a given build with its utilities, or the player's own
   night. `Race::left` is the darkness left and the medals go by what was
   used. The course is `hidden`: no map or arrow gives it away. Where roads
   meet (`Course::forks`) the light slows and waits past the turn; it never
-  strays toward water, and it slows for a car left behind and hurries after one ahead. Four more helicopters search the land about, and up to
-  three warships in the bay (`berth`) sweep the shore with their searchlights
-  (`ships::Seeks`). Out of time, those find the car and shoot until they hit,
+  strays toward water, and it slows for a car left behind and hurries after
+  one ahead. Of the roads tried, one without sharp turns at junctions is
+  taken. Four more helicopters search ahead, and up to three warships in the
+  bay (`berth`) sweep the shore with their searchlights (`ships::Seeks`) and
+  are heard from there. Out of time, those find the car and shoot until they hit,
   while the light goes on to the finish, which still counts until then.
 - **Tank** (`race/soldier.rs`): from the hunters' tank, without its spotter.
-  It waits well up the road, holds its fire at first, and then comes after the
-  car (`hunters/chase.rs`), moving up unseen when left far behind.
+  It waits up the road, only finds the range at first, and then comes after the
+  car (`hunters/chase.rs`), moving up unseen when left far behind. Among
+  trees, where a car cannot dodge, it shoots slower and wider.
 - **Hounds** (`race/hounds.rs`): before six raiders, lost when boxed in. They
   lunge at where the car will be, and blow up when they hit something hard.
 - **Signal** (`race/signal.rs`): along the sea road between two fleets. They
   shell each other, more often than not hitting rocks and shore, and now and
-  then drop a volley of three on the road about where the car will be. Their
+  then shells come down on the road, in no fixed pattern (`fall`), about where
+  the car will be. Their
   searchlights stay off the car.
 - **No brakes** (`race/no_brakes.rs`): by road above a rising least speed.
   The route turns off sharply at one place after the other (`turning_off`),

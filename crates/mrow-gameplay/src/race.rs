@@ -28,6 +28,7 @@ mod signal;
 mod sketch;
 mod soldier;
 mod spotlight;
+mod switchback;
 mod trail;
 mod way;
 mod worlds;
@@ -162,9 +163,8 @@ pub struct Race {
     aboard: f32,
     /// Seconds off the tracks.
     astray: f32,
-    /// How far along the course the searchlight is, and how far to its right.
+    /// How far along the course the searchlight is.
     light: f32,
-    stray: f32,
     trains: Vec<Vec2>,
     /// Seconds in the sea, and that it has just cost something.
     sunk: f32,
@@ -200,7 +200,6 @@ impl Default for Race {
             aboard: 0.0,
             astray: 0.0,
             light: 0.0,
-            stray: 0.0,
             trains: Vec::new(),
             sunk: 0.0,
             washed: false,
@@ -277,6 +276,12 @@ impl Race {
             RaceKind::Spotlight => (Some(spotlight::DARK), Some(spotlight::MEDALS)),
             _ => (left, rails.map(|(_, targets)| targets)),
         };
+        // Whoever gets there at all has been fast.
+        let hurry = if challenge.kind == RaceKind::NoBrakes {
+            no_brakes::HURRY
+        } else {
+            1.0
+        };
         let field = usize::from(challenge.rivals.min(MAX_RIVALS)) + 1;
         Self {
             left,
@@ -285,7 +290,7 @@ impl Race {
             cut: (challenge.kind == RaceKind::LastCar).then_some(CUT),
             targets: targets.or_else(|| {
                 (challenge.rivals == 0 && challenge.kind != RaceKind::Harvest)
-                    .then(|| MEDAL_TIMES.map(|share| par * share))
+                    .then(|| MEDAL_TIMES.map(|share| par * share * hurry))
             }),
             place: field,
             field,
@@ -593,7 +598,7 @@ fn run_race(
         return;
     };
     let at = transform.translation;
-    let (along, _) = race.course.nearest(at.xz(), race.along, 80.0, 120.0);
+    let (along, _) = race.nearest(at.xz());
     // A gate driven round still has to be passed.
     race.along = along.min(gate.along);
     // The sea gives the car back, on the road it fell off.

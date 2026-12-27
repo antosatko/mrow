@@ -37,16 +37,18 @@ const BROADSIDE: Caliber = Caliber {
     impact: 5.0,
     flight: 3.2,
 };
-/// Seconds of peace at the start, and those between two volleys at the road:
-/// at least, and at most so many more, at the start and the finish.
+/// Seconds of peace at the start, and those from one fall of shells on the road
+/// to the next: at least, and at most so many more, at the start and the
+/// finish.
 const PEACE: f32 = 4.0;
-const VOLLEYS: [(f32, f32); 2] = [(3.4, 2.2), (2.1, 1.6)];
-/// A volley is up to three shells, one ship each, on alternate sides of the
-/// road: how far to the side of its middle, how far apart along it, and how far
-/// before and past where the car will be the first may fall.
-const LANE: f32 = 2.7;
-const THEN: f32 = 21.0;
-const ABOUT: (f32, f32) = (-8.0, 34.0);
+const VOLLEYS: [(f32, f32); 2] = [(2.4, 3.2), (1.2, 2.2)];
+/// Seconds a shell for the road is on its way: at least, and at most so many
+/// more. No two of a fall take the same.
+const FLIGHT: (f32, f32) = (1.5, 1.2);
+/// How far from the middle of the road one may fall.
+const ROADSIDE: f32 = 4.8;
+/// So many of the nearest ships fire at the road.
+const NEAREST: usize = 6;
 /// Between two broadsides of ship at ship, in seconds: the share that follow
 /// at once, and else at least and at most so many more; and how far they miss.
 const AT_ONCE: (f32, f32) = (0.4, 0.3);
@@ -72,6 +74,48 @@ pub(super) struct Warship {
 pub(super) struct Battle {
     road: f32,
     duel: f32,
+    /// Shells for the road that are yet to be fired.
+    falls: Vec<Fall>,
+}
+
+/// A shell for the road: the seconds until it is fired, and how far it falls
+/// past where the car will be then and to the side of it.
+struct Fall {
+    due: f32,
+    past: f32,
+    aside: f32,
+}
+
+/// The shells of one fall: all about the car, or marching down the road
+/// toward it, or a stray or two.
+fn fall(rng: &mut ShotRng) -> Vec<Fall> {
+    let kind = rng.next();
+    let mut one = |due: f32, past: f32, spread: (f32, f32)| Fall {
+        due,
+        past: past + (rng.next() * 2.0 - 1.0) * spread.0,
+        aside: (rng.next() * 2.0 - 1.0) * spread.1,
+    };
+    if kind < 0.5 {
+        let count = 3 + (kind * 6.0) as usize;
+        // The first is meant for the car, the rest go wide of it.
+        (0..count)
+            .map(|index| match index {
+                0 => one(0.35, 0.0, (3.0, 1.0)),
+                _ => one(0.3 * index as f32 * kind * 2.0, 0.0, (17.0, 5.0)),
+            })
+            .collect()
+    } else if kind < 0.75 {
+        (0..5)
+            .map(|index| {
+                let index = index as f32;
+                one(0.3 * index, 46.0 - 13.0 * index, (4.0, 4.5))
+            })
+            .collect()
+    } else {
+        (0..if kind < 0.87 { 1 } else { 2 })
+            .map(|index| one(0.9 * index as f32, 2.0, (9.0, 2.5)))
+            .collect()
+    }
 }
 
 /// The sea road nearest the world's start, and the bow and stern of each ship
@@ -244,26 +288,38 @@ pub(super) fn run(
             });
         }
     }
-    if battle.road > 0.0 || race.clock < PEACE {
+    if race.clock < PEACE {
         return;
     }
-    let finish = race.course.gates.last().map_or(0.0, |gate| gate.along);
-    let share = (race.along - START_LINE) / (finish - START_LINE).max(1.0);
-    let [first, last] = VOLLEYS;
-    let share = share.clamp(0.0, 1.0);
-    battle.road = first.0.lerp(last.0, share) + first.1.lerp(last.1, share) * rng.next();
-    // At the road about where the car will be, not at the car.
-    let speed = velocity.0.dot(race.course.direction(race.along)).max(8.0);
-    let on = race.along + speed * SHELL.flight + ABOUT.0.lerp(ABOUT.1, rng.next());
-    let mut side = if rng.next() < 0.5 { 1.0 } else { -1.0 };
-    for (index, (_, ship, _)) in guns.iter().take(3).enumerate() {
-        let along = on + THEN * index as f32;
+    if battle.road <= 0.0 {
+        let finish = race.course.gates.last().map_or(0.0, |gate| gate.along);
+        let share = (race.along - START_LINE) / (finish - START_LINE).max(1.0);
+        let share = share.clamp(0.0, 1.0);
+        let [first, last] = VOLLEYS;
+        battle.road = first.0.lerp(last.0, share) + first.1.lerp(last.1, share) * rng.next();
+        battle.falls.extend(fall(&mut rng));
+    }
+    // About where the car will be if it goes on as it does.
+    let forward = race.course.direction(race.along);
+    let speed = velocity.0.dot(forward).max(6.0);
+    let drift = velocity.0.dot(right(race.along));
+    let beside = race.course.side(here.xz(), race.along);
+    battle.falls.retain_mut(|fall| {
+        fall.due -= dt;
+        if fall.due > 0.0 {
+            return true;
+        }
+        let flight = FLIGHT.0 + FLIGHT.1 * rng.next();
+        let along = race.along + speed * flight + fall.past;
+        let side = beside + drift * flight * 0.4 + fall.aside;
+        let near = guns.len().min(NEAREST);
+        let (_, ship, _) = guns[(rng.next() * near as f32) as usize % near];
         salvos.write(Salvo {
             ship: ship.look,
-            to: race.course.at(along) + right(along) * LANE * side,
-            caliber: SHELL,
+            to: race.course.at(along) + right(along) * side.clamp(-ROADSIDE, ROADSIDE),
+            caliber: Caliber { flight, ..SHELL },
             exact: true,
         });
-        side = -side;
-    }
+        false
+    });
 }

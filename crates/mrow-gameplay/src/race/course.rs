@@ -12,7 +12,7 @@ pub(super) use search::plan;
 use crate::terrain::{Line, WATER_LEVEL};
 
 /// Spacing of a course's points, in metres.
-const STEP: f32 = 4.0;
+pub(super) const STEP: f32 = 4.0;
 /// Where the start line is along the course; the grid stands behind it.
 pub(super) const START_LINE: f32 = 45.0;
 /// About how far apart gates on a road stand, and the most of them, so they
@@ -72,6 +72,8 @@ pub struct Course {
     pub(super) forks: Vec<f32>,
     /// The bow and stern of each ship that lies beside it.
     pub(super) boat: Option<Arc<Vec<Vec2>>>,
+    /// Leaving the road for a stretch further on is part of it.
+    pub(super) cuts: bool,
 }
 
 impl Course {
@@ -105,6 +107,7 @@ impl Course {
             line: None,
             on_rails: false,
             boat: None,
+            cuts: false,
             forks: Vec::new(),
         };
         let each = (long / GATE_SPACING)
@@ -175,6 +178,22 @@ impl Course {
             .collect();
     }
 
+    /// Sets gates at these places along it, before the finish.
+    pub(super) fn mark_at(&mut self, places: impl Iterator<Item = f32>) {
+        let Some(finish) = self.gates.last().copied() else {
+            return;
+        };
+        self.gates = places
+            .map(|along| Gate {
+                at: self.at(along),
+                forward: self.direction(along),
+                along,
+                radius: ROAD_GATE,
+            })
+            .chain([finish])
+            .collect();
+    }
+
     /// Leaves only its end, which nobody has to pass.
     fn unmark(&mut self) {
         self.gates.drain(..self.gates.len().saturating_sub(1));
@@ -195,6 +214,7 @@ impl Course {
             line: None,
             on_rails: false,
             boat: None,
+            cuts: false,
             forks: Vec::new(),
         };
         let end = course.length();

@@ -164,21 +164,41 @@ pub(super) const HOUNDS: CustomCar = CustomCar::designed(
     rims(GOLD),
 );
 
-/// A plated wrecker in warning stripes.
+/// A light wrecker in warning stripes: it has to get away from raiders.
 pub(super) const BAD_HARVEST: CustomCar = CustomCar::designed(
     &[
         (Slot::Cabin, "cage"),
-        (Slot::Nose, "plated"),
-        (Slot::Tail, "plated"),
+        (Slot::Nose, "offroad"),
+        (Slot::Sides, "stripped"),
+        (Slot::Tail, "utility"),
         (Slot::FrontBumper, "bullbar"),
-        (Slot::RearBumper, "bar"),
+        (Slot::RearBumper, "none"),
         (Slot::Arches, "bolted"),
-        (Slot::Skirts, "sliders"),
-        (Slot::Armour, "slat"),
+        (Slot::Skirts, "none"),
         (Slot::Wing, "none"),
-        (Slot::Rims, "steel"),
+        (Slot::Rims, "beadlock"),
         (Slot::Tyres, "mud"),
     ],
     paint([222, 163, 24], BLACK, Finish::Worn, Pattern::Hazard),
     rims(BLACK),
+);
+
+/// A white hill climber with orange stripes, high on gravel tyres.
+pub(super) const SWITCHBACK: CustomCar = CustomCar::designed(
+    &[
+        (Slot::Cabin, "hatch"),
+        (Slot::Nose, "offroad"),
+        (Slot::Tail, "sport"),
+        (Slot::Sides, "stripped"),
+        (Slot::FrontBumper, "skid"),
+        (Slot::RearBumper, "bar"),
+        (Slot::Arches, "fenders"),
+        (Slot::Skirts, "sliders"),
+        (Slot::Wing, "gt"),
+        (Slot::Rims, "beadlock"),
+        (Slot::Tyres, "gravel"),
+        (Slot::Engine, "v8"),
+    ],
+    paint(WHITE, [206, 74, 18], Finish::Worn, Pattern::Stripes),
+    rims([206, 74, 18]),
 );

@@ -1,8 +1,7 @@
 //! The race in a helicopter's searchlight (`RaceKind::Spotlight`): nothing
-//! else shows the way. The light goes along a road at its own changing pace
-//! and strays from side to side; each second out of it is taken off what the
-//! player has. Others search the land about, and the searchlights of warships in
-//! the bay the shore. When there is no time left the ships find the car, and
+//! else shows the way. The light goes along a road, and each second out
+//! of it is taken off what the player has. Others search the land ahead, and the
+//! searchlights of warships in the bay the shore. When there is no time left the ships find the car, and
 //! shoot until they hit.
 
 use avian3d::prelude::LinearVelocity;
@@ -14,12 +13,13 @@ use super::{
     course::START_LINE,
 };
 use crate::{
+    audio::{Sfx, SoundCue},
     camera::CameraShake,
     car::{Blow, Car, CarHit},
     enemies::EnemyOrders,
     hunters::{Caller, ESCORTS, Search},
     ships::{self, Salvo, Seeks, Trained},
-    terrain::{Terrain, TerrainHeight, WATER_LEVEL},
+    terrain::{TerrainHeight, WATER_LEVEL},
     weapons::Caliber,
 };
 
@@ -28,16 +28,11 @@ pub(super) const DARK: f32 = 18.0;
 pub(super) const MEDALS: [f32; 3] = [4.0, 10.0, DARK];
 /// How far from the light's middle still counts as in it, in metres.
 const LIT: f32 = 11.0;
-/// Share of the course's speed it goes at, its limits in m/s, and how much of
-/// it its pace changes by.
+/// Share of the course's speed it goes at, and its limits in m/s.
 const PACE: f32 = 0.86;
 const SPEEDS: (f32, f32) = (13.0, 32.0);
-const RESTLESS: f32 = 0.14;
-/// How far to the side it strays, in metres, and how dry the land must be that
-/// much further on.
-const STRAYS: f32 = 3.0;
-const DRY: f32 = 1.2;
-const SHOULDER: f32 = 9.0;
+/// How fast it picks up speed and slows, in m/s².
+const EASES: (f32, f32) = (4.0, 5.5);
 /// Seconds it takes to get going, once the car has moved off.
 const STARTING: f32 = 5.0;
 /// With the car this far behind it begins to slow, by at most this much of
@@ -72,6 +67,13 @@ const PATIENCE: f32 = 13.0;
 const OFFSHORE: (f32, f32) = (190.0, 520.0);
 const DRAUGHT: f32 = 3.0;
 const SEA_ROOM: f32 = 65.0;
+/// Where along the course they lie, as a share of it.
+const NEARBY: f32 = 0.3;
+/// Seconds from one ship's horn to the next: at least, and so many more.
+const HORNS: (f32, f32) = (9.0, 5.0);
+/// The other helicopters: how far ahead of the light each searches, and how far
+/// to the right of the road.
+const OTHERS: [(f32, f32); ESCORTS] = [(70.0, 34.0), (105.0, -38.0), (150.0, 46.0), (25.0, -62.0)];
 /// How many ships there are at most, and how far apart.
 const FLEET: usize = 3;
 const BETWEEN: f32 = 190.0;
@@ -90,11 +92,15 @@ pub(super) struct Hunt {
     salvo: f32,
     /// Seconds since the car moved off.
     moving: f32,
+    /// How fast the light goes.
+    speed: f32,
+    /// Seconds until a ship is heard again.
+    horn: f32,
     others: [Vec3; ESCORTS],
     calls: usize,
 }
 
-/// Where the ships lie, bow and stern of each: on the sea nearest the last part
+/// Where the ships lie, bow and stern of each: on the sea nearest the first part
 /// of the course, the first nearest.
 pub(super) fn berth(height: &TerrainHeight, course: &Course) -> Option<Vec<Vec2>> {
     let sea = |at: Vec2| height.river_base(at) < WATER_LEVEL - DRAUGHT;
@@ -104,7 +110,7 @@ pub(super) fn berth(height: &TerrainHeight, course: &Course) -> Option<Vec<Vec2>
             .map(|point| point.xz().distance(at))
             .fold(f32::INFINITY, f32::min)
     };
-    let about = course.at(START_LINE + (end - START_LINE) * 0.75).xz();
+    let about = course.at(START_LINE + (end - START_LINE) * NEARBY).xz();
     let mut found: Vec<Vec2> = Vec::new();
     for at in (0..900)
         .map(|index| about + Vec2::from_angle(index as f32 * 2.4) * 30.0 * (index as f32).sqrt())
@@ -140,14 +146,14 @@ pub(super) fn run(
     mut commands: Commands,
     time: Res<Time>,
     entry: Res<RaceEntry>,
-    (server, terrain): (Res<AssetServer>, Res<Terrain>),
+    server: Res<AssetServer>,
     mut race: ResMut<Race>,
     mut search: ResMut<Search>,
     mut orders: ResMut<EnemyOrders>,
     mut shake: ResMut<CameraShake>,
     mut hunt: Local<Hunt>,
     mut hits: MessageReader<CarHit>,
-    mut salvos: MessageWriter<Salvo>,
+    (mut salvos, mut cues): (MessageWriter<Salvo>, MessageWriter<SoundCue>),
     mut cars: Query<(&Transform, &mut LinearVelocity), With<Car>>,
     cruisers: Query<(&Cruiser, &Transform), Without<Car>>,
 ) {
@@ -208,15 +214,12 @@ pub(super) fn run(
         1.0 - ((-to_fork - WAITS) / 30.0).clamp(0.0, 1.0)
     };
     let careful = careful * careful * (3.0 - 2.0 * careful);
-    let mut speed = 0.0;
     if running {
         if hunt.moving > 0.0 || velocity.length() > 2.0 {
             hunt.moving += dt;
         }
-        let restless = (clock * 0.55).sin() * 0.6 + (clock * 1.37 + 1.0).sin() * 0.4;
-        let free = (race.course.speed(race.light) * PACE).clamp(SPEEDS.0, SPEEDS.1)
-            * (1.0 + RESTLESS * restless);
-        speed = free.lerp(free.min(SPEEDS.0), careful) * (hunt.moving / STARTING).min(1.0);
+        let free = (race.course.speed(race.light) * PACE).clamp(SPEEDS.0, SPEEDS.1);
+        let mut speed = free.lerp(free.min(SPEEDS.0), careful) * (hunt.moving / STARTING).min(1.0);
         let waits = (-WAITS - 6.0..=-WAITS).contains(&to_fork) && behind > NEAR;
         if waits && hunt.out.is_none() {
             speed = 0.0;
@@ -228,16 +231,12 @@ pub(super) fn run(
         } else {
             1.0 - LINGERS * lost
         };
-        race.light += speed * dt;
+        hunt.speed += (speed - hunt.speed).clamp(-EASES.1 * dt, EASES.0 * dt);
+        race.light += hunt.speed * dt;
     }
+    let speed = hunt.speed;
     let forward = race.course.direction(race.light);
-    let right = Vec3::new(-forward.z, 0.0, forward.x);
-    let aside = STRAYS * (clock * 0.43).sin() * (clock / STARTING).min(1.0) * (1.0 - careful);
-    // Never toward the water.
-    let over = race.course.at(race.light) + right * (aside + SHOULDER * aside.signum());
-    let dry = terrain.height.height(over.x, over.z) > WATER_LEVEL + DRY;
-    race.stray += (if dry { aside } else { 0.0 } - race.stray) * (1.0 - (-2.5 * dt).exp());
-    let spot = race.course.at(race.light) + right * race.stray;
+    let spot = race.course.at(race.light);
     let hunted = hunt.out.is_some();
     // It goes on to the end even then, so the way there is still shown.
     search.lit = Some((spot, forward * speed));
@@ -251,16 +250,14 @@ pub(super) fn run(
         };
         commands.entity(cruiser.0).insert(Seeks(target));
     }
-    // The others search to both sides, well off the road.
+    // The others search ahead, to both sides of the road.
     for number in 0..ESCORTS {
-        let (side, pair) = (
-            if number % 2 == 0 { 1.0 } else { -1.0 },
-            (number / 2) as f32,
-        );
+        let (on, off) = OTHERS[number];
         let turn = clock * (0.31 + 0.07 * number as f32) + number as f32 * 1.9;
-        let wanted = spot
-            + right * side * (62.0 + 34.0 * pair + 20.0 * turn.sin())
-            + forward * (70.0 * pair - 25.0 + 32.0 * (turn * 0.8).cos());
+        let along = race.light + on + 12.0 * (turn * 0.8).cos();
+        let forward = race.course.direction(along);
+        let right = Vec3::new(-forward.z, 0.0, forward.x);
+        let wanted = race.course.at(along) + right * (off + 9.0 * turn.sin());
         let before = hunt.others[number];
         let now = if before.distance(wanted) > 400.0 {
             wanted
@@ -277,6 +274,23 @@ pub(super) fn run(
     }
     if !running {
         return;
+    }
+    // The ships are heard before they are seen, by turns with their horn and
+    // the groan of their plates.
+    hunt.horn -= dt;
+    if hunt.horn <= 0.0 && !cruisers.is_empty() {
+        hunt.calls += 1;
+        hunt.horn = HORNS.0 + HORNS.1 * (clock * 7.7).sin().abs();
+        let count = cruisers.iter().len();
+        if let Some((_, place)) = cruisers.iter().nth(hunt.calls % count) {
+            let at = place.translation + Vec3::Y * 12.0;
+            let sfx = if hunted || hunt.calls % 3 != 0 {
+                Sfx::ShipHorn
+            } else {
+                Sfx::Groan
+            };
+            cues.write(SoundCue::at(sfx, at));
+        }
     }
     let end = race.course.gates.last().map_or(0.0, |gate| gate.along);
     race.trains.clear();
@@ -331,6 +345,7 @@ pub(super) fn run(
         race.note = Some(RaceNote::InTheDark(off - LIT));
         if left <= 0.0 {
             hunt.out = Some(0.0);
+            hunt.horn = 0.0;
         }
     } else {
         race.note = Some(RaceNote::InTheLight);

@@ -1,5 +1,5 @@
 //! What hurts the car in the races that can wreck it (`RaceKind::harms`):
-//! shells, of which four do, raiders that ram it, and the sea.
+//! a few shells, raiders that ram it, and the sea.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -12,8 +12,9 @@ use crate::{
 
 /// Blows weaker than this are bullets.
 const SHELL: f32 = 2.0;
-/// Shares of a whole car a shell and a bullet take.
+/// Shares of a whole car a warship's shell, the tank's, and a bullet take.
 const HURTS: f32 = 0.27;
+const TANKED: f32 = 0.18;
 const STINGS: f32 = 0.008;
 /// What a raider takes that rams it, and falling into the sea.
 const RAMMED: f32 = 0.045;
@@ -69,7 +70,11 @@ pub(super) fn run(
         shake.add(0.4);
     } else if shell && *spared <= 0.0 {
         *spared = SPARED;
-        lost += HURTS;
+        lost += if entry.0.kind == RaceKind::Tank {
+            TANKED
+        } else {
+            HURTS
+        };
         let way = Vec2::from_angle(race.clock * 7.3);
         velocity.0 += Vec3::new(way.x * ASIDE, UP, way.y * ASIDE);
         spin.0 += Vec3::Y * way.x.signum() * ROUND;

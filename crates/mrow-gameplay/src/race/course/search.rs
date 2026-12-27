@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use super::{
     super::{
         challenges::{Challenge, Land, RaceKind},
-        harvest, no_brakes, rails, signal, spotlight,
+        harvest, no_brakes, rails, signal, spotlight, switchback,
     },
     Course, START_LINE, STEP, resample,
 };
@@ -48,6 +48,10 @@ const SWAMP_CELL: f32 = 200.0;
 const SWAMP_CELLS: i32 = 25;
 /// Rings of cells around the world's start searched for Spires.
 const SPIRES_RINGS: i32 = 3;
+/// Places tried for a course whose turns where roads meet are at most this
+/// sharp, in radians.
+const LOOKS: usize = 40;
+const SHARPEST: f32 = 1.0;
 /// Clearance over the sea for a place to count as dry.
 const DRY: f32 = 1.0;
 
@@ -94,6 +98,7 @@ pub(in crate::race) fn plan(
             across_country(height, &starts, wanted, challenge.land)
         }
         RaceKind::Signal => signal::course(height),
+        RaceKind::Downhill => switchback::course(height),
         RaceKind::Harvest => {
             let line = harvest::fields(height)?.map(|at| at.extend(0.0).xzy());
             let mut course = over_ground(height, &line);
@@ -111,10 +116,21 @@ pub(in crate::race) fn plan(
             Some(course)
         }
         RaceKind::Spotlight => {
-            let mut course =
-                (starts.into_iter()).find_map(|from| along_road(height, from, wanted, progress))?;
-            course.boat = spotlight::berth(height, &course).map(std::sync::Arc::new);
-            course.forks = forks(height, &course);
+            // Turning back sharply where roads meet, the light would seem to go
+            // the wrong way.
+            let mut other = None;
+            let good = (starts.into_iter().take(LOOKS)).find_map(|from| {
+                let mut course = along_road(height, from, wanted, progress)?;
+                course.boat = spotlight::berth(height, &course).map(std::sync::Arc::new);
+                course.forks = forks(height, &course);
+                let clear = (course.forks.iter()).all(|fork| turn(&course, *fork) < SHARPEST);
+                if clear && course.boat.is_some() {
+                    return Some(course);
+                }
+                other.get_or_insert(course);
+                None
+            });
+            let mut course = good.or(other)?;
             course.unmark();
             course.hidden = true;
             Some(course)
@@ -193,6 +209,12 @@ fn turning_off(height: &TerrainHeight, from: Vec2, wanted: f32) -> Option<Course
     }
     let points = resample(&whole, wanted);
     Some(Course::new(points, true))
+}
+
+/// How much `course` turns about this place, in radians.
+fn turn(course: &Course, along: f32) -> f32 {
+    let way = |along: f32| course.direction(along).xz();
+    way(along - 26.0).angle_to(way(along + 26.0)).abs()
 }
 
 /// Where along `course` other roads meet it: a ring about the place crosses

@@ -228,6 +228,7 @@ pub(crate) fn sync_races_view_model(
         RaceKind::Hounds => "race.goal.hounds",
         RaceKind::Harvest => "race.goal.harvest",
         RaceKind::Signal => "race.goal.signal",
+        RaceKind::Downhill => "race.goal.downhill",
         RaceKind::NoBrakes => "race.goal.no_brakes",
     };
     let rivals = if race.rivals == 0 {

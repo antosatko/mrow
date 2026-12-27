@@ -167,7 +167,7 @@ pub(super) fn drive_rivals(
         speed,
     };
     let here = player.translation.xz();
-    let (along, _) = course.nearest(here, race.along, 80.0, 120.0);
+    let (along, _) = race.nearest(here);
     let pace = player_velocity.dot(course.direction(along));
     let others: Vec<Other> = (rivals.iter())
         .filter(|(_, rival)| rival.body.is_some())

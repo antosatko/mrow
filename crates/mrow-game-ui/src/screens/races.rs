@@ -376,6 +376,7 @@ const fn kind_label(kind: RaceKind) -> &'static str {
         RaceKind::Hounds => "race.kind.hounds",
         RaceKind::Harvest => "race.kind.harvest",
         RaceKind::Signal => "race.kind.signal",
+        RaceKind::Downhill => "race.kind.downhill",
         RaceKind::NoBrakes => "race.kind.no_brakes",
     }
 }
