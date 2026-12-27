@@ -347,6 +347,18 @@ impl Greenery {
     }
 }
 
+/// Gives the crowns of `models` more leaves.
+fn thicken(models: &PropModels, meshes: &mut Assets<Mesh>, materials: &Assets<StandardMaterial>) {
+    for (mesh, material, _) in models.variants.iter().flatten() {
+        let leaves = materials
+            .get(material)
+            .is_some_and(|look| matches!(look.alpha_mode, AlphaMode::Mask(_)));
+        if leaves && let Some(mut mesh) = meshes.get_mut(mesh) {
+            thin::thicken(&mut mesh);
+        }
+    }
+}
+
 /// Metres from the camera where the lighter model takes over.
 fn thins_at(kind: PropKind) -> f32 {
     match kind {
@@ -509,6 +521,9 @@ pub fn resolve_prop_models(
         let waiting = !models.ready();
         models.resolve(&gltfs, &gltf_meshes, &server);
         if waiting && models.ready() {
+            if models.names.iter().any(|name| name.starts_with("tree")) {
+                thicken(models, &mut meshes, &materials);
+            }
             super::leaf_normals::round_leaves(models, &mut meshes, &mut materials);
             props
                 .greenery

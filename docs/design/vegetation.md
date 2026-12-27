@@ -28,6 +28,11 @@ underneath, sharing one material. Imposters bake vertex colours, so far
 plants match near ones. Models and their names:
 [assets/worlds/README.md](../../assets/worlds/README.md).
 
+Tree models get thicker crowns as they load (`thicken` in `thin.rs`): a share
+of their leaf cards (`THICKER`) is drawn twice, the copy turned about its stem.
+Lighter models, imposters and shadows are made from the thicker crown. Willows
+and bushes stay as modelled.
+
 ## Wind (`gameplay/terrain/wind.rs`)
 
 Tree and bush models are drawn with a `StandardMaterial` whose vertex shader
