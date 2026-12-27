@@ -30,7 +30,8 @@ pub(crate) fn shop_panel() -> impl Scene {
                 column_gap: px(16),
             }
             Children [
-                @shop_text(ShopText::Place, 18.0, true)
+                Node { flex_grow: 1.0, flex_basis: px(0), flex_direction: FlexDirection::Column }
+                Children [ @shop_line(ShopLine::Place, 24, 18.0, CarbonTextTone::Muted) ]
                 --
                 @shop_line(ShopLine::Scrap, 4, 24.0, CarbonTextTone::Ink)
                 Node { flex_shrink: 0.0 }

@@ -36,7 +36,7 @@ struct ShopRow {
 
 #[derive(Resource, Debug, Default, PartialEq)]
 pub(crate) struct ShopViewModel {
-    place: String,
+    place: CarbonRichText,
     scrap: CarbonRichText,
     rows: Vec<ShopRow>,
     /// The delivery job on offer or being done.
@@ -59,10 +59,8 @@ impl ShopViewModel {
 }
 
 /// Text the projection writes.
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ShopText {
-    #[default]
-    Place,
     Name(usize),
     Button(usize),
 }
@@ -72,6 +70,7 @@ pub(crate) enum ShopText {
 pub(crate) enum ShopLine {
     #[default]
     Scrap,
+    Place,
     Kind(usize),
     Description(usize),
 }
@@ -253,16 +252,17 @@ pub(crate) fn sync_shop_view_model(
         })
         .collect();
     let (job, job_request) = job_row(&strings, &deliveries, &board, rich);
-    let mut title = strings.text(match (place.trade, place.kind) {
+    let title = match (place.trade, place.kind) {
         (Some(Trade::Outfitter), _) => "shop.outfitter",
         (Some(_), _) => "shop.gunsmith",
         (_, SiteKind::Farm) => "shop.farm",
         (_, SiteKind::Town) => "shop.town",
         _ => "shop.warehouse",
-    });
+    };
+    let mut title = rich(title, &[]);
     if place.grateful(&visits) {
-        title.push(' ');
-        title.push_str(&strings.text("shop.grateful"));
+        title.0.push(CarbonInline::text(" "));
+        title.0.extend(rich("shop.grateful", &[]).0);
     }
     view_model.set_if_neq(ShopViewModel {
         place: title,
@@ -307,7 +307,6 @@ pub(crate) fn shop_projection(
     let row = |index: usize, field: fn(&ShopRow) -> &String| vm.row(index).map(field);
     for (part, mut text) in &mut texts {
         let next = match *part {
-            ShopText::Place => Some(&vm.place),
             ShopText::Name(index) => row(index, |row| &row.name),
             ShopText::Button(index) => row(index, |row| &row.button),
         };
@@ -320,6 +319,7 @@ pub(crate) fn shop_projection(
     for (line, mut content) in &mut lines {
         let next = match *line {
             ShopLine::Scrap => Some(&vm.scrap),
+            ShopLine::Place => Some(&vm.place),
             ShopLine::Kind(index) => vm.row(index).map(|row| &row.kind),
             ShopLine::Description(index) => vm.row(index).map(|row| &row.description),
         };
