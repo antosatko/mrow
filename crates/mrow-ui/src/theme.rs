@@ -244,6 +244,7 @@ impl Plugin for CarbonPlugin {
                     (update_tab_labels, crate::dusk::embolden_filled_buttons).chain(),
                     crate::reference::track_reference_hover,
                     crate::widgets::update_menu_items,
+                    crate::widgets::update_choosers,
                     crate::notifications::update_toasts,
                 ),
             )

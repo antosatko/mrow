@@ -15,7 +15,7 @@ use mrow_gameplay::{
     ui_stack::UiLayer,
 };
 use mrow_ui::{
-    CarbonTheme, WindowSize, WindowSpec, muted_text, screen_tab, screen_tabs,
+    CarbonTheme, Chooser, WindowSize, WindowSpec, chooser, chooser_row, muted_text,
     window_columns_scrolling,
 };
 
@@ -44,7 +44,7 @@ pub(crate) fn journal_panel() -> impl Scene {
     let pages: Vec<_> = Category::ALL.into_iter().map(page).collect();
     bsn! {
         @game_window(32, UiLayer::Journal, spec, bsn_list! {
-            @screen_tabs()
+            @chooser_row(Chooser::Page)
             Children [ {tabs} ]
             --
             @window_columns_scrolling(LARGE, shown_entry(), pages)
@@ -54,7 +54,7 @@ pub(crate) fn journal_panel() -> impl Scene {
 
 fn tab(category: Category) -> impl Scene {
     bsn! {
-        @screen_tab(label(category), false)
+        @chooser(Chooser::Page, label(category))
         template(move |_| Ok(JournalTab(category)))
         on(move |_activate: On<Activate>, mut shown: ResMut<ShownEntry>| {
             shown.turn_to(category);

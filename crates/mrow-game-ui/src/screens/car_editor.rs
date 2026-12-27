@@ -14,8 +14,8 @@ use bevy::{
     window::SystemCursorIcon,
 };
 use mrow_ui::{
-    CarbonRichText, CarbonTextTone, CarbonTheme, intern_label, muted_text, rich_label, rich_text,
-    screen_tab, screen_tabs, window_summary,
+    CarbonRichText, CarbonTextTone, CarbonTheme, Chooser, chooser, chooser_row, intern_label,
+    muted_text, rich_label, rich_text, screen_tab, screen_tabs, window_summary,
 };
 
 use super::preview::car_preview;
@@ -59,11 +59,11 @@ pub(crate) fn editor_pages() -> impl SceneList {
                 EditorPage::Parts => "car_editor.parts",
                 EditorPage::Paint => "car_editor.paint",
             };
-            choice(label, EditorButton::Page(page))
+            view_choice(Chooser::Switch, label, EditorButton::Page(page))
         })
         .collect();
     bsn_list! {
-        @screen_tabs()
+        @chooser_row(Chooser::Switch)
         Children [ {pages} ]
         --
         @editor_box(EditorBox::Parts, parts())
@@ -75,11 +75,11 @@ pub(crate) fn editor_pages() -> impl SceneList {
 fn parts() -> impl SceneList {
     let slots: Vec<_> = PartSlot::ALL
         .into_iter()
-        .map(|slot| choice(slot_name(slot), EditorButton::Slot(slot)))
+        .map(|slot| view_choice(Chooser::Filter, slot_name(slot), EditorButton::Slot(slot)))
         .collect();
     let cards: Vec<_> = (0..card_count()).map(card).collect();
     bsn_list! {
-        @screen_tabs()
+        @chooser_row(Chooser::Filter)
         Children [ {slots} ]
         --
         Node {
@@ -106,7 +106,7 @@ fn paint() -> impl SceneList {
         )
         .map(|target| {
             let label = target.map_or("car_editor.whole_car", slot_name);
-            choice(label, EditorButton::Target(target))
+            view_choice(Chooser::Filter, label, EditorButton::Target(target))
         })
         .collect();
     let finishes: Vec<_> = Finish::ALL
@@ -125,7 +125,7 @@ fn paint() -> impl SceneList {
         .collect();
     let swatches: Vec<_> = (0..SWATCHES.len()).map(swatch).collect();
     bsn_list! {
-        @screen_tabs()
+        @chooser_row(Chooser::Filter)
         Children [ {targets} ]
         --
         @muted_text("car_editor.finish", 13.0)
@@ -141,11 +141,11 @@ fn paint() -> impl SceneList {
             --
             @muted_text("car_editor.color", 13.0)
             --
-            @screen_tabs()
+            @chooser_row(Chooser::Switch)
             Children [
-                @choice("car_editor.main_color", EditorButton::Second(false))
+                @view_choice(Chooser::Switch, "car_editor.main_color", EditorButton::Second(false))
                 --
-                @choice("car_editor.second_color", EditorButton::Second(true))
+                @view_choice(Chooser::Switch, "car_editor.second_color", EditorButton::Second(true))
             ]
         })
         --
@@ -201,7 +201,16 @@ pub(crate) fn editor_box(part: EditorBox, contents: impl SceneList) -> impl Scen
     }
 }
 
-pub(crate) fn choice(label: &'static str, button: EditorButton) -> impl Scene {
+/// A choice of what the editor shows, not of what the car gets.
+pub(crate) fn view_choice(kind: Chooser, label: &'static str, button: EditorButton) -> impl Scene {
+    bsn! {
+        @chooser(kind, label)
+        template(move |_| Ok(button))
+        on(press_editor_button)
+    }
+}
+
+fn choice(label: &'static str, button: EditorButton) -> impl Scene {
     bsn! {
         @screen_tab(label, false)
         template(move |_| Ok(button))

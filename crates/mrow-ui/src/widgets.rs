@@ -3,6 +3,7 @@
 
 use bevy::prelude::*;
 
+mod choosers;
 mod chrome;
 mod icon;
 mod item_grid;
@@ -10,6 +11,7 @@ mod menu_item;
 mod paper_doll;
 mod tiles;
 
+pub use choosers::*;
 pub use chrome::*;
 pub use icon::*;
 pub use item_grid::*;

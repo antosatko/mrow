@@ -137,9 +137,9 @@ fn set_stage(
         intensity: 900.0,
         ..EnvironmentMapLight::hemispherical_gradient(
             &mut images,
-            Color::srgb(0.75, 0.85, 1.0),
-            Color::srgb(0.35, 0.4, 0.48),
-            Color::srgb(0.06, 0.07, 0.09),
+            Color::srgb(0.95, 0.9, 0.86),
+            Color::srgb(0.44, 0.4, 0.37),
+            Color::srgb(0.08, 0.07, 0.06),
         )
     };
     commands.spawn((
@@ -189,7 +189,7 @@ fn set_stage(
         Stage,
         Mesh3d(meshes.add(Cylinder::new(3.1, 0.06))),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.10, 0.12, 0.15),
+            base_color: Color::srgb(0.13, 0.11, 0.10),
             perceptual_roughness: 0.55,
             ..default()
         })),

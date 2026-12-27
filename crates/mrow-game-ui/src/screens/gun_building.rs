@@ -14,8 +14,8 @@ use bevy::{
     window::SystemCursorIcon,
 };
 use mrow_ui::{
-    CarbonButtonTone, CarbonDropTarget, CarbonRichText, CarbonTextTone, CarbonTheme, WindowSize,
-    WindowSpec, action_button, rich_label, rich_text, screen_tabs,
+    CarbonButtonTone, CarbonDropTarget, CarbonRichText, CarbonTextTone, CarbonTheme, Chooser,
+    WindowSize, WindowSpec, action_button, chooser_row, rich_label, rich_text,
 };
 
 use crate::car_editor::{EditorBox, EditorButton};
@@ -26,7 +26,7 @@ use crate::gun_building::{
 use mrow_gameplay::ui_stack::UiLayer;
 
 use super::{
-    car_editor::{car_stage, choice, editor_box, editor_pages},
+    car_editor::{car_stage, editor_box, editor_pages, view_choice},
     preview::car_preview,
     window::{game_window, when},
 };
@@ -56,11 +56,11 @@ pub(crate) fn gun_building_panel(weapons: bool, parts: bool) -> impl Scene {
     let pages = when(
         parts,
         bsn_list! {
-            @screen_tabs()
+            @chooser_row(Chooser::Page)
             Children [
-                @choice("car_editor.designer", EditorButton::Open(false))
+                @view_choice(Chooser::Page, "car_editor.designer", EditorButton::Open(false))
                 --
-                @choice("car_editor.editor", EditorButton::Open(true))
+                @view_choice(Chooser::Page, "car_editor.editor", EditorButton::Open(true))
             ]
         },
     );

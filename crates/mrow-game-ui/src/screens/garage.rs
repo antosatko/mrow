@@ -4,11 +4,13 @@
 //! race only the stats that matter for driving and the utility it allows; zen
 //! no stats.
 
-use bevy::{picking::cursor::EntityCursor, prelude::*, window::SystemCursorIcon};
+use bevy::{
+    picking::cursor::EntityCursor, prelude::*, ui_widgets::ScrollArea, window::SystemCursorIcon,
+};
 use mrow_ui::{
-    CarbonButtonTone, CarbonRichText, CarbonTextTone, CarbonTheme, WindowSize, WindowSpec,
-    action_button, muted_text, rich_label, rich_text, screen_tab, screen_tabs, section_header,
-    window_actions, window_summary,
+    CarbonButtonTone, CarbonRichText, CarbonTextTone, CarbonTheme, Chooser, WindowSize, WindowSpec,
+    action_button, chooser, chooser_row, muted_text, rich_label, rich_text, screen_tab,
+    screen_tabs, section_header, window_actions, window_summary,
 };
 
 use crate::garage::{
@@ -116,17 +118,19 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
         Node {
             width: percent(100),
             flex_grow: 1.0,
-            flex_wrap: FlexWrap::Wrap,
-            align_content: AlignContent::Start,
+            flex_basis: px(0),
+            min_height: px(0),
             column_gap: px(22),
-            row_gap: px(16),
         }
         Children [
             Node {
                 width: px(STAGE),
+                flex_shrink: 0.0,
                 flex_direction: FlexDirection::Column,
                 row_gap: px(12),
+                overflow: Overflow::scroll_y(),
             }
+            ScrollArea
             Children [
                 {models}
                 --
@@ -135,36 +139,49 @@ fn contents(mode: GameMode, utility: bool) -> impl SceneList {
             --
             Node {
                 flex_grow: 1.0,
-                flex_basis: px(380),
+                flex_basis: px(0),
                 min_width: px(300),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(16),
+                row_gap: px(14),
             }
             Children [
-                @screen_tabs()
+                @chooser_row(Chooser::Page)
                 Children [ {tabs} ]
                 --
-                {stats}
+                // Scrolls by itself, so the way on stays in sight.
+                Node {
+                    width: percent(100),
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_height: px(0),
+                    flex_direction: FlexDirection::Column,
+                    overflow: Overflow::scroll_y(),
+                }
+                ScrollArea
+                Children [
+                    {stats}
+                    --
+                    {gun}
+                    --
+                    {utilities}
+                    --
+                    {rules}
+                ]
                 --
-                {gun}
-                --
-                {utilities}
-                --
-                {rules}
+                @window_actions(bsn_list! {
+                    @action_button(start, CarbonButtonTone::Primary)
+                    Node { height: px(44), min_width: px(220) }
+                    on(start_drive)
+                })
+                Node { flex_shrink: 0.0 }
             ]
         ]
-        --
-        @window_actions(bsn_list! {
-            @action_button(start, CarbonButtonTone::Primary)
-            Node { height: px(44), min_width: px(220) }
-            on(start_drive)
-        })
     }
 }
 
 fn page_tab(page: GaragePage, label: &'static str) -> impl Scene {
     bsn! {
-        @screen_tab(label, false)
+        @chooser(Chooser::Page, label)
         template(move |_| Ok(PageTab(page)))
         on(show_page)
     }
