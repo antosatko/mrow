@@ -21,6 +21,13 @@ import bevy_render::globals::Globals;
 @if(PREPASS_PIPELINE)
 @group(0) @binding(1) var<uniform> globals: Globals;
 
+struct Blow {
+    // How far plants move, in x: 1 in fair weather.
+    strength: vec4<f32>,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> blow: Blow;
+
 // Where it blows, as in the grass (`GrassWind`).
 const DIRECTION: vec2<f32> = vec2(0.9578, 0.2873);
 const TAU: f32 = 6.28318530718;
@@ -55,7 +62,7 @@ fn blown(local: vec3<f32>, root: vec3<f32>, size: f32, loose: vec2<f32>, time: f
         sin(time * 6.7 + turn * 3.0),
         cos(time * 4.9 + turn * 2.0),
     );
-    return offset;
+    return offset * blow.strength.x;
 }
 
 @vertex

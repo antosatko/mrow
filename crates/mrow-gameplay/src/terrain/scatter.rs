@@ -340,7 +340,7 @@ impl Greenery {
             self.windy.entry(material.id()).or_insert_with(|| {
                 winds.add(WindMaterial {
                     base: look.clone(),
-                    extension: Wind {},
+                    extension: Wind::default(),
                 })
             });
         }

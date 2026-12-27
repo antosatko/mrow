@@ -34,7 +34,8 @@ Tree and bush models are drawn with a `StandardMaterial` whose vertex shader
 (`wind.wesl`, for the main pass, the prepass and shadows alike) leans a plant
 with its height as gusts roll by, rocks its branches and flutters its leaves,
 which carry how freely they move in their second UV set. It blows the way
-the grass's wind does, always as strongly. Imposters, dead trees and what rays
+the grass's wind does, and both follow the weather: harder in rain and about
+three times as far in a storm. Imposters, dead trees and what rays
 hit stand still, and so does a plant that was knocked over: it gets its plain
 material back.
 
