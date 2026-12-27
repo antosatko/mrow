@@ -13,7 +13,7 @@ use bevy::{
 };
 
 use super::{
-    Challenge, Course, NoCourse, Planning, RaceEntry,
+    Challenge, Course, NoCourse, Planning, RaceEntry, RaceKind,
     course::{self, START_LINE},
     map,
 };
@@ -32,6 +32,7 @@ const SETTLE: f32 = 0.5;
 const ROUTE: Vec3 = Vec3::new(0.96, 0.93, 0.86);
 const DARK: Vec3 = Vec3::new(0.05, 0.04, 0.035);
 const GATE: Vec3 = Vec3::new(1.0, 0.5, 0.08);
+const SPECTRE: Vec3 = Vec3::new(0.35, 0.85, 1.0);
 const START: Vec3 = Vec3::new(0.35, 0.8, 0.35);
 
 struct Drawn {
@@ -66,7 +67,8 @@ pub fn sketch(challenge: &Challenge) -> Option<Vec<u8>> {
 fn draw(challenge: Challenge) -> Drawn {
     let height = TerrainHeight::new(challenge.world());
     let course = course::plan(&height, &challenge, &|_| ());
-    let pixels = (course.as_ref()).map_or_else(Vec::new, |course| paint(&height, course));
+    let pixels =
+        (course.as_ref()).map_or_else(Vec::new, |course| paint(&height, course, challenge.kind));
     Drawn {
         challenge,
         course,
@@ -136,7 +138,9 @@ pub fn picture(pixels: Vec<u8>, usage: RenderAssetUsages) -> Image {
 }
 
 /// The land, the route over it, its gates, the start and the finish.
-fn paint(height: &TerrainHeight, course: &Course) -> Vec<u8> {
+/// Where the searchlight goes is for the player to find out, and the ghost's
+/// own way is drawn too.
+fn paint(height: &TerrainHeight, course: &Course, kind: RaceKind) -> Vec<u8> {
     let last = course.gates.last().map_or(0.0, |gate| gate.along);
     let lap = course.lap_length();
     let end = lap.map_or(last, |long| START_LINE + long);
@@ -167,6 +171,26 @@ fn paint(height: &TerrainHeight, course: &Course) -> Vec<u8> {
             }
         }
     }
+    if kind == RaceKind::Duel {
+        // Dashes, straight there.
+        let (from, to) = (course.at(START_LINE).xz(), course.at(last).xz());
+        let dashes = (from.distance(to) / 60.0).max(1.0);
+        for index in 0..dashes as usize {
+            let at = |share: f32| from.lerp(to, (index as f32 + share) / dashes);
+            canvas.line(at(0.0), at(0.55), 4.5, DARK);
+            canvas.line(at(0.0), at(0.55), 2.4, SPECTRE);
+        }
+    }
+    let start = course.at(START_LINE).xz();
+    let forward = course.direction(START_LINE).xz();
+    for pair in course.boat.iter().flat_map(|way| way.windows(2)) {
+        canvas.line(pair[0], pair[1], 2.4, SPECTRE);
+    }
+    if course.hidden {
+        canvas.dot(start, 10.0, START);
+        canvas.arrow(start + forward * 20.0 / canvas.scale, forward);
+        return canvas.pixels;
+    }
     for (radius, color) in [(5.5, DARK), (3.2, ROUTE)] {
         for pair in route.windows(2) {
             canvas.line(pair[0], pair[1], radius, color);
@@ -176,7 +200,6 @@ fn paint(height: &TerrainHeight, course: &Course) -> Vec<u8> {
     for gate in course.gates.iter().filter(|gate| each_lap(gate.along)) {
         canvas.dot(gate.at.xz(), 7.0, GATE);
     }
-    let start = course.at(START_LINE).xz();
     if lap.is_none() {
         canvas.dot(start, 10.0, START);
         canvas.finish(course.at(last).xz());
@@ -184,7 +207,6 @@ fn paint(height: &TerrainHeight, course: &Course) -> Vec<u8> {
         canvas.finish(start);
     }
     // Which way it sets off.
-    let forward = course.direction(START_LINE).xz();
     canvas.arrow(start + forward * 20.0 / canvas.scale, forward);
     canvas.pixels
 }

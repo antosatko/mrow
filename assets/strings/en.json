@@ -52,11 +52,35 @@
     },
     "chased": {
       "name": "Wrong Side of the Tracks",
-      "description": "A runaway train is behind you, coaches lie across one track, and trains come at you on the other."
+      "description": "A runaway train is behind you and it is faster than you. Ram the yellow points levers to hold it up. The ones in bad places hold it longest, and the last one throws it off the line."
     },
     "stowaway": {
       "name": "Stowaway",
       "description": "Drive beside the train, jump onto its roof with your springs, and ride it into the station."
+    },
+    "dead-heat": {
+      "name": "Dead Heat",
+      "description": "Midnight in the swamp, against a ghost that glides straight over the pools you have to drive around. Beat it, and it comes back driving your own best run."
+    },
+    "spotlight": {
+      "name": "Spotlight",
+      "description": "A storm at night, and a helicopter that knows the way. Its searchlight hurries, dawdles and wanders. Stay in it."
+    },
+    "old-soldier": {
+      "name": "Old Soldier",
+      "description": "An old tank still guards these woods. It sees badly and shells the place where it thinks you are. Do not be there."
+    },
+    "fog-signal": {
+      "name": "Fog Signal",
+      "description": "The sea road through the Spires before dawn, in fog. Somewhere on the water below a gunboat runs for the same shore. All you get of it are its lamps and its horn."
+    },
+    "no-brakes": {
+      "name": "No Brakes",
+      "description": "Something in the back of this truck does not like to go slowly. What it calls slow changes on the way."
+    },
+    "hounds": {
+      "name": "Hounds",
+      "description": "Ten seconds of peace, then six raiders come after you across open country. They have no guns, and do not need any."
     },
     "last-car": {
       "name": "Last Car Running",
@@ -117,8 +141,14 @@
       "road": "{em: Road race:} follow the road through every checkpoint.",
       "circuit": "{em: Laps:} go round the loop, and pass every checkpoint each time.",
       "train": "{em: Beat the train:} reach the next town by road before it gets there.",
-      "chased": "{em: Outrun the train:} stay on the tracks and reach the next station.",
+      "chased": "{em: Hold up the train:} ram the levers beside the tracks and reach the next station.",
       "stowaway": "{em: Ride the roof:} be on top of the train when it arrives.",
+      "duel": "{em: Beat the ghost:} reach the finish before it, any way you like.",
+      "spotlight": "{em: Stay in the light:} follow the helicopter's searchlight to the end.",
+      "tank": "{em: Get past the tank:} reach the finish any way you like. A shell throws the car but does no damage.",
+      "signal": "{em: Beat the gunboat:} reach the far shore by the sea road before it does.",
+      "no_brakes": "{em: Do not slow down:} the least speed keeps rising on the way to the finish.",
+      "hounds": "{em: Escape:} reach the finish with six raiders after you.",
       "last-car": "{em: Last car running:} every 25 seconds the car in last place blows up."
     },
     "lose": {
@@ -127,10 +157,16 @@
       "train": "You lose when the train arrives",
       "chased": "You lose when the train catches you, or when you leave the tracks for more than a moment",
       "stowaway": "You lose if the train arrives without you",
+      "duel": "You lose when the ghost's time is up",
+      "spotlight": "You lose after 12 seconds in the dark, all told",
+      "signal": "You lose when the gunboat is in",
+      "no_brakes": "You blow up after 3 seconds below it",
+      "hounds": "You lose when they hold you still between them for 3 seconds",
       "last-car": "You are out if you are last when the time comes"
     },
     "medals": {
       "place": "Medals for the first three",
+      "dark": "Medals go by how little time you spend in the dark",
       "roof": "Medals go by how long you spend on the roof",
       "time": "Medals go by your time"
     },
@@ -168,6 +204,12 @@
       "train": "Beat the train",
       "chased": "Outrun the train",
       "stowaway": "Ride the roof",
+      "duel": "Beat the ghost",
+      "spotlight": "Stay in the light",
+      "tank": "Past the tank",
+      "hounds": "Escape the raiders",
+      "signal": "Beat the gunboat",
+      "no_brakes": "Do not slow down",
       "cross-country": "Cross-country",
       "road": "Road race"
     },
@@ -200,9 +242,25 @@
       "last": "You are last!",
       "train_due": "Train arrives in {seconds}",
       "train_behind": "The train is {distance} m behind you",
+      "held_up": "The points held it up! {distance} m",
+      "derailed": "It is off the line! Home free",
       "off_track": "Back onto the tracks! {seconds}",
       "on_roof": "On the roof: {time}",
       "off_roof": "Get on the roof!",
+      "ghost_ahead": "The ghost is {distance} m ahead",
+      "ghost_behind": "The ghost is {distance} m behind you",
+      "boat_ahead": "The gunboat is {distance} m ahead",
+      "boat_behind": "The gunboat is {distance} m behind you",
+      "ghost_due": "Time to beat: {seconds}",
+      "in_light": "In the light",
+      "in_dark": "Back into the light! {distance} m",
+      "dark_left": "Darkness left: {seconds}",
+      "head_start": "They set off in {seconds}",
+      "pack": "Nearest raider: {distance} m",
+      "pack_lost": "They have lost you",
+      "stay_above": "Stay above {speed}",
+      "speed_up": "Faster than {speed}! {seconds}",
+      "boxed_in": "Break out! {seconds}",
       "last_behind": "The last car is {distance} m behind you",
       "left_running": "{count} left",
       "place": "{place} of {field}",
@@ -221,6 +279,11 @@
       "caught": "The train caught you",
       "off_tracks": "You left the tracks",
       "left_behind": "The train arrived without you",
+      "ghost_first": "The ghost was there first",
+      "boat_first": "The gunboat was there first",
+      "blown": "Too slow. It went off",
+      "dark": "The dark has you",
+      "boxed": "The raiders have you",
       "out": "Out in place {place} of {field}",
       "time": "Your time: {time}",
       "no_time": "You did not reach the finish",

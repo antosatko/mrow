@@ -96,14 +96,16 @@ pub(crate) fn sync_minimap_view_model(
     let place = (at - land.low) / span;
     let look = forward * radius / span;
     map.place = Vec4::new(place.x, place.y, look.x, look.y);
-    if let Some(gate) = race.next_gate() {
+    if let Some(gate) = race.next_gate()
+        && !course.hidden
+    {
         let gate = seen(gate.at.xz());
         map.gate = Vec4::new(gate.x, gate.y, 1.0, 0.0);
     }
     map.gate.w = f32::from(u8::from(land.image.is_some()));
     // Across country there is no one way to show.
     let mut points = 0;
-    if course.on_road {
+    if course.on_road && !course.hidden {
         let reach = radius * 1.5;
         let step = reach * 2.0 / (POINTS - 1) as f32;
         // Whole steps along the course, so the line does not shimmer.

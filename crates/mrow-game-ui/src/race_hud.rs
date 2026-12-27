@@ -13,6 +13,7 @@ use mrow_gameplay::{
     camera::GameplayCamera,
     car::Car,
     race::{CUT, Loss, Race, RaceEntry, RaceKind, RaceNote, RaceOutcome, RacePhase},
+    settings::PlayerSettings,
 };
 
 /// Seconds the call to go stays.
@@ -68,6 +69,7 @@ pub(crate) fn sync_race_hud_view_model(
     race: Res<Race>,
     entry: Res<RaceEntry>,
     strings: Res<CarbonStrings>,
+    settings: Res<PlayerSettings>,
     cars: Query<&Transform, With<Car>>,
     cameras: Query<&GlobalTransform, With<GameplayCamera>>,
     parts: Query<(), With<RacePart>>,
@@ -77,6 +79,11 @@ pub(crate) fn sync_race_hud_view_model(
     if parts.is_empty() {
         return;
     }
+    let speed = |speed: f32| {
+        let unit = settings.speed_unit;
+        let name = strings.text(&format!("hud.{}", unit.key()));
+        CarbonInline::text(format!("{:.0} {name}", unit.convert(speed)))
+    };
     let count = race.gates().len();
     let gate = if race.cut.is_some() {
         strings.plain("race.hud.running", &[("count", number(race.running))])
@@ -101,6 +108,8 @@ pub(crate) fn sync_race_hud_view_model(
         RaceNote::TrainBehind(gap) => {
             strings.plain("race.hud.train_behind", &[("distance", metres(gap))])
         }
+        RaceNote::HeldUp(gap) => strings.plain("race.hud.held_up", &[("distance", metres(gap))]),
+        RaceNote::Derailed => strings.text("race.hud.derailed"),
         RaceNote::OffTrack(left) => {
             let left = CarbonInline::text(format!("{left:.1}"));
             strings.plain("race.hud.off_track", &[("seconds", left)])
@@ -110,6 +119,43 @@ pub(crate) fn sync_race_hud_view_model(
             strings.plain("race.hud.on_roof", &[("time", time)])
         }
         RaceNote::OffRoof => strings.text("race.hud.off_roof"),
+        RaceNote::GhostAhead(gap) => {
+            strings.plain("race.hud.ghost_ahead", &[("distance", metres(gap))])
+        }
+        RaceNote::GhostBehind(gap) => {
+            strings.plain("race.hud.ghost_behind", &[("distance", metres(gap))])
+        }
+        RaceNote::BoatAhead(gap) => {
+            strings.plain("race.hud.boat_ahead", &[("distance", metres(gap))])
+        }
+        RaceNote::BoatBehind(gap) => {
+            strings.plain("race.hud.boat_behind", &[("distance", metres(gap))])
+        }
+        RaceNote::InTheLight => strings.text("race.hud.in_light"),
+        RaceNote::InTheDark(gap) => {
+            let gap = number(gap.ceil());
+            strings.plain("race.hud.in_dark", &[("distance", gap)])
+        }
+        RaceNote::HeadStart(left) => {
+            let left = number(left.ceil());
+            strings.plain("race.hud.head_start", &[("seconds", left)])
+        }
+        RaceNote::PackBehind(gap) => strings.plain("race.hud.pack", &[("distance", metres(gap))]),
+        RaceNote::StayAbove(least) => {
+            strings.plain("race.hud.stay_above", &[("speed", speed(least))])
+        }
+        RaceNote::SpeedUp { least, left } => {
+            let left = CarbonInline::text(format!("{left:.1}"));
+            strings.plain(
+                "race.hud.speed_up",
+                &[("speed", speed(least)), ("seconds", left)],
+            )
+        }
+        RaceNote::PackLost => strings.text("race.hud.pack_lost"),
+        RaceNote::BoxedIn(left) => {
+            let left = CarbonInline::text(format!("{left:.1}"));
+            strings.plain("race.hud.boxed_in", &[("seconds", left)])
+        }
     });
     let bearing = match (race.next_gate(), cars.single(), cameras.single()) {
         _ if let Some(note) = note => note,
@@ -173,11 +219,15 @@ pub(crate) fn sync_race_hud_view_model(
         left: left
             .map(|left| {
                 let left = format!("{:.1}", left.max(0.0));
-                if entry.0.kind == RaceKind::Train {
-                    strings.plain(
-                        "race.hud.train_due",
-                        &[("seconds", CarbonInline::text(left))],
-                    )
+                let due = match entry.0.kind {
+                    RaceKind::Train => Some("race.hud.train_due"),
+                    RaceKind::Duel => Some("race.hud.ghost_due"),
+                    RaceKind::Signal => Some("race.hud.ghost_due"),
+                    RaceKind::Spotlight => Some("race.hud.dark_left"),
+                    _ => None,
+                };
+                if let Some(due) = due {
+                    strings.plain(due, &[("seconds", CarbonInline::text(left))])
                 } else if race.cut.is_some() {
                     strings.plain("race.hud.cut", &[("seconds", CarbonInline::text(left))])
                 } else {
@@ -213,6 +263,11 @@ fn result(
             Loss::Caught => "race.result.caught",
             Loss::OffTracks => "race.result.off_tracks",
             Loss::LeftBehind => "race.result.left_behind",
+            Loss::Ghost => "race.result.ghost_first",
+            Loss::Boat => "race.result.boat_first",
+            Loss::Blown => "race.result.blown",
+            Loss::Dark => "race.result.dark",
+            Loss::Boxed => "race.result.boxed",
             _ => "race.result.out_of_time",
         }),
         Some(_) if outcome.field > 1 => strings.plain(

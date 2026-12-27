@@ -500,7 +500,7 @@ pub(super) fn drive_player(
             controls.throttle.abs().min(1.0)
         };
         let effort = Effort {
-            speed: telemetry.speed.abs() / tuning.top_speed.max(1.0),
+            speed: telemetry.rolling.abs() / tuning.top_speed.max(1.0),
             throttle,
             free: telemetry.grounded_wheels == 0,
         };

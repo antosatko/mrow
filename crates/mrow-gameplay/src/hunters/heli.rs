@@ -14,7 +14,7 @@ pub(super) use fire::shoot;
 use avian3d::prelude::*;
 use bevy::{prelude::*, world_serialization::WorldInstanceReady};
 
-use super::{Aim, Caller, Hunter, Look, Spoils, clang, heading, sees, short};
+use super::{Aim, Caller, Hunter, Look, Search, Spoils, clang, heading, sees, short};
 use crate::{
     audio::{Drone, Sfx, SoundCue},
     bosses::{Boss, BossFight, Plated, PlatedDamage, Truce},
@@ -66,6 +66,10 @@ const GUARDED: (f32, f32) = (170.0, 230.0);
 const BESET: (f32, f32) = (340.0, 400.0);
 const AMIDSHIPS: f32 = 1.5;
 const APART: f32 = 0.17;
+/// How far behind its light one that searches flies, and how far off it is
+/// put there at once.
+const TRAILS: f32 = 15.0;
+const ASTRAY: f32 = 90.0;
 const REACH: (f32, f32) = (45.0, 125.0);
 const ROCKET: Caliber = Caliber {
     reach: 3.0,
@@ -90,7 +94,11 @@ const POD: Vec3 = Vec3::new(1.62, -0.78, -1.3);
 const PIPES: Vec3 = Vec3::new(1.0, -0.4, -3.3);
 const LAMP: Vec3 = Vec3::new(0.0, -1.12, -3.5);
 const LAMPLIGHT: f32 = 9.0e7;
+const SEARCHLIGHT: f32 = 1.3e9;
 const SPREAD: f32 = 0.11;
+/// The same of one that searches: its light is some nine metres across the
+/// ground each way.
+const WIDE: f32 = 0.31;
 /// How fast the rotors turn (radians/s).
 const ROTOR: f32 = 27.0;
 const TAIL: f32 = 61.0;
@@ -108,6 +116,11 @@ enum Task {
     /// Shot down; seconds since it struck the ground.
     Falling(Option<f32>),
 }
+
+/// The light of one that searches, seen in the rain: a cone as long as it is
+/// wide, stretched down to what it lights.
+#[derive(Component)]
+pub(super) struct Shaft;
 
 #[derive(Component)]
 pub(super) struct Heli {
@@ -143,6 +156,10 @@ impl Heli {
 
     fn boss(&self) -> bool {
         self.caller == Caller::Boss
+    }
+
+    fn searches(&self) -> bool {
+        self.caller == Caller::Search
     }
 
     fn rockets(&self) -> u8 {
@@ -194,6 +211,7 @@ fn fit(
 #[allow(clippy::type_complexity)]
 pub(super) fn mark(
     fight: Res<BossFight>,
+    search: Res<Search>,
     cars: Query<(&Transform, &LinearVelocity), With<Car>>,
     raiders: Query<(Entity, &Transform, &LinearVelocity), (With<Enemy>, Without<Car>)>,
     plated: Query<
@@ -212,6 +230,9 @@ pub(super) fn mark(
     };
     for mut heli in &mut helis {
         (heli.mark, heli.drive) = (car.translation, drive.0);
+        if heli.searches() {
+            (heli.mark, heli.drive) = search.0.unwrap_or((heli.mark, heli.drive));
+        }
         if !heli.friend() {
             continue;
         }
@@ -274,6 +295,7 @@ pub(super) fn think(
         let gone = match heli.task {
             Task::Leaving => away > AFAR,
             Task::Falling(down) => down.is_some_and(|down| down > 25.0),
+            _ if heli.searches() => false,
             // Left behind by a teleport.
             _ => away > 2.5 * AFAR,
         };
@@ -303,14 +325,16 @@ pub(super) fn think(
             heli.sees = sees(&spatial, &bodies, line, heli.quarry);
         }
         hunter.fighting = !heli.friend()
+            && !heli.searches()
             && away < 170.0
             && matches!(heli.task, Task::Circling | Task::Running(..));
         let (stays, runs) = match heli.caller {
             Caller::Boss if left < 0.5 => (f32::INFINITY, BOSS_RUNS.1),
             Caller::Boss => (f32::INFINITY, BOSS_RUNS.0),
+            Caller::Search => (f32::INFINITY, f32::INFINITY),
             Caller::Friend => (STAYS, RUNS),
         };
-        let prey = !heli.friend() || heli.quarry.is_some();
+        let prey = heli.boss() || heli.quarry.is_some();
         let away = heli.at.xz().distance(heli.mark.xz());
         match heli.task {
             Task::Circling => {
@@ -356,7 +380,7 @@ pub(super) fn fly(
     let ground = |at: Vec3| terrain.height.height(at.x, at.z).max(WATER_LEVEL);
     for (mut heli, mut position, mut rotation, mut velocity, mut spin) in &mut helis {
         // The steps between two frames are too fine for a friend to mind.
-        let (mark, drive) = if heli.friend() {
+        let (mark, drive) = if !heli.boss() {
             (heli.mark, heli.drive)
         } else {
             (car.0, drive.0)
@@ -416,6 +440,16 @@ pub(super) fn fly(
                 facing * RUN
             }
             Task::Running(..) => toward * RUN,
+            Task::Circling if heli.searches() => {
+                // Behind the light, looking on where it goes.
+                facing = drive.with_y(0.0).normalize_or(toward);
+                let place = to - facing * TRAILS;
+                if place.length() > ASTRAY {
+                    heli.at += place;
+                    heli.velocity = Vec3::ZERO;
+                }
+                drive.with_y(0.0) + (place * 0.9).clamp_length_max(CIRCLE)
+            }
             Task::Circling if away > RING * 2.2 => toward * CRUISE + drive.with_y(0.0) * 0.5,
             Task::Circling => {
                 let side = Vec3::Y.cross(toward) * heli.round;
@@ -461,8 +495,9 @@ pub(super) fn turn(
     time: Res<Time>,
     weather: Res<Weather>,
     mut helis: Query<(&mut Heli, &GlobalTransform)>,
-    mut spinners: Query<(&Spinner, &mut Transform), Without<SpotLight>>,
+    mut spinners: Query<(&Spinner, &mut Transform), (Without<SpotLight>, Without<Shaft>)>,
     mut lamps: Query<(&mut SpotLight, &mut MistBeam, &mut Transform, &ChildOf)>,
+    mut shafts: Query<&mut Transform, (With<Shaft>, Without<SpotLight>)>,
 ) {
     let dt = time.delta_secs();
     for (spinner, mut place) in &mut spinners {
@@ -493,10 +528,22 @@ pub(super) fn turn(
         };
         let works = !matches!(heli.task, Task::Falling(_));
         let lit = if works { night } else { 0.0 };
-        lamp.intensity = LAMPLIGHT * lit;
+        let strong = if heli.searches() {
+            SEARCHLIGHT
+        } else {
+            LAMPLIGHT
+        };
+        lamp.intensity = strong * lit;
         beam.tint = lamp.color.to_linear() * lit;
         let way = global.rotation().inverse() * (heli.mark - global.transform_point(LAMP));
         place.look_to(way.normalize_or(Vec3::NEG_Z), Vec3::Y);
+        if heli.searches() {
+            for mut shaft in &mut shafts {
+                let long = way.length().max(1.0);
+                shaft.translation = Vec3::NEG_Z * long * 0.5;
+                shaft.scale = Vec3::splat(long);
+            }
+        }
     }
 }
 

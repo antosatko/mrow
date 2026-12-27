@@ -9,15 +9,22 @@
 mod challenges;
 mod chase;
 mod course;
+mod duel;
 mod gates;
+mod hounds;
+mod levers;
 mod map;
+mod no_brakes;
 mod outcome;
 mod planning;
 mod rails;
 mod records;
 mod rivals;
 mod shove;
+mod signal;
 mod sketch;
+mod soldier;
+mod spotlight;
 mod trail;
 mod way;
 mod worlds;
@@ -34,8 +41,8 @@ pub use challenges::{
 };
 pub use course::{Course, Gate};
 pub use map::RaceMap;
-use outcome::Verdict;
 pub use outcome::{Loss, Medal, RaceNote, RaceOutcome};
+use outcome::{Verdict, end};
 pub(crate) use planning::{Planning, RaceStart};
 pub use records::{RaceRecord, RaceRecords};
 pub use sketch::{RaceSketch, SIDE as SKETCH_SIDE, picture, shipped, sketch};
@@ -145,6 +152,8 @@ pub struct Race {
     aboard: f32,
     /// Seconds off the tracks.
     astray: f32,
+    /// How far along the course the searchlight is.
+    light: f32,
     trains: Vec<Vec2>,
     /// How far along the course the player is.
     along: f32,
@@ -174,6 +183,7 @@ impl Default for Race {
             verdict: None,
             aboard: 0.0,
             astray: 0.0,
+            light: 0.0,
             trains: Vec::new(),
             along: 0.0,
             targets: None,
@@ -227,14 +237,25 @@ impl Race {
         let left = timed.then(|| course.par(START_LINE, first, top) * ALLOWANCE + HEAD_START);
         let rails = rails::times(challenge.kind, &course);
         let left = rails.map_or(left, |(left, _)| left);
+        let (left, targets) = match challenge.kind {
+            RaceKind::Duel => {
+                let (takes, medals) = duel::times(par);
+                (Some(takes), Some(medals))
+            }
+            RaceKind::Signal => {
+                let (takes, medals) = signal::times(par);
+                (Some(takes), Some(medals))
+            }
+            RaceKind::Spotlight => (Some(spotlight::DARK), Some(spotlight::MEDALS)),
+            _ => (left, rails.map(|(_, targets)| targets)),
+        };
         let field = usize::from(challenge.rivals.min(MAX_RIVALS)) + 1;
         Self {
             left,
             running: usize::from(challenge.rivals) + 1,
             last_behind: 0.0,
             cut: (challenge.kind == RaceKind::LastCar).then_some(CUT),
-            targets: rails
-                .map(|(_, targets)| targets)
+            targets: targets
                 .or_else(|| (challenge.rivals == 0).then(|| MEDAL_TIMES.map(|share| par * share))),
             place: field,
             field,
@@ -319,13 +340,17 @@ impl Plugin for RacePlugin {
             .init_resource::<RaceMap>()
             .init_resource::<RaceWorlds>()
             .init_resource::<trail::Trail>()
+            .init_resource::<duel::Shadow>()
+            .init_resource::<chase::Runaway>()
             .add_message::<RaceEnded>()
             .add_systems(
                 Startup,
                 (
                     gates::setup_gate_assets,
+                    levers::load,
                     records::load_records,
                     worlds::load_worlds,
+                    duel::load,
                 ),
             )
             .add_systems(
@@ -354,8 +379,17 @@ impl Plugin for RacePlugin {
                         (
                             chase::lay_out,
                             rails::watch,
+                            levers::ram,
                             chase::run,
                             chase::fling,
+                            (
+                                duel::run,
+                                spotlight::run,
+                                soldier::run,
+                                signal::run,
+                                no_brakes::run,
+                            ),
+                            (hounds::loose, hounds::hunt).chain(),
                             run_race,
                             trail::mark_trail,
                             rivals::drive_rivals,
@@ -427,7 +461,7 @@ fn stage_race(
         ));
     }
     gates::spawn_gates(&mut commands, &race, &assets);
-    if race.course.on_road {
+    if race.course.on_road && !race.course.hidden {
         guide.lead(race.course.points.clone());
     }
 }
@@ -507,7 +541,10 @@ fn run_race(
         RacePhase::Running => {}
     }
     race.clock += dt;
-    if let Some(left) = &mut race.left {
+    // In the searchlight it stands still.
+    if let Some(left) = &mut race.left
+        && entry.0.kind != RaceKind::Spotlight
+    {
         *left -= dt;
     }
     let Some(gate) = race.next_gate().copied() else {
@@ -578,56 +615,13 @@ fn run_race(
     }
     let finished = rivals.iter().filter(|rival| rival.finished).count();
     let place = if passed { finished + 1 } else { race.field };
-    let loss = if entry.0.kind == RaceKind::Train {
-        Loss::Train
-    } else {
-        Loss::Clock
+    let loss = match entry.0.kind {
+        RaceKind::Train => Loss::Train,
+        RaceKind::Duel => Loss::Ghost,
+        RaceKind::Signal => Loss::Boat,
+        _ => Loss::Clock,
     };
     let time = passed.then_some(race.clock).ok_or(loss);
     end(&mut race, &entry.0, &storage, &mut records, time, place);
     ended.write(RaceEnded);
-}
-
-/// Closes the race with the player in `place`, and keeps what it improved.
-fn end(
-    race: &mut Race,
-    challenge: &Challenge,
-    storage: &Storage,
-    records: &mut RaceRecords,
-    time: Result<f32, Loss>,
-    place: usize,
-) {
-    let loss = time.err().unwrap_or_default();
-    let time = time.ok();
-    let medal = match time {
-        Some(time) => medal(time, place, race.targets),
-        // Being out third of eight is worth something too.
-        None if race.cut.is_some() => medal(0.0, place, None),
-        None => None,
-    };
-    let best = records.get(challenge).map(|record| record.time);
-    let record = match time {
-        Some(time) if !challenge.is_custom() => records.enter(storage, challenge, time, medal),
-        _ => false,
-    };
-    race.place = place;
-    race.phase = RacePhase::Over(RaceOutcome {
-        time,
-        place,
-        field: race.field,
-        medal,
-        best,
-        record,
-        loss,
-    });
-}
-
-/// By time in a race against the clock, else by place.
-fn medal(time: f32, place: usize, targets: Option<[f32; 3]>) -> Option<Medal> {
-    const MEDALS: [Medal; 3] = [Medal::Gold, Medal::Silver, Medal::Bronze];
-    let index = match targets {
-        Some(targets) => targets.iter().position(|limit| time <= *limit)?,
-        None => place - 1,
-    };
-    MEDALS.get(index).copied()
 }

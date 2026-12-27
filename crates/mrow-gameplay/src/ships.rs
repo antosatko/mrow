@@ -340,6 +340,24 @@ fn station(
     }
 }
 
+/// Puts a gunboat with its lamps lit into the frame `root`, which someone
+/// else moves.
+pub(crate) fn man(commands: &mut Commands, server: &AssetServer, root: Entity) {
+    let ship = Ship::Omd(1);
+    let place = Transform::default();
+    launch(
+        commands,
+        server,
+        root,
+        ship,
+        ship.model(),
+        place,
+        1.0,
+        0.0,
+        None,
+    );
+}
+
 #[derive(Resource)]
 struct Rope(Handle<StandardMaterial>);
 

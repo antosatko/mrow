@@ -62,7 +62,6 @@ pub(super) fn read_controls(
     time: Res<Time>,
     telemetry: Res<CarTelemetry>,
     tuning: Res<super::CarTuning>,
-    cars: Query<&Rotation, With<Car>>,
     mut controls: ResMut<CarControls>,
     // How long the current steering direction has been held, in seconds.
     mut held: Local<f32>,
@@ -74,9 +73,7 @@ pub(super) fn read_controls(
         controls.set_if_neq(CarControls::default());
         return;
     }
-    // On a train, over its roof.
-    let forward = (cars.single()).map_or(Vec3::ZERO, |rotation| rotation.0 * Vec3::NEG_Z);
-    let speed = telemetry.speed - telemetry.carried.dot(forward);
+    let speed = telemetry.rolling;
     let mut go = input.amount(InputAction::Accelerate);
     let mut stop = input.amount(InputAction::Brake);
     if input.pressed_key(InputAction::Accelerate) && input.pressed_key(InputAction::Brake) {

@@ -29,6 +29,18 @@ pub enum RaceKind {
     Chased,
     /// On the roof of a train, for as long as possible, and into the station.
     Stowaway,
+    /// To a point across country before the swamps' ghost.
+    Duel,
+    /// In the light of a helicopter, wherever it goes.
+    Spotlight,
+    /// Across country past a tank in the woods.
+    Tank,
+    /// Across country with raiders after the player.
+    Hounds,
+    /// Along the sea road before a gunboat.
+    Signal,
+    /// By road in a car that blows up when it is slow.
+    NoBrakes,
 }
 
 impl RaceKind {
@@ -45,6 +57,12 @@ impl RaceKind {
             Self::Train => "train",
             Self::Chased => "chased",
             Self::Stowaway => "stowaway",
+            Self::Duel => "duel",
+            Self::Spotlight => "spotlight",
+            Self::Tank => "tank",
+            Self::Hounds => "hounds",
+            Self::Signal => "signal",
+            Self::NoBrakes => "no-brakes",
         }
     }
 
@@ -71,6 +89,10 @@ pub enum Land {
     Broken,
     /// Over the strait the Spires stand in, by their road or by water.
     Spires,
+    /// Swamp all the way, with pools in between.
+    Swamp,
+    /// Past woods, but not through the thick of them.
+    Wooded,
 }
 
 /// The car a race is driven with.
@@ -105,6 +127,8 @@ pub struct Challenge {
     pub car: RaceCar,
     pub rivals: u8,
     pub weather: WeatherKind,
+    /// The hour it starts at, or that of any drive.
+    pub hour: Option<f32>,
 }
 
 pub const CUSTOM: &str = "custom";
@@ -188,6 +212,38 @@ impl Challenge {
                 ..WorldPlan::full(self.seed)
             };
         }
+        let bare = |features| WorldPlan {
+            features,
+            ..WorldPlan::full(self.seed)
+        };
+        match self.kind {
+            RaceKind::Duel => {
+                return bare(Features {
+                    rivers: true,
+                    ..Features::NONE
+                });
+            }
+            RaceKind::Tank | RaceKind::Hounds => {
+                return bare(Features {
+                    landmarks: true,
+                    ..Features::NONE
+                });
+            }
+            RaceKind::Signal => {
+                return bare(Features {
+                    spires: true,
+                    ..Features::NONE
+                });
+            }
+            RaceKind::Spotlight | RaceKind::NoBrakes => {
+                return bare(Features {
+                    places: true,
+                    landmarks: true,
+                    ..Features::NONE
+                });
+            }
+            _ => {}
+        }
         if !self.kind.laps() {
             return WorldPlan::full(self.seed);
         }
@@ -242,6 +298,7 @@ const BASE: Challenge = Challenge {
     car: RaceCar::Own { utility: true },
     rivals: 0,
     weather: WeatherKind::Clear,
+    hour: None,
 };
 
 /// Gives laps of about three kilometres.
@@ -252,7 +309,7 @@ const SMALL_RING: Places = Places::Ring {
 
 /// The premade races, in the order the list shows them. Each has a world of
 /// its own, picked for a course that suits it.
-pub const CHALLENGES: [Challenge; 15] = [
+pub const CHALLENGES: [Challenge; 21] = [
     Challenge {
         id: "ring-road",
         kind: RaceKind::Circuit,
@@ -301,6 +358,63 @@ pub const CHALLENGES: [Challenge; 15] = [
             [8, 7, 8, 9],
             &[Utility::Springs, Utility::Gyro, Utility::RocketBoost],
         ),
+        ..BASE
+    },
+    Challenge {
+        id: "dead-heat",
+        kind: RaceKind::Duel,
+        seed: 2,
+        length: 1800.0,
+        land: Land::Swamp,
+        car: given(VehicleModel::Buggy, [8, 6, 8, 8], &[]),
+        hour: Some(23.0),
+        ..BASE
+    },
+    Challenge {
+        id: "spotlight",
+        kind: RaceKind::Spotlight,
+        seed: 4,
+        length: 2800.0,
+        car: given(VehicleModel::Rally, [8, 7, 8, 8], &[]),
+        weather: WeatherKind::Storm,
+        hour: Some(23.5),
+        ..BASE
+    },
+    Challenge {
+        id: "old-soldier",
+        kind: RaceKind::Tank,
+        seed: 8,
+        length: 2600.0,
+        land: Land::Wooded,
+        car: given(VehicleModel::Buggy, [8, 6, 8, 8], &[]),
+        weather: WeatherKind::Cloudy,
+        ..BASE
+    },
+    Challenge {
+        id: "fog-signal",
+        kind: RaceKind::Signal,
+        seed: 7,
+        length: 2000.0,
+        car: RaceCar::Picked,
+        weather: WeatherKind::Fog,
+        hour: Some(4.5),
+        ..BASE
+    },
+    Challenge {
+        id: "no-brakes",
+        kind: RaceKind::NoBrakes,
+        seed: 1,
+        length: 4000.0,
+        car: given(VehicleModel::Truck, [9, 7, 8, 7], &[]),
+        weather: WeatherKind::Cloudy,
+        ..BASE
+    },
+    Challenge {
+        id: "hounds",
+        kind: RaceKind::Hounds,
+        seed: 3,
+        length: 3000.0,
+        car: given(VehicleModel::Hatchback, [8, 7, 8, 9], &[]),
         ..BASE
     },
     Challenge {

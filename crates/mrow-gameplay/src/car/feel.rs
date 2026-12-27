@@ -127,9 +127,9 @@ pub(super) fn feel(
     let kick = feeling.jolt * fade;
 
     // The front tyres.
-    let forward = telemetry.speed;
+    let forward = telemetry.rolling;
     let front = rotation.0 * Vec3::NEG_Z * tuning.axle.y;
-    let going = rotation.0.inverse() * (velocity.0 + spin.0.cross(front));
+    let going = rotation.0.inverse() * (velocity.0 - telemetry.carried + spin.0.cross(front));
     let (mut touching, mut grip, mut slide, mut rough) = (0.0, 0.0, 0.0, 0.0);
     for wheel in wheels.iter().filter(|wheel| wheel.grounded) {
         if wheel.front {

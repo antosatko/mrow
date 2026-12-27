@@ -250,6 +250,8 @@ pub struct StartPose {
 pub struct CarTelemetry {
     /// Forward speed in m/s; negative when reversing.
     pub speed: f32,
+    /// The same over what it stands on: what its wheels and engine turn at.
+    pub rolling: f32,
     /// Velocity of what it stands on or last stood on: a train's, if it is
     /// on the roof of one.
     pub carried: Vec3,

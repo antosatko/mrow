@@ -18,6 +18,26 @@ the car: a given build with its utilities, or the player's own
 - **Last car**: the same loop, but every `CUT` seconds the last car is out.
   It stays on the road where it stopped, also when its land is loaded anew.
 
+- **Rails** (`race/rails.rs`, `race/chase.rs`): beside a train, on its roof,
+  or on the tracks before one. The one behind is faster than any car; levers
+  the car rams (`race/levers.rs`) hold it up, longer the worse they stand,
+  and the last derails it.
+- **Duel** (`race/duel.rs`): over a swamp against a ghost that goes straight.
+  Once beaten it drives the player's best run, kept in `shadow.txt`.
+- **Spotlight** (`race/spotlight.rs`): after a helicopter's searchlight at
+  night. `Race::left` is the darkness left and the medals go by what was
+  used. The course is `hidden`: no map or arrow gives it away.
+- **Tank** (`race/soldier.rs`): past the hunters' tank and its spotter, whose
+  shells throw the car without damage.
+- **Hounds** (`race/hounds.rs`): before six raiders, lost when boxed in.
+- **Signal** (`race/signal.rs`): along the sea road against a gunboat, whose
+  way is searched over open water when the course is planned.
+- **No brakes** (`race/no_brakes.rs`): by road above a rising least speed.
+  Only roads a clean drive can take that fast are chosen.
+
+These rules run before `run_race`, tell the player things through
+`Race::note`, and end a race by setting `Race::verdict`.
+
 A car is given, the player's own, or picked from the whole models, all tuned
 alike (`RaceCar::Picked`, `RacePick`).
 

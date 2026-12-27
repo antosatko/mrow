@@ -1,12 +1,15 @@
 //! The race along a railway line with a train behind (`RaceKind::Chased`).
 //! Coaches lie across one track, so the car has to keep changing over to
 //! the other, where trains come the other way. The one behind clears its
-//! track of them.
+//! track of them. It is faster than the car: only the levers on the way
+//! (`race/levers.rs`) hold it up.
 
 use bevy::prelude::*;
 
 use super::{
-    Loss, Race, RaceEntry, RaceKind, RaceNote, RacePart, RacePhase, Verdict, course::START_LINE,
+    Loss, Race, RaceEntry, RaceKind, RaceNote, RacePart, RacePhase, Verdict,
+    course::START_LINE,
+    levers::{self, Lever, LeverLook},
 };
 use crate::{
     audio::{Sfx, SoundCue},
@@ -19,12 +22,18 @@ use crate::{
 
 /// Where on the line the grid is, just ahead of the train in the station.
 pub(super) const RUN_FROM: f32 = 110.0;
-/// The train behind: how hard it pulls, its speed right behind the car at
-/// the start and at the end, and once it is `FAR` metres back.
-const PULL: f32 = 6.0;
-const CLOSE: (f32, f32) = (41.0, 46.0);
-const FASTEST: f32 = 58.0;
-const FAR: f32 = 90.0;
+/// The train behind: how hard it pulls out of the station and later, its
+/// speed whatever the car does, and what it falls to over thrown points.
+const PULL: (f32, f32) = (5.0, 12.0);
+const SPEED: f32 = 54.0;
+const JOLTED: f32 = 16.0;
+const BRAKES: f32 = 26.0;
+/// It is never further back than about this.
+const FAR: f32 = 170.0;
+/// The speed a car is taken to go at, to time the trains it meets.
+const CAR: f32 = 45.0;
+/// Seconds the player is told that the points held it up.
+const TOLD: f32 = 1.6;
 /// How far from the middle between the tracks still counts as on them, and
 /// the seconds a car may be off them.
 const TRACKSIDE: f32 = 4.4;
@@ -54,6 +63,27 @@ const SETTLED: f32 = 220.0;
 #[derive(Component)]
 pub(super) struct Wreckage(f32);
 
+/// What thrown points do to the train.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Jolt {
+    /// It is held up for so many seconds.
+    Slowed(f32),
+    Derailed,
+}
+
+/// The train behind, as the levers have left it.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub(super) struct Runaway {
+    /// Seconds it is still held up, and since it last was.
+    held: f32,
+    told: f32,
+    started: bool,
+    derailed: bool,
+    /// Seconds until its wreck blows up again, and how often it will.
+    blast: f32,
+    blasts: u8,
+}
+
 /// A coach knocked off the track, and the seconds until it is gone.
 #[derive(Component)]
 pub(super) struct Flung {
@@ -65,8 +95,8 @@ pub(super) struct Flung {
 /// The train behind, in the station, and the first to come.
 pub(super) fn trains(behind: Special, end: f32) -> [Option<Special>; 2] {
     let behind = Special {
-        pull: PULL,
-        most: CLOSE.0,
+        pull: PULL.0,
+        most: SPEED,
         ..behind
     };
     [Some(behind), Some(coming(RUN_FROM, end))]
@@ -106,6 +136,8 @@ pub(super) fn lay_out(
     race: Res<Race>,
     entry: Res<RaceEntry>,
     assets: Res<TrainAssets>,
+    look: Res<LeverLook>,
+    mut runaway: ResMut<Runaway>,
     laid: Query<(), With<Wreckage>>,
 ) {
     if entry.0.kind != RaceKind::Chased
@@ -118,6 +150,8 @@ pub(super) fn lay_out(
     let Some(line) = &race.course.line else {
         return;
     };
+    *runaway = Runaway::default();
+    levers::lay_out(&mut commands, &look, line, &places(line));
     for (number, along) in places(line).into_iter().enumerate() {
         let at = line.at(along);
         let way = (line.at(along + 4.0) - at).normalize_or(Vec3::NEG_Z);
@@ -144,6 +178,8 @@ pub(super) fn run(
     mut race: ResMut<Race>,
     mut timetable: ResMut<Timetable>,
     mut shake: ResMut<CameraShake>,
+    mut runaway: ResMut<Runaway>,
+    mut levers: Query<&mut Lever>,
     cars: Query<&Transform, With<Car>>,
     coaches: Query<(Entity, &Wreckage, &Transform), Without<Car>>,
 ) {
@@ -160,10 +196,42 @@ pub(super) fn run(
     };
 
     let gap = along - (behind.x + NOSE);
-    let close = CLOSE
-        .0
-        .lerp(CLOSE.1, (along / line.length()).clamp(0.0, 1.0));
-    behind.most = close.lerp(FASTEST, (gap / FAR).clamp(0.0, 1.0).powi(2));
+    let dt = time.delta_secs();
+    runaway.held -= dt;
+    runaway.told -= dt;
+    match levers::jolt(&mut commands, &line, behind.x + NOSE, &mut levers) {
+        Some(Jolt::Slowed(seconds)) => {
+            runaway.held = seconds;
+            runaway.told = TOLD;
+            runaway.started = true;
+        }
+        Some(Jolt::Derailed) => {
+            runaway.derailed = true;
+            runaway.told = f32::INFINITY;
+            runaway.blasts = 6;
+        }
+        None => {}
+    }
+    (behind.most, behind.pull) = if runaway.derailed {
+        (0.0, BRAKES)
+    } else if runaway.held > 0.0 {
+        (JOLTED, BRAKES)
+    } else if runaway.started {
+        (SPEED + (gap - FAR).max(0.0), PULL.1)
+    } else {
+        (SPEED + (gap - FAR).max(0.0), PULL.0)
+    };
+    runaway.blast -= dt;
+    if runaway.blasts > 0 && runaway.blast <= 0.0 {
+        // Carriage by carriage, from the front.
+        let back = f32::from(6 - runaway.blasts) * 13.0;
+        runaway.blasts -= 1;
+        runaway.blast = 0.28;
+        let at = line.at(behind.x + NOSE - back) + Vec3::Y * 2.0;
+        commands.write_message(SoundCue::at(Sfx::TrainBlown, at));
+        commands.burst(move |p| particles::explosion(p, at, Vec3::Y, 7.0));
+        shake.add(0.6 * (1.0 - car.translation.distance(at) / 200.0).max(0.0));
+    }
     for (coach, wreckage, place) in &coaches {
         if behind.x + NOSE < wreckage.0 - HALF {
             continue;
@@ -196,7 +264,7 @@ pub(super) fn run(
         ahead.go = true;
     } else if far > SETTLED {
         // It comes past where the other track is free.
-        let pace = race.course.speed(race.along()).min(CLOSE.1);
+        let pace = race.course.speed(race.along()).min(CAR);
         let room = |speed: f32| {
             let meet = along + far * pace / (pace + speed) + NOSE * 0.6;
             (coaches.iter())
@@ -216,10 +284,14 @@ pub(super) fn run(
     };
     race.note = Some(if off {
         RaceNote::OffTrack((ASTRAY - race.astray).max(0.0))
+    } else if runaway.derailed {
+        RaceNote::Derailed
+    } else if runaway.told > 0.0 {
+        RaceNote::HeldUp(gap.max(0.0))
     } else {
         RaceNote::TrainBehind(gap.max(0.0))
     });
-    if gap < 0.0 {
+    if gap < 0.0 && !runaway.derailed {
         race.verdict = Some(Verdict::Lost(Loss::Caught));
     } else if race.astray > ASTRAY {
         race.verdict = Some(Verdict::Lost(Loss::OffTracks));

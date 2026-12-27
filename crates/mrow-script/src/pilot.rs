@@ -107,7 +107,7 @@ fn steer(
         brake: held.brake,
         handbrake: held.handbrake,
         steer_input: held.steer,
-        steer_angle: held.steer * steer_limit(telemetry.speed) * tuning.steering,
+        steer_angle: held.steer * steer_limit(telemetry.rolling) * tuning.steering,
     });
     if let Some(left) = &mut held.left {
         *left -= time.delta_secs();
