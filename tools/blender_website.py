@@ -692,10 +692,11 @@ SCENES = {
     "wreck": wreck,
 }
 
-(OUT / "side").mkdir(parents=True, exist_ok=True)
-(OUT / "garage").mkdir(parents=True, exist_ok=True)
-JOBS = {"sprites": sprites, "turntable": turntable, **SCENES}
-for job in ONLY or JOBS:
-    if job in SCENES and (OUT / f"{job}.webp").exists() and "swamp" not in job:
-        continue
-    JOBS[job]()
+if __name__ == "__main__":
+    (OUT / "side").mkdir(parents=True, exist_ok=True)
+    (OUT / "garage").mkdir(parents=True, exist_ok=True)
+    JOBS = {"sprites": sprites, "turntable": turntable, **SCENES}
+    for job in ONLY or JOBS:
+        if job in SCENES and (OUT / f"{job}.webp").exists() and "swamp" not in job:
+            continue
+        JOBS[job]()
