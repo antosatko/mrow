@@ -5,7 +5,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use super::{Car, CarTuning, upright};
+use super::{Car, CarControls, CarTuning, upright};
 use crate::{
     camera::CameraShake,
     terrain::{Terrain, WATER_LEVEL},
@@ -16,6 +16,8 @@ use crate::{
 pub const SKIP_SPEED: f32 = 55.0 / 3.6;
 /// Share of flat speed each skip keeps.
 const KEEP: f32 = 0.97;
+/// How far steering turns the way at each skip, in radians.
+const LEAN: f32 = 0.32;
 /// Upward speed after a skip: a base plus a share of flat speed, in m/s.
 const HOP: (f32, f32) = (3.5, 0.09);
 /// The sea floor must be at least this far under the surface, so a shallow
@@ -33,6 +35,7 @@ pub(super) fn skim(
     physics: Res<Time<Physics>>,
     tuning: Res<CarTuning>,
     terrain: Res<Terrain>,
+    controls: Res<CarControls>,
     slots: Res<UtilitySlots>,
     mut shake: ResMut<CameraShake>,
     mut skipped: MessageWriter<CarSkipped>,
@@ -64,7 +67,8 @@ pub(super) fn skim(
     }
     // Off the surface again, nose level and heading along the skid.
     position.0.y = WATER_LEVEL + tuning.body_half_size.y;
-    let kept = flat * KEEP;
+    let lean = Quat::from_rotation_y(controls.steer_input * LEAN);
+    let kept = (lean * Vec3::new(flat.x, 0.0, flat.y)).xz() * KEEP;
     let hop = HOP.0 + HOP.1 * speed + 0.25 * -linear.0.y;
     linear.0 = Vec3::new(kept.x, hop, kept.y);
     let yaw = (-kept.x).atan2(-kept.y);
