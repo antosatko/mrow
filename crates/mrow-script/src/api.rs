@@ -14,11 +14,12 @@ use mrow_gameplay::{
     car::{Car, CarDamage, CarTelemetry, heading},
     console::{ConsoleLog, ConsoleOutcome, TeleportHold, run_line},
     deliveries::Deliveries,
-    race::{CHALLENGES, Race, RaceEntry},
+    race::{CHALLENGES, Race, RaceEntry, RacePick},
     settings::PlayerSettings,
     shops::Scrap,
     terrain::{Terrain, TerrainChunks, WATER_LEVEL},
     ui_stack::UiStack,
+    vehicle::VehicleModel,
     weather::Weather,
 };
 use serde_json::{Value, json};
@@ -422,6 +423,10 @@ fn race(world: &mut World, params: &Value) -> Answer {
     }
     let challenge = (CHALLENGES.iter().find(|race| race.id == id))
         .ok_or_else(|| format!("no race {id}; mrow.race without an id lists them"))?;
+    if let Some(car) = params.get("car").and_then(Value::as_str) {
+        let model = VehicleModel::from_key(car).ok_or_else(|| format!("no car {car}"))?;
+        world.resource_mut::<RacePick>().0 = model;
+    }
     let show = params.get("show").and_then(Value::as_bool) == Some(true);
     world.resource_mut::<RaceEntry>().0 = *challenge;
     *world.resource_mut::<GameMode>() = GameMode::Race;
