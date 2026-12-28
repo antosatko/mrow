@@ -121,6 +121,7 @@ pub(super) fn dress(style: Style, front: Front, rng: &mut SplitMix) -> (Dress, b
         },
         frame: tint(pick(&FRAMES, rng)),
         accent,
+        lit: false,
     };
     (dress, timbered)
 }

@@ -129,8 +129,10 @@ stone plinth takes up the slope. Old-town houses may be timber-framed.
   ([fixtures.md](fixtures.md)), all knocked over by a car except gate posts,
   bandstands and statues. The `Placer` keeps them off streets, walls,
   crossings, shop bays, and each other.
-- Lamps stand along every street, two-armed on main streets. They give no
-  light.
+- Lamps stand along every street, two-armed on main streets. By night
+  about half the windows glow and all shop windows (`Surface::Lit`), also from
+  afar, houses shine faintly in the light of the streets, and a warm haze
+  stands over the rooftops (`shine.rs`).
 - Zebra crossings go on the arms of junctions of asphalt streets, with
   bollards at the kerbs; centre lines run between. Paint and garden paths are
   draped over the ground (`paving.rs`) and drawn as far as the modelled parts.

@@ -447,6 +447,10 @@ impl Town {
             .map(|i| (i, self.servings[i].trade))
     }
 
+    pub fn radius(&self) -> f32 {
+        self.site.radius()
+    }
+
     pub fn center(&self) -> Vec2 {
         self.site.center
     }

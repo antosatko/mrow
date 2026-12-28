@@ -13,7 +13,15 @@ use bevy::{
 };
 
 use super::canvas::Surface;
-use crate::textures::Unfinished;
+use crate::{
+    lamps::{LAMP_GLOW, LampLevel},
+    textures::Unfinished,
+};
+
+/// How bright lit windows are, next to the glass of a lamp.
+const WINDOW: f32 = 0.4;
+/// The warm light of the streets on walls and roofs.
+const STREETS: LinearRgba = LinearRgba::rgb(0.024, 0.0135, 0.006);
 
 const FILE: &str = "props/town-kit.glb";
 
@@ -78,6 +86,7 @@ pub(in crate::terrain) struct TownMaterials {
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<TownKit>()
         .add_systems(Startup, setup)
+        .add_systems(Update, light_windows)
         .add_systems(Update, read_kit.run_if(|kit: Res<TownKit>| !kit.ready()));
 }
 
@@ -95,6 +104,8 @@ fn setup(
                 base_color: Color::srgb(0.2, 0.25, 0.29),
                 perceptual_roughness: 0.12,
                 reflectance: 0.7,
+                // As bright on screen whatever the hour, like lamp glass.
+                emissive_exposure_weight: 0.0,
                 ..default()
             },
         })
@@ -103,6 +114,32 @@ fn setup(
         surfaces: surfaces.into(),
     });
     kit.loading = Some(server.load(FILE));
+}
+
+/// Windows are lit when lamps are, and the houses shine faintly in the light
+/// of the streets.
+fn light_windows(
+    level: Res<LampLevel>,
+    towns: Res<TownMaterials>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if !level.is_changed() {
+        return;
+    }
+    for (surface, handle) in Surface::ALL.into_iter().zip(&towns.surfaces) {
+        if surface.textures().is_none() {
+            continue;
+        }
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.emissive_texture = material.base_color_texture.clone();
+            material.emissive_exposure_weight = 0.0;
+            material.emissive = STREETS * level.0;
+        }
+    }
+    let lit = &towns.surfaces[Surface::Lit as usize];
+    if let Some(mut material) = materials.get_mut(lit) {
+        material.emissive = LAMP_GLOW * WINDOW * level.0;
+    }
 }
 
 fn read_kit(

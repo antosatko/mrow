@@ -16,6 +16,9 @@ use crate::terrain::SplitMix;
 
 const DARK_GLASS: [f32; 3] = [1.0, 1.0, 1.0];
 
+/// The share of windows that are lit by night.
+const LIT: f32 = 0.45;
+
 /// Height of a shop's ground floor, sign and all.
 const SHOPFRONT: f32 = 3.75;
 /// Rise of a flat roof's parapet.
@@ -70,6 +73,14 @@ struct Plan {
     /// French windows on some of the upper floors.
     balconies: bool,
     flowers: bool,
+}
+
+fn glazing(dress: &Dress) -> Surface {
+    if dress.lit {
+        Surface::Lit
+    } else {
+        Surface::Glass
+    }
 }
 
 pub(super) struct Facades<'a> {
@@ -335,6 +346,12 @@ impl<'a> Facades<'a> {
     }
 
     fn window(&mut self, wall: &Wall, x: f32, floor: f32, storey: f32, name: &str, dress: &Dress) {
+        let at = wall.at(x, floor);
+        let chance = (at.dot(Vec3::new(12.99, 78.23, 37.72)).sin() * 4375.85).rem_euclid(1.0);
+        let dress = &Dress {
+            lit: chance < LIT,
+            ..*dress
+        };
         // Under low eaves, small plain ones that clear the roof.
         let low = storey < 2.3;
         let (name, scale, sill) = if low {
@@ -369,7 +386,7 @@ impl<'a> Facades<'a> {
             .face((Surface::Paint, dress.trim), &frame, wall.right);
         let glass = wall.panel((x - half, x + half), (y, y + size.y), 0.1);
         self.far
-            .face((Surface::Glass, tint(DARK_GLASS)), &glass, wall.right);
+            .face((glazing(dress), tint(DARK_GLASS)), &glass, wall.right);
     }
 
     fn door(&mut self, wall: &Wall, x: f32, step: f32, dress: &Dress, porch: bool) {
@@ -455,8 +472,12 @@ impl<'a> Facades<'a> {
                 None => {
                     let scale = Vec3::new(wide / 2.0, height, 1.0);
                     let name = pick(&["shop-bay-0", "shop-bay-1"], rng);
+                    let dress = &Dress {
+                        lit: true,
+                        ..*dress
+                    };
                     self.stamp(name, wall.place(middle, step, scale), dress);
-                    let glass = (Surface::Glass, Vec3::ONE);
+                    let glass = (Surface::Lit, Vec3::ONE);
                     let (from, to) = (x + 0.12, x + wide - 0.12);
                     let y = (step + 0.72 * height, step + 2.5 * height);
                     far(&mut self.far, (from, to), y, 0.2, glass);

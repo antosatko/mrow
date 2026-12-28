@@ -31,6 +31,7 @@ impl Facades<'_> {
             trim: tint(STONE),
             frame: tint(STONE),
             accent: tint(pick(&CANOPIES, rng)),
+            lit: false,
         };
         match style {
             Style::Church => self.nave(form, &dress),

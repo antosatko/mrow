@@ -23,6 +23,7 @@ mod parks;
 mod paving;
 mod river;
 mod roofs;
+mod shine;
 mod streets;
 mod streetscape;
 mod things;
@@ -55,6 +56,12 @@ pub use trades::Sight;
 
 pub(super) fn plugin(app: &mut App) {
     kit::plugin(app);
+    app.add_systems(
+        Update,
+        (shine::raise, shine::turn)
+            .chain()
+            .run_if(resource_exists::<super::Terrain>),
+    );
 }
 
 /// How far from the middle of a chunk its buildings' windows and doors are
@@ -72,6 +79,7 @@ pub(super) fn spawn(
     let root = commands
         .spawn((
             Name::new("Town"),
+            shine::TownPart,
             Transform::default(),
             Visibility::default(),
             ChildOf(chunk),

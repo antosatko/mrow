@@ -22,10 +22,12 @@ pub(super) enum Surface {
     Iron,
     /// Window panes and still water: no textures.
     Glass,
+    /// Panes with a lamp behind them by night.
+    Lit,
 }
 
 impl Surface {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Plaster,
         Self::Brick,
         Self::Ashlar,
@@ -34,6 +36,7 @@ impl Surface {
         Self::Paint,
         Self::Iron,
         Self::Glass,
+        Self::Lit,
     ];
 
     /// Metres one repeat of its textures covers.
@@ -42,7 +45,7 @@ impl Surface {
             Self::Plaster => 3.0,
             Self::Brick | Self::Tiles => 2.0,
             Self::Ashlar | Self::Slate => 2.4,
-            Self::Paint | Self::Iron | Self::Glass => 1.0,
+            Self::Paint | Self::Iron | Self::Glass | Self::Lit => 1.0,
         }
     }
 
@@ -65,7 +68,7 @@ impl Surface {
             Self::Slate => set!("slate"),
             Self::Paint => set!("paint"),
             Self::Iron => set!("iron"),
-            Self::Glass => None,
+            Self::Glass | Self::Lit => None,
         }
     }
 }
@@ -82,6 +85,8 @@ pub(super) struct Dress {
     pub trim: Vec3,
     pub frame: Vec3,
     pub accent: Vec3,
+    /// Whether a lamp is lit behind the panes.
+    pub lit: bool,
 }
 
 #[derive(Default)]
@@ -178,6 +183,8 @@ impl Canvas {
                 Role::Wall => (dress.wall, 3.0 / dress.wall.0.tile()),
                 Role::Roof => (dress.roof, 2.0 / dress.roof.0.tile()),
             };
+            let lit = dress.lit && surface == Surface::Glass;
+            let surface = if lit { Surface::Lit } else { surface };
             let sheet = &mut self.0[surface as usize];
             let first = sheet.positions.len() as u32;
             let at = |p: &Vec3| place.transform_point3(*p);
