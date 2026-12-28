@@ -350,10 +350,13 @@ impl VehicleBuild {
     pub fn tuning(&self) -> CarTuning {
         let spec = self.model.spec();
         let lerp = |stat: Stat, low: f32, high: f32| low + (high - low) * self.share(stat);
-        // Engine and brakes scale with mass, so a heavy car is not slower
-        // to accelerate at the same power level. What parts add is dead
-        // weight, which only springs and brakes are made for.
-        let power_scale = spec.mass / 1200.0;
+        // Engines scale with mass up to that of an ordinary car. A heavier
+        // one gets only part of what it would need to keep up, and its tyres
+        // hold less for their load. What parts add is dead weight, which only
+        // springs and brakes are made for.
+        let heavy = (spec.mass / 1200.0).max(1.0);
+        let power_scale = spec.mass / 1200.0 / heavy.sqrt();
+        let tyres = 1.0 - (heavy - 1.0) * 0.12;
         let mass = spec.mass + self.custom.map_or(0.0, |custom| custom.extra_mass());
         let mass_scale = mass / 1200.0;
         let off_road = self
@@ -371,7 +374,7 @@ impl VehicleBuild {
             reverse_force: base.reverse_force * power_scale,
             brake_force: base.brake_force * mass_scale,
             top_speed: lerp(Stat::TopSpeed, 28.0, 62.0),
-            friction: lerp(Stat::Grip, 1.2, 2.05),
+            friction: lerp(Stat::Grip, 1.2, 2.05) * tyres,
             rear_grip: lerp(Stat::Grip, 0.85, 1.0),
             steering: lerp(Stat::Handling, 0.95, 1.35),
             durability: lerp(Stat::Armor, 60.0, 320.0),
