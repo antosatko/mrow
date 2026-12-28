@@ -207,7 +207,7 @@
       "hatchback": "{good: Best in the bends.} {bad: Slowest on the straights.}",
       "rally": "{good: Fastest on the straights.} {bad: Wide in tight bends.}",
       "buggy": "{good: Quickest away.} {bad: Slides, and is easily pushed.}",
-      "truck": "{good: Pushes the others aside.} {bad: Turns slowly.}"
+      "truck": "{good: Pushes the others aside and takes the most hits.} {bad: Slow, and hard to turn.}"
     },
     "pick_title": "Your car",
     "fields": "Anywhere in the fields",

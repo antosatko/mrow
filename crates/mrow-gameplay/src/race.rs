@@ -18,6 +18,7 @@ mod harvest;
 mod hounds;
 mod journey;
 mod kinds;
+mod ledger;
 mod levers;
 mod map;
 mod no_brakes;
@@ -458,6 +459,7 @@ impl Plugin for RacePlugin {
                             rivals::change_cars,
                             armed::run,
                             rivals::rank,
+                            ledger::keep,
                             shove::shove,
                             wreck::blow_up,
                             wreck::smoulder,

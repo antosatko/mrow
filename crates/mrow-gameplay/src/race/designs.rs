@@ -183,21 +183,17 @@ pub(super) const BAD_HARVEST: CustomCar = CustomCar::designed(
     rims(BLACK),
 );
 
-/// A white hill climber with orange stripes, high on gravel tyres.
+/// A white hill climber with orange stripes and gravel tyres, bare of what
+/// weighs: parts add dead weight.
 pub(super) const SWITCHBACK: CustomCar = CustomCar::designed(
     &[
         (Slot::Cabin, "hatch"),
-        (Slot::Nose, "offroad"),
+        (Slot::Nose, "rally"),
         (Slot::Tail, "sport"),
         (Slot::Sides, "stripped"),
-        (Slot::FrontBumper, "skid"),
-        (Slot::RearBumper, "bar"),
-        (Slot::Arches, "fenders"),
-        (Slot::Skirts, "sliders"),
+        (Slot::Skirts, "sport"),
         (Slot::Wing, "gt"),
-        (Slot::Rims, "beadlock"),
         (Slot::Tyres, "gravel"),
-        (Slot::Engine, "v8"),
     ],
     paint(WHITE, [206, 74, 18], Finish::Worn, Pattern::Stripes),
     rims([206, 74, 18]),

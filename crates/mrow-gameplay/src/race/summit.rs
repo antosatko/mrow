@@ -43,7 +43,7 @@ const ROLLS: f32 = 6.0;
 const TAKES_OFF: f32 = 12.0;
 /// Average speeds (m/s) for gold, silver and bronze, on wings and on wheels.
 const WINGS: [f32; 3] = [50.0, 42.0, 33.0];
-const WHEELS: [f32; 3] = [27.0, 20.0, 12.0];
+const WHEELS: [f32; 3] = [29.0, 22.0, 13.5];
 
 pub(super) fn medals(kind: RaceKind, metres: f32) -> [f32; 3] {
     let speeds = if kind == RaceKind::Glide {

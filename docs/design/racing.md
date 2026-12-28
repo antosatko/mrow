@@ -153,3 +153,7 @@ car (`AiCar`) after the course's line, each a little faster than the one
 behind, easing off ahead of the player and pushing on behind. Where the land
 is not loaded it only moves along the course; one that is stuck, tipped over
 or lost is set back on it. Rivals do not plan around the player or each other.
+On a short course to be cut across they ease off more, and trucks stay out.
+
+How every car did, the rivals' too, goes into `drives.txt` at the end of each
+race (`race/ledger.rs`); `tools/car_stats.py` sums it up for balancing.

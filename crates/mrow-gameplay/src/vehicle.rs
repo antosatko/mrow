@@ -183,7 +183,7 @@ impl VehicleModel {
                 wheel_tuck: 0.0,
                 off_road: 0.0,
                 paint: Color::srgb(0.85, 0.62, 0.12),
-                ranges: [(4, 9), (1, 5), (3, 8), (1, 5), (6, 10), (5, 10), (1, 6)],
+                ranges: [(3, 7), (1, 5), (2, 6), (1, 4), (6, 10), (5, 10), (1, 6)],
                 budget: 16,
                 // Cab roof and load bed.
                 gun_mount: Vec3::new(0.0, 0.91, 0.25),

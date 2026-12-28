@@ -53,6 +53,8 @@ pub enum DataFile {
     Worlds,
     /// The player's best run against the ghost, place by place.
     Shadow,
+    /// How every car did in every race, a line each (`race/ledger.rs`).
+    Drives,
     /// What the player has photographed for the journal.
     Journal,
     /// The last run's log, in the build for players.
@@ -164,6 +166,7 @@ impl Storage {
             DataFile::Records => self.data.join("records.txt"),
             DataFile::Worlds => self.data.join("worlds.txt"),
             DataFile::Shadow => self.data.join("shadow.txt"),
+            DataFile::Drives => self.data.join("drives.txt"),
             DataFile::Journal => self.data.join("journal.txt"),
             DataFile::Settings => self.config.join("settings.txt"),
             DataFile::Log => self.data.join("log.txt"),
@@ -197,6 +200,19 @@ impl Storage {
             fs::copy(&path, backup_path(&path))?;
         }
         fs::rename(&temporary, &path)
+    }
+
+    /// Adds to the end of the file, for one that only grows.
+    pub fn append(&self, file: DataFile, contents: &str) -> io::Result<()> {
+        let path = self.path(file);
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        io::Write::write_all(&mut file, contents.as_bytes())
     }
 
     /// Deletes the file and its backup, so nothing falls back to it. A file

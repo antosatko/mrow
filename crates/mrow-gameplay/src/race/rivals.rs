@@ -12,7 +12,7 @@ use crate::{
     car::{AiCar, Car, CarControls, CarMake, StartPose, spawn_ai_car, steer_limit},
     layers::GameLayer,
     terrain::TerrainChunks,
-    vehicle::VehicleBuild,
+    vehicle::{VehicleBuild, VehicleModel},
 };
 
 /// Share of the course's speed the slowest rival drives at, and what each
@@ -26,6 +26,10 @@ const BOLDEST: f32 = 1.12;
 const EASE_OFF: f32 = 0.12;
 const PUSH_ON: f32 = 0.22;
 const CATCH_UP_GAP: f32 = 150.0;
+/// The same ahead of the player on a course to be cut across, which is short:
+/// one shove there must not decide the race.
+const SHORT_EASE: f32 = 0.24;
+const SHORT_GAP: f32 = 60.0;
 /// Seconds without moving, or tipped over, before a rival is set back.
 const STUCK: f32 = 3.0;
 /// The same for one this far off the course, in metres, at once.
@@ -147,6 +151,17 @@ impl Rival {
     }
 }
 
+impl Rival {
+    pub fn model(&self) -> VehicleModel {
+        self.make.model
+    }
+
+    /// Metres left to the finish.
+    pub fn left(&self) -> f32 {
+        self.remaining
+    }
+}
+
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(super) fn drive_rivals(
     mut commands: Commands,
@@ -231,11 +246,21 @@ pub(super) fn drive_rivals(
             continue;
         }
         let gap = if rival.remaining.is_finite() {
-            ((player_left - rival.remaining) / CATCH_UP_GAP).clamp(-1.0, 1.0)
+            let ahead = player_left - rival.remaining;
+            let reach = if course.cuts && ahead > 0.0 {
+                SHORT_GAP
+            } else {
+                CATCH_UP_GAP
+            };
+            (ahead / reach).clamp(-1.0, 1.0)
         } else {
             0.0
         };
-        let catch_up = if gap > 0.0 { EASE_OFF } else { PUSH_ON };
+        let catch_up = match (gap > 0.0, course.cuts) {
+            (true, true) => SHORT_EASE,
+            (true, false) => EASE_OFF,
+            _ => PUSH_ON,
+        };
         let skill = rival.skill * (1.0 - catch_up * gap);
         let allowed = course.speed(rival.along + rival.speed * 0.3);
         let wanted = if waiting {

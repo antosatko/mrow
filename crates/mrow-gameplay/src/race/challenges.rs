@@ -76,7 +76,7 @@ const fn picked(model: VehicleModel) -> [u8; 4] {
         VehicleModel::Hatchback => [6, 6, 8, 10],
         VehicleModel::Rally => [7, 9, 7, 6],
         VehicleModel::Buggy => [10, 7, 5, 8],
-        VehicleModel::Truck => [9, 7, 7, 5],
+        VehicleModel::Truck => [8, 5, 5, 3],
     }
 }
 
@@ -114,8 +114,12 @@ impl Challenge {
         if self.kind == RaceKind::Relay {
             return relay::LEGS[0];
         }
-        let model = TURNS[(number + self.seed as usize) % TURNS.len()];
+        // Down a narrow track a truck only shoves the others off it.
+        let downhill = self.kind == RaceKind::Downhill;
+        let models = if downhill { &TURNS[..3] } else { &TURNS[..] };
+        let model = models[(number + self.seed as usize) % models.len()];
         let better = match self.car {
+            _ if downhill => -1,
             RaceCar::Given { build, .. } => {
                 let sum: u8 = build.levels[..4].iter().sum();
                 (sum / 4).cast_signed() - MIDDLE
@@ -259,10 +263,16 @@ impl Challenge {
 /// last three do nothing in a race.
 const fn given(model: VehicleModel, driving: [u8; 4], utilities: &'static [Utility]) -> RaceCar {
     let [power, speed, grip, handling] = driving;
+    // What a truck has over the others.
+    let armor = if matches!(model, VehicleModel::Truck) {
+        6
+    } else {
+        1
+    };
     RaceCar::Given {
         build: VehicleBuild {
             model,
-            levels: [power, speed, grip, handling, 1, 1, 1],
+            levels: [power, speed, grip, handling, armor, 1, 1],
             custom: None,
         },
         utilities,
