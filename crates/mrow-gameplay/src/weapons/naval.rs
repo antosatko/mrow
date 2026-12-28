@@ -1,6 +1,9 @@
 //! Shells of ships' and armoured trains' guns: each is thrown at a point
-//! picked when it is fired and takes a few seconds to get there, while a red
-//! ring shows where it will burst, so that the player can drive out of it.
+//! picked when it is fired and takes a few seconds to get there, while a mark
+//! (`mark.rs`) shows where it will burst, so that the player can drive out of
+//! it. One about to hit them beeps, faster the closer the shell is.
+
+mod mark;
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -12,7 +15,7 @@ use super::{
 };
 use crate::{
     audio::{Sfx, SoundCue},
-    car::CarHit,
+    car::{Car, CarHit},
     layers::GameLayer,
     particles::{self, Burst as _},
     terrain::{Terrain, WATER_LEVEL},
@@ -22,6 +25,15 @@ use crate::{
 const FALL: f32 = 18.0;
 /// Seconds before it bursts that a shell is heard coming.
 const HEARD: f32 = 1.2;
+/// A mark blinks each time this share of the time it had at the last blink is
+/// left, down to so many seconds.
+const BLINKS: f32 = 0.74;
+const LAST: f32 = 0.1;
+/// Metres outside a mark at which it is heard, how loud, and the least seconds
+/// between two beeps, of whichever marks.
+const THREATENS: f32 = 9.0;
+const BEEP: f32 = 0.6;
+const BEEPS: f32 = 0.09;
 /// Size of the burst as it is drawn: smaller than its reach, so that the smoke
 /// of salvo after salvo does not blind the player.
 const LOOK: f32 = 1.6;
@@ -44,26 +56,14 @@ pub(super) struct NavalShell {
     velocity: Vec3,
     left: f32,
     heard: bool,
+    /// Its mark and where that is, and the time left at the next blink.
     ring: Entity,
+    to: Vec3,
+    blink: f32,
 }
 
-#[derive(Resource)]
-pub(super) struct RingLook(Handle<Mesh>, Handle<StandardMaterial>);
-
-pub(super) fn setup(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    commands.insert_resource(RingLook(
-        meshes.add(Torus::new(0.93, 1.0)),
-        materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.2, 0.1),
-            emissive: LinearRgba::rgb(3.0, 0.4, 0.2),
-            unlit: true,
-            ..default()
-        }),
-    ));
+pub(super) fn setup(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
+    commands.insert_resource(mark::look(&mut materials));
 }
 
 impl Caliber {
@@ -87,31 +87,30 @@ pub(super) fn launch(
     terrain: Res<Terrain>,
     spatial: SpatialQuery,
     assets: Res<WeaponAssets>,
-    look: Res<RingLook>,
+    look: Res<mark::MarkLook>,
+    mut meshes: ResMut<Assets<Mesh>>,
 ) {
     for &Bombard { from, to, caliber } in fired.read() {
-        let ground = terrain.height.floor(to).max(WATER_LEVEL);
+        let floor = terrain.height.floor(to).max(WATER_LEVEL);
         // Or the bridge it is aimed at.
         let over = to + Vec3::Y * 2.0;
         let deck = SpatialQueryFilter::from_mask(GameLayer::Ground);
         let ground = (spatial.cast_ray(over, Dir3::NEG_Y, 6.0, true, &deck))
-            .map_or(ground, |hit| (over.y - hit.distance).max(ground));
+            .map_or(floor, |hit| (over.y - hit.distance).max(floor));
+        let bridged = ground > floor + 0.6;
         let to = to.with_y(ground);
         let velocity = caliber.lob(from, to);
-        let ring = commands
-            .spawn((
-                Name::new("Shell's mark"),
-                Mesh3d(look.0.clone()),
-                MeshMaterial3d(look.1.clone()),
-                Transform::from_translation(to + Vec3::Y * 0.12).with_scale(Vec3::new(
-                    caliber.reach,
-                    1.0,
-                    caliber.reach,
-                )),
-                bevy::light::NotShadowCaster,
-                DespawnOnExit::<AppState>(AppState::InGame),
-            ))
-            .id();
+        let ring = mark::lay(&mut commands, &mut meshes, &look, to, caliber.reach, |at| {
+            if bridged {
+                ground
+            } else {
+                let at = Vec3::new(at.x, to.y, at.y);
+                terrain.height.floor(at).max(WATER_LEVEL)
+            }
+        });
+        commands
+            .entity(ring)
+            .insert(DespawnOnExit::<AppState>(AppState::InGame));
         commands.spawn((
             Name::new("Naval shell"),
             NavalShell {
@@ -120,6 +119,8 @@ pub(super) fn launch(
                 left: caliber.flight,
                 heard: false,
                 ring,
+                to,
+                blink: caliber.flight,
             },
             Mesh3d(assets.sphere.clone()),
             MeshMaterial3d(assets.shell_glow.clone()),
@@ -141,13 +142,32 @@ pub(super) fn fly(
     mut hits: MessageWriter<CarHit>,
     mut cues: MessageWriter<SoundCue>,
     mut shells: Query<(Entity, &mut NavalShell, &mut Transform)>,
+    cars: Query<&Transform, (With<Car>, Without<NavalShell>)>,
+    marks: Query<&Children>,
+    mut discs: Query<&mut Visibility, With<mark::Disc>>,
+    mut quiet: Local<f32>,
 ) {
     let dt = time.delta_secs();
+    *quiet -= dt;
+    let car = cars.single().ok().map(|car| car.translation);
     for (entity, mut shell, mut place) in &mut shells {
         shell.left -= dt;
         shell.velocity.y -= FALL * dt;
         place.translation += shell.velocity * dt;
         place.look_to(shell.velocity, Vec3::Y);
+        if shell.left <= shell.blink && shell.left > LAST {
+            shell.blink = shell.left * BLINKS;
+            for disc in marks.get(shell.ring).into_iter().flatten() {
+                if let Ok(mut disc) = discs.get_mut(*disc) {
+                    disc.toggle_inherited_hidden();
+                }
+            }
+            let reach = shell.caliber.reach + THREATENS;
+            if *quiet <= 0.0 && car.is_some_and(|car| car.distance(shell.to) < reach) {
+                *quiet = BEEPS;
+                cues.write(SoundCue::flat(Sfx::Countdown).gain(BEEP));
+            }
+        }
         if !shell.heard && shell.left < HEARD {
             shell.heard = true;
             let coming = place.translation + shell.velocity * shell.left;
