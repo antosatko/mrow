@@ -15,11 +15,12 @@ use crate::{
 
 /// Its colour where it is densest, added to what is behind.
 const COLOR: Vec3 = Vec3::new(1.0, 0.52, 0.2);
-const DENSEST: f32 = 0.11;
+const DENSEST: f32 = 0.028;
 /// How far it reaches: to each side as a share of the town's radius, over the
-/// ground, and under it so that no edge shows on slopes.
-const WIDE: f32 = 1.35;
-const HIGH: f32 = 150.0;
+/// ground, and under it so that no edge shows on slopes. Little over the roofs,
+/// so that it does not give the town away before the houses are in sight.
+const WIDE: f32 = 1.05;
+const HIGH: f32 = 65.0;
 const DEEP: f32 = 25.0;
 /// Sheets of it, one behind the other, and how far apart, as a share of the
 /// radius: houses stand out from the haze behind them.
@@ -31,6 +32,8 @@ const UP: usize = 10;
 /// up; those in the town are inside it and see little of it.
 const NEAR: (f32, f32) = (0.7, 1.4);
 const WITHIN: f32 = 0.25;
+/// Metres from the middle between which it is lost again in the distance.
+const FAR: (f32, f32) = (700.0, 1200.0);
 
 /// On every chunk's part of a town.
 #[derive(Component)]
@@ -133,7 +136,8 @@ pub(super) fn turn(
         let to = (camera.translation() - place.translation).xz();
         place.rotation = Quat::from_rotation_y(to.x.atan2(to.y));
         let away = smoothstep(NEAR.0, NEAR.1, to.length() / shine.radius);
-        let bright = level.0 * WITHIN.lerp(1.0, away);
+        let lost = smoothstep(FAR.0, FAR.1, to.length());
+        let bright = level.0 * WITHIN.lerp(1.0, away) * (1.0 - lost);
         // In steps, so that the material is not sent to the GPU every frame.
         let bright = (bright * 40.0).round() / 40.0;
         let color = Color::linear_rgb(bright, bright, bright);
