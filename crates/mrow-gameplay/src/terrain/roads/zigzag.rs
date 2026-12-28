@@ -19,7 +19,7 @@ const KEPT: (f32, f32) = (30.0, 150.0);
 /// How far the way swings round from straight on, in radians, and metres along
 /// it for two hairpins; every pair is tried.
 const SWINGS: [f32; 4] = [1.95, 1.85, 1.75, 1.6];
-const WAVES: [f32; 5] = [270.0, 300.0, 330.0, 360.0, 240.0];
+const WAVES: [f32; 5] = [400.0, 430.0, 460.0, 500.0, 370.0];
 /// How steeply the straight line down must fall, over this many metres, for the
 /// way to begin to swing and to swing fully. On flatter ground it runs straight.
 const FALLS: (f32, f32) = (0.05, 0.13);
@@ -28,7 +28,7 @@ const OVER: f32 = 90.0;
 const CALMS: f32 = 50.0;
 /// Metres between its points, and the tightest radius it may have.
 const EACH: f32 = 4.0;
-const TIGHTEST: f32 = 16.0;
+const TIGHTEST: f32 = 30.0;
 /// How far it stays from other roads and the pads of places, and how deep it
 /// may be dug in.
 const CLEAR: f32 = 26.0;

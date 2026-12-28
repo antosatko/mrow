@@ -112,7 +112,7 @@
     },
     "long-way-home": {
       "name": "The Long Way Home",
-      "description": "Ten kilometres against seven others. You leave at dusk, drive through the rain, and get there with the sun."
+      "description": "Ten kilometres against seven others. You leave at dusk and drive through rain and fog, until the lights of home are ahead."
     },
     "last-car": {
       "name": "Last Car Running",
@@ -144,7 +144,7 @@
       "skips": "{em: Skip over the sea:} go through every checkpoint. Steer as you touch the water.",
       "armed": "{em: Armed race:} follow the road through every checkpoint. Shoot rivals to spin them round.",
       "relay": "{em: Change cars:} the car changes at one third and at two thirds of the way.",
-      "journey": "{em: Long road race:} follow the road through every checkpoint, from dusk to dawn.",
+      "journey": "{em: Long road race:} follow the road through every checkpoint and through the night, to the town at its end.",
       "signal": "{em: Get through the battle:} reach the far shore by the sea road. A red ring shows where a shell will land.",
       "no_brakes": "{em: Do not slow down:} the least speed keeps rising on the way to the finish.",
       "harvest": "{em: Ruin the harvest:} get it to 100 % before the raiders wreck your car. Take all the time you need.",

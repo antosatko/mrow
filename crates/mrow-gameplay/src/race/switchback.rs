@@ -13,10 +13,10 @@ const CELLS: i32 = 2;
 /// A hairpin turns by this much (radians) within this many metres, and the
 /// next is at least so far on.
 const TURNS: f32 = 2.1;
-const WITHIN: f32 = 68.0;
-const APART: f32 = 64.0;
+const WITHIN: f32 = 100.0;
+const APART: f32 = 90.0;
 /// The least hairpins and metres that make a race.
-const LEAST: (usize, f32) = (6, 1100.0);
+const LEAST: (usize, f32) = (5, 1100.0);
 
 /// The track with the most hairpins, of those nearest the world's start.
 pub(super) fn course(height: &TerrainHeight) -> Option<Course> {

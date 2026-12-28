@@ -16,7 +16,7 @@ use super::{
     },
     Course, START_LINE, STEP, resample,
 };
-use crate::terrain::{Biome, Site, SplitMix, TerrainHeight, WATER_LEVEL};
+use crate::terrain::{Biome, Site, SiteKind, SplitMix, TerrainHeight, TownMap, WATER_LEVEL};
 
 /// Places around the world's start tried for a course, and their spacing.
 const TRIES: usize = 200;
@@ -42,6 +42,8 @@ const SWAMP_CELLS: i32 = 25;
 /// sharp, in radians.
 const LOOKS: usize = 40;
 const SHARPEST: f32 = 1.0;
+/// Metres before the edge of a town a road race to it ends.
+const BEFORE: f32 = 10.0;
 /// Clearance over the sea for a place to count as dry.
 const DRY: f32 = 1.0;
 
@@ -54,7 +56,7 @@ pub(in crate::race) fn plan(
     progress: &dyn Fn(f32),
 ) -> Option<Course> {
     let wanted = challenge.length + START_LINE;
-    let past_towns = challenge.kind == RaceKind::Journey;
+    let to_town = challenge.kind == RaceKind::Journey;
     let mut rng = SplitMix::new(challenge.seed ^ 0x52AC_E000, IVec2::ZERO);
     let starts: Vec<Vec2> = (0..TRIES)
         .map(|index| {
@@ -76,7 +78,7 @@ pub(in crate::race) fn plan(
         | RaceKind::Journey => starts
             .into_iter()
             .skip(challenge.start.into())
-            .find_map(|from| along_road(height, from, wanted, past_towns, progress)),
+            .find_map(|from| along_road(height, from, wanted, to_town, progress)),
         RaceKind::CrossCountry | RaceKind::Duel | RaceKind::Tank | RaceKind::Hounds => {
             // Swamps are small, and have to be looked for closer together.
             let starts = if challenge.land == Land::Swamp {
@@ -142,7 +144,7 @@ fn along_road(
     height: &TerrainHeight,
     from: Vec2,
     wanted: f32,
-    past_towns: bool,
+    to_town: bool,
     progress: &dyn Fn(f32),
 ) -> Option<Course> {
     // Roads wind, so a place this far off in a straight line is long enough.
@@ -150,14 +152,24 @@ fn along_road(
     let there = |_, site: &Site| {
         let reached = site.center.distance(from);
         progress(reached / far);
-        reached > far
+        reached > far && (!to_town || site.kind == SiteKind::Town)
     };
-    let way = if past_towns {
-        height.roads.way_past_towns(from, there, height)?
+    let mut way = if to_town {
+        height.roads.way_around_towns(from, there, height)?
     } else {
         height.roads.way(from, false, there, height)?
     };
-    let points = resample(&way, wanted);
+    let points = if to_town {
+        // Up to its edge, and as much of the way there as is wanted.
+        let town = TownMap::cell_of(way.last()?.xz());
+        let town = height.town_in_cell(town)?.center();
+        way.retain(|at| at.xz().distance(town) > SiteKind::Town.radius() + BEFORE);
+        let points = resample(&way, f32::MAX);
+        let over = points.len().saturating_sub((wanted / STEP) as usize);
+        points[over..].to_vec()
+    } else {
+        resample(&way, wanted)
+    };
     let long_enough = points.len() as f32 * STEP > wanted * SHORTEST;
     long_enough.then(|| Course::new(points, true))
 }

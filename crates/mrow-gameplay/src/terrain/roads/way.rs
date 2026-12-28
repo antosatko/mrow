@@ -56,8 +56,8 @@ impl RoadMap {
         Some(self.straightened(way, height))
     }
 
-    /// The same past towns, never through one.
-    pub fn way_past_towns(
+    /// The same to a place that may be a town, but never through one.
+    pub fn way_around_towns(
         &self,
         from: Vec2,
         wanted: impl Fn(IVec2, &Site) -> bool,
@@ -147,7 +147,7 @@ impl RoadMap {
                 return Some(here.points);
             }
             let barred = past_towns && here.site.1.kind == SiteKind::Town;
-            if !stations && !barred && wanted(here.site.0, &here.site.1) {
+            if !stations && wanted(here.site.0, &here.site.1) {
                 let mut points = here.points;
                 if here.site.1.kind == SiteKind::Town
                     && let Some(end) = points.last().map(|end| end.xz())

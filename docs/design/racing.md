@@ -41,8 +41,9 @@ world's number.
 - **Relay** (`race/relay.rs`): a road race in three cars. Gates at a third and
   at two thirds of the way swap the player's car, and rivals change there too.
 - **Journey** (`race/journey.rs`): a long road race on which the hour and the
-  weather follow the way: night until it is past a town, then sunrise. Its road
-  goes around towns, never through one (`RoadMap::way_past_towns`).
+  weather follow the way through the night. It ends at the edge of a town that
+  lies straight ahead, and goes around all others
+  (`RoadMap::way_around_towns`).
 - **Rails** (`race/rails.rs`, `race/chase.rs`): beside a train, on its roof,
   or on the tracks before one. The one behind is faster than any car; levers
   the car rams (`race/levers.rs`) hold it up, longer the worse they stand,

@@ -76,7 +76,7 @@ const fn picked(model: VehicleModel) -> [u8; 4] {
         VehicleModel::Hatchback => [6, 6, 8, 10],
         VehicleModel::Rally => [7, 9, 7, 6],
         VehicleModel::Buggy => [10, 7, 5, 8],
-        VehicleModel::Truck => [8, 5, 5, 3],
+        VehicleModel::Truck => [6, 5, 5, 3],
     }
 }
 
@@ -505,8 +505,8 @@ pub const CHALLENGES: [Challenge; 19] = [
     Challenge {
         id: "long-way-home",
         kind: RaceKind::Journey,
-        seed: 14,
-        start: 1,
+        seed: 15,
+        start: 2,
         length: 10000.0,
         car: RaceCar::Picked,
         rivals: 7,
