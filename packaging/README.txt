@@ -11,6 +11,7 @@ CONTROLS
   R                    back on your wheels, or back to the course in a race
   Left mouse           fire
   Left Shift           front utility
+  Q                    side utility
   Right mouse          back utility
   Tab                  gun and utilities
   X                    switch guns

@@ -29,7 +29,7 @@ Defaults; everything except `Esc` can be rebound in Settings → Controls.
 - `A` `D` / `Left` `Right` — steer
 - `Space` — handbrake
 - `Left mouse` / `F` — fire
-- `Left Shift` / `Q` and `Right mouse` / `G` — front and back utility
+- `Left Shift`, `Q` and `Right mouse` / `G` — front, side and back utility
 - `Tab` / `B` — gun and utilities
 - `X` — switch between your guns
 - `E` — shop or repair at the place you are in
